@@ -783,6 +783,13 @@ void P_RandomSpawnPoint(int playerNum)
     if (g_fakeMultiMode && !g_redSplitDukeMatchMode)
         i = 0;
 
+    if (g_redSplitDukeMatchMode && RedSplit_LocalMatch())
+    {
+        int32_t const dukeMatchSpawn = DukeMatch_PickSpawnPoint(playerNum);
+        if (dukeMatchSpawn >= 0)
+            i = dukeMatchSpawn;
+    }
+
     pPlayer->pos        = g_playerSpawnPoints[i].pos;
     pPlayer->opos       = pPlayer->pos;
     pPlayer->bobpos     = *(vec2_t *)&pPlayer->pos;
@@ -809,7 +816,7 @@ void P_ResetPlayer(int playerNum)
     tmpvect.z += PHEIGHT;
 
     P_RandomSpawnPoint(playerNum);
-    if (g_fakeMultiMode)
+    if (g_fakeMultiMode || RedSplit_LocalMatch())
         tmpvect = pPlayer->pos;
 
     pPlayer->opos          = pPlayer->pos;
@@ -2212,11 +2219,16 @@ static void resetpspritevars(char gameMode)
                     if (s->pal == 0)
                     {
                         int32_t k = 0;
+                        int32_t colorsTried = 0;
 
                         for (; k<ud.multimode; k++)
                         {
                             if (g_whichPalForPlayer == g_player[k].ps->palookup)
                             {
+                                // There are only 8 player colors (9-16): with more players
+                                // they repeat. This search never ended with 8 colors taken.
+                                if (++colorsTried > 8)
+                                    break;
                                 g_whichPalForPlayer++;
                                 if (g_whichPalForPlayer >= 17)
                                     g_whichPalForPlayer = 9;
@@ -2389,7 +2401,12 @@ static void resetpspritevars(char gameMode)
         ps->opos.z = ps->pos.z = actor[spriteNum].bpos.z = spawn.pos.z;
         ps->oq16ang = ps->q16ang = fix16_from_int(spawn.ang);
         ps->cursectnum = spawn.sect;
+        ps->dead_flag = 0;
+        ps->wackedbyactor = -1;
         actor[spriteNum].owner = spriteNum;
+        actor[spriteNum].picnum = APLAYER;
+        actor[spriteNum].extra = -1;
+        Bmemset(actor[spriteNum].t_data, 0, sizeof(actor[spriteNum].t_data));
 
         RedSplit_BeginSpawnPlayerClipGrace();
         ++j;
@@ -2822,6 +2839,8 @@ int G_EnterLevel(int gameMode)
     clearfrags();
 
     G_ResetTimers(0);  // Here we go
+
+    DukeMatch_OnLevelEntered();
 
     //Bsprintf(g_szBuf,"G_EnterLevel L=%d V=%d",ud.level_number, ud.volume_number);
     //AddLog(g_szBuf);

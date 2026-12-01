@@ -75,7 +75,7 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop);
 
 static inline bool VM_RedSplitDeadPlayerManualRespawn(void)
 {
-    return REALITY && g_fakeMultiMode > 1 && vm.pPlayer != nullptr && vm.pSprite != nullptr
+    return REALITY && RedSplit_LocalMatch() && vm.pPlayer != nullptr && vm.pSprite != nullptr
         && vm.spriteNum == vm.pPlayer->i && vm.pPlayer->dead_flag != 0;
 }
 
@@ -193,9 +193,15 @@ static bool VM_IsPickupSoundSprite(void)
     }
 }
 
+// A Duke Bot's pickups and voice lines are heard where the bot is, not by every player.
+static inline bool VM_SoundPlayerIsDukeBot(void)
+{
+    return REALITY && !DukeMatch_ShouldPlaySoundGlobally(vm.playerNum);
+}
+
 static int VM_PlayActorSound(int const soundNum)
 {
-    if (VM_IsLocalSplitScreen() && VM_IsPickupSoundSprite())
+    if (VM_IsLocalSplitScreen() && VM_IsPickupSoundSprite() && !VM_SoundPlayerIsDukeBot())
         return S_PlaySound(soundNum);
 
     return A_PlaySound(soundNum, vm.spriteNum);
@@ -203,6 +209,13 @@ static int VM_PlayActorSound(int const soundNum)
 
 static int VM_PlayGlobalSound(int const soundNum)
 {
+    if (VM_SoundPlayerIsDukeBot())
+    {
+        if ((unsigned)vm.playerNum < MAXPLAYERS && g_player[vm.playerNum].ps != nullptr && (unsigned)g_player[vm.playerNum].ps->i < MAXSPRITES)
+            return A_PlaySound(soundNum, g_player[vm.playerNum].ps->i);
+        return -1;
+    }
+
     if (VM_IsLocalSplitScreen())
         return S_PlaySound(soundNum);
 
@@ -2828,7 +2841,7 @@ GAMEEXEC_STATIC void VM_Execute(native_t loop)
 
             case CON_PSTOMP:
                 insptr++;
-                if (REALITY && g_fakeMultiMode > 1 && vm.pSprite->picnum == APLAYER)
+                if (REALITY && RedSplit_LocalMatch() && vm.pSprite->picnum == APLAYER)
                     continue;
                 if (pPlayer->knee_incs == 0 && sprite[pPlayer->i].xrepeat >= (RR ? 9 : 40))
                     if (cansee(vm.pSprite->x, vm.pSprite->y, vm.pSprite->z - ZOFFSET6, vm.pSprite->sectnum, pPlayer->pos.x, pPlayer->pos.y,
@@ -4063,7 +4076,7 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
 
             case RT_CON_PSTOMP:
                 insptr++;
-                if (REALITY && g_fakeMultiMode > 1 && vm.pSprite->picnum == APLAYER)
+                if (REALITY && RedSplit_LocalMatch() && vm.pSprite->picnum == APLAYER)
                     continue;
                 if (pPlayer->knee_incs == 0 && sprite[pPlayer->i].xrepeat >= 40)
                     if (cansee(vm.pSprite->x, vm.pSprite->y, vm.pSprite->z - ZOFFSET6, vm.pSprite->sectnum, pPlayer->pos.x, pPlayer->pos.y,

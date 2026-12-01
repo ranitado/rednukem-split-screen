@@ -294,6 +294,14 @@ void G_CheckCommandLine(int32_t argc, char const * const * argv)
                     i++;
                     continue;
                 }
+                {
+                    int32_t dukeMatchArg = i;
+                    if (DukeMatch_ParseCommandLineArg(c+1, argc, argv, &dukeMatchArg))
+                    {
+                        i = (int16_t)dukeMatchArg;
+                        continue;
+                    }
+                }
 #ifdef _WIN32
                 if (!Bstrcasecmp(c+1, "nodinput"))
                 {

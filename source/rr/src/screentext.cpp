@@ -1185,6 +1185,10 @@ void P_DoQuote(int32_t q, DukePlayer_t *p)
         return;
     }
 
+    // DukeMatch: no "press open to restart" once the match is over or the player is out of lives.
+    if (q == QUOTE_DEAD && !DukeMatch_ShowDeadQuote(p))
+        return;
+
     if (p->fta > 0 && q != QUOTE_RESERVED && q != QUOTE_RESERVED2)
         if (p->ftq == QUOTE_RESERVED || p->ftq == QUOTE_RESERVED2) return;
 

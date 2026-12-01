@@ -420,6 +420,7 @@ int32_t G_LoadPlayer(savebrief_t & sv)
     }
 
     // some setup first
+    DukeMatch_EndForLoad();
     G_ApplyLocalSavePlayerCount(h.numplayers);
     RedSplit_AssignInputsForPlayerCount(h.numplayers);
 
@@ -677,7 +678,10 @@ saveproblem:
 
 int32_t G_LoadPlayerMaybeMulti(savebrief_t & sv)
 {
-    if (G_IsSaveBlockedByNetwork() || (ud.multimode > 1 && !G_CanUseLocalSavePlayerCount(ud.multimode)))
+    // Duke Bots are not players of their own: count the humans.
+    int32_t const localPlayers = DukeMatch_BotsActive() ? DukeMatch_HumanCount() : ud.multimode;
+
+    if (G_IsSaveBlockedByNetwork() || (localPlayers > 1 && !G_CanUseLocalSavePlayerCount(localPlayers)))
     {
         OSD_Printf("G_LoadPlayerMaybeMulti: blocked, fakeMultiMode=%d, ud.multimode=%d, g_netServer=%p, g_netClient=%p\n",
                    g_fakeMultiMode, ud.multimode, (void *)g_netServer, (void *)g_netClient);
@@ -699,6 +703,17 @@ int32_t G_LoadPlayerMaybeMulti(savebrief_t & sv)
 int32_t G_SavePlayerMaybeMulti(savebrief_t & sv, bool isAutoSave)
 {
     CONFIG_WriteSetup(2);
+
+    if (DukeMatch_SaveBlocked())
+    {
+        OSD_Printf("G_SavePlayerMaybeMulti: blocked, DukeMatch with Duke Bots\n");
+        if (!isAutoSave)
+        {
+            Bstrcpy(apStrings[QUOTE_RESERVED4], "Can't Save With Duke Bots");
+            P_DoQuote(QUOTE_RESERVED4, g_player[myconnectindex].ps);
+        }
+        return 127;
+    }
 
     int32_t const savePlayerCount = G_GetCurrentLocalSavePlayerCount();
     bool const blockedByNetwork = G_IsSaveBlockedByNetwork();

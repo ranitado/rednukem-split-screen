@@ -2405,6 +2405,7 @@ static void RedSplit_BuildGamepadInput(int32_t playerNum, int32_t padIndex, inpu
     out->bits |= ((gameplayPressed & BIT(RN_PAD_DPAD_DOWN)) != 0) << SK_INVENTORY;
     out->bits |= RedSplit_Button(state, RN_PAD_Y) << SK_QUICK_KICK;
     out->bits |= RedSplit_Button(state, RN_PAD_START) << SK_ESCAPE;
+    DukeMatch_SetScoreboardHeld(playerNum, RedSplit_Button(state, RN_PAD_BACK));
 
     if (s_redSplitSuppressEscapeTicks > 0)
         out->bits &= ~BIT(SK_ESCAPE);
@@ -2423,71 +2424,6 @@ static void RedSplit_BuildGamepadInput(int32_t playerNum, int32_t padIndex, inpu
                 pPlayer->fric.y;
     out->q16avel = input.q16avel;
     out->q16horz = input.q16horz;
-}
-
-static void RedSplit_GetDukeBotInput(int32_t playerNum, input_t *out)
-{
-    Bmemset(out, 0, sizeof(input_t));
-
-    DukePlayer_t *const pPlayer = g_player[playerNum].ps;
-    if (pPlayer == nullptr || (unsigned)pPlayer->i >= MAXSPRITES)
-        return;
-
-    if (sprite[pPlayer->i].extra <= 0 || pPlayer->dead_flag)
-    {
-        out->bits |= BIT(SK_OPEN);
-        return;
-    }
-
-    int32_t targetPlayer = -1;
-    int64_t bestDist = INT64_MAX;
-
-    for (int32_t other = 0; other < ud.multimode && other < MAXPLAYERS; ++other)
-    {
-        if (other == playerNum || g_player[other].ps == nullptr)
-            continue;
-
-        DukePlayer_t *const pOther = g_player[other].ps;
-        if ((unsigned)pOther->i >= MAXSPRITES || sprite[pOther->i].extra <= 0 || pOther->dead_flag)
-            continue;
-
-        int64_t const dx = (int64_t)pOther->pos.x - pPlayer->pos.x;
-        int64_t const dy = (int64_t)pOther->pos.y - pPlayer->pos.y;
-        int64_t const dist = dx*dx + dy*dy;
-
-        if (dist < bestDist)
-        {
-            bestDist = dist;
-            targetPlayer = other;
-        }
-    }
-
-    if (targetPlayer < 0)
-        return;
-
-    DukePlayer_t *const pTarget = g_player[targetPlayer].ps;
-    int32_t const currentAng = fix16_to_int(pPlayer->q16ang) & 2047;
-    int32_t const targetAng = getangle(pTarget->pos.x - pPlayer->pos.x, pTarget->pos.y - pPlayer->pos.y);
-    int32_t const angleDelta = G_GetAngleDelta(currentAng, targetAng);
-    int32_t const turn = clamp<int32_t>(angleDelta >> 2, -(REDSPLIT_NORMALTURN << 1), REDSPLIT_NORMALTURN << 1);
-    int32_t const move = bestDist > (int64_t)1024*1024 ? REDSPLIT_NORMALKEYMOVE + 20 : 0;
-    int32_t const strafe = bestDist > (int64_t)1536*1536 ? ((((int32_t)totalclock + playerNum * 37) & 127) < 64 ? 14 : -14) : 0;
-
-    out->fvel = mulscale9(move, sintable[(currentAng + 2560) & 2047]) +
-                mulscale9(strafe, sintable[(currentAng + 2048) & 2047]) +
-                pPlayer->fric.x;
-    out->svel = mulscale9(move, sintable[(currentAng + 2048) & 2047]) +
-                mulscale9(strafe, sintable[(currentAng + 1536) & 2047]) +
-                pPlayer->fric.y;
-    out->q16avel = fix16_from_int(turn);
-    out->bits |= BIT(SK_RUN);
-
-    if (klabs(angleDelta) < 170 && bestDist < (int64_t)12288*12288)
-        out->bits |= BIT(SK_FIRE);
-
-    out->extbits = (move > 0);
-    out->extbits |= (strafe > 0) << 2;
-    out->extbits |= (strafe < 0) << 3;
 }
 
 static void RedSplit_GetInputForPlayer(int32_t playerNum, input_t *out)
@@ -2528,6 +2464,7 @@ static void RedSplit_GetInputForPlayer(int32_t playerNum, input_t *out)
             P_GetInput(playerNum);
 
         *out = localInput;
+        DukeMatch_SetScoreboardHeld(playerNum, BUTTON(gamefunc_Show_DukeMatch_Scores));
         out->bits |= KB_KeyPressed(sc_F) << SK_INV_LEFT;
         out->bits |= KB_KeyPressed(sc_G) << SK_INV_RIGHT;
         out->bits |= KB_KeyPressed(sc_R) << SK_INVENTORY;
@@ -2558,6 +2495,12 @@ void Net_GetInput(void)
         RedSplit_PollUnassignedPadJoins();
 
     RedSplit_GetInputForPlayer(myconnectindex, &playerInput);
+    if (DukeMatch_BotControlsPlayer(myconnectindex))
+    {
+        uint32_t const escape = playerInput.bits & BIT(SK_ESCAPE);
+        DukeBot_GetInput(myconnectindex, &playerInput);
+        playerInput.bits |= escape;
+    }
     localInput = playerInput;
 
     avgfvel += localInput.fvel;
@@ -2586,7 +2529,7 @@ void Net_GetInput(void)
         --s_redSplitSuppressEscapeTicks;
     g_player[myconnectindex].movefifoend++;
 
-    if (g_fakeMultiMode > 1 && numplayers < 2)
+    if (RedSplit_LocalMatch() && numplayers < 2)
     {
         for (int TRAVERSE_CONNECT(i))
         {
@@ -2594,10 +2537,14 @@ void Net_GetInput(void)
                 continue;
 
             input_t remoteInput;
-            if (g_redSplitDukeMatchMode && ud.playerai && i >= g_fakeMultiMode)
-                RedSplit_GetDukeBotInput(i, &remoteInput);
+            if (DukeMatch_IsBot(i))
+                DukeBot_GetInput(i, &remoteInput);
             else
+            {
                 RedSplit_GetInputForPlayer(i, &remoteInput);
+                if (DukeMatch_BotControlsPlayer(i))
+                    DukeBot_GetInput(i, &remoteInput);
+            }
             inputfifo[g_player[i].movefifoend & (MOVEFIFOSIZ - 1)][i] = remoteInput;
             g_player[i].movefifoend++;
         }

@@ -2668,6 +2668,8 @@ static int32_t RedSplit_HudTextTile(char ch)
     {
     case '-':
         return MF_Redfont.tilenum - 11;
+    case ':':
+        return MF_Redfont.tilenum + (BIGCOLIN - BIGALPHANUM);
     case '%':
         return MF_Redfont.tilenum + 69;
     default:
@@ -3282,6 +3284,76 @@ static void RedSplit_DrawMinimalHudForPlayer(int32_t const playerNum, RedSplitVi
     }
 }
 
+static char const *RedSplit_OrdinalSuffix(int32_t const n)
+{
+    if ((n % 100) >= 11 && (n % 100) <= 13)
+        return "TH";
+    switch (n % 10)
+    {
+        case 1: return "ST";
+        case 2: return "ND";
+        case 3: return "RD";
+    }
+    return "TH";
+}
+
+// DukeMatch line in the top right corner of a player's view: frags and place, time or lives left.
+static void RedSplit_DrawDukeMatchHudForPlayer(int32_t const playerNum, RedSplitViewport_t const &view)
+{
+    if (!g_redSplitDukeMatchMode || (unsigned)playerNum >= MAXPLAYERS || g_player[playerNum].ps == nullptr)
+        return;
+
+    if (DukeMatch_ScoreboardVisible())
+        return;
+
+    RedSplitMinimalHudLayout_t const layout = RedSplit_MinimalHudLayout(view);
+    int32_t const textScale = scale(layout.ammoTextScale, 75, 100);
+    int32_t const x = layout.ammoTextX;
+    int32_t const lineHeight = RedSplit_IsQuarterViewport(view) ? 9 : 8;
+    int32_t y = 5;
+    char text[48];
+
+    int32_t outOf = 0;
+    int32_t const rank = DukeMatch_GetRank(playerNum, &outOf);
+    Bsnprintf(text, sizeof(text), "FRAGS %d", DukeMatch_GetScore(playerNum));
+    RedSplit_DrawMinimalHudText(view, x, y, text, TEXT_XRIGHT, textScale);
+    y += lineHeight;
+
+    Bsnprintf(text, sizeof(text), "%d%s OF %d", rank, RedSplit_OrdinalSuffix(rank), outOf);
+    RedSplit_DrawMinimalHudText(view, x, y, text, TEXT_XRIGHT, textScale);
+    y += lineHeight;
+
+    int32_t const timeLeft = DukeMatch_TimeLeftSeconds();
+    if (timeLeft >= 0)
+    {
+        Bsnprintf(text, sizeof(text), "%d:%02d", timeLeft / 60, timeLeft % 60);
+        RedSplit_DrawMinimalHudText(view, x, y, text, TEXT_XRIGHT, textScale);
+    }
+
+    int32_t const lives = DukeMatch_LivesLeft(playerNum);
+    if (lives >= 0)
+    {
+        if (DukeMatch_IsEliminated(playerNum))
+            RedSplit_DrawMinimalHudText(view, 160, 44, "ELIMINATED", TEXT_XCENTER, layout.ammoTextScale);
+        else
+        {
+            Bsnprintf(text, sizeof(text), "LIVES %d", lives);
+            RedSplit_DrawMinimalHudText(view, x, y, text, TEXT_XRIGHT, textScale);
+        }
+    }
+}
+
+void RedSplit_DrawDukeMatchHudFullScreen(void)
+{
+    if (!g_redSplitDukeMatchMode || (g_player[myconnectindex].ps->gm & MODE_MENU))
+        return;
+
+    // The minimal HUD layout is made for split-screen views; laid out for the top half of the
+    // screen, the lines get the same size and corner as in a two-player game.
+    RedSplitViewport_t const view = { 0, 0, xdim - 1, (ydim >> 1) - 1 };
+    RedSplit_DrawDukeMatchHudForPlayer(screenpeek, view);
+}
+
 static void RedSplit_HandleHudTuningInput(void)
 {
 #ifdef NDEBUG
@@ -3858,6 +3930,7 @@ static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
         RT_DrawWeaponWheelForPlayer(playerNum, false);
         g_redSplitHudDrawingView = -1;
         RedSplit_DrawMinimalHudForPlayer(playerNum, view);
+        RedSplit_DrawDukeMatchHudForPlayer(playerNum, view);
         if (!g_redSplitCapturingSaveShot)
             RedSplit_DrawExtraMenuForPlayer(playerNum, view);
     }
@@ -3880,6 +3953,7 @@ static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
     RedSplit_DrawLevelTitleOnce();
     if (!g_redSplitCapturingSaveShot)
     {
+        DukeMatch_DrawScoreboard();
         M_DisplayMenus();
         RedSplit_DrawHudTuningPanel();
         RedSplit_DrawWeaponTuningPanel();
@@ -3957,6 +4031,8 @@ static void RedSplit_ApplyDirectStartupDefaults(void)
         ud.setup.xdim = 1280;
         ud.setup.ydim = 720;
     }
+
+    DukeMatch_ApplyStartupOverrides();
 }
 
 static void RedSplit_SelectDuke64RomOrExit(void)
@@ -5239,6 +5315,9 @@ rrbloodpool_fallthrough:
                     pSprite->xrepeat = pSprite->yrepeat = 4;
 
                 changespritestat(newSprite, STAT_MISC);
+
+                if (REALITY)
+                    DukeMatch_OnShellSpawned(newSprite);
             }
             break;
         case RESPAWN__STATIC:
@@ -11048,13 +11127,15 @@ MAIN_LOOP_RESTART:
         G_SetCrosshairColor(CrosshairColors.r, CrosshairColors.g, CrosshairColors.b);
     }
 
-    if (ud.warp_on == 1)
+    int32_t const dukeMatchStarted = DukeMatch_ConsumeCommandLineStart();
+
+    if (!dukeMatchStarted && ud.warp_on == 1)
     {
         G_NewGame_EnterLevel();
         // may change ud.warp_on in an error condition
     }
 
-    if (ud.warp_on == 0)
+    if (!dukeMatchStarted && ud.warp_on == 0)
     {
         if ((g_netServer || ud.multimode > 1) && boardfilename[0] != 0)
         {
@@ -11118,7 +11199,7 @@ MAIN_LOOP_RESTART:
             app_exit(EXIT_SUCCESS);
         }
 
-        if (!g_netClient && !g_netServer && RedSplit_HandleInactiveResumeAudio())
+        if (!g_netClient && !g_netServer && !DukeMatch_RunInBackground() && RedSplit_HandleInactiveResumeAudio())
         {
             idle();
             continue;
@@ -11239,6 +11320,7 @@ MAIN_LOOP_RESTART:
         }
 
         G_DoCheats();
+        DukeMatch_MainLoopUpdate();
 
         if (g_player[myconnectindex].ps->gm & (MODE_EOL|MODE_RESTART))
         {
@@ -11416,6 +11498,8 @@ int G_DoMoveThings(void)
         Bmemcpy(g_player[i].inputBits, &inputfifo[movefifoplc&(MOVEFIFOSIZ-1)][i], sizeof(input_t));
 
     movefifoplc++;
+
+    DukeMatch_Tick();
 
     G_UpdateInterpolations();
 

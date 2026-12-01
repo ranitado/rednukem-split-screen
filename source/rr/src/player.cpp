@@ -78,6 +78,16 @@ static int32_t P_RedSplitManualRespawnPressed(int32_t const playerNum)
     return 1;
 }
 
+// DukeMatch moves player slots around when a human joins or leaves with bots in the game.
+void P_RedSplitResetRespawnState(int32_t const playerNum)
+{
+    if ((unsigned)playerNum >= MAXPLAYERS)
+        return;
+
+    g_redSplitDeathRespawnClock[playerNum] = 0;
+    g_redSplitRespawnOpenWasDown[playerNum] = 0;
+}
+
 static int32_t P_GetPlayerIndexFromPs(DukePlayer_t const * const pPlayer)
 {
     for (int32_t playerNum = 0; playerNum < MAXPLAYERS; ++playerNum)
@@ -5768,7 +5778,7 @@ void P_FragPlayer(int playerNum)
         pPlayer->dn_388 = 0;
     }
 
-    if (REALITY && g_fakeMultiMode > 1)
+    if (REALITY && RedSplit_LocalMatch())
     {
         g_redSplitRespawnOpenWasDown[playerNum] = TEST_SYNC_KEY(g_player[playerNum].inputBits->bits, SK_OPEN) ? 1 : 0;
 
@@ -5811,6 +5821,8 @@ void P_FragPlayer(int playerNum)
 
             G_AddUserQuote(tempbuf);
         }
+
+        DukeMatch_OnFrag(pPlayer->frag_ps, playerNum);
 
         g_redSplitDeathRespawnClock[playerNum] = (int32_t)totalclock + TICRATE * 2;
         pPlayer->frag_ps = playerNum;
@@ -7678,7 +7690,7 @@ static void P_Dead(int const playerNum, int const sectorLotag, int const floorZ,
     DukePlayer_t *const pPlayer = g_player[playerNum].ps;
     spritetype *const   pSprite = &sprite[pPlayer->i];
 
-    if (REALITY && g_fakeMultiMode > 1)
+    if (REALITY && RedSplit_LocalMatch())
     {
         if (pPlayer->dead_flag == 0)
             P_FragPlayer(playerNum);
@@ -7693,7 +7705,7 @@ static void P_Dead(int const playerNum, int const sectorLotag, int const floorZ,
         pPlayer->opyoff = pPlayer->pyoff;
         pPlayer->on_warping_sector = 0;
 
-        if (P_RedSplitManualRespawnPressed(playerNum))
+        if (P_RedSplitManualRespawnPressed(playerNum) && DukeMatch_CanRespawn(playerNum))
         {
             P_ResetPlayer(playerNum);
             pus = NUMPAGES;
@@ -9784,6 +9796,7 @@ HORIZONLY:;
                         int playerSquished = P_Get(pPlayer->actorsqu);
                         P_QuickKill(g_player[playerSquished].ps);
                         g_player[playerSquished].ps->frag_ps = playerNum;
+                        DukeMatch_OnStomp(playerNum, playerSquished);
                         break;
                     }
                     default:

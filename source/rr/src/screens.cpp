@@ -1480,7 +1480,16 @@ void G_DisplayRest(int32_t smoothratio)
         gametext_center(70, "Press F1 to Accept, F2 to Decline");
     }
 
-    if (BUTTON(gamefunc_Show_DukeMatch_Scores))
+    if (g_redSplitDukeMatchMode)
+    {
+        // Split-screen draws these once over all views (G_DrawMvpLocalSplitScreen).
+        if (g_redSplitHudDrawingView < 0)
+        {
+            RedSplit_DrawDukeMatchHudFullScreen();
+            DukeMatch_DrawScoreboard();
+        }
+    }
+    else if (BUTTON(gamefunc_Show_DukeMatch_Scores))
         G_ShowScores();
 
     if (g_Debug)

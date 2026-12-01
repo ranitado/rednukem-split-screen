@@ -1526,6 +1526,10 @@ int32_t registerosdcommands(void)
         { "vid_contrast","contrast correction",(void *) &g_videoContrast, CVAR_FLOAT|CVAR_FUNCPTR, (int)floor(MIN_CONTRAST), (int)ceil(MAX_CONTRAST) },
         { "vid_saturation","saturation correction",(void *) &g_videoSaturation, CVAR_FLOAT|CVAR_FUNCPTR, (int)floor(MIN_SATURATION), (int)ceil(MAX_SATURATION) },
         { "wchoice","sets weapon autoselection order", (void *)ud.wchoice, CVAR_STRING|CVAR_FUNCPTR, 0, MAX_WEAPONS },
+
+        { "dm_log", "DukeMatch event log: 0 off, 1 events, 2 events and periodic player status", (void *)&g_dukeMatchLog, CVAR_INT, 0, 3 },
+        { "dm_botplay", "DukeMatch test: the Duke Bot AI also plays the human slots", (void *)&g_dukeMatchBotPlay, CVAR_BOOL, 0, 1 },
+        { "dm_statusinterval", "DukeMatch log: seconds between status lines (dm_log 2)", (void *)&g_dukeMatchStatusSeconds, CVAR_INT, 1, 600 },
     };
 
     osdcmd_cheatsinfo_stat.cheatnum = -1;
@@ -1621,6 +1625,7 @@ int32_t registerosdcommands(void)
     OSD_RegisterFunction("restartvid","restartvid: reinitializes the video mode",osdcmd_restartvid);
 
     OSD_RegisterFunction("screenshot","screenshot [format]: takes a screenshot.", osdcmd_screenshot);
+    DukeMatch_RegisterOsdCommands();
 
     OSD_RegisterFunction("spawn","spawn <picnum> [palnum] [cstat] [ang] [x y z]: spawns a sprite with the given properties",osdcmd_spawn);
 

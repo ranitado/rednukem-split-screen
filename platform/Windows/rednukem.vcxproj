@@ -179,6 +179,7 @@
     <ClInclude Include="..\..\source\rr\src\premap.h" />
     <ClInclude Include="..\..\source\rr\src\quotes.h" />
     <ClInclude Include="..\..\source\rr\src\rrdh.h" />
+    <ClInclude Include="..\..\source\rr\src\dukematch.h" />
     <ClInclude Include="..\..\source\rr\src\savegame.h" />
     <ClInclude Include="..\..\source\rr\src\sbar.h" />
     <ClInclude Include="..\..\source\rr\src\screens.h" />
@@ -234,6 +235,7 @@
     <ClCompile Include="..\..\source\rr\src\n64\reality_util.cpp" />
     <ClCompile Include="..\..\source\rr\src\namesdyn.cpp" />
     <ClCompile Include="..\..\source\rr\src\net.cpp" />
+    <ClCompile Include="..\..\source\rr\src\dukematch.cpp" />
     <ClCompile Include="..\..\source\rr\src\osdcmds.cpp" />
     <ClCompile Include="..\..\source\rr\src\osdfuncs.cpp" />
     <ClCompile Include="..\..\source\rr\src\player.cpp" />

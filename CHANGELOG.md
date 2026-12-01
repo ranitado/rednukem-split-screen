@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+* Duke Match can now be played by one player against Duke Bots: the player count starts at 1 Player, and up to 11 Duke Bots can join.
+* Rewrites the Duke Bots: they find their way around the map (doors, lifts, stairs, jumps, water and transporters), pick up weapons, ammo, health and armor, only shoot at players they can see, after a reaction time set by the bot skill, keep a safe distance with rockets, stomp shrunk players and run away when shrunk.
+* Duke Match types now work: Time Limit (5 to 30 minutes), Kill Count (10 to 100 frags) and Survivor (1 to 10 lives), set in the Duke Match options. The HUD shows frags, place and time or lives left; the end of a match shows the winner and the scores, then the next map starts.
+* Fixes the game freezing when a Duke Match with more than 8 players (humans and bots) started on Stadium or Shaft.
+* Fixes the game quitting with "Too many sprites spawned" in long Duke Matches with many Duke Bots: spent shell casings were never removed. Only the newest 256 now stay on the floor.
+* Fixes the burst of gunfire at the start of a match with Duke Bots: bots fired at the nearest player through walls, and their item pickup sounds played at full volume for every player instead of from where the bot was.
+* Fixes shrunk Duke Bots not being stompable.
+* Fixes the Duke Bots stopping when a player disconnected. Players can join or leave a match with bots, and the bots keep their scores.
+* Fixes the Duke Match HUD text in the one-player view (missing spaces, wrong size and position).
+* Saving is not available while Duke Bots play, as it turned the bots into players; loading a saved game ends the match.
+* Adds Duke Match testing options for the command line and console (`-dukematch`, `-dmlog`, `dm_status`, `dm_humans`, and more), described in `source/rr/src/dukematch.cpp`.
+
 ## v0.10
 
 * Adds an Xbox Series X|S version, a homebrew app for consoles in Developer Mode: 1080p, up to 4 controllers with rumble, and controller 1 is player 1. The ROM can be on a USB drive (in a `DN64SplitScreen` folder, in the usual N64 ROM folders or at the top of the drive) or uploaded with the Xbox Device Portal.

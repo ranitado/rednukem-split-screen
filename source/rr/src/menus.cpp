@@ -69,11 +69,14 @@ static void RedSplit_RebuildConnectChain(int32_t const playerCount);
 
 static int32_t g_redSplitPendingNewGamePlayerCount = 1;
 static int32_t g_redSplitPendingNewGameMode = 0;
-static int32_t g_redSplitPendingDukeMatchHumanPlayers = 0;
-static int32_t g_redSplitPendingDukeMatchBots = 0;
+static int32_t g_redSplitPendingDukeMatchHumanPlayers = 0;  // index: 0 = 1 player
+static int32_t g_redSplitPendingDukeMatchBots = 3;
 static int32_t g_redSplitPendingDukeMatchBotSkill = 1;
 static int32_t g_redSplitPendingDukeMatchType = 0;
 static int32_t g_redSplitPendingDukeMatchLevel = 30;
+static int32_t g_redSplitPendingDukeMatchTimeLimit = 10;
+static int32_t g_redSplitPendingDukeMatchFragLimit = 20;
+static int32_t g_redSplitPendingDukeMatchLives = 3;
 static int32_t g_redSplitPauseMenuInputSuppressUntil = 0;
 
 static void Menu_PopulateReplayLevelMenu(void);
@@ -848,8 +851,14 @@ static MenuEntry_t *MEL_COOPPLAYERS[] = {
     &ME_COOPPLAYERS_4,
 };
 
-static char const *MEOSN_DUKEMATCH_PLAYERS[] = { "2 Players", "3 Players", "4 Players" };
-static char const *MEOSN_DUKEMATCH_BOTS[] = { "No Duke Bots", "1 Duke Bot", "2 Duke Bots", "3 Duke Bots", "4 Duke Bots", "5 Duke Bots", "6 Duke Bots", "7 Duke Bots", "8 Duke Bots" };
+static char const *MEOSN_DUKEMATCH_PLAYERS[] = { "1 Player", "2 Players", "3 Players", "4 Players" };
+static char const *MEOSN_DUKEMATCH_BOTS[] = { "No Duke Bots", "1 Duke Bot", "2 Duke Bots", "3 Duke Bots", "4 Duke Bots", "5 Duke Bots", "6 Duke Bots", "7 Duke Bots", "8 Duke Bots", "9 Duke Bots", "10 Duke Bots", "11 Duke Bots" };
+static char const *MEOSN_DUKEMATCH_TIMELIMIT[] = { "5 Minutes", "10 Minutes", "15 Minutes", "20 Minutes", "30 Minutes" };
+static int32_t MEOSV_DUKEMATCH_TIMELIMIT[] = { 5, 10, 15, 20, 30 };
+static char const *MEOSN_DUKEMATCH_FRAGLIMIT[] = { "10 Frags", "20 Frags", "30 Frags", "50 Frags", "100 Frags" };
+static int32_t MEOSV_DUKEMATCH_FRAGLIMIT[] = { 10, 20, 30, 50, 100 };
+static char const *MEOSN_DUKEMATCH_LIVES[] = { "1 Life", "3 Lives", "5 Lives", "10 Lives" };
+static int32_t MEOSV_DUKEMATCH_LIVES[] = { 1, 3, 5, 10 };
 static char const *MEOSN_DUKEMATCH_BOTSKILL[] = { "Piece Of Cake", "Let's Rock", "Come Get Some", "Damn I'm Good" };
 static char const *MEOSN_DUKEMATCH_TYPE[] = { "Normal", "Time Limit", "Kill Count", "Survivor" };
 static char const *MEOSN_DUKEMATCH_LEVELS[] = { "Stadium", "Castle Dukenstein", "Piracy", "Shaft", "Noctis Labyrinthus" };
@@ -866,6 +875,15 @@ static MenuEntry_t ME_DUKEMATCH_BOTSKILL = MAKE_MENUENTRY( "", &MF_ReplayBluefon
 static MenuOptionSet_t MEOS_DUKEMATCH_TYPE = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_TYPE, NULL, 0x2 );
 static MenuOption_t MEO_DUKEMATCH_TYPE = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_TYPE, &g_redSplitPendingDukeMatchType );
 static MenuEntry_t ME_DUKEMATCH_TYPE = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_DUKEMATCH_TYPE, Option );
+static MenuOptionSet_t MEOS_DUKEMATCH_TIMELIMIT = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_TIMELIMIT, MEOSV_DUKEMATCH_TIMELIMIT, 0x2 );
+static MenuOption_t MEO_DUKEMATCH_TIMELIMIT = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_TIMELIMIT, &g_redSplitPendingDukeMatchTimeLimit );
+static MenuEntry_t ME_DUKEMATCH_TIMELIMIT = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_DUKEMATCH_TIMELIMIT, Option );
+static MenuOptionSet_t MEOS_DUKEMATCH_FRAGLIMIT = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_FRAGLIMIT, MEOSV_DUKEMATCH_FRAGLIMIT, 0x2 );
+static MenuOption_t MEO_DUKEMATCH_FRAGLIMIT = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_FRAGLIMIT, &g_redSplitPendingDukeMatchFragLimit );
+static MenuEntry_t ME_DUKEMATCH_FRAGLIMIT = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_DUKEMATCH_FRAGLIMIT, Option );
+static MenuOptionSet_t MEOS_DUKEMATCH_LIVES = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_LIVES, MEOSV_DUKEMATCH_LIVES, 0x2 );
+static MenuOption_t MEO_DUKEMATCH_LIVES = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_LIVES, &g_redSplitPendingDukeMatchLives );
+static MenuEntry_t ME_DUKEMATCH_LIVES = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_DUKEMATCH_LIVES, Option );
 static MenuOptionSet_t MEOS_DUKEMATCH_LEVEL = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_LEVELS, MEOSV_DUKEMATCH_LEVELS, 0x2 );
 static MenuOption_t MEO_DUKEMATCH_LEVEL = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_LEVEL, &g_redSplitPendingDukeMatchLevel );
 static MenuEntry_t ME_DUKEMATCH_LEVEL = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_DUKEMATCH_LEVEL, Option );
@@ -875,6 +893,9 @@ static MenuEntry_t *MEL_DUKEMATCHSETUP[] = {
     &ME_DUKEMATCH_BOTS,
     &ME_DUKEMATCH_BOTSKILL,
     &ME_DUKEMATCH_TYPE,
+    &ME_DUKEMATCH_TIMELIMIT,
+    &ME_DUKEMATCH_FRAGLIMIT,
+    &ME_DUKEMATCH_LIVES,
     &ME_DUKEMATCH_LEVEL,
     &ME_DUKEMATCH_START,
 };
@@ -3054,6 +3075,13 @@ static void Menu_Pre(MenuID_t cm)
     {
     case MENU_PLAYER:
         RedSplit_SyncPlayerSetupMenuData();
+        break;
+
+    case MENU_DUKEMATCHSETUP:
+        // One limit row, matching the match type.
+        MenuEntry_HideOnCondition(&ME_DUKEMATCH_TIMELIMIT, g_redSplitPendingDukeMatchType != DM_TYPE_TIMELIMIT);
+        MenuEntry_HideOnCondition(&ME_DUKEMATCH_FRAGLIMIT, g_redSplitPendingDukeMatchType != DM_TYPE_FRAGLIMIT);
+        MenuEntry_HideOnCondition(&ME_DUKEMATCH_LIVES, g_redSplitPendingDukeMatchType != DM_TYPE_SURVIVOR);
         break;
 
     case MENU_MAIN_INGAME:
@@ -5609,56 +5637,19 @@ static int32_t Menu_ValidateDukeMatchLevel(int32_t const levelNum)
 
 static void Menu_StartDukeMatchGame(void)
 {
-    int32_t const humanPlayers = clamp<int32_t>(g_redSplitPendingDukeMatchHumanPlayers + 2, 2, 4);
-    int32_t const requestedBots = clamp<int32_t>(g_redSplitPendingDukeMatchBots, 0, 8);
-    int32_t const totalPlayers = clamp<int32_t>(humanPlayers + requestedBots, humanPlayers, MAXPLAYERS);
-    int32_t const botPlayers = totalPlayers - humanPlayers;
+    int32_t const type = clamp<int32_t>(g_redSplitPendingDukeMatchType, 0, 3);
+    int32_t limit = 0;
 
-    g_redSplitDukeMatchMode = 1;
-    g_redSplitDukeMatchHumanPlayers = humanPlayers;
-    g_redSplitDukeMatchBots = botPlayers;
-    g_redSplitDukeMatchType = clamp<int32_t>(g_redSplitPendingDukeMatchType, 0, 3);
+    if (type == DM_TYPE_TIMELIMIT)
+        limit = g_redSplitPendingDukeMatchTimeLimit;
+    else if (type == DM_TYPE_FRAGLIMIT)
+        limit = g_redSplitPendingDukeMatchFragLimit;
+    else if (type == DM_TYPE_SURVIVOR)
+        limit = g_redSplitPendingDukeMatchLives;
 
-    ud.m_volume_number = 0;
-    ud.m_level_number = Menu_ValidateDukeMatchLevel(g_redSplitPendingDukeMatchLevel);
-    ud.m_player_skill = clamp<int32_t>(g_redSplitPendingDukeMatchBotSkill, 0, g_skillCnt > 0 ? g_skillCnt - 1 : 3) + 1;
-    ud.m_coop = 0;
-    ud.m_marker = 1;
-    ud.m_noexits = 1;
-    ud.playerai = botPlayers > 0;
-    ud.m_respawn_monsters = 0;
-    ud.m_monsters_off = ud.monsters_off = 1;
-    ud.m_respawn_items = 1;
-    ud.m_respawn_inventory = 1;
-
-    RedSplit_AssignInputsForPlayerCount(humanPlayers);
-    RedSplit_SetPlayerCount(humanPlayers);
-
-    if (totalPlayers > humanPlayers)
-    {
-        for (int32_t playerNum = humanPlayers; playerNum < totalPlayers; ++playerNum)
-        {
-            G_MaybeAllocPlayer(playerNum);
-            g_player[playerNum].playerquitflag = 1;
-            g_player[playerNum].pcolor = 0;
-            g_player[playerNum].pteam = playerNum & 1;
-            Bsnprintf(g_player[playerNum].user_name, sizeof(g_player[playerNum].user_name), "Duke Bot %d", playerNum - humanPlayers + 1);
-            if (g_player[playerNum].ps != nullptr)
-            {
-                g_player[playerNum].ps->team = g_player[playerNum].pteam;
-                g_player[playerNum].ps->weaponswitch = 3;
-                g_player[playerNum].ps->auto_aim = 0;
-            }
-        }
-
-        ud.multimode = totalPlayers;
-        g_mostConcurrentPlayers = totalPlayers;
-        RedSplit_RebuildConnectChain(totalPlayers);
-        RedSplit_ResetInputQueues();
-    }
-
-    M_ResetReplayCampaignProgress();
-    G_NewGame_EnterLevel();
+    DukeMatch_StartMatch(g_redSplitPendingDukeMatchHumanPlayers + 1, g_redSplitPendingDukeMatchBots,
+                         g_redSplitPendingDukeMatchBotSkill, type, limit,
+                         Menu_ValidateDukeMatchLevel(g_redSplitPendingDukeMatchLevel));
 }
 
 static void Menu_PrepareNewGameFirstLevel(void)
@@ -6199,6 +6190,9 @@ void RedSplit_SetPlayerCount(int32_t const playerCount)
     int32_t const clampedPlayerCount = clamp<int32_t>(playerCount, 1, 4);
     int32_t const inGame = RedSplit_MenuInGame();
 
+    DukeMatch_NoteHumanCount(oldPlayerCount);
+    DukeMatch_BeforeHumanCountChange(oldPlayerCount, clampedPlayerCount);
+
     g_fakeMultiMode = clampedPlayerCount > 1 ? clampedPlayerCount : 0;
     ud.multimode = clampedPlayerCount;
     g_mostConcurrentPlayers = clampedPlayerCount;
@@ -6243,6 +6237,7 @@ void RedSplit_SetPlayerCount(int32_t const playerCount)
 
     RedSplit_ResetInputLatches();
     RedSplit_ResetInputQueues();
+    DukeMatch_AfterHumanCountChange(clampedPlayerCount);
 }
 
 static void RedSplit_TransferDisconnectedPlayerAccess(int32_t const playerNum)
@@ -6265,6 +6260,8 @@ void RedSplit_DisconnectPlayer(int32_t const playerNum)
     int32_t const playerCount = RedSplit_MenuCurrentPlayerCount();
     if (playerNum < 0 || playerNum >= playerCount || (playerNum == 0 && playerCount < 2))
         return;
+
+    DukeMatch_NoteHumanCount(playerCount);
 
     int32_t savedPlayerInput[MAXPLAYERS];
     Bmemcpy(savedPlayerInput, g_redSplitPlayerInput, sizeof(savedPlayerInput));
@@ -6337,6 +6334,7 @@ void RedSplit_DisconnectPlayer(int32_t const playerNum)
     RedSplit_ReconcileRuntimeInputsWithSaved(newPlayerCount);
     RedSplit_ResetInputLatches();
     RedSplit_ResetInputQueues();
+    DukeMatch_AfterHumanCountChange(newPlayerCount);
 }
 
 static void Menu_DoCheat(int32_t cheatID)

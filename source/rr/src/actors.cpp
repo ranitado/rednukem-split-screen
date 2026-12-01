@@ -997,7 +997,7 @@ int A_IncurDamage(int const spriteNum)
 
         int const playerNum = P_GetP(pSprite);
 
-        if (REALITY && g_fakeMultiMode > 1)
+        if (REALITY && RedSplit_LocalMatch())
         {
             if ((unsigned)playerNum >= MAXPLAYERS || g_player[playerNum].ps == nullptr || g_player[playerNum].ps->i != spriteNum
                 || g_player[playerNum].ps->dead_flag != 0 || pSprite->extra <= 0)
@@ -1219,13 +1219,12 @@ ACTOR_STATIC void G_MovePlayers(void)
                 if (G_HaveActor(sprite[spriteNum].picnum))
                     A_Execute(spriteNum, playerNum, otherPlayerDist);
 
-                if (REALITY && g_fakeMultiMode > 1)
+                if (REALITY && RedSplit_LocalMatch())
                 {
-                    int32_t const playerCount = clamp<int32_t>(g_fakeMultiMode, 2, 4);
-
+                    // Every player can stomp any shrunk player, Duke Bots included.
                     if (pPlayer->knee_incs == 0 && pSprite->extra > 0 && pSprite->yrepeat > 32)
                     {
-                        for (int32_t otherPlayer = 0; otherPlayer < playerCount; ++otherPlayer)
+                        for (int32_t TRAVERSE_CONNECT(otherPlayer))
                         {
                             if (otherPlayer == playerNum || g_player[otherPlayer].ps == nullptr)
                                 continue;
@@ -6346,7 +6345,7 @@ DETONATEB:
                         if ((RR && actor[pSprite->owner].picnum != HEAVYHBOMB) || (!RR && pSprite->owner != spriteNum)
                             || ud.respawn_items == 0)
                         {
-                            if (!(REALITY && g_fakeMultiMode > 1) &&
+                            if (!(REALITY && RedSplit_LocalMatch()) &&
                                 (!RR || (pSprite->picnum == HEAVYHBOMB && sprite[pSprite->owner].picnum != APLAYER)) && (RR || pSprite->owner == spriteNum) && (g_gametypeFlags[ud.coop] & GAMETYPE_WEAPSTAY))
                                 goto next_sprite;
                             DELETE_SPRITE_AND_CONTINUE(spriteNum);
