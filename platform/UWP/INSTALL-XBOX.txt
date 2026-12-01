@@ -1,0 +1,58 @@
+Duke Nukem 64 Split-Screen v0.10 for Xbox Series X|S
+====================================================
+
+A homebrew app for Xbox consoles in Developer Mode (not the Microsoft Store).
+
+WHAT YOU NEED
+-------------
+- An Xbox Series X|S in Developer Mode, and a PC on the same network.
+  (Tested on Xbox Series S. Series X and Xbox One have not been tested.)
+- The .msix and .appx files in this ZIP: rednukem-split-screen-v0.10.msix and
+  Microsoft.VCLibs.x64.14.00.appx.
+- Your own Duke Nukem 64 ROM (the Nintendo 64 cartridge):
+    Region:  USA or Europe. The French version is not supported.
+    Format:  .z64, .v64 or .n64, exactly 8 MB (8,388,608 bytes).
+             If it is inside a .zip or .7z, extract it first.
+    Name:    any. Usual names are "Duke Nukem 64 (USA).z64",
+             "Duke Nukem 64 (Europe).z64", "Duke Nukem 64 (U) [!].z64" and
+             "Duke Nukem 64 (E) [!].z64".
+
+INSTALL
+-------
+1. On the Xbox, open Dev Home > Remote Access Settings and tick
+   "Enable Xbox Device Portal". Dev Home shows its address, for example
+   https://192.168.1.20:11443
+2. On the PC, open that address in a browser. At the certificate warning choose
+   Advanced > Continue (the console uses its own certificate).
+3. In "My games & apps" choose Add. Pick rednukem-split-screen-v0.10.msix and
+   choose Next. Pick Microsoft.VCLibs.x64.14.00.appx and choose Start. Wait until
+   it finishes.
+4. On the Xbox, in Dev Home, highlight "Duke Nukem 64 Split-Screen", press the
+   View button (the two squares), choose View details and set App type to Game.
+   Without this the game gets only part of the console's power.
+5. Start the game once from Dev Home. It says the ROM is missing and closes:
+   that creates the folder where the ROM goes.
+6. On the PC, in the Device Portal, open File explorer > LocalAppData >
+   Duke Nukem 64 Split-Screen > LocalState. Under "Upload a file to this
+   directory" pick your ROM and choose Upload.
+7. Start the game. Done.
+
+Instead of steps 5 and 6 you can use a USB drive: copy the ROM into a folder
+named DN64SplitScreen at the top of the drive (E:\DN64SplitScreen\), plug it into
+the Xbox and start the game. It copies the ROM the first time; after that the
+drive is not needed. The ROM is also found at the top of the drive and in the
+usual emulator folders (roms\n64, roms\Nintendo 64, RetroArch\roms\n64).
+
+MUSIC (OPTIONAL)
+----------------
+Duke Nukem 64 has no level music, so the game can play Duke Nukem 3D's. It takes
+it from your own DUKE3D.GRP (any version of Duke Nukem 3D). Upload DUKE3D.GRP to
+the same LocalState folder (step 6), or put it in DN64SplitScreen on the USB
+drive. Turn music on or off in Options > Sound Setup.
+
+UPDATE
+------
+Do steps 2 and 3 with the new .msix. The ROM, settings and saves are kept.
+Do not uninstall first: uninstalling deletes them.
+
+More: https://github.com/ranitado/rednukem-split-screen

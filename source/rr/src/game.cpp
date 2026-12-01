@@ -1723,6 +1723,29 @@ int32_t g_redSplitLookSensitivityY[MAXPLAYERS] = { 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
 int32_t g_redSplitInvertAim[MAXPLAYERS] = {};
 int32_t g_redSplitViewCentering[MAXPLAYERS] = {};
 int32_t g_redSplitAutoRun[MAXPLAYERS] = {};
+int32_t g_redSplitWeaponSwitchSet[MAXPLAYERS] = {};
+
+// The keyboard/mouse player's auto run is the game's own setting (ud.auto_run): P_GetInput
+// reads it and the Auto Run key toggles it. Each controller player, player 1 included,
+// has their own.
+int32_t RedSplit_GetAutoRun(int32_t const playerNum)
+{
+    if ((unsigned)playerNum >= MAXPLAYERS)
+        return 0;
+
+    return g_redSplitPlayerInput[playerNum] == RN_SPLIT_INPUT_KBM ? ud.auto_run : g_redSplitAutoRun[playerNum];
+}
+
+void RedSplit_SetAutoRun(int32_t const playerNum, int32_t const autoRun)
+{
+    if ((unsigned)playerNum >= MAXPLAYERS)
+        return;
+
+    if (g_redSplitPlayerInput[playerNum] == RN_SPLIT_INPUT_KBM)
+        ud.auto_run = autoRun != 0;
+    else
+        g_redSplitAutoRun[playerNum] = autoRun != 0;
+}
 int32_t g_redSplitWeaponWideOffsetX = -39;
 int32_t g_redSplitWeaponPerWeaponWideOffsetX[MAX_WEAPONS] = { -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, 8, -39, -39, -39, -39, -39 };
 int32_t g_redSplitWeaponWideTopOffsetY = 15;
@@ -2207,7 +2230,7 @@ static RedSplitHudTuningParam_t g_redSplitWeaponTuningParams[] = {
 
 void RedSplit_OpenExtraMenu(int32_t const playerNum)
 {
-    if (playerNum <= 0 || playerNum >= MAXPLAYERS)
+    if (playerNum < 0 || playerNum >= MAXPLAYERS)
         return;
 
     g_redSplitExtraMenuPlayer = playerNum;
@@ -2221,7 +2244,7 @@ void RedSplit_OpenExtraMenu(int32_t const playerNum)
 
 void RedSplit_CloseExtraMenuForPlayer(int32_t const playerNum)
 {
-    if (playerNum <= 0 || playerNum >= MAXPLAYERS)
+    if (playerNum < 0 || playerNum >= MAXPLAYERS)
         return;
 
     g_redSplitExtraMenuOpen[playerNum] = 0;
@@ -2248,7 +2271,7 @@ void RedSplit_CloseExtraMenu(void)
 
 int32_t RedSplit_IsExtraMenuOpenForPlayer(int32_t const playerNum)
 {
-    return playerNum > 0 && playerNum < MAXPLAYERS && g_redSplitExtraMenuOpen[playerNum];
+    return playerNum >= 0 && playerNum < MAXPLAYERS && g_redSplitExtraMenuOpen[playerNum];
 }
 
 static void RedSplit_OpenSharedPauseMenu(MenuID_t const menuId, int32_t const playerNum)
@@ -2319,6 +2342,10 @@ static void RedSplit_SetPlayerColor(int32_t const playerNum, int32_t const color
     g_player[playerNum].pcolor = color;
     g_player[playerNum].ps->palookup = color;
 
+    // Player 1's colour is also the game's own setting, the one Player Setup edits and the config saves.
+    if (playerNum == 0)
+        ud.color = color;
+
     if ((unsigned)g_player[playerNum].ps->i < MAXSPRITES && sprite[g_player[playerNum].ps->i].picnum == APLAYER && sprite[g_player[playerNum].ps->i].pal != 1)
         sprite[g_player[playerNum].ps->i].pal = color;
 }
@@ -2346,10 +2373,14 @@ void RedSplit_ChangeExtraMenuOption(int32_t const playerNum, int32_t const direc
             break;
         }
         case 1:
-            g_redSplitAutoRun[playerNum] = !g_redSplitAutoRun[playerNum];
+            RedSplit_SetAutoRun(playerNum, !RedSplit_GetAutoRun(playerNum));
             break;
         case 2:
             g_player[playerNum].ps->weaponswitch ^= 1;
+            if (playerNum == 0)
+                ud.weaponswitch = (ud.weaponswitch & ~(1 | 4)) | (g_player[0].ps->weaponswitch & 1);
+            else
+                g_redSplitWeaponSwitchSet[playerNum] = 1;
             break;
         }
         break;
@@ -3688,7 +3719,7 @@ static void RedSplit_DrawExtraMenuForPlayer(int32_t const playerNum, RedSplitVie
         static char color[32], autorun[32], pickups[32];
         int32_t const colorIndex = RedSplit_CurrentColorIndex(playerNum);
         Bsprintf(color, "Color: %s", RedSplitColorNames[colorIndex]);
-        Bsprintf(autorun, "Auto Run: %s", g_redSplitAutoRun[playerNum] ? "On" : "Off");
+        Bsprintf(autorun, "Auto Run: %s", RedSplit_GetAutoRun(playerNum) ? "On" : "Off");
         Bsprintf(pickups, "Equip pickups: %s", (g_player[playerNum].ps != nullptr && (g_player[playerNum].ps->weaponswitch & 1)) ? "If new" : "Never");
         options[optionCount++] = color;
         options[optionCount++] = autorun;
@@ -3976,14 +4007,16 @@ static void RedSplit_SelectDuke64RomOrExit(void)
 
 #ifdef EDUKE32_UWP
     G_GameExit("Duke Nukem 64 ROM not found.\n\n"
-               "Copy your legally owned Duke Nukem 64 ROM (USA or Europe; .z64, .n64 or .v64, any name) "
-               "to a USB drive: in a folder named DN64SplitScreen, in your N64 ROMs folder (roms\\n64, "
-               "roms\\Nintendo 64...) or at the top of the drive. Then start the game again.\n\n"
-               "You can also upload it to this app's LocalState folder with the Xbox Device Portal file explorer.");
+               "Add your own Duke Nukem 64 ROM (USA or Europe; .z64, .v64 or .n64, 8 MB, any name), "
+               "then start the game again:\n\n"
+               "- On your PC, in the Xbox Device Portal, open File explorer > LocalAppData > "
+               "Duke Nukem 64 Split-Screen > LocalState and upload it there.\n\n"
+               "- Or copy it to a folder named DN64SplitScreen at the top of a USB drive "
+               "(E:\\DN64SplitScreen) and plug the drive into the Xbox.");
 #else
     G_GameExit("Duke Nukem 64 ROM not found.\n\n"
-               "Extract the release ZIP to a new folder and copy your legally owned Duke Nukem 64 ROM file "
-               "(.z64, .n64, or .v64) into that same folder.\n\n"
+               "Extract the release ZIP to a new folder and copy your own Duke Nukem 64 ROM "
+               "(USA or Europe; .z64, .v64 or .n64, 8 MB, any name) into that same folder.\n\n"
                "DUKE3D.GRP is not enough for this mod.");
 #endif
 }
@@ -9296,7 +9329,17 @@ FAKE_F3:
     {
         CONTROL_ClearButton(gamefunc_AutoRun);
         ud.auto_run = 1-ud.auto_run;
-        P_DoQuote(QUOTE_RUN_MODE_OFF+ud.auto_run,g_player[myconnectindex].ps);
+
+        // The key belongs to the keyboard/mouse player, who may not be player 1 in split-screen.
+        int32_t quotePlayer = myconnectindex;
+        if (g_fakeMultiMode >= 2)
+            for (int32_t p = 0; p < ud.multimode && p < MAXPLAYERS; ++p)
+                if (g_redSplitPlayerInput[p] == RN_SPLIT_INPUT_KBM && g_player[p].ps != nullptr)
+                {
+                    quotePlayer = p;
+                    break;
+                }
+        P_DoQuote(QUOTE_RUN_MODE_OFF+ud.auto_run,g_player[quotePlayer].ps);
     }
 
     if (BUTTON(gamefunc_Map))
@@ -10393,7 +10436,10 @@ static void P_SetupMiscInputSettings(void)
 
         ps->aim_mode = ud.mouseaiming;
         ps->auto_aim = ud.config.AutoAim;
-        ps->weaponswitch = ud.weaponswitch;
+
+        // Players 2-4 keep the Equip pickups value they chose in their own menus.
+        if (playerNum == 0 || !g_redSplitWeaponSwitchSet[playerNum])
+            ps->weaponswitch = ud.weaponswitch;
     }
 }
 
@@ -11029,6 +11075,11 @@ int app_main(int argc, char const * const * argv)
     if (DEER)
         ghtrophy_loadbestscores();
 
+    // DN64 starts without auto run. Done once here, not at every MAIN_LOOP_RESTART, so a
+    // value chosen in Player Setup on the title screen survives starting a game.
+    if (REALITY)
+        ud.auto_run = 0;
+
     //    getpackets();
 
 MAIN_LOOP_RESTART:
@@ -11093,8 +11144,6 @@ MAIN_LOOP_RESTART:
 //    G_GameExit(" "); ///
 
 //    ud.auto_run = ud.config.RunMode;
-    if (REALITY)
-        ud.auto_run = 0;
     ud.showweapons = ud.config.ShowOpponentWeapons;
     P_SetupMiscInputSettings();
     g_player[myconnectindex].pteam = ud.team;

@@ -76,6 +76,14 @@ static int32_t g_redSplitPendingDukeMatchType = 0;
 static int32_t g_redSplitPendingDukeMatchLevel = 30;
 static int32_t g_redSplitPauseMenuInputSuppressUntil = 0;
 
+// The game clock starts again at 0 on every new level and loaded game, so a deadline further away
+// than its own length was set before that and has expired.
+static int32_t RedSplit_MenuClockDeadlinePending(int32_t const deadline, int32_t const length)
+{
+    int32_t const remaining = deadline - (int32_t)totalclock;
+    return remaining > 0 && remaining <= length;
+}
+
 static void Menu_PopulateReplayLevelMenu(void);
 static void Menu_DrawReplayLevelDetails(vec2_t const origin);
 static int32_t Menu_MoveReplayLevelSelection(int32_t direction);
@@ -960,6 +968,8 @@ static char const *MEOSN_PLAYER_WEAPSWITCH_PICKUP[] = { "Never", "If new" };
 static MenuOptionSet_t MEOS_PLAYER_WEAPSWITCH_PICKUP = MAKE_MENUOPTIONSET( MEOSN_PLAYER_WEAPSWITCH_PICKUP, NULL, 0x2 );
 static MenuOption_t MEO_PLAYER_WEAPSWITCH_PICKUP = MAKE_MENUOPTION( &MF_Bluefont, &MEOS_PLAYER_WEAPSWITCH_PICKUP, NULL );
 static MenuEntry_t ME_PLAYER_WEAPSWITCH_PICKUP = MAKE_MENUENTRY( "Equip pickups", &MF_Bluefont, &MEF_PlayerNarrowWide, &MEO_PLAYER_WEAPSWITCH_PICKUP, Option );
+static MenuOption_t MEO_PLAYER_AUTORUN = MAKE_MENUOPTION( &MF_Bluefont, &MEOS_OffOn, NULL );
+static MenuEntry_t ME_PLAYER_AUTORUN = MAKE_MENUENTRY( "Auto run", &MF_Bluefont, &MEF_PlayerNarrowWide, &MEO_PLAYER_AUTORUN, Option );
 
 static char const *MEOSN_DemoRec[] = { "Off", "Running", };
 static MenuOptionSet_t MEOS_DemoRec = MAKE_MENUOPTIONSET( MEOSN_DemoRec, NULL, 0x3 );
@@ -1974,6 +1984,8 @@ static MenuEntry_t *MEL_PLAYER[] = {
     &ME_PLAYER_TEAM,
     &ME_Space4_Bluefont,
     &ME_PLAYER_WEAPSWITCH_PICKUP,
+    &ME_Space4_Bluefont,
+    &ME_PLAYER_AUTORUN,
 #ifndef EDUKE32_SIMPLE_MENU
     &ME_Space8_Bluefont,
     &ME_PLAYER_MACROS,
@@ -2954,12 +2966,31 @@ static void RedSplit_ApplyPlayerSetupMenuData(void)
     if (ps != nullptr)
     {
         ps->palookup = g_player[playerNum].pcolor;
-        ps->weaponswitch = (ps->weaponswitch & ~(1 | 4)) | (ud.weaponswitch & 1);
         ps->team = g_player[playerNum].pteam;
+
+        // Only when Equip pickups itself was changed, not the color, team or name.
+        if ((ps->weaponswitch & 1) != (ud.weaponswitch & 1))
+        {
+            ps->weaponswitch = (ps->weaponswitch & ~(1 | 4)) | (ud.weaponswitch & 1);
+            if (playerNum > 0)
+                g_redSplitWeaponSwitchSet[playerNum] = 1;
+        }
 
         if ((unsigned)ps->i < MAXSPRITES && sprite[ps->i].picnum == APLAYER && sprite[ps->i].pal != 1)
             sprite[ps->i].pal = g_player[playerNum].pcolor;
     }
+}
+
+// Player Setup edits players 2-4 through player 1's own settings (ud.color, ud.team,
+// szPlayerName, ud.weaponswitch). When it is left, select player 1 again so those hold
+// player 1's values before anything saves or applies them.
+static void RedSplit_LeavePlayerSetup(void)
+{
+    if (g_currentMenu != MENU_PLAYER)
+        return;
+
+    g_redSplitPlayerSetupPlayer = 0;
+    RedSplit_SyncPlayerSetupMenuData();
 }
 
 static int32_t RedSplit_ControllerSetupPlayer(void)
@@ -5800,7 +5831,9 @@ static int32_t RedSplit_LastMenuPadInputSource(void)
     if (s_redSplitLastMenuPad < 0)
         return RN_SPLIT_INPUT_NONE;
 
-    if ((int32_t)(totalclock - s_redSplitLastMenuPadClock) > TICRATE * 4)
+    // A negative age means the game clock was reset since that press (new level or loaded game).
+    int32_t const lastMenuPadAge = (int32_t)totalclock - s_redSplitLastMenuPadClock;
+    if (lastMenuPadAge < 0 || lastMenuPadAge > TICRATE * 4)
         return RN_SPLIT_INPUT_NONE;
 
     int32_t const inputSource = RedSplit_MenuPadToInputSource(s_redSplitLastMenuPad);
@@ -6213,9 +6246,14 @@ void RedSplit_SetPlayerCount(int32_t const playerCount)
     {
         G_MaybeAllocPlayer(playerNum);
         g_player[playerNum].playerquitflag = 1;
-        if (g_player[playerNum].ps != nullptr)
+        // Extra players default to equipping new weapons, unless they chose otherwise.
+        if (g_player[playerNum].ps != nullptr && !g_redSplitWeaponSwitchSet[playerNum])
             g_player[playerNum].ps->weaponswitch |= 1;
     }
+
+    // A slot that is no longer used forgets its player's own Equip pickups choice.
+    for (int32_t playerNum = clampedPlayerCount; playerNum < MAXPLAYERS; ++playerNum)
+        g_redSplitWeaponSwitchSet[playerNum] = 0;
 
     RedSplit_RebuildConnectChain(clampedPlayerCount);
     RedSplit_ReconcileRuntimeInputsWithSaved(clampedPlayerCount);
@@ -6333,6 +6371,14 @@ void RedSplit_DisconnectPlayer(int32_t const playerNum)
         g_redSplitSavedPlayerInputManual[playerNum] = g_redSplitSavedPlayerInputManual[lastPlayer];
         g_redSplitSavedPlayerInput[lastPlayer] = configuredInput;
         g_redSplitSavedPlayerInputManual[lastPlayer] = configuredManual;
+
+        // Settings kept per slot move with the player too.
+        swap(&g_redSplitAutoRun[playerNum], &g_redSplitAutoRun[lastPlayer]);
+        swap(&g_redSplitWeaponSwitchSet[playerNum], &g_redSplitWeaponSwitchSet[lastPlayer]);
+        swap(&g_redSplitLookSensitivityX[playerNum], &g_redSplitLookSensitivityX[lastPlayer]);
+        swap(&g_redSplitLookSensitivityY[playerNum], &g_redSplitLookSensitivityY[lastPlayer]);
+        swap(&g_redSplitInvertAim[playerNum], &g_redSplitInvertAim[lastPlayer]);
+        swap(&g_redSplitViewCentering[playerNum], &g_redSplitViewCentering[lastPlayer]);
     }
     RedSplit_ReconcileRuntimeInputsWithSaved(newPlayerCount);
     RedSplit_ResetInputLatches();
@@ -6777,6 +6823,8 @@ static int32_t Menu_EntryOptionModify(MenuEntry_t *entry, int32_t newOption)
 #endif
     else if (entry == &ME_GAMESETUP_FRIENDLYFIRE)
         ud.ffire = newOption;
+    else if (entry == &ME_PLAYER_AUTORUN)
+        RedSplit_SetAutoRun(RedSplit_PlayerSetupPlayer(), newOption);
     else if (entry == &ME_GAMESETUP_WEAPSWITCH_PICKUP || entry == &ME_PLAYER_WEAPSWITCH_PICKUP)
     {
         ud.weaponswitch &= ~(1|4);
@@ -8070,7 +8118,9 @@ static int32_t Menu_FindOptionBinarySearch(MenuOption_t *object, int32_t query, 
 
 static int32_t Menu_EntryOptionSource(MenuEntry_t *entry, int32_t currentValue)
 {
-    if (entry == &ME_GAMESETUP_WEAPSWITCH_PICKUP)
+    if (entry == &ME_PLAYER_AUTORUN)
+        return RedSplit_GetAutoRun(RedSplit_PlayerSetupPlayer());
+    else if (entry == &ME_GAMESETUP_WEAPSWITCH_PICKUP)
         return (ud.weaponswitch & 1) ? ((ud.weaponswitch & 4) ? 2 : 1) : 0;
     else if (entry == &ME_PLAYER_WEAPSWITCH_PICKUP)
     {
@@ -8920,6 +8970,9 @@ int Menu_Change(MenuID_t cm)
 {
     Menu_t * beginMenu = m_currentMenu;
 
+    if (cm != MENU_PLAYER && cm != MENU_MACROS)
+        RedSplit_LeavePlayerSetup();
+
     if (cm == MENU_PREVIOUS)
     {
         m_currentMenu = m_previousMenu;
@@ -9161,6 +9214,8 @@ void Menu_Open(uint8_t playerID)
 
 void Menu_Close(uint8_t playerID)
 {
+    RedSplit_LeavePlayerSetup();
+
     if (REALITY)
     {
         g_redSplitPauseMenuInputSuppressUntil = 0;
@@ -11252,7 +11307,7 @@ static void Menu_RunInput(Menu_t *cm)
 
     if (REALITY && g_redSplitPauseMenuInputSuppressUntil > 0)
     {
-        if ((int32_t)(g_redSplitPauseMenuInputSuppressUntil - (int32_t)totalclock) > 0)
+        if (RedSplit_MenuClockDeadlinePending(g_redSplitPauseMenuInputSuppressUntil, TICRATE))
             goto process_input;
 
         g_redSplitPauseMenuInputSuppressUntil = 0;
@@ -12068,7 +12123,7 @@ void M_DisplayMenus(void)
     int32_t mousestatus = mouseReadAbs(&m_mousepos, &g_mouseAbs);
 #if !defined EDUKE32_TOUCH_DEVICES
     int32_t const mouseStartupIgnore = mousestatus
-        && (int32_t)(m_redSplitMouseStartupIgnoreUntil - (int32_t)totalclock) > 0;
+        && RedSplit_MenuClockDeadlinePending(m_redSplitMouseStartupIgnoreUntil, RED_SPLIT_MOUSE_STARTUP_IGNORE_TICS);
 
     if (mouseStartupIgnore)
     {

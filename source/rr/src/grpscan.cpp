@@ -474,7 +474,7 @@ int DN64_IsRom(int32_t const fh)
         return 0;
 
     return (!memcmp(title, "DUKE NUKEM", 10) && (country[1] == 'E' || country[1] == 'P'))
-        || (!memcmp(title, "UDEKN KUME", 10) && (country[2] == 'E' || country[0] == 'P'))
+        || (!memcmp(title, "UDEKN KUME", 10) && (country[2] == 'E' || country[2] == 'P'))
         || (!memcmp(title, "EKUDKUN ", 8) && (country[0] == 'E' || country[0] == 'P'));
 }
 
