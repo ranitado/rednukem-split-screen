@@ -46,6 +46,10 @@ droidinput_t droidinput;
 #define MENU_HEIGHT_CENTER  100
 
 #define REDNUKEM_SPLITSCREEN_VERSION "v0.10"
+// Raise by one for every published Windows build, also when only the files of an existing
+// release are replaced, and put the same number in the GitHub release title as "(build N)".
+// The update check offers a release of the same version when its build number is higher.
+#define REDNUKEM_SPLITSCREEN_BUILD 8
 
 int32_t g_skillSoundVoice = -1;
 
@@ -122,6 +126,7 @@ enum RednukemUpdateInstallMode_t
 
 static char g_redUpdateStatus[128] = "";
 static char g_redUpdateLatestVersion[64] = "";
+static int32_t g_redUpdateLatestBuild = 0;
 static char g_redUpdateDownloadUrl[1024] = "";
 static char g_redUpdateInstallLabel[128] = "";
 static HANDLE g_redUpdateCheckThread = nullptr;
@@ -136,9 +141,24 @@ static char const *Menu_RednukemDisplayVersion(char const * const version)
     return (version[0] == 'v' || version[0] == 'V') ? version + 1 : version;
 }
 
+// "v0.10 build 9", or just the tag when the release title has no build number.
+static char const *Menu_RednukemLatestReleaseName(void)
+{
+    static char name[96];
+
+    if (g_redUpdateLatestBuild > 0)
+        Bsnprintf(name, sizeof(name), "%s build %d", g_redUpdateLatestVersion, g_redUpdateLatestBuild);
+    else
+        Bstrncpyz(name, g_redUpdateLatestVersion, sizeof(name));
+
+    return name;
+}
+
 static char const *Menu_RednukemInstallUpdateLabel(void)
 {
-    char const * const version = g_redUpdateLatestVersion[0] != '\0' ? Menu_RednukemDisplayVersion(g_redUpdateLatestVersion) : nullptr;
+    // The status line under the entry names the build, so the entry only adds a different version.
+    char const * const version = (g_redUpdateLatestVersion[0] != '\0' && Bstrcmp(g_redUpdateLatestVersion, REDNUKEM_SPLITSCREEN_VERSION) != 0)
+        ? Menu_RednukemDisplayVersion(g_redUpdateLatestVersion) : nullptr;
 
     if (g_redUpdateDownloadThread != nullptr)
     {
@@ -5379,6 +5399,77 @@ static int32_t Menu_ExtractJsonStringValue(char const * const json, char const *
     return out[0] != '\0';
 }
 
+// Like Menu_ExtractJsonStringValue, but only matches a key of the outermost object, so a
+// "name" inside "author" or "assets" is never taken for the release's own "name".
+static int32_t Menu_ExtractJsonTopLevelString(char const * const json, char const * const key, char * const out, size_t const outSize)
+{
+    size_t const keyLength = Bstrlen(key);
+    int32_t depth = 0;
+
+    for (char const *p = json; *p != '\0'; ++p)
+    {
+        if (*p == '{' || *p == '[')
+            ++depth;
+        else if (*p == '}' || *p == ']')
+            --depth;
+        else if (*p == '"')
+        {
+            char const * const start = p + 1;
+
+            for (++p; *p != '\0' && *p != '"'; ++p)
+                if (*p == '\\' && p[1] != '\0')
+                    ++p;
+
+            if (*p == '\0')
+                return 0;
+
+            if (depth != 1 || (size_t)(p - start) != keyLength || Bstrncmp(start, key, keyLength) != 0)
+                continue;
+
+            char const *after = p + 1;
+            while (*after == ' ' || *after == '\t' || *after == '\r' || *after == '\n')
+                ++after;
+
+            if (*after == ':')
+                return Menu_ExtractJsonStringValue(start - 1, key, out, outSize);
+        }
+    }
+
+    return 0;
+}
+
+// The N of "build N" in a release title such as "Rednukem Split-Screen v0.10 (build 9)"; 0 if none.
+static int32_t Menu_ParseReleaseBuild(char const * const title)
+{
+    for (char const *p = title; *p != '\0'; ++p)
+    {
+        if (Bstrncasecmp(p, "build", 5) != 0)
+            continue;
+
+        char const *number = p + 5;
+        while (*number == ' ' || *number == '#')
+            ++number;
+
+        if (*number >= '0' && *number <= '9')
+            return Batol(number);
+    }
+
+    return 0;
+}
+
+// A higher version is newer. The same version is newer only when its build number is higher;
+// a release whose title has no build number (0) never counts as newer than the same version.
+static int32_t Menu_IsUpdateNewer(char const * const latestVersion, int32_t const latestBuild, char const * const currentVersion, int32_t const currentBuild)
+{
+    if (Menu_IsVersionNewer(latestVersion, currentVersion))
+        return 1;
+
+    if (Menu_IsVersionNewer(currentVersion, latestVersion))
+        return 0;
+
+    return latestBuild > currentBuild;
+}
+
 static int32_t Menu_ExtractReleaseZipUrl(char const * const json, char * const out, size_t const outSize)
 {
     char const *search = json;
@@ -5422,8 +5513,11 @@ static DWORD WINAPI Menu_CheckRednukemUpdateThread(void *)
 
     if (ok)
     {
+        char releaseTitle[256];
         Bstrncpyz(g_redUpdateLatestVersion, latestVersion, sizeof(g_redUpdateLatestVersion));
         Bstrncpyz(g_redUpdateDownloadUrl, downloadUrl, sizeof(g_redUpdateDownloadUrl));
+        g_redUpdateLatestBuild = Menu_ExtractJsonTopLevelString(json, "name", releaseTitle, sizeof(releaseTitle))
+            ? Menu_ParseReleaseBuild(releaseTitle) : 0;
     }
 
     InterlockedExchange(&g_redUpdateCheckResult, ok ? 1 : -1);
@@ -5458,7 +5552,7 @@ static int32_t Menu_LaunchRednukemUpdater(char const * const zipPath)
     Menu_WindowsCommandLineQuote(rootQuoted, sizeof(rootQuoted), rootPath);
     Menu_WindowsCommandLineQuote(exeQuoted, sizeof(exeQuoted), exePath);
     Menu_WindowsCommandLineQuote(zipQuoted, sizeof(zipQuoted), zipPath);
-    Menu_WindowsCommandLineQuote(versionQuoted, sizeof(versionQuoted), g_redUpdateLatestVersion[0] != '\0' ? g_redUpdateLatestVersion : "latest version");
+    Menu_WindowsCommandLineQuote(versionQuoted, sizeof(versionQuoted), g_redUpdateLatestVersion[0] != '\0' ? Menu_RednukemLatestReleaseName() : "latest version");
 
     char commandLine[BMAX_PATH * 6];
     Bsnprintf(commandLine, sizeof(commandLine), "%s -rednukem-split-screen-updater %lu %s %s %s %s",
@@ -5498,7 +5592,7 @@ static void Menu_UpdateRednukemUpdateCheck(void)
             return;
         }
 
-        Bsnprintf(g_redUpdateStatus, sizeof(g_redUpdateStatus), "Installing %s...", g_redUpdateLatestVersion);
+        Bsnprintf(g_redUpdateStatus, sizeof(g_redUpdateStatus), "Installing %s...", Menu_RednukemLatestReleaseName());
         if (!Menu_LaunchRednukemUpdater(g_redUpdateDownloadZipPath))
         {
             remove(g_redUpdateDownloadZipPath);
@@ -5528,14 +5622,14 @@ static void Menu_UpdateRednukemUpdateCheck(void)
         return;
     }
 
-    if (!Menu_IsVersionNewer(g_redUpdateLatestVersion, REDNUKEM_SPLITSCREEN_VERSION))
+    if (!Menu_IsUpdateNewer(g_redUpdateLatestVersion, g_redUpdateLatestBuild, REDNUKEM_SPLITSCREEN_VERSION, REDNUKEM_SPLITSCREEN_BUILD))
     {
-        Bsnprintf(g_redUpdateStatus, sizeof(g_redUpdateStatus), "No new updates  Latest: %s", g_redUpdateLatestVersion);
+        Bsnprintf(g_redUpdateStatus, sizeof(g_redUpdateStatus), "No new updates  Latest: %s", Menu_RednukemLatestReleaseName());
         g_redUpdateInstallAvailable = RED_UPDATE_INSTALL_REINSTALL_LATEST;
         return;
     }
 
-    Bsnprintf(g_redUpdateStatus, sizeof(g_redUpdateStatus), "Update found: %s", g_redUpdateLatestVersion);
+    Bsnprintf(g_redUpdateStatus, sizeof(g_redUpdateStatus), "Update found: %s", Menu_RednukemLatestReleaseName());
     g_redUpdateInstallAvailable = RED_UPDATE_INSTALL_NEW_VERSION;
 }
 
@@ -5549,6 +5643,7 @@ static void Menu_StartRednukemUpdateCheck(void)
 
     g_redUpdateInstallAvailable = RED_UPDATE_INSTALL_NONE;
     g_redUpdateLatestVersion[0] = '\0';
+    g_redUpdateLatestBuild = 0;
     g_redUpdateDownloadUrl[0] = '\0';
     InterlockedExchange(&g_redUpdateCheckResult, 0);
     Bstrncpyz(g_redUpdateStatus, "Searching...", sizeof(g_redUpdateStatus));
@@ -5562,7 +5657,7 @@ static void Menu_InstallRednukemUpdate(void)
 {
     if (g_redUpdateDownloadThread != nullptr)
     {
-        Bsnprintf(g_redUpdateStatus, sizeof(g_redUpdateStatus), "Downloading %s...", g_redUpdateLatestVersion);
+        Bsnprintf(g_redUpdateStatus, sizeof(g_redUpdateStatus), "Downloading %s...", Menu_RednukemLatestReleaseName());
         return;
     }
 
@@ -5597,7 +5692,7 @@ static void Menu_InstallRednukemUpdate(void)
         return;
     }
 
-    Bsnprintf(g_redUpdateStatus, sizeof(g_redUpdateStatus), "Downloading %s...", g_redUpdateLatestVersion);
+    Bsnprintf(g_redUpdateStatus, sizeof(g_redUpdateStatus), "Downloading %s...", Menu_RednukemLatestReleaseName());
 }
 #endif
 
@@ -9455,7 +9550,7 @@ static void Menu_PostDraw(MenuID_t cm, const vec2_t origin)
 
     if (statusText[0] == '\0')
     {
-        Bsnprintf(text, sizeof(text), "Version %s", Menu_RednukemDisplayVersion(REDNUKEM_SPLITSCREEN_VERSION));
+        Bsnprintf(text, sizeof(text), "Version %s build %d", Menu_RednukemDisplayVersion(REDNUKEM_SPLITSCREEN_VERSION), REDNUKEM_SPLITSCREEN_BUILD);
         statusText = text;
     }
 

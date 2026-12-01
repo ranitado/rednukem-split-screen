@@ -19,6 +19,7 @@
 * Fixes an old frame flashing between the startup logos and the main menu.
 * Fixes the title music loading its instrument samples from the audio thread, which could cause glitches.
 * Simplifies the loading screen to the level name, without the texture counter.
+* Windows: "Check updates" in Game Setup now also finds a newer build of the same version. Game Setup shows the build number, for example "Version 0.10 build 8".
 
 ## v0.9
 
