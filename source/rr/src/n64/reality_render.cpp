@@ -551,9 +551,75 @@ bool RT_TileLoad(int16_t tilenum)
     return true;
 }
 
+// Player colors (Player Setup > Color). As in Duke Nukem 3D, a player's color only changes the
+// color of Duke's trousers. The Duke 3D palette numbers used for player colors can't do that here:
+// sprites are drawn with the 16 colors stored in each of their tiles. So a colored player's
+// sprite gets textures of its own, in which the blue denim colors of the tile are replaced with
+// the player's color, keeping their brightness. Everything else in the sprite is left alone.
+struct rt_playercolor_t
+{
+    uint8_t pal, r, g, b;  // r, g, b: the color of a mid-tone denim pixel
+};
+
+static rt_playercolor_t const rt_playercolors[] = {
+    { 9,   70, 100, 220 }, // Blue
+    { 10, 190,  40,  40 }, // Red
+    { 11,  50, 170,  50 }, // Green
+    { 12, 150, 150, 150 }, // Gray
+    { 13,  70,  70,  70 }, // Dark gray
+    { 14,  30, 105,  30 }, // Dark green
+    { 15, 135,  85,  45 }, // Brown
+    { 16,  35,  45, 125 }, // Dark blue
+    { 21, 240,  50,  50 }, // Bright red
+    { 23, 225, 200,  40 }, // Yellow
+};
+
+// Player sprite textures are cached under these palette numbers, one per color, so they can't
+// mix with the real palette numbers some N64 tiles are drawn with (1 to 9).
+#define RT_PLAYERCOLOR_TEXPAL 240
+
+static rt_playercolor_t const *RT_PlayerColorForTexPal(int const texPal)
+{
+    unsigned const index = texPal - RT_PLAYERCOLOR_TEXPAL;
+    return index < ARRAY_SIZE(rt_playercolors) ? &rt_playercolors[index] : nullptr;
+}
+
+// The texture palette number for a sprite about to be drawn: its player color's, or 0.
+static int RT_SpriteTexPal(tspritetype const *tspr)
+{
+    int const spriteNum = tspr->owner;
+    if ((unsigned)spriteNum >= MAXSPRITES || sprite[spriteNum].picnum != APLAYER)
+        return 0;
+
+    for (unsigned i = 0; i < ARRAY_SIZE(rt_playercolors); i++)
+        if (rt_playercolors[i].pal == tspr->pal)
+            return RT_PLAYERCOLOR_TEXPAL + i;
+
+    return 0;
+}
+
+// Recolors one texel of a player sprite if it is one of the denim blues of Duke's trousers.
+static void RT_RemapPlayerColor(coltype *texel, rt_playercolor_t const *color)
+{
+    int const r = texel->r, g = texel->g, b = texel->b;
+    if (texel->a == 0 || b < 28 || b < max(r, g) + 14)
+        return;
+
+    // 93 is the average of r, g and b in a mid-tone denim pixel.
+    int const level = r + g + b;
+    texel->r = min(color->r * level / (93 * 3), 255);
+    texel->g = min(color->g * level / (93 * 3), 255);
+    texel->b = min(color->b * level / (93 * 3), 255);
+}
+
 #ifdef USE_OPENGL
 void rt_gloadtile_n64(int32_t dapic, int32_t dapal, int32_t tintpalnum, int32_t dashade, int32_t dameth, pthtyp *pth, int32_t doalloc)
 {
+    // Player sprites are fetched with their color's texture palette number (see RT_SpriteTexPal).
+    rt_playercolor_t const *const playerColor = RT_PlayerColorForTexPal(dapal);
+    if ((unsigned)dapal >= RT_PALNUM)
+        dapal = 0;
+
     int tileid = rt_tilemap[dapic];
     static int32_t fullbrightloadingpass = 0;
     vec2_16_t const & tsizart = tilesiz[dapic];
@@ -669,6 +735,9 @@ void rt_gloadtile_n64(int32_t dapic, int32_t dapal, int32_t tintpalnum, int32_t 
                     }
                     else
                         wpptr->a = 255;
+
+                    if (playerColor != nullptr)
+                        RT_RemapPlayerColor(wpptr, playerColor);
                 }
 
 #if 0
@@ -1392,6 +1461,20 @@ void RT_SetTexture(int tilenum, int explosion = 0)
 
     RT_SetTexClamp(clamp);
 #endif
+}
+
+void RT_CalculateShade(int x, int y, int z, int shade);
+
+// Palette number to fetch the texture of the sprite being drawn with (see RT_SpriteTexPal).
+static int rt_spritetexpal;
+
+// Sets rt_globalpal, the shade and rt_spritetexpal for a sprite about to be drawn. A player's
+// color palette number is not used for shading: the color is in the texture instead.
+static void RT_SetSpriteShade(tspritetype const *tspr)
+{
+    rt_spritetexpal = RT_SpriteTexPal(tspr);
+    rt_globalpal = rt_spritetexpal ? 0 : tspr->pal;
+    RT_CalculateShade(tspr->x/2, tspr->y/2, tspr->z/2, tspr->shade);
 }
 
 void RT_CalculateShade(int x, int y, int z, int shade)
@@ -2166,8 +2249,7 @@ void RT_DrawSpriteFlat(int spritenum, int sectnum, int distance)
 {
 #ifdef USE_OPENGL
     rt_lastpicnum = 0;
-    rt_globalpal = rt_tspriteptr->pal;
-    RT_CalculateShade(rt_tspriteptr->x/2, rt_tspriteptr->y/2,rt_tspriteptr->z/2, rt_tspriteptr->shade);
+    RT_SetSpriteShade(rt_tspriteptr);
     int xoff = picanm[rt_tspritepicnum].xofs;
     int yoff = picanm[rt_tspritepicnum].yofs;
     int v20 = (tilesiz[rt_tspritepicnum].x * rt_tspriteptr->xrepeat) / 16;
@@ -2312,7 +2394,7 @@ void RT_DrawSpriteFlat(int spritenum, int sectnum, int distance)
     int method = DAMETH_CLAMPED | DAMETH_N64 | (rt_fxtile ? DAMETH_N64_INTENSIVITY : 0);
     if (faketile[rt_tspritepicnum>>3]&pow2char[rt_tspritepicnum&7])
         method = DAMETH_CLAMPED;
-    pthtyp *pth = texcache_fetch(rt_tspritepicnum, 0, 0, method);
+    pthtyp *pth = texcache_fetch(rt_tspritepicnum, (method & DAMETH_N64) ? rt_spritetexpal : 0, 0, method);
 
     if (!pth)
         return;
@@ -2375,9 +2457,7 @@ void RT_DrawSpriteFloor(void)
             alpha = 192;
     }
 
-    rt_globalpal = rt_tspriteptr->pal;
-
-    RT_CalculateShade(rt_tspriteptr->x/2, rt_tspriteptr->y/2,rt_tspriteptr->z/2, rt_tspriteptr->shade);
+    RT_SetSpriteShade(rt_tspriteptr);
 
     int sx = (tilesiz[rt_tspritepicnum].x * rt_tspriteptr->xrepeat) / 16;
     int sy = (tilesiz[rt_tspritepicnum].y * rt_tspriteptr->yrepeat) / 16;
@@ -2408,7 +2488,7 @@ void RT_DrawSpriteFloor(void)
     int method = DAMETH_CLAMPED | DAMETH_N64 | (rt_fxtile ? DAMETH_N64_INTENSIVITY : 0);
     if (faketile[rt_tspritepicnum>>3]&pow2char[rt_tspritepicnum&7])
         method = DAMETH_CLAMPED;
-    pthtyp *pth = texcache_fetch(rt_tspritepicnum, 0, 0, method);
+    pthtyp *pth = texcache_fetch(rt_tspritepicnum, (method & DAMETH_N64) ? rt_spritetexpal : 0, 0, method);
 
     if (!pth)
         return;

@@ -2217,7 +2217,8 @@ static int32_t RedSplit_HandleExtraMenuPressed(int32_t const playerNum, uint32_t
         Menu_SuppressMouseHoverFromGamepad();
     }
 
-    if (playerNum <= 0)
+    // Player 1 gets the simplified menu only in split-screen; alone, START opens the pause menu.
+    if (playerNum < 0 || (playerNum == 0 && (g_fakeMultiMode < 2 || ud.multimode < 2)))
         return 0;
 
     if (RedSplit_SharedPauseMenuActive())
@@ -2291,14 +2292,8 @@ int32_t RedSplit_PollExtraMenuInputs(void)
             uint32_t const menuPressed = menuBits & ~s_redSplitPrevMenuBits[0];
             s_redSplitPrevMenuBits[0] = menuBits;
 
-            if (menuPressed & BIT(RN_PAD_START))
-            {
-                CONTROL_LastSeenInput = LastSeenInput::Joystick;
-                Menu_SuppressMouseHoverFromGamepad();
-                RedSplit_OpenPauseMenuFromExtra(0);
-                I_EscapeTriggerClear();
+            if (menuPressed != 0 && RedSplit_HandleExtraMenuPressed(0, menuPressed))
                 return 1;
-            }
         }
     }
 
@@ -2352,21 +2347,12 @@ static void RedSplit_BuildGamepadInput(int32_t playerNum, int32_t padIndex, inpu
     s_redSplitPrevMenuBits[playerNum] = menuBits;
     s_redSplitPrevGameplayBits[playerNum] = menuBits;
 
-    if (playerNum == 0 && g_fakeMultiMode >= 2 && (menuPressed & BIT(RN_PAD_START)))
-    {
-        CONTROL_LastSeenInput = LastSeenInput::Joystick;
-        Menu_SuppressMouseHoverFromGamepad();
-        RedSplit_OpenPauseMenuFromExtra(0);
-        I_EscapeTriggerClear();
-        return;
-    }
-
     if (!RedSplit_SharedPauseMenuActive() && RedSplit_HandleExtraMenuPressed(playerNum, menuPressed))
         return;
 
     int32_t const runHeld = state.axes[GAMEPAD_AXIS_TRIGGERLEFT] > 16000;
     int32_t const fireHeld = state.axes[GAMEPAD_AXIS_TRIGGERRIGHT] > 8000;
-    int32_t const autoRun = g_redSplitAutoRun[playerNum];
+    int32_t const autoRun = RedSplit_GetAutoRun(playerNum);
     int32_t const playerRunning = (ud.runkey_mode) ? (runHeld | autoRun) : (autoRun ^ runHeld);
     int32_t const keyMove = playerRunning ? (REDSPLIT_NORMALKEYMOVE << 1) : REDSPLIT_WALKKEYMOVE;
 

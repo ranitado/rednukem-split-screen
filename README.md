@@ -12,55 +12,73 @@ Current release: `v0.10`
 * Per-player simplified in-game setup menus for extra players.
 * Split-screen HUD, weapon positioning, and audio/input work in progress.
 * Optional level music, taken from your own Duke Nukem 3D data (see [Music](#music-optional)).
-* Runs on Xbox Series X|S in Developer Mode, with up to 4 controllers.
+* Runs on Xbox Series X|S in Developer Mode, with up to 4 controllers (tested on Xbox Series S).
 * In-game update check in `Game Setup` (Windows).
+
+## The ROM you need
+
+The mod needs your own Duke Nukem 64 ROM (a dump of the Nintendo 64 cartridge). It is not included.
+
+* **Region:** USA or Europe. The French version is not supported.
+* **Format:** `.z64`, `.v64` or `.n64`, exactly 8 MB (8,388,608 bytes). If it is inside a `.zip` or
+  `.7z`, extract it first.
+* **Name:** any. Usual names are `Duke Nukem 64 (USA).z64`, `Duke Nukem 64 (Europe).z64`,
+  `Duke Nukem 64 (U) [!].z64` and `Duke Nukem 64 (E) [!].z64`.
 
 ## Installing on Windows
 
 1. Extract `rednukem-split-screen-v0.10-windows-x64.zip` to a new folder.
-2. Copy your legally owned Duke Nukem 64 ROM (`.z64`, `.n64`, or `.v64`) into the same folder.
+2. Copy your ROM into that folder.
 3. Run `rednukem-split-screen.exe`.
 
 ## Installing on Xbox Series X|S (Developer Mode)
 
-You need an Xbox in Developer Mode (Dev Home) and a PC on the same network.
+You need an Xbox in Developer Mode and a PC on the same network. The same steps are in
+`INSTALL-XBOX.txt` inside the Xbox ZIP.
 
-1. Download `rednukem-split-screen-v0.10-xbox.zip` and extract it on the PC. It holds the app
-   (`rednukem-split-screen-v0.10.msix`) and the C++ runtime it needs (`Microsoft.VCLibs.x64.14.00.appx`).
-2. On the Xbox, open **Dev Home**, turn on **Remote Access** (Device Portal) and note the address
-   it shows, for example `https://192.168.1.20:11443`.
-3. Open that address in a browser on the PC (accept the certificate warning). Under
-   **My games & apps** choose **Add**, pick the `.msix`, choose **Next**, add
-   `Microsoft.VCLibs.x64.14.00.appx` as a dependency and choose **Start**.
-4. In Dev Home, select **Duke Nukem 64 Split-Screen**, open **View details** and set
-   **App type** to **Game** (it then gets the console's full graphics power).
-5. Give it your ROM, in either of these ways:
-   * **USB drive:** copy the ROM (USA or Europe, any file name) to a USB drive, into a folder
-     named `DN64SplitScreen`, into the folder where you keep your N64 ROMs (`roms\n64`,
-     `roms\Nintendo 64`, ...) or at the top of the drive. Plug the drive into the Xbox and start
-     the game: it copies the ROM into its own storage the first time, so the drive isn't needed
-     afterwards.
-   * **Device Portal:** start the game once (it will say the ROM is missing), then in the Device
-     Portal open **File explorer** → **LocalAppData** → `Ranitado.RednukemSplitScreen_...` →
-     **LocalState** and upload the ROM there.
+1. Download `rednukem-split-screen-v0.10-xbox.zip` and extract it on the PC. It has the game
+   (`rednukem-split-screen-v0.10.msix`), a runtime the game needs (`Microsoft.VCLibs.x64.14.00.appx`)
+   and these steps (`INSTALL-XBOX.txt`).
+2. On the Xbox, open **Dev Home** → **Remote Access Settings** and tick **Enable Xbox Device
+   Portal**. Dev Home shows its address, for example `https://192.168.1.20:11443`.
+3. On the PC, open that address in a browser. At the certificate warning choose **Advanced** →
+   **Continue** (the console uses its own certificate).
+4. In **My games & apps** choose **Add**. Pick the `.msix` and choose **Next**. Pick
+   `Microsoft.VCLibs.x64.14.00.appx` and choose **Start**. Wait until it finishes.
+5. On the Xbox, in Dev Home, highlight **Duke Nukem 64 Split-Screen**, press the **View** button
+   (the two squares), choose **View details** and set **App type** to **Game**. Without this the
+   game gets only part of the console's power.
+6. Start the game once from Dev Home. It says the ROM is missing and closes: that creates the
+   folder where the ROM goes.
+7. On the PC, in the Device Portal, open **File explorer** → **LocalAppData** → **Duke Nukem 64
+   Split-Screen** → **LocalState**. Under **Upload a file to this directory** pick your ROM and
+   choose **Upload**.
+8. Start the game.
 
-To update, install the new `.msix` the same way. Settings, saves and the ROM are kept.
+**With a USB drive instead of steps 6 and 7:** copy the ROM into a folder named `DN64SplitScreen`
+at the top of the drive (`E:\DN64SplitScreen\`), plug the drive into the Xbox and start the game.
+It copies the ROM the first time; after that the drive is not needed. The ROM is also found at
+the top of the drive and in the usual emulator folders (`roms\n64`, `roms\Nintendo 64`,
+`RetroArch\roms\n64`).
+
+**Updating:** do steps 3 and 4 with the new `.msix`. The ROM, settings and saves are kept. Don't
+uninstall first: uninstalling deletes them.
 
 ### Music (optional)
 
-Duke Nukem 64 has no level music, so the mod plays Duke Nukem 3D's music tracks instead. They
-come from your own copy of Duke Nukem 3D: when the game finds a `DUKE3D.GRP` (any version; the
-free shareware one only has some of the tracks), it copies the tracks it needs into a `music`
-folder. Put `DUKE3D.GRP`:
+Duke Nukem 64 has no level music, so the mod can play Duke Nukem 3D's. It takes the tracks from
+your own `DUKE3D.GRP` (any version of Duke Nukem 3D; the free shareware one only has some of them)
+and copies them into a `music` folder. Put `DUKE3D.GRP`:
 
-* on Windows, in the game folder;
-* on Xbox, in the `DN64SplitScreen` folder of a USB drive, in the `DukeSplitScreen` folder used by
-  [EDuke32 Split-Screen](https://github.com/ranitado/eduke32-split-screen) for Xbox, or in
-  `LocalState` with the Device Portal.
+* **Windows:** in the game folder.
+* **Xbox:** upload it to the same **LocalState** folder as the ROM (step 7), or put it in
+  `DN64SplitScreen` on the USB drive. A `DUKE3D.GRP` in the `DukeSplitScreen` folder used by
+  [EDuke32 Split-Screen](https://github.com/ranitado/eduke32-split-screen) for Xbox is found too.
 
-Music can be switched on and off in **Options → Sound Setup**, where the MIDI driver can also be
-changed. OGG files with the same names (`stalker.ogg`, ...) in the `music` folder are used instead
-of the MIDI tracks.
+Turn music on or off in **Options → Sound Setup** (the MIDI driver is in its **Device
+configuration**). OGG
+files with the same names (`stalker.ogg`, ...) in the `music` folder are used instead of the MIDI
+tracks.
 
 Do not redistribute the Duke Nukem 64 ROM or any commercial game data with this port.
 

@@ -22,11 +22,18 @@
 * When a weapon runs out of one ammo type, its other ammo type is used before switching to a lower weapon.
 * Picking up ammo for a weapon you own while using the boot switches back to that weapon.
 * Allows looking further down (about 68 degrees instead of 59).
+* In split-screen, player 1's START now opens the same simplified menu as the other players, so player 1 can change their own settings without pausing the game. Its Pause Menu entry opens the full menu; the keyboard's Escape still opens it directly.
+* Adds Auto run to Player Setup for player 1, in the options menu and in the simplified menu.
+* Fixes the player colors in Player Setup: as in Duke Nukem 3D, the chosen color now changes the color of Duke's trousers (most colors did nothing before).
+* Fixes Europe ROMs in `.v64` format not being found.
+* Fixes a player who is dead in a split-screen saved game being unable to respawn for several minutes after loading it, if they had died earlier in the session.
+* Fixes newly picked up weapons sometimes not being selected for a while after a new level or a loaded game.
 * Fixes the Levels menu showing old or empty (0 of 0) secrets, babes and time for a finished level.
 * Fixes Disconnect Player: the controller of the player who left took over the last player, who was left without control.
 * Fixes an old frame flashing between the startup logos and the main menu.
 * Fixes the title music loading its instrument samples from the audio thread, which could cause glitches.
 * Simplifies the loading screen to the level name, without the texture counter.
+* Windows: "Check updates" in Game Setup now also finds a newer build of the same version. Game Setup shows the build number, for example "Version 0.10 build 8".
 
 ## v0.9
 

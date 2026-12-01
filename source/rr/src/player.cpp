@@ -48,6 +48,21 @@ static int32_t g_redSplitRespawnOpenWasDown[MAXPLAYERS];
 
 static int32_t P_GetPlayerIndexFromPs(DukePlayer_t const * const pPlayer);
 
+// These deadlines are game clock values, and the game clock starts again at 0 on every new level and
+// loaded game. A deadline further away than its own length was set before that, so it has expired.
+static int32_t P_RedSplitClockDeadlinePending(int32_t &deadline, int32_t const length)
+{
+    int32_t const remaining = deadline - (int32_t)totalclock;
+
+    if (remaining > length)
+    {
+        deadline = (int32_t)totalclock;
+        return 0;
+    }
+
+    return remaining > 0;
+}
+
 static int32_t P_RedSplitManualRespawnPressed(int32_t const playerNum)
 {
     if ((unsigned)playerNum >= MAXPLAYERS || g_player[playerNum].ps == nullptr)
@@ -60,7 +75,7 @@ static int32_t P_RedSplitManualRespawnPressed(int32_t const playerNum)
         return 0;
     }
 
-    if ((int32_t)(g_redSplitDeathRespawnClock[playerNum] - (int32_t)totalclock) > 0)
+    if (P_RedSplitClockDeadlinePending(g_redSplitDeathRespawnClock[playerNum], TICRATE * 2))
     {
         g_redSplitRespawnOpenWasDown[playerNum] = 1;
         g_player[playerNum].inputBits->bits &= ~BIT(SK_OPEN);
@@ -118,7 +133,7 @@ static bool P_NewWeaponPickupSwitchAllowed(DukePlayer_t const * const pPlayer, b
 
     int32_t const now = (int32_t)totalclock;
 
-    if (!forceAllow && (int32_t)(g_newWeaponPickupSwitchLockUntil[playerNum] - now) > 0)
+    if (!forceAllow && P_RedSplitClockDeadlinePending(g_newWeaponPickupSwitchLockUntil[playerNum], TICRATE))
         return false;
 
     g_newWeaponPickupSwitchLockUntil[playerNum] = now + TICRATE;
