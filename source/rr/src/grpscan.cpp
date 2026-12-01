@@ -461,6 +461,23 @@ static void ProcessGroups(BUILDVFS_FIND_REC *srch)
     Xfree(buf);
 }
 
+int DN64_IsRom(int32_t const fh)
+{
+    struct Bstat st;
+    if (fstat(fh, &st) || st.st_size != 0x800000)
+        return 0;
+
+    char title[20];
+    char country[3];
+    if (lseek(fh, 32, SEEK_SET) != 32 || read(fh, title, 20) != 20 ||
+        lseek(fh, 61, SEEK_SET) != 61 || read(fh, country, 3) != 3)
+        return 0;
+
+    return (!memcmp(title, "DUKE NUKEM", 10) && (country[1] == 'E' || country[1] == 'P'))
+        || (!memcmp(title, "UDEKN KUME", 10) && (country[2] == 'E' || country[0] == 'P'))
+        || (!memcmp(title, "EKUDKUN ", 8) && (country[0] == 'E' || country[0] == 'P'));
+}
+
 static void ProcessDN64Groups(void)
 {
 
@@ -473,28 +490,14 @@ static void ProcessDN64Groups(void)
 
     for (size_t i = 0; i < ARRAY_SIZE(n64extensions); i++)
     {
-        struct Bstat st;
         BUILDVFS_FIND_REC *srch = klistpath("/", n64extensions[i], BUILDVFS_FIND_FILE);
         for (BUILDVFS_FIND_REC *sidx = srch; sidx; sidx = sidx->next)
         {
-            char title[20];
-            char country[3];
             int32_t fh = openfrompath(sidx->name, BO_RDONLY|BO_BINARY, BS_IREAD);
             if (fh < 0) continue;
-            if (fstat(fh, &st)) continue;
-            if (st.st_size != 0x800000)
-            {
-                close(fh);
-                continue;
-            }
-            lseek(fh, 32, SEEK_SET);
-            read(fh, title, 20);
-            lseek(fh, 61, SEEK_SET);
-            read(fh, &country, 3);
+            int const isRom = DN64_IsRom(fh);
             close(fh);
-            if ((!memcmp(title, "DUKE NUKEM", 10) && (country[1] == 'E' || country[1] == 'P'))
-             || (!memcmp(title, "UDEKN KUME", 10) && (country[2] == 'E' || country[0] == 'P'))
-             || (!memcmp(title, "EKUDKUN ", 8) && (country[0] == 'E' || country[0] == 'P')))
+            if (isRom)
             {
                 grpfile_t * const grp = (grpfile_t *)Xcalloc(1, sizeof(grpfile_t));
                 grp->filename = Xstrdup(sidx->name);

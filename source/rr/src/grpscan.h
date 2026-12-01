@@ -103,6 +103,10 @@ extern grpfile_t * FindGroup(int32_t crcval);
 int32_t ScanGroups(void);
 void FreeGroups(void);
 
+// 1 if the open file fh is a Duke Nukem 64 ROM (USA or Europe, in .z64, .v64 or .n64
+// byte order). Moves the file position.
+int DN64_IsRom(int32_t fh);
+
 #ifdef __cplusplus
 }
 #endif

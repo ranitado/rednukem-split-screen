@@ -45,11 +45,17 @@ droidinput_t droidinput;
 #define MENU_MARGIN_CENTER  160
 #define MENU_HEIGHT_CENTER  100
 
-#define REDNUKEM_SPLITSCREEN_VERSION "v0.9"
+#define REDNUKEM_SPLITSCREEN_VERSION "v0.10"
 
 int32_t g_skillSoundVoice = -1;
 
-#ifdef _WIN32
+// Desktop Windows only: online updater, relaunching, DWM-based vsync.
+// Not available in the UWP/Xbox build.
+#if defined _WIN32 && !defined EDUKE32_UWP
+# define REDNUKEM_DESKTOP_WIN32
+#endif
+
+#ifdef REDNUKEM_DESKTOP_WIN32
 # include <cstdio>
 #endif
 
@@ -98,7 +104,7 @@ void M_RecordReplayCurrentLevelCompleted(void);
 void M_RecordReplayCurrentLevelProgress(void);
 void M_RecordReplayCurrentLevelBabeSaved(int32_t count);
 
-#ifdef _WIN32
+#ifdef REDNUKEM_DESKTOP_WIN32
 enum RednukemUpdateInstallMode_t
 {
     RED_UPDATE_INSTALL_NONE,
@@ -932,6 +938,9 @@ static int32_t MEOSV_GAMESETUP_AIM_AUTO[] = { 0, 1, 2,
 #endif
 };
 
+static MenuOption_t MEO_GAMESETUP_FRIENDLYFIRE = MAKE_MENUOPTION( &MF_Redfont, &MEOS_OffOn, &ud.m_ffire );
+static MenuEntry_t ME_GAMESETUP_FRIENDLYFIRE = MAKE_MENUENTRY( "Friendly fire:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_GAMESETUP_FRIENDLYFIRE, Option );
+
 static MenuOptionSet_t MEOS_GAMESETUP_AIM_AUTO = MAKE_MENUOPTIONSET( MEOSN_GAMESETUP_AIM_AUTO, MEOSV_GAMESETUP_AIM_AUTO, 0x2 );
 static MenuOption_t MEO_GAMESETUP_AIM_AUTO = MAKE_MENUOPTION( &MF_Redfont, &MEOS_GAMESETUP_AIM_AUTO, &ud.config.AutoAim );
 static MenuEntry_t ME_GAMESETUP_AIM_AUTO = MAKE_MENUENTRY( "Auto aim:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_GAMESETUP_AIM_AUTO, Option );
@@ -957,7 +966,7 @@ static MenuOptionSet_t MEOS_DemoRec = MAKE_MENUOPTIONSET( MEOSN_DemoRec, NULL, 0
 static MenuOption_t MEO_GAMESETUP_DEMOREC = MAKE_MENUOPTION( &MF_Redfont, &MEOS_OffOn, &ud.m_recstat );
 static MenuEntry_t ME_GAMESETUP_DEMOREC = MAKE_MENUENTRY( "Record demo:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_GAMESETUP_DEMOREC, Option );
 
-#ifdef _WIN32
+#ifdef REDNUKEM_DESKTOP_WIN32
 static MenuOption_t MEO_GAMESETUP_UPDATES = MAKE_MENUOPTION( &MF_Redfont, &MEOS_NoYes, &ud.config.CheckForUpdates );
 static MenuEntry_t ME_GAMESETUP_UPDATES = MAKE_MENUENTRY( "Online updates:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_GAMESETUP_UPDATES, Option );
 static MenuLink_t MEO_GAMESETUP_CHECKUPDATES = { MENU_UPDATECHECK, MA_None, };
@@ -986,6 +995,7 @@ static MenuLink_t MEO_GAMESETUP_CHEATS = { MENU_CHEATS, MA_Advance, };
 static MenuEntry_t ME_GAMESETUP_CHEATS = MAKE_MENUENTRY( "Cheats", &MF_Redfont, &MEF_BigOptionsRt, &MEO_GAMESETUP_CHEATS, Link );
 
 static MenuEntry_t *MEL_GAMESETUP[] = {
+    &ME_GAMESETUP_FRIENDLYFIRE,
 #if defined STARTUP_SETUP_WINDOW && !defined EDUKE32_SIMPLE_MENU
     &ME_GAMESETUP_STARTWIN,
 #endif
@@ -994,12 +1004,12 @@ static MenuEntry_t *MEL_GAMESETUP[] = {
 #ifdef EDUKE32_ANDROID_MENU
     &ME_GAMESETUP_QUICKSWITCH,
     &ME_GAMESETUP_CROUCHLOCK,
-#ifdef _WIN32
+#ifdef REDNUKEM_DESKTOP_WIN32
     //&ME_GAMESETUP_UPDATES,
 #endif
 #endif
     &ME_GAMESETUP_CHEATS,
-#ifdef _WIN32
+#ifdef REDNUKEM_DESKTOP_WIN32
     &ME_Space8_Redfont,
     &ME_GAMESETUP_CHECKUPDATES,
     &ME_GAMESETUP_UPDATESTATUSSPACE,
@@ -1077,13 +1087,13 @@ static MenuOption_t MEO_VIDEOSETUP_BORDERLESS = MAKE_MENUOPTION(&MF_Redfont, &ME
 static MenuEntry_t ME_VIDEOSETUP_BORDERLESS = MAKE_MENUENTRY("Borderless:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_VIDEOSETUP_BORDERLESS, Option);
 
 static char const *MEOSN_VIDEOSETUP_VSYNC[] = { "Adaptive", "Off", "On",
-#if defined _WIN32 && SDL_MAJOR_VERSION == 2
+#if defined REDNUKEM_DESKTOP_WIN32 && SDL_MAJOR_VERSION == 2
                                                 "KMT",
 #endif
 };
 
 static int32_t MEOSV_VIDEOSETUP_VSYNC[] = { -1, 0, 1,
-#if defined _WIN32 && SDL_MAJOR_VERSION == 2
+#if defined REDNUKEM_DESKTOP_WIN32 && SDL_MAJOR_VERSION == 2
                                              2,
 #endif
 };
@@ -1835,14 +1845,14 @@ static MenuEntry_t ME_SOUND_NUMVOICES = MAKE_MENUENTRY( "Voices:", &MF_Redfont, 
 
 static char const *MEOSN_SOUND_MIDIDRIVER[] = {
     "OPL3 emu.",
-#ifdef _WIN32
+#ifdef REDNUKEM_DESKTOP_WIN32
     "Windows MME",
 #endif
     ".sf2 synth",
 };
 static int32_t MEOSV_SOUND_MIDIDRIVER[] = {
     ASS_OPL3,
-#ifdef _WIN32
+#ifdef REDNUKEM_DESKTOP_WIN32
     ASS_WinMM,
 #endif
     ASS_SF2,
@@ -3071,7 +3081,7 @@ static void Menu_Pre(MenuID_t cm)
         break;
 
     case MENU_GAMESETUP:
-#ifdef _WIN32
+#ifdef REDNUKEM_DESKTOP_WIN32
         Menu_UpdateRednukemUpdateCheck();
         ME_GAMESETUP_INSTALLUPDATE.name = Menu_RednukemInstallUpdateLabel();
         MenuEntry_HideOnCondition(&ME_GAMESETUP_INSTALLUPDATE, g_redUpdateInstallAvailable == RED_UPDATE_INSTALL_NONE);
@@ -4813,7 +4823,7 @@ static void Menu_EntryFocus(/*MenuEntry_t *entry*/)
     }
 }
 
-#ifdef _WIN32
+#ifdef REDNUKEM_DESKTOP_WIN32
 static void Menu_WindowsCommandLineQuote(char * const out, size_t const outSize, char const * const in)
 {
     size_t pos = 0;
@@ -5613,7 +5623,6 @@ static void Menu_StartDukeMatchGame(void)
     ud.m_level_number = Menu_ValidateDukeMatchLevel(g_redSplitPendingDukeMatchLevel);
     ud.m_player_skill = clamp<int32_t>(g_redSplitPendingDukeMatchBotSkill, 0, g_skillCnt > 0 ? g_skillCnt - 1 : 3) + 1;
     ud.m_coop = 0;
-    ud.m_ffire = 1;
     ud.m_marker = 1;
     ud.m_noexits = 1;
     ud.playerai = botPlayers > 0;
@@ -6314,6 +6323,16 @@ void RedSplit_DisconnectPlayer(int32_t const playerNum)
     {
         g_redSplitPlayerInput[playerNum] = savedPlayerInput[lastPlayer];
         g_redSplitPlayerInputManual[playerNum] = savedPlayerInputManual[lastPlayer];
+
+        // The last player now plays in the freed slot with their own input, so the configured
+        // inputs of the two slots are swapped too. Otherwise the reconcile below gives the slot
+        // back to the input of the player who just left, and the moved player loses control.
+        int32_t const configuredInput = g_redSplitSavedPlayerInput[playerNum];
+        int32_t const configuredManual = g_redSplitSavedPlayerInputManual[playerNum];
+        g_redSplitSavedPlayerInput[playerNum] = g_redSplitSavedPlayerInput[lastPlayer];
+        g_redSplitSavedPlayerInputManual[playerNum] = g_redSplitSavedPlayerInputManual[lastPlayer];
+        g_redSplitSavedPlayerInput[lastPlayer] = configuredInput;
+        g_redSplitSavedPlayerInputManual[lastPlayer] = configuredManual;
     }
     RedSplit_ReconcileRuntimeInputsWithSaved(newPlayerCount);
     RedSplit_ResetInputLatches();
@@ -6752,10 +6771,12 @@ static int32_t Menu_EntryOptionModify(MenuEntry_t *entry, int32_t newOption)
         if ((ps->gm&MODE_GAME))
             G_CloseDemoWrite();
     }
-#ifdef _WIN32
+#ifdef REDNUKEM_DESKTOP_WIN32
     else if (entry == &ME_GAMESETUP_UPDATES)
         ud.config.LastUpdateCheck = 0;
 #endif
+    else if (entry == &ME_GAMESETUP_FRIENDLYFIRE)
+        ud.ffire = newOption;
     else if (entry == &ME_GAMESETUP_WEAPSWITCH_PICKUP || entry == &ME_PLAYER_WEAPSWITCH_PICKUP)
     {
         ud.weaponswitch &= ~(1|4);
@@ -7616,7 +7637,11 @@ void M_RecordReplayCurrentLevelBabeSaved(int32_t const count)
 
 void M_RecordReplayCurrentLevelCompleted(void)
 {
-    if (!Menu_CanUseReplayLevels())
+    // Called at the end of the level, when MODE_EOL has replaced MODE_GAME, so it can't
+    // use Menu_CanUseReplayLevels(): that made every finished level keep the secrets,
+    // babes and time of the last time the menu was opened there (0 of 0 if never).
+    DukePlayer_t const * const ps = g_player[myconnectindex].ps;
+    if (ps == nullptr || !(ps->gm & (MODE_GAME | MODE_EOL)) || G_HaveUserMap() || g_netServer || g_netClient)
         return;
 
     int32_t const completedLevel = ud.last_level > 0 ? ud.last_level - 1 : ud.level_number;
@@ -9362,7 +9387,7 @@ static void Menu_RunScrollbar(Menu_t *cm, MenuMenuFormat_t const * const format,
     }
 }
 
-#ifdef _WIN32
+#ifdef REDNUKEM_DESKTOP_WIN32
 static void Menu_PostDraw(MenuID_t cm, const vec2_t origin)
 {
     if (cm != MENU_GAMESETUP)
@@ -10759,7 +10784,7 @@ static void Menu_RunInput_EntryLink_Activate(MenuEntry_t *entry)
     if (entry == &ME_REPLAY_LEVEL_GOTO && Menu_IsReplayLevelCurrent(g_replayLevelSelectedIndex))
         return;
 
-#ifdef _WIN32
+#ifdef REDNUKEM_DESKTOP_WIN32
     if (entry == &ME_GAMESETUP_CHECKUPDATES)
     {
         Menu_StartRednukemUpdateCheck();

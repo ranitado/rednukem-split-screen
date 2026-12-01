@@ -3974,10 +3974,18 @@ static void RedSplit_SelectDuke64RomOrExit(void)
         return;
     }
 
+#ifdef EDUKE32_UWP
+    G_GameExit("Duke Nukem 64 ROM not found.\n\n"
+               "Copy your legally owned Duke Nukem 64 ROM (USA or Europe; .z64, .n64 or .v64, any name) "
+               "to a USB drive: in a folder named DN64SplitScreen, in your N64 ROMs folder (roms\\n64, "
+               "roms\\Nintendo 64...) or at the top of the drive. Then start the game again.\n\n"
+               "You can also upload it to this app's LocalState folder with the Xbox Device Portal file explorer.");
+#else
     G_GameExit("Duke Nukem 64 ROM not found.\n\n"
                "Extract the release ZIP to a new folder and copy your legally owned Duke Nukem 64 ROM file "
                "(.z64, .n64, or .v64) into that same folder.\n\n"
                "DUKE3D.GRP is not enough for this mod.");
+#endif
 }
 
 void G_DumpDebugInfo(void)
@@ -10531,7 +10539,7 @@ EDUKE32_STATIC_ASSERT(sizeof(DukePlayer_t)%4 == 0);
 
 int app_main(int argc, char const * const * argv)
 {
-#ifdef _WIN32
+#if defined _WIN32 && !defined EDUKE32_UWP
     if (Menu_RunRednukemUpdaterMode(argc, argv))
         return 0;
 #endif
@@ -10565,6 +10573,20 @@ int app_main(int argc, char const * const * argv)
 
     G_ExtPreInit(argc, argv);
 
+#if defined EDUKE32_UWP
+    {
+        // The current directory is still the read-only install folder at this point
+        // (G_ExtInit() moves to LocalState later): log straight into LocalState.
+        static char uwpLogPath[BMAX_PATH];
+        char const *const localFolder = uwp_get_local_folder();
+        if (localFolder)
+            Bsnprintf(uwpLogPath, sizeof(uwpLogPath), "%s/" APPBASENAME ".log", localFolder);
+        else
+            Bstrcpy(uwpLogPath, APPBASENAME ".log");
+        OSD_SetLogFile(uwpLogPath);
+        uwp_install_crash_logging();
+    }
+#else
 #ifdef __APPLE__
     if (!g_useCwd)
     {
@@ -10580,6 +10602,7 @@ int app_main(int argc, char const * const * argv)
     else
 #endif
     OSD_SetLogFile(APPBASENAME ".log");
+#endif // EDUKE32_UWP
 
     OSD_SetFunctions(GAME_drawosdchar,
                      GAME_drawosdstr,

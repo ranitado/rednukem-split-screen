@@ -485,6 +485,22 @@ void RT_MusicInit(void)
     {
         pantable[i] = sinf((fPI / 2.f) * i / 128.f);
     }
+
+    // Load every sample the songs use now, on the main thread. RT_ChanNoteOn runs in the
+    // audio callback, and loading there, the first time each instrument played, allocated
+    // from g_cache while the main thread was using it for tiles.
+    rt_bank_t *const bank = musicCtl && musicCtl->bank_count > 0 ? musicCtl->bank[0] : nullptr;
+    if (bank)
+    {
+        for (int i = -1; i < bank->inst_count; i++)
+        {
+            rt_instrument_t *const inst = i < 0 ? bank->perc : bank->inst[i];
+            if (!inst)
+                continue;
+            for (int j = 0; j < inst->sound_count; j++)
+                RT_LoadRTSound(inst->sounds[j]);
+        }
+    }
 }
 
 int rt_musicactive = 0;

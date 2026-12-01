@@ -5341,6 +5341,56 @@ void P_SelectNextInvItem(DukePlayer_t *pPlayer)
         pPlayer->inven_icon = ICON_NONE;
 }
 
+// The DN64 pistol, shotgun, RPG and shrinker have a second ammo type, kept in a weapon
+// slot of its own. Returns the slot of the other type, or -1.
+static int P_RealityOtherAmmoWeapon(int const weaponNum)
+{
+    switch (DYNAMICWEAPONMAP(weaponNum))
+    {
+        case PISTOL_WEAPON__STATIC:      return BOWLINGBALL_WEAPON;
+        case BOWLINGBALL_WEAPON__STATIC: return PISTOL_WEAPON;
+        case SHOTGUN_WEAPON__STATIC:     return MOTORCYCLE_WEAPON;
+        case MOTORCYCLE_WEAPON__STATIC:  return SHOTGUN_WEAPON;
+        case RPG_WEAPON__STATIC:         return BOAT_WEAPON;
+        case BOAT_WEAPON__STATIC:        return RPG_WEAPON;
+        case SHRINKER_WEAPON__STATIC:    return GROW_WEAPON;
+        case GROW_WEAPON__STATIC:        return SHRINKER_WEAPON;
+        default:                         return -1;
+    }
+}
+
+// Remembers which ammo type is in use, as P_HandleSubweapon does: the bit of the
+// first type's slot is set while the second type is selected.
+static void P_RealitySetAmmoType(DukePlayer_t *pPlayer, int const weaponNum)
+{
+    switch (DYNAMICWEAPONMAP(weaponNum))
+    {
+        case PISTOL_WEAPON__STATIC:
+        case SHOTGUN_WEAPON__STATIC:
+        case RPG_WEAPON__STATIC:
+        case SHRINKER_WEAPON__STATIC:
+            pPlayer->subweapon &= ~(1<<weaponNum);
+            break;
+        case BOWLINGBALL_WEAPON__STATIC:
+        case MOTORCYCLE_WEAPON__STATIC:
+        case BOAT_WEAPON__STATIC:
+        case GROW_WEAPON__STATIC:
+            pPlayer->subweapon |= 1<<P_RealityOtherAmmoWeapon(weaponNum);
+            break;
+    }
+}
+
+// Ammo picked up on the Mighty Foot for a weapon the player has brings that weapon out,
+// as in Duke 3D. DN64's P_AddWeapon does nothing for a weapon the player already has.
+void P_RealitySwitchFromKnee(DukePlayer_t *pPlayer, int const weaponNum)
+{
+    if (pPlayer->curr_weapon != KNEE_WEAPON || !(pPlayer->gotweapon & (1<<weaponNum)) || pPlayer->ammo_amount[weaponNum] <= 0)
+        return;
+
+    P_RealitySetAmmoType(pPlayer, weaponNum);
+    pPlayer->wantweaponfire = weaponNum;
+}
+
 void P_CheckWeapon(DukePlayer_t *pPlayer)
 {
     int playerNum = P_Get(pPlayer->i);
@@ -5389,6 +5439,15 @@ void P_CheckWeapon(DukePlayer_t *pPlayer)
 
     if (REALITY)
     {
+        // Out of this ammo type: use the weapon's other type before going down a weapon.
+        int const otherAmmoWeapon = P_RealityOtherAmmoWeapon(weaponNum);
+        if (otherAmmoWeapon >= 0 && (pPlayer->gotweapon & (1<<otherAmmoWeapon)) && pPlayer->ammo_amount[otherAmmoWeapon] > 0)
+        {
+            weaponNum = otherAmmoWeapon;
+            P_RealitySetAmmoType(pPlayer, weaponNum);
+            goto found_weapon;
+        }
+
         int currentWeapon = weaponNum;
         if (currentWeapon == BOWLINGBALL_WEAPON)
             currentWeapon = PISTOL_WEAPON;

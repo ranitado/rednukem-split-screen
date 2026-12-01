@@ -864,6 +864,10 @@ int32_t CONFIG_ReadSetup(void)
 
     SCRIPT_GetNumber(ud.config.scripthandle, "Misc", "Executions",&ud.executions);
 
+    SCRIPT_GetNumber(ud.config.scripthandle, "Game Setup", "FriendlyFire", &ud.m_ffire);
+    ud.m_ffire = ud.m_ffire != 0;
+    ud.ffire = ud.m_ffire;
+
 #ifndef EDUKE32_TOUCH_DEVICES
     for (dummy = 0; dummy < MAXPLAYERS; ++dummy)
     {
@@ -988,6 +992,7 @@ void CONFIG_WriteSetup(uint32_t flags)
         ud.config.scripthandle = SCRIPT_Init(g_setupFileName);
 
     SCRIPT_PutNumber(ud.config.scripthandle, "Misc", "Executions",ud.executions,FALSE,FALSE);
+    SCRIPT_PutNumber(ud.config.scripthandle, "Game Setup", "FriendlyFire", ud.m_ffire, FALSE, FALSE);
 
     SCRIPT_PutNumber(ud.config.scripthandle, "Setup","ConfigVersion",BYTEVERSION_EDUKE32,FALSE,FALSE);
     SCRIPT_PutNumber(ud.config.scripthandle, "Setup", "ForceSetup", ud.setup.forcesetup, FALSE, FALSE);

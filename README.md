@@ -1,8 +1,8 @@
 # Rednukem Split-Screen
 
-Rednukem Split-Screen is a source fork of Rednukem/NBlood adding experimental local split-screen support for Duke Nukem 64 on PC.
+Rednukem Split-Screen is a source fork of Rednukem/NBlood adding experimental local split-screen support for Duke Nukem 64, on PC and on Xbox Series X|S (Developer Mode).
 
-Current release: `v0.9`
+Current release: `v0.10`
 
 ## Features
 
@@ -11,19 +11,65 @@ Current release: `v0.9`
 * Gamepad player assignment and basic join/disconnect support.
 * Per-player simplified in-game setup menus for extra players.
 * Split-screen HUD, weapon positioning, and audio/input work in progress.
-* In-game update check in `Game Setup`.
+* Optional level music, taken from your own Duke Nukem 3D data (see [Music](#music-optional)).
+* Runs on Xbox Series X|S in Developer Mode, with up to 4 controllers.
+* In-game update check in `Game Setup` (Windows).
 
-## Installing
+## Installing on Windows
 
-1. Extract the release ZIP to a new folder.
+1. Extract `rednukem-split-screen-v0.10-windows-x64.zip` to a new folder.
 2. Copy your legally owned Duke Nukem 64 ROM (`.z64`, `.n64`, or `.v64`) into the same folder.
 3. Run `rednukem-split-screen.exe`.
+
+## Installing on Xbox Series X|S (Developer Mode)
+
+You need an Xbox in Developer Mode (Dev Home) and a PC on the same network.
+
+1. Download `rednukem-split-screen-v0.10-xbox.zip` and extract it on the PC. It holds the app
+   (`rednukem-split-screen-v0.10.msix`) and the C++ runtime it needs (`Microsoft.VCLibs.x64.14.00.appx`).
+2. On the Xbox, open **Dev Home**, turn on **Remote Access** (Device Portal) and note the address
+   it shows, for example `https://192.168.1.20:11443`.
+3. Open that address in a browser on the PC (accept the certificate warning). Under
+   **My games & apps** choose **Add**, pick the `.msix`, choose **Next**, add
+   `Microsoft.VCLibs.x64.14.00.appx` as a dependency and choose **Start**.
+4. In Dev Home, select **Duke Nukem 64 Split-Screen**, open **View details** and set
+   **App type** to **Game** (it then gets the console's full graphics power).
+5. Give it your ROM, in either of these ways:
+   * **USB drive:** copy the ROM (USA or Europe, any file name) to a USB drive, into a folder
+     named `DN64SplitScreen`, into the folder where you keep your N64 ROMs (`roms\n64`,
+     `roms\Nintendo 64`, ...) or at the top of the drive. Plug the drive into the Xbox and start
+     the game: it copies the ROM into its own storage the first time, so the drive isn't needed
+     afterwards.
+   * **Device Portal:** start the game once (it will say the ROM is missing), then in the Device
+     Portal open **File explorer** → **LocalAppData** → `Ranitado.RednukemSplitScreen_...` →
+     **LocalState** and upload the ROM there.
+
+To update, install the new `.msix` the same way. Settings, saves and the ROM are kept.
+
+### Music (optional)
+
+Duke Nukem 64 has no level music, so the mod plays Duke Nukem 3D's music tracks instead. They
+come from your own copy of Duke Nukem 3D: when the game finds a `DUKE3D.GRP` (any version; the
+free shareware one only has some of the tracks), it copies the tracks it needs into a `music`
+folder. Put `DUKE3D.GRP`:
+
+* on Windows, in the game folder;
+* on Xbox, in the `DN64SplitScreen` folder of a USB drive, in the `DukeSplitScreen` folder used by
+  [EDuke32 Split-Screen](https://github.com/ranitado/eduke32-split-screen) for Xbox, or in
+  `LocalState` with the Device Portal.
+
+Music can be switched on and off in **Options → Sound Setup**, where the MIDI driver can also be
+changed. OGG files with the same names (`stalker.ogg`, ...) in the `music` folder are used instead
+of the MIDI tracks.
 
 Do not redistribute the Duke Nukem 64 ROM or any commercial game data with this port.
 
 ## Notes
 
 This is an early experimental release. Split-screen support is actively changing and may still have visual, input, audio, or gameplay bugs.
+
+The Xbox version is a homebrew build for consoles in Developer Mode, not a Microsoft Store app.
+How it is built is described in [platform/UWP/README.md](platform/UWP/README.md).
 
 The original Rednukem/NBlood project lives at [NBlood/NBlood](https://github.com/NBlood/NBlood).
 

@@ -1009,12 +1009,22 @@ int A_IncurDamage(int const spriteNum)
 
         if (pActor->owner >= 0 && (sprite[pActor->owner].picnum == APLAYER))
         {
+            // A DN64 split-screen campaign is co-op even when it was started as single player
+            // and the others joined later: ud.coop is then 0, the DukeMatch game type.
+            bool const friendlyPlayers = (g_gametypeFlags[ud.coop] & GAMETYPE_PLAYERSFRIENDLY)
+                || (REALITY && g_fakeMultiMode > 1 && !g_redSplitDukeMatchMode);
+
             if (
                 (ud.ffire == 0) &&
-                ((g_gametypeFlags[ud.coop] & GAMETYPE_PLAYERSFRIENDLY) ||
+                (spriteNum != pActor->owner) &&     // Not damaging self.
+                (friendlyPlayers ||
                 ((g_gametypeFlags[ud.coop] & GAMETYPE_TDM) && g_player[playerNum].ps->team == g_player[P_Get(pActor->owner)].ps->team))
                 )
                 {
+                    // Drop the damage, as EDuke32 does: otherwise it stays pending and is
+                    // dealt along with the next hit from anything else.
+                    pActor->owner = -1;
+                    pActor->extra = -1;
                     return -1;
                 }
         }

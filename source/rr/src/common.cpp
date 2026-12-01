@@ -230,6 +230,22 @@ int g_useCwd;
 static void G_LoadAddon(void);
 int32_t g_groupFileHandle;
 
+#if defined(EDUKE32_UWP)
+static int RedSplit_IsDuke64RomFile(char const *path, uint64_t size)
+{
+    if (size != 0x800000)
+        return 0;
+
+    int const fh = uwp_open_read(path);
+    if (fh < 0)
+        return 0;
+
+    int const isRom = DN64_IsRom(fh);
+    close(fh);
+    return isRom;
+}
+#endif
+
 void G_ExtPreInit(int32_t argc,char const * const * argv)
 {
     g_useCwd = G_CheckCmdSwitch(argc, argv, "-usecwd");
@@ -279,7 +295,11 @@ void G_ExtInit(void)
         }
     }
 
-#if defined(_WIN32)
+#if defined(EDUKE32_UWP)
+    // UWP/Xbox: the install folder is read-only, so config, saves and any user-supplied
+    // ROM live in the app's LocalState folder (reachable from the Xbox Device Portal).
+    if (1)
+#elif defined(_WIN32)
     if (!access("user_profiles_enabled", F_OK))
 #else
     if (g_useCwd == 0 && access("user_profiles_disabled", F_OK))
@@ -290,6 +310,9 @@ void G_ExtInit(void)
 
         if ((homedir = Bgethomedir()))
         {
+#if defined(EDUKE32_UWP)
+            Bsnprintf(cwd,sizeof(cwd),"%s",homedir);
+#else
             Bsnprintf(cwd,sizeof(cwd),"%s/"
 #if defined(_WIN32)
                       APPNAME
@@ -299,6 +322,7 @@ void G_ExtInit(void)
                       ".config/" APPBASENAME
 #endif
                       ,homedir);
+#endif // EDUKE32_UWP
             asperr = addsearchpath(cwd);
             if (asperr == -2)
             {
@@ -310,6 +334,37 @@ void G_ExtInit(void)
             Xfree(homedir);
         }
     }
+
+#if defined(EDUKE32_UWP)
+    // Xbox: the engine's file calls can't reach USB drives from a UWP app, so files on a
+    // USB drive are copied into LocalState (skipped when an identical-size copy is already
+    // there): everything in a "DN64SplitScreen" folder, and the Duke Nukem 64 ROM, whatever
+    // its name, from the folders where ROMs for emulators usually go.
+    if (char const *const localFolder = uwp_get_local_folder())
+    {
+        static char const * const romDirs[] =
+        {
+            "", "roms", "roms/n64", "roms/nintendo64", "roms/Nintendo 64", "roms/Nintendo - Nintendo 64",
+            "n64", "RetroArch/roms/n64", "Emulation/roms/n64",
+        };
+
+        for (char drive = 'D'; drive <= 'H'; drive++)
+        {
+            char dir[64];
+            Bsnprintf(dir, sizeof(dir), "%c:/DN64SplitScreen", drive);
+            int const copied = uwp_import_folder(dir, localFolder, nullptr, nullptr);
+            if (copied >= 0)
+                initprintf("USB data folder %s: %d new file(s) copied to LocalState.\n", dir, copied);
+
+            for (char const * const romDir : romDirs)
+            {
+                Bsnprintf(dir, sizeof(dir), romDir[0] ? "%c:/%s" : "%c:", drive, romDir);
+                if (uwp_import_folder(dir, localFolder, "*.?64", RedSplit_IsDuke64RomFile) > 0)
+                    initprintf("Copied the Duke Nukem 64 ROM from %s to LocalState.\n", dir);
+            }
+        }
+    }
+#endif
 
     // JBF 20031220: Because it's annoying renaming GRP files whenever I want to test different game data
     if (g_grpNamePtr == NULL)
@@ -1208,6 +1263,17 @@ int32_t S_OpenAudio(const char *fn, char searchfirst, uint8_t const ismusic)
             kclose(origfp);
             return fp;
         }
+    }
+
+    // the music file itself in ./music/, when it isn't anywhere else (DN64 copies its
+    // Duke 3D tracks there)
+    // ex: ./music/grabbag.mid
+    if (origfp < 0 && ismusic)
+    {
+        Bsprintf(testfn, "music/%s", fn);
+        int32_t const fp = kopen4loadfrommod(testfn, searchfirst);
+        Xfree(testfn);
+        return fp;
     }
 
     Xfree(testfn);

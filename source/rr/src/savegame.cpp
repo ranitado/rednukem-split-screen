@@ -1885,7 +1885,12 @@ static void sv_postudload()
     ud.m_monsters_off      = ud.monsters_off;
     ud.m_coop              = ud.coop;
     ud.m_marker            = ud.marker;
-    ud.m_ffire             = ud.ffire;
+    // Friendly fire is a Game Setup option, saved in the config: a loaded game keeps it
+    // rather than bringing back the one it was saved with.
+    if (REALITY)
+        ud.ffire           = ud.m_ffire;
+    else
+        ud.m_ffire         = ud.ffire;
     ud.m_noexits           = ud.noexits;
 #endif
 }

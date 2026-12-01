@@ -19,6 +19,7 @@ static boardinfo_t boardinfo[RT_BOARDNUM];
 uint16_t rt_palette[RT_PALNUM][256];
 
 static void RT_LoadPalette(void);
+static void RT_ExtractGrpMusic(void);
 
 int rt_vtxnum;
 
@@ -231,6 +232,7 @@ void RT_Init(void)
 #define DN64WSGRP "dn64widescreen.pk3"
 #define DN64WSDEF "duke64_widescreen.def"
 #define DN64SPLITTHUMBSDEF "splitscreen_levelthumbs.def"
+#define DN64MUSICGRP "dn64music.zip"
 
     if (initgroupfile(DN64WSGRP) != -1)
     {
@@ -239,9 +241,18 @@ void RT_Init(void)
 
     if (testkopen(DN64SPLITTHUMBSDEF, 0))
         G_AddDefModule(DN64SPLITTHUMBSDEF);
+
+    // Optional level music. DN64 has none, so each level asks for a Duke 3D track
+    // (rt_musicdefs: stalker.mid and so on, or an .ogg of the same name). They are found
+    // loose or in a "music" folder, or in this one zip, which is easier to copy to the
+    // Xbox: its USB import only takes the files at the top of the folder. Missing ones
+    // are taken from a Duke 3D GRP when there is one.
+    initgroupfile(DN64MUSICGRP);
+    RT_ExtractGrpMusic();
 #undef DN64WSGRP
 #undef DN64WSDEF
 #undef DN64SPLITTHUMBSDEF
+#undef DN64MUSICGRP
 }
 
 struct {
@@ -281,6 +292,141 @@ struct {
     0, 28, "restrict.mid",
     0, 29, "whomp.mid",
 };
+
+// Copies the files named in wanted (cleared once found) out of the Duke 3D GRP open as
+// fh into the "music" folder. Returns how many were copied.
+static int RT_ExtractMusicFromGrp(int32_t const fh, char (*wanted)[16], int const numWanted)
+{
+    char header[16];
+    if (read(fh, header, 16) != 16 || memcmp(header, "KenSilverman", 12))
+        return 0;
+
+    int32_t const numFiles = B_LITTLE32(*(int32_t const *)&header[12]);
+    if (numFiles <= 0 || numFiles > 65536)
+        return 0;
+
+    char *const directory = (char *)Xmalloc(numFiles * 16);
+    if (read(fh, directory, numFiles * 16) != numFiles * 16)
+    {
+        Xfree(directory);
+        return 0;
+    }
+
+    int copied = 0;
+    int32_t offset = 16 + numFiles * 16;
+
+    for (int i = 0; i < numFiles; i++)
+    {
+        char name[13];
+        Bmemcpy(name, &directory[i * 16], 12);
+        name[12] = '\0';
+        for (int j = 11; j >= 0 && name[j] == ' '; j--)
+            name[j] = '\0';
+
+        int32_t const size = B_LITTLE32(*(int32_t const *)&directory[i * 16 + 12]);
+        int32_t const fileOffset = offset;
+        offset += size;
+
+        for (int j = 0; j < numWanted; j++)
+        {
+            if (wanted[j][0] == '\0' || Bstrcasecmp(wanted[j], name) || size <= 0)
+                continue;
+
+            char *const data = (char *)Xmalloc(size);
+            char path[32];
+            Bsnprintf(path, sizeof(path), "music/%s", wanted[j]);
+
+            if (lseek(fh, fileOffset, SEEK_SET) == fileOffset && read(fh, data, size) == size)
+            {
+                if (FILE *const fp = Bfopen(path, "wb"))
+                {
+                    if (Bfwrite(data, 1, size, fp) == (size_t)size)
+                    {
+                        wanted[j][0] = '\0';
+                        copied++;
+                    }
+                    Bfclose(fp);
+                }
+            }
+
+            Xfree(data);
+        }
+    }
+
+    Xfree(directory);
+    return copied;
+}
+
+// DN64 has no level music of its own, so each level asks for a Duke 3D track
+// (rt_musicdefs). If any of them can't be found, they're copied out of a Duke 3D GRP
+// (any version; the shareware one has part of them) into a "music" folder, where
+// S_OpenAudio() looks for them: from any GRP next to the game (DUKE3D.GRP first) and,
+// on Xbox, from the USB folder of the Duke 3D split-screen port. Files that are
+// already there, or an .ogg of the same name, are left alone.
+static void RT_ExtractGrpMusic(void)
+{
+    char wanted[ARRAY_SIZE(rt_musicdefs)][16];
+    int numWanted = 0;
+
+    for (auto const &def : rt_musicdefs)
+    {
+        bool listed = false;
+        for (int j = 0; j < numWanted; j++)
+            listed |= !Bstrcasecmp(wanted[j], def.filename);
+        if (listed)
+            continue;
+
+        int32_t const fp = S_OpenAudio(def.filename, 0, 1);
+        if (fp >= 0)
+        {
+            kclose(fp);
+            continue;
+        }
+
+        Bstrncpyz(wanted[numWanted++], def.filename, sizeof(wanted[0]));
+    }
+
+    if (numWanted == 0)
+        return;
+
+    Bmkdir("music", S_IRWXU);
+
+    auto const remaining = [&]() {
+        int count = 0;
+        for (int j = 0; j < numWanted; j++)
+            count += wanted[j][0] != '\0';
+        return count;
+    };
+
+    auto const extract = [&](int32_t const fh, char const *const grpName) {
+        if (fh < 0)
+            return;
+        int const copied = RT_ExtractMusicFromGrp(fh, wanted, numWanted);
+        close(fh);
+        if (copied > 0)
+            initprintf("Copied %d music track(s) from %s to the music folder.\n", copied, grpName);
+    };
+
+    BUILDVFS_FIND_REC *const grps = klistpath("/", "*.grp", BUILDVFS_FIND_FILE);
+    for (int pass = 0; pass < 2 && remaining() > 0; pass++)
+    {
+        for (BUILDVFS_FIND_REC *rec = grps; rec != nullptr && remaining() > 0; rec = rec->next)
+        {
+            if ((Bstrcasecmp(rec->name, "duke3d.grp") == 0) == (pass == 0))
+                extract(openfrompath(rec->name, BO_RDONLY|BO_BINARY, BS_IREAD), rec->name);
+        }
+    }
+    klistfree(grps);
+
+#ifdef EDUKE32_UWP
+    for (char drive = 'D'; drive <= 'H' && remaining() > 0; drive++)
+    {
+        char path[64];
+        Bsnprintf(path, sizeof(path), "%c:/DukeSplitScreen/DUKE3D.GRP", drive);
+        extract(uwp_open_read(path), path);
+    }
+#endif
+}
 
 const char* rt_level_names[] = {
     "HOLLYWOOD HOLOCAUST",

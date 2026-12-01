@@ -1099,7 +1099,12 @@ static void VM_AddWeapon(DukePlayer_t * const pPlayer, int const weaponNum, int 
     P_AddAmmo(pPlayer, weaponNum, nAmount);
 
     if (pPlayer->curr_weapon == KNEE_WEAPON && (pPlayer->gotweapon & (1<<weaponNum)))
-        P_AddWeapon(pPlayer, weaponNum);
+    {
+        if (REALITY)
+            P_RealitySwitchFromKnee(pPlayer, weaponNum);
+        else
+            P_AddWeapon(pPlayer, weaponNum);
+    }
 }
 
 static int32_t VM_GetWeaponForPickupSprite(int32_t const picnum)
@@ -1142,7 +1147,12 @@ static void VM_AddAmmo(DukePlayer_t * const pPlayer, int const weaponNum, int co
     P_AddAmmo(pPlayer, weaponNum, nAmount);
 
     if (pPlayer->curr_weapon == KNEE_WEAPON && (pPlayer->gotweapon & (1<<weaponNum)))
-        P_AddWeapon(pPlayer, weaponNum);
+    {
+        if (REALITY)
+            P_RealitySwitchFromKnee(pPlayer, weaponNum);
+        else
+            P_AddWeapon(pPlayer, weaponNum);
+    }
 }
 
 static void VM_AddInventory(DukePlayer_t * const pPlayer, int const itemNum, int const nAmount)

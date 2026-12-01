@@ -653,12 +653,20 @@ RECHECK:
             goto RECHECK;
         }
 
-        fadepal(0,0,0, 0,252,28);
+        // With a GL renderer fadepal() just sets the fade and shows the next buffer again
+        // without drawing it. DN64 (which only runs in GL) then flashed an old frame for a
+        // couple of frames between the startup logos and the main menu, so it skips the
+        // fade: its menu logo has its own zoom-in.
+        if (REALITY)
+            videoFadePalette(0, 0, 0, 0);
+        else
+            fadepal(0,0,0, 0,252,28);
         P_SetGamePalette(g_player[myconnectindex].ps, BASEPAL, 1);    // JBF 20040308
         G_DrawBackground();
         M_DisplayMenus();
         videoNextPage();
-        fadepal(0,0,0, 252,0,-28);
+        if (!REALITY)
+            fadepal(0,0,0, 252,0,-28);
         ud.reccnt = 0;
     }
     else

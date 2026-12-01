@@ -41,7 +41,10 @@ extern int32_t g_mostConcurrentPlayers;
 
 #define HORIZ_MIN                   -99
 #define HORIZ_MAX                   299
-#define REALITY_HORIZ_MIN           -114
+// DN64 itself stops at -114 and 263 (about 59 degrees down and 52 up, as the view
+// pitch is atan((horiz - 100) / 128)). The split-screen mod allows about 68.5 down, but
+// keeps DN64's limit up: looking any further up shows the edge of its flat sky picture.
+#define REALITY_HORIZ_MIN           -225
 #define REALITY_HORIZ_MAX           263
 #define AUTO_AIM_ANGLE              48
 #define PHEIGHT_DUKE                (38<<8)
@@ -370,6 +373,7 @@ int     P_GetOverheadPal(const DukePlayer_t *pPlayer);
 void P_MadeNoise(int playerNum);
 int P_HasKey(int sectNum, int playerNum);
 int P_NextWeapon(DukePlayer_t* p, int k, int j);
+void P_RealitySwitchFromKnee(DukePlayer_t *pPlayer, int weaponNum);
 
 // Get the player index given an APLAYER sprite pointer.
 static inline int P_GetP(const void *pSprite)

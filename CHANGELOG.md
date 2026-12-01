@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.10
+
+* Adds an Xbox Series X|S version, a homebrew app for consoles in Developer Mode: 1080p, up to 4 controllers with rumble, and controller 1 is player 1. The ROM can be on a USB drive (in a `DN64SplitScreen` folder, in the usual N64 ROM folders or at the top of the drive) or uploaded with the Xbox Device Portal.
+* Adds optional level music: Duke Nukem 3D's tracks are copied out of your own `DUKE3D.GRP` (any version; the shareware one has some of them) into a `music` folder. MIDI or OGG files placed in that folder also work.
+* Adds a Friendly fire option to Game Setup, saved in the config. It also covers players who joined a game in progress, and loading a saved game no longer changes it.
+* When a weapon runs out of one ammo type, its other ammo type is used before switching to a lower weapon.
+* Picking up ammo for a weapon you own while using the boot switches back to that weapon.
+* Allows looking further down (about 68 degrees instead of 59).
+* Fixes the Levels menu showing old or empty (0 of 0) secrets, babes and time for a finished level.
+* Fixes Disconnect Player: the controller of the player who left took over the last player, who was left without control.
+* Fixes an old frame flashing between the startup logos and the main menu.
+* Fixes the title music loading its instrument samples from the audio thread, which could cause glitches.
+* Simplifies the loading screen to the level name, without the texture counter.
+
 ## v0.9
 
 * Adds an experimental local Duke Match mode for Duke Nukem 64, including the original Duke Match map list, local player setup, and basic Duke Bot support.

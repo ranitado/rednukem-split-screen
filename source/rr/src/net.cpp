@@ -42,23 +42,18 @@ ENetHost *g_netServer = NULL;
 ENetHost *g_netClient = NULL;
 ENetPeer *g_netClientPeer = NULL;
 ENetPeer* g_netPlayerPeer[MAXPLAYERS];
-int32_t g_redSplitPlayerInput[MAXPLAYERS] = {
-    RN_SPLIT_INPUT_KBM,
-    RN_SPLIT_INPUT_PAD1,
-    RN_SPLIT_INPUT_PAD2,
-    RN_SPLIT_INPUT_PAD3,
-    RN_SPLIT_INPUT_PAD4,
-    RN_SPLIT_INPUT_PAD5,
-};
+#ifdef EDUKE32_UWP
+// A console has no keyboard or mouse by default, so the first pad is player 1.
+# define RN_SPLIT_DEFAULT_INPUTS \
+    RN_SPLIT_INPUT_PAD1, RN_SPLIT_INPUT_PAD2, RN_SPLIT_INPUT_PAD3, RN_SPLIT_INPUT_PAD4, RN_SPLIT_INPUT_PAD5, RN_SPLIT_INPUT_KBM
+#else
+# define RN_SPLIT_DEFAULT_INPUTS \
+    RN_SPLIT_INPUT_KBM, RN_SPLIT_INPUT_PAD1, RN_SPLIT_INPUT_PAD2, RN_SPLIT_INPUT_PAD3, RN_SPLIT_INPUT_PAD4, RN_SPLIT_INPUT_PAD5
+#endif
+int32_t g_redSplitPlayerInput[MAXPLAYERS] = { RN_SPLIT_DEFAULT_INPUTS };
 int32_t g_redSplitPlayerInputManual[MAXPLAYERS] = {};
-int32_t g_redSplitSavedPlayerInput[MAXPLAYERS] = {
-    RN_SPLIT_INPUT_KBM,
-    RN_SPLIT_INPUT_PAD1,
-    RN_SPLIT_INPUT_PAD2,
-    RN_SPLIT_INPUT_PAD3,
-    RN_SPLIT_INPUT_PAD4,
-    RN_SPLIT_INPUT_PAD5,
-};
+int32_t g_redSplitSavedPlayerInput[MAXPLAYERS] = { RN_SPLIT_DEFAULT_INPUTS };
+#undef RN_SPLIT_DEFAULT_INPUTS
 int32_t g_redSplitSavedPlayerInputManual[MAXPLAYERS] = {};
 enet_uint16 g_netPort = 23513;
 int32_t g_netDisconnect = 0;
@@ -1332,7 +1327,8 @@ FAKEHORIZONLY:;
         myhoriz -= fix16_from_int(myhardlanding<<4);
     }
 
-    myhoriz = fix16_clamp(myhoriz + pInput->q16horz, F16(HORIZ_MIN), F16(HORIZ_MAX));
+    myhoriz = fix16_clamp(myhoriz + pInput->q16horz, F16(REALITY ? REALITY_HORIZ_MIN : HORIZ_MIN),
+                          F16(REALITY ? REALITY_HORIZ_MAX : HORIZ_MAX));
 
     if (centerHoriz)
     {
