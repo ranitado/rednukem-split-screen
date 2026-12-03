@@ -337,6 +337,7 @@ static vec3_t  s_deathPos[MAXPLAYERS];
 static int32_t s_playerKills[MAXPLAYERS];
 static int32_t s_playerDeaths[MAXPLAYERS];      // the results screen's per player rows
 static int32_t s_playerLivesFound[MAXPLAYERS];  // extra lives this player picked up
+static int32_t s_departedKills;  // kills of players who left: in s_kills, in no column, not BY ENEMIES
 
 // The extra life: a lifebuoy with "+1" over it, on the map after waves 3, 6 and 9 (SV_LIFE_TILE).
 static int32_t s_extraLifeSprite = -1;
@@ -6187,6 +6188,7 @@ static void Sv_ResetState(void)
     s_tic = 0;
     s_wave = 0;
     s_kills = 0;
+    s_departedKills = 0;
     s_removed = 0;
     for (int32_t k = 0; k < SV_RECENT_SPOTS; ++k)
         s_recentSpot[k].tic = INT32_MIN / 2;
@@ -6225,6 +6227,11 @@ static void Sv_ResetState(void)
     s_reserveNotBefore = 0;
     s_killAllUntil = 0;
     Sv_ClearAllMarks();
+    // sv_markpose (a test aid) left on: the next game's marks are its own again.
+    s_poseCount = 0;
+    s_poseShotMs = 0;
+    for (int32_t &spriteNum : s_poseSprite)
+        spriteNum = -1;
     s_killAllSpareCount = 0;
     s_bigStuckCount = 0;
     s_bigBossesSmall = 0;
@@ -7601,7 +7608,13 @@ void Survival_AfterHumanCountChange(int32_t const oldCount, int32_t const newCou
         return;
 
     for (int32_t p = max<int32_t>(newCount, 1); p < MAXPLAYERS; ++p)
+    {
+        // A player gone during a game (not by Disconnect, which counted them already): their kills
+        // stay in the total.
+        if (inGame && s_state != SV_STATE_OFF)
+            s_departedKills += s_playerKills[p];
         Sv_ClearPlayerSlot(p);
+    }
 
     for (int32_t p = max<int32_t>(oldCount, 1); p < min<int32_t>(newCount, SV_MAX_HUMANS); ++p)
     {
@@ -7633,7 +7646,10 @@ void Survival_BeforePlayerDisconnect(int32_t const playerNum, int32_t const last
     if (!g_survivalMode || (unsigned)playerNum >= MAXPLAYERS || (unsigned)lastPlayer >= MAXPLAYERS)
         return;
 
-    OSD_Printf("SV: player %d leaves%s\n", playerNum + 1, s_parked[playerNum] ? " (was waiting to enter)" : "");
+    OSD_Printf("SV: player %d leaves%s (%d kills)\n", playerNum + 1, s_parked[playerNum] ? " (was waiting to enter)" : "", s_playerKills[playerNum]);
+
+    // Their kills stay in the total, not in a column (the moved player's column takes the slot).
+    s_departedKills += s_playerKills[playerNum];
 
     if (playerNum != lastPlayer)
     {
@@ -8321,9 +8337,10 @@ int32_t Survival_ResultSeconds(void)
     return s_firstWaveTic ? max<int32_t>(0, (end - s_firstWaveTic) / SV_TICS) : 0;
 }
 
+// BY ENEMIES: the kills no player made (those of players who left were theirs).
 int32_t Survival_ResultOtherKills(void)
 {
-    int32_t credited = 0;
+    int32_t credited = s_departedKills;
     for (int32_t p = 0; p < MAXPLAYERS; ++p)
         credited += s_playerKills[p];
     return max<int32_t>(0, s_kills - credited);
@@ -8961,6 +8978,18 @@ static int osdcmd_sv_nukebutton(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
+// sv_leave <player>: that player leaves, as with Disconnect Player in the pause menu (the last
+// player moves into their slot) (test aid).
+static int osdcmd_sv_leave(osdcmdptr_t parm)
+{
+    if (!g_survivalMode || parm->numparms != 1)
+        return OSDCMD_SHOWHELP;
+    int32_t const playerNum = Batol(parm->parms[0]) - 1;
+    if (ud.multimode > 1 && (unsigned)playerNum < (unsigned)ud.multimode)
+        RedSplit_DisconnectPlayer(playerNum);
+    return OSDCMD_OK;
+}
+
 // sv_spit [player]: an Enforcer's spit, fired at that player from a metre in front of them at the
 // height an Enforcer aims (its owner: a live enemy, an Enforcer if there is one), to see the green
 // and the slime on their view. Prints each player's spit count (test aid, any game mode).
@@ -9453,6 +9482,7 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_blasttest", "sv_blasttest <player> <metres> [enemy]: a rocket's blast in front of a player, theirs or an enemy's; prints the damage (test aid)", osdcmd_sv_blasttest);
     OSD_RegisterFunction("sv_markpose", "sv_markpose <player> <kind 0-12 | life> [metres] [bearing] | off: an enemy (or the extra life) put where the player looks, for screenshots of the marks (test aid)", osdcmd_sv_markpose);
     OSD_RegisterFunction("sv_items", "sv_items [tile...]: lists the weapon and ammo pickups, there or taken (test aid)", osdcmd_sv_items);
+    OSD_RegisterFunction("sv_leave", "sv_leave <player>: that player leaves the game, as with Disconnect Player (test aid)", osdcmd_sv_leave);
     OSD_RegisterFunction("sv_spit", "sv_spit [player]: an Enforcer's spit fired at that player from in front of them; prints the players' spit (test aid)", osdcmd_sv_spit);
     OSD_RegisterFunction("sv_nukebutton", "sv_nukebutton [player [use|break]]: puts that player in front of a nuke button, or presses their Open; prints its state (test aid)", osdcmd_sv_nukebutton);
     OSD_RegisterFunction("sv_extralife", "sv_extralife [here]: places the extra life now (test aid)", osdcmd_sv_extralife);
