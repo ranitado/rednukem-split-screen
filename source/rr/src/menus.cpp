@@ -3086,7 +3086,12 @@ static void RedSplit_SyncPlayerSetupMenuData(void)
     ud.team = g_player[playerNum].pteam;
 
     if (ps != nullptr)
+    {
+        // Players 2-4 who have not chosen Equip pickups get player 1's when a game starts: show that.
+        if (playerNum > 0 && !g_redSplitWeaponSwitchSet[playerNum] && g_player[0].ps != nullptr)
+            ps->weaponswitch = (ps->weaponswitch & ~(1 | 4)) | (g_player[0].ps->weaponswitch & 1);
         ud.weaponswitch = (ud.weaponswitch & ~(1 | 4)) | (ps->weaponswitch & 1);
+    }
 }
 
 static void RedSplit_ApplyPlayerSetupMenuData(void)
@@ -5879,6 +5884,8 @@ static void Menu_StartGameWithoutSkill(void)
     g_redSplitDukeMatchBots = 0;
     g_redSplitDukeMatchType = 0;
 
+    // Players 1-4 start a new game with their saved options, also from the pause menu (in a game).
+    CONFIG_ApplyRedSplitPlayerOptions();
     RedSplit_AssignInputsForPlayerCount(g_redSplitPendingNewGamePlayerCount);
     RedSplit_SetPlayerCount(g_redSplitPendingNewGamePlayerCount);
     M_ResetReplayCampaignProgress();
@@ -5909,6 +5916,8 @@ static void Menu_StartDukeMatchGame(void)
     else if (type == DM_TYPE_SURVIVOR)
         limit = g_redSplitPendingDukeMatchLives;
 
+    // Players 1-4 start a new game with their saved options, also from the pause menu (in a game).
+    CONFIG_ApplyRedSplitPlayerOptions();
     DukeMatch_StartMatch(g_redSplitPendingDukeMatchHumanPlayers + 1, g_redSplitPendingDukeMatchBots,
                          g_redSplitPendingDukeMatchBotSkill, type, limit,
                          Menu_ValidateDukeMatchLevel(g_redSplitPendingDukeMatchLevel));
@@ -6510,9 +6519,10 @@ static void RedSplit_InitJoinedPlayerInGame(int32_t const playerNum)
 
     if (playerColor == 0)
         playerColor = g_player[playerNum].pcolor = RedSplit_DefaultPlayerColor(playerNum);
-    if (playerNum > 0 && playerTeam == 0)
+    // A saved team 0 or a chosen Equip pickups Never stays.
+    if (playerNum > 0 && playerTeam == 0 && CONFIG_GetSavedRedSplitPlayerOption(playerNum, RN_PLAYER_OPTION_TEAM) < 0)
         playerTeam = g_player[playerNum].pteam = playerNum & 1;
-    if (weaponSwitch == 0)
+    if (weaponSwitch == 0 && !g_redSplitWeaponSwitchSet[playerNum])
         weaponSwitch = host->weaponswitch != 0 ? host->weaponswitch : 3;
 
     Bmemcpy(ps, host, sizeof(DukePlayer_t));
@@ -6580,6 +6590,10 @@ void RedSplit_SetPlayerCount(int32_t const playerCount)
     {
         G_MaybeAllocPlayer(playerNum);
         g_player[playerNum].playerquitflag = 1;
+        // A player joining a game in progress gets their own saved options, not what the slot held
+        // (a Duke Match moves its Duke Bots up a slot first, leaving the next slot's player in it).
+        if (inGame && playerNum >= oldPlayerCount)
+            CONFIG_ApplyRedSplitPlayerOptionsFor(playerNum);
         // Extra players take their saved Equip pickups, else equip new weapons, unless they chose
         // otherwise in this game.
         DukePlayer_t *const ps = g_player[playerNum].ps;
@@ -6863,8 +6877,12 @@ static void Menu_EntryLinkActivate(MenuEntry_t *entry)
 
     case MENU_SURVIVALSETUP:
         if (entry == &ME_SURVIVAL_START && !RedSplit_MenuClockDeadlinePending(g_survivalSetupGuardUntil, TICRATE))
+        {
+            // Players 1-4 start a new game with their saved options, also from the pause menu (in a game).
+            CONFIG_ApplyRedSplitPlayerOptions();
             Survival_StartGame(g_survivalPendingPlayers + 1, Menu_ValidateDukeMatchLevel(g_survivalPendingLevel),
                                g_survivalPendingDifficulty, 1);
+        }
         break;
 
     case MENU_PLAYERINPUT:
@@ -7013,6 +7031,8 @@ static void Menu_EntryLinkActivate(MenuEntry_t *entry)
         g_redSplitDukeMatchBots = 0;
         g_redSplitDukeMatchType = 0;
 
+        // Players 1-4 start a new game with their saved options, also from the pause menu (in a game).
+        CONFIG_ApplyRedSplitPlayerOptions();
         RedSplit_AssignInputsForPlayerCount(g_redSplitPendingNewGamePlayerCount);
         RedSplit_SetPlayerCount(g_redSplitPendingNewGamePlayerCount);
         M_ResetReplayCampaignProgress();
