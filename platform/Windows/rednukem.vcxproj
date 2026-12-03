@@ -181,6 +181,7 @@
     <ClInclude Include="..\..\source\rr\src\rrdh.h" />
     <ClInclude Include="..\..\source\rr\src\dukematch.h" />
     <ClInclude Include="..\..\source\rr\src\survival.h" />
+    <ClInclude Include="..\..\source\rr\src\survival_spots.h" />
     <ClInclude Include="..\..\source\rr\src\arena.h" />
     <ClInclude Include="..\..\source\rr\src\savegame.h" />
     <ClInclude Include="..\..\source\rr\src\sbar.h" />

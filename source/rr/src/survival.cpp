@@ -43,6 +43,7 @@ as published by the Free Software Foundation.
 #include "screenshot.h"
 #include "cmdline.h"
 #include "survival.h"
+#include "survival_spots.h"
 #ifdef REALITY
 #include "n64/reality.h"
 #endif
@@ -9379,6 +9380,213 @@ static int osdcmd_sv_log(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
+// sv_spotscan [file] [step] [offset]: the map's floor on a grid (step build units, 512 by default,
+// shifted by offset: half a step keeps the points off walls laid on the grid), for
+// choosing spawn spots outside the game. Each point: its sector, floor, ceiling, room for a walker
+// and a full size boss, and which viewpoints see an enemy standing there (its feet, middle, head or
+// where a flyer comes in). The viewpoints are every other point of the grid, at a player's eye
+// height, then the player starts (test aid).
+static int osdcmd_sv_spotscan(osdcmdptr_t parm)
+{
+    if (!g_survivalMode)
+        return OSDCMD_OK;
+    char const *const fileName = parm->numparms >= 1 ? parm->parms[0] : "svspots.txt";
+    int32_t const step = parm->numparms >= 2 ? max<int32_t>(128, Batol(parm->parms[1])) : 512;
+    int32_t const offset = parm->numparms >= 3 ? Batol(parm->parms[2]) : 0;
+    FILE *const fp = fopen(fileName, "w");
+    if (!fp)
+        return OSDCMD_OK;
+
+    struct ScanPoint { int32_t x, y, floorZ, ceilZ; int16_t sect; int16_t viewer; };
+    static ScanPoint pts[49152];
+    static vec3_t eye[16384];
+    static int16_t eyeSect[16384];
+    int32_t count = 0, viewers = 0;
+    uint32_t const startMs = timerGetTicks();
+
+    for (int32_t s = 0; s < numsectors; ++s)
+    {
+        int32_t const lotag = sector[s].lotag;
+        if (lotag == ST_2_UNDERWATER)
+            continue;
+        int32_t minX = INT32_MAX, minY = INT32_MAX, maxX = INT32_MIN, maxY = INT32_MIN;
+        for (int32_t w = sector[s].wallptr, end = w + sector[s].wallnum; w < end; ++w)
+        {
+            minX = min<int32_t>(minX, wall[w].x); maxX = max<int32_t>(maxX, wall[w].x);
+            minY = min<int32_t>(minY, wall[w].y); maxY = max<int32_t>(maxY, wall[w].y);
+        }
+        int32_t const x0 = (int32_t)(floorf((float)minX / step) * step) + offset, y0 = (int32_t)(floorf((float)minY / step) * step) + offset;
+        for (int32_t x = x0; x <= maxX; x += step)
+            for (int32_t y = y0; y <= maxY; y += step)
+            {
+                if (count >= (int32_t)ARRAY_SIZE(pts) || inside(x, y, s) != 1)
+                    continue;
+                ScanPoint &p = pts[count++];
+                p.x = x, p.y = y, p.sect = (int16_t)s;
+                p.floorZ = getflorzofslope(s, x, y);
+                p.ceilZ = getceilzofslope(s, x, y);
+                p.viewer = -1;
+                int32_t const even = (((x - offset) / step) & 1) == 0 && (((y - offset) / step) & 1) == 0;
+                if (even && lotag != ST_1_ABOVE_WATER && !s_hazard[s] && p.floorZ - p.ceilZ >= (44 << 8) && viewers < (int32_t)ARRAY_SIZE(eye))
+                {
+                    p.viewer = (int16_t)viewers;
+                    eye[viewers] = { x, y, max<int32_t>(p.floorZ - PHEIGHT_DUKE, p.ceilZ + (4 << 8)) };
+                    eyeSect[viewers++] = (int16_t)s;
+                }
+            }
+    }
+    int32_t const gridViewers = viewers;
+    for (int32_t i = 0; i < g_playerSpawnCnt && viewers < (int32_t)ARRAY_SIZE(eye); ++i)
+    {
+        int32_t const s = g_playerSpawnPoints[i].sect;
+        if ((unsigned)s >= (unsigned)numsectors)
+            continue;
+        vec3_t const &pos = g_playerSpawnPoints[i].pos;
+        eye[viewers] = { pos.x, pos.y, getflorzofslope(s, pos.x, pos.y) - PHEIGHT_DUKE };
+        eyeSect[viewers++] = (int16_t)s;
+    }
+
+    fprintf(fp, "scan level %d step %d points %d viewers %d grid %d offset %d\n", s_level, step, count, viewers, gridViewers, offset);
+    for (int32_t v = 0; v < viewers; ++v)
+        fprintf(fp, "viewer %d %d %d %d %d %d\n", v, eye[v].x, eye[v].y, eye[v].z, (int32_t)eyeSect[v], v >= gridViewers);
+
+    int32_t const walkHalf = s_classInfo[SV_CLASS_WALK].halfH, flyHalf = s_classInfo[SV_CLASS_FLY].halfH;
+    static char bits[16384 / 4 + 8];
+    int64_t checks = 0;
+    for (int32_t i = 0; i < count; ++i)
+    {
+        ScanPoint const &p = pts[i];
+        int32_t const top = p.ceilZ + 512;
+        int32_t const flyZ = max<int32_t>(p.ceilZ + 2 * flyHalf + 1024, p.floorZ - (40 << 8)) - flyHalf;
+        int32_t const heights[4] = { max(p.floorZ - (24 << 8), top), max(p.floorZ - walkHalf, top), max(p.floorZ - 2 * walkHalf, top),
+                                     max(flyZ, top) };
+        int32_t seen = 0, seenStarts = 0;
+        Bmemset(bits, '0', (viewers + 3) / 4);
+        bits[(viewers + 3) / 4] = 0;
+        for (int32_t v = 0; v < viewers; ++v)
+        {
+            int32_t yes = 0;
+            for (int32_t k = 0; k < 4 && !yes; ++k)
+            {
+                ++checks;
+                yes = cansee(eye[v].x, eye[v].y, eye[v].z, eyeSect[v], p.x, p.y, heights[k], p.sect);
+            }
+            if (!yes)
+                continue;
+            seen += v < gridViewers;
+            seenStarts += v >= gridViewers;
+            char &c = bits[v / 4];
+            int32_t const val = (c <= '9' ? c - '0' : c - 'a' + 10) | (1 << (v & 3));
+            c = (char)(val < 10 ? '0' + val : 'a' + val - 10);
+        }
+        vec2_t const pos = { p.x, p.y };
+        int32_t const clearance = Arena_Active() ? Sv_ClearanceWithNeighbours(p.sect, p.x, p.y) : Sv_Clearance(p.sect, p.x, p.y);
+        fprintf(fp, "point %d %d %d %d %d %d %d %d %d %d %d %d %d %s\n", i, (int32_t)p.sect, p.x, p.y, p.floorZ, p.ceilZ, clearance,
+                Sv_RoomAt(SV_CLASS_WALK, p.sect, pos), Sv_BigRoom(p.sect, p.x, p.y, p.floorZ), (int32_t)Arena_GroundSpawn(p.sect),
+                (int32_t)p.viewer, seen, seenStarts, bits);
+    }
+    fclose(fp);
+    OSD_Printf("SV: spot scan: %d points, %d viewpoints (%d starts), %lld sight checks in %u ms: %s\n", count, viewers, viewers - gridViewers,
+               (long long)checks, timerGetTicks() - startMs, fileName);
+    return OSDCMD_OK;
+}
+
+// sv_spotshow <file> | table | off | check: a still Assault Trooper (no actor) on each spot listed in
+// the file (lines "x y z sect ang", z the floor) or in this map's spawn spot table
+// (survival_spots.h), for screenshots of where spawn spots are; "check": which of them each player
+// sees now (test aid).
+static int16_t s_showSprite[256];
+static int32_t s_showCount;
+
+static void Sv_ShowSpot(int32_t const x, int32_t const y, int32_t const sect, int32_t const ang)
+{
+    if ((unsigned)sect >= (unsigned)numsectors || s_showCount >= (int32_t)ARRAY_SIZE(s_showSprite))
+        return;
+    int32_t const spriteNum = insertsprite(sect, STAT_DEFAULT);
+    if ((unsigned)spriteNum >= MAXSPRITES)
+        return;
+    spritetype *const s = &sprite[spriteNum];
+    s->x = x, s->y = y, s->z = getflorzofslope(sect, x, y);
+    s->cstat = 0;
+    s->picnum = LIZTROOP;
+    s->shade = 0;
+    s->pal = 0;
+    s->clipdist = 0;
+    s->xrepeat = s->yrepeat = 40;
+    s->xoffset = s->yoffset = 0;
+    s->ang = (int16_t)(ang & 2047);
+    s->owner = -1;
+    s->xvel = s->yvel = s->zvel = 0;
+    s->lotag = s->hitag = 0;
+    s->extra = 0;
+    Bmemset(&actor[spriteNum], 0, sizeof(actor[spriteNum]));
+    actor[spriteNum].bpos = *(vec3_t *)s;  // drawn between bpos and where it is (still sprites are interpolated)
+    s_showSprite[s_showCount++] = (int16_t)spriteNum;
+}
+
+static int osdcmd_sv_spotshow(osdcmdptr_t parm)
+{
+    if (!g_survivalMode || parm->numparms < 1)
+        return OSDCMD_SHOWHELP;
+    if (!Bstrcasecmp(parm->parms[0], "check"))
+    {
+        int32_t total = 0;
+        for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
+        {
+            if (!Sv_PlayerAlive(p))
+                continue;
+            DukePlayer_t const *const ps = g_player[p].ps;
+            for (int32_t k = 0; k < s_showCount; ++k)
+            {
+                spritetype const *const s = &sprite[s_showSprite[k]];
+                int32_t const midZ = s->z - s_classInfo[SV_CLASS_WALK].halfH, headZ = s->z - 2 * s_classInfo[SV_CLASS_WALK].halfH;
+                if (!cansee(ps->pos.x, ps->pos.y, ps->pos.z, ps->cursectnum, s->x, s->y, midZ, s->sectnum)
+                    && !cansee(ps->pos.x, ps->pos.y, ps->pos.z, ps->cursectnum, s->x, s->y, headZ, s->sectnum)
+                    && !cansee(ps->pos.x, ps->pos.y, ps->pos.z, ps->cursectnum, s->x, s->y, s->z - (24 << 8), s->sectnum))
+                    continue;
+                ++total;
+                OSD_Printf("SV: spot %d (sect %d) seen by player %d, %d m away%s\n", k, (int32_t)s->sectnum, p + 1,
+                           FindDistance2D(s->x - ps->pos.x, s->y - ps->pos.y) / SV_METER, Sv_PointInViewCone(s->x, s->y, midZ, s->sectnum) ? ", in view" : "");
+            }
+        }
+        OSD_Printf("SV: spot check: %d of %d spots seen\n", total, s_showCount);
+        return OSDCMD_OK;
+    }
+
+    for (int32_t k = 0; k < s_showCount; ++k)
+        if ((unsigned)s_showSprite[k] < MAXSPRITES && sprite[s_showSprite[k]].statnum == STAT_DEFAULT && sprite[s_showSprite[k]].picnum == LIZTROOP)
+            deletesprite(s_showSprite[k]);
+    s_showCount = 0;
+    if (!Bstrcasecmp(parm->parms[0], "off"))
+        return OSDCMD_OK;
+    if (!Bstrcasecmp(parm->parms[0], "table"))
+    {
+        for (SvSpotMap_t const &map : s_spotMaps)
+            if (map.level == s_level)
+                for (int32_t k = 0; k < map.count; ++k)
+                    Sv_ShowSpot(map.spots[k].x, map.spots[k].y, map.spots[k].sect, map.spots[k].ang);
+        OSD_Printf("SV: spot show: %d spots from the table of level %d\n", s_showCount, s_level);
+        return OSDCMD_OK;
+    }
+
+    FILE *const fp = fopen(parm->parms[0], "r");
+    if (!fp)
+    {
+        OSD_Printf("SV: spot show: no file %s\n", parm->parms[0]);
+        return OSDCMD_OK;
+    }
+    char line[256];
+    while (fgets(line, sizeof(line), fp) && s_showCount < (int32_t)ARRAY_SIZE(s_showSprite))
+    {
+        int32_t x, y, z, sect, ang;
+        if (sscanf(line, "%d %d %d %d %d", &x, &y, &z, &sect, &ang) == 5)
+            Sv_ShowSpot(x, y, sect, ang);
+    }
+    fclose(fp);
+    OSD_Printf("SV: spot show: %d spots from %s\n", s_showCount, parm->parms[0]);
+    return OSDCMD_OK;
+}
+
 // sv_dumpnav [file]: the map as the enemies see it, for looking at paths outside the game.
 static int osdcmd_sv_dumpnav(osdcmdptr_t parm)
 {
@@ -9467,6 +9675,8 @@ static int osdcmd_sv_dumpnav(osdcmdptr_t parm)
 
 void Survival_RegisterOsdCommands(void)
 {
+    OSD_RegisterFunction("sv_spotscan", "sv_spotscan [file] [step] [offset]: the map's floor on a grid, with what sees each point, for choosing spawn spots (test aid)", osdcmd_sv_spotscan);
+    OSD_RegisterFunction("sv_spotshow", "sv_spotshow <file> | table | off | check: a still trooper on each spot of the file or of this map's table, or which of them the players see (test aid)", osdcmd_sv_spotshow);
     OSD_RegisterFunction("sv_dumpnav", "sv_dumpnav [file]: writes the enemy navigation data (debugging)", osdcmd_sv_dumpnav);
     OSD_RegisterFunction("sv_status", "sv_status: prints the Survival wave and enemy states", osdcmd_sv_status);
     OSD_RegisterFunction("sv_start", "sv_start [humans] [level] [difficulty 0-3] [wave]: starts a Survival game", osdcmd_sv_start);
