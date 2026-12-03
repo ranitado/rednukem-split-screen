@@ -29,6 +29,7 @@ as published by the Free Software Foundation.
 #include "dukematch.h"
 #ifdef REALITY
 #include "n64/reality.h"
+#include "sdl_inc.h"
 #endif
 
 extern void M_ResetReplayCampaignProgress(void);
@@ -173,8 +174,23 @@ static int32_t s_humanFireWasDown[MAXPLAYERS];
 
 static int32_t s_botFireTics[MAXPLAYERS];  // statistics for the status log
 static int32_t s_botStuckEvents[MAXPLAYERS];
+
+// Aim statistics for the status log, per player, kept for the whole match: bullets and pellets
+// fired (hitscan weapons), how many hit a player, how many of those hit within a second of the
+// shooter spotting its target, and the tics a bot had a visible target.
+static int32_t s_statShots[MAXPLAYERS];
+static int32_t s_statHits[MAXPLAYERS];
+static int32_t s_statQuickHits[MAXPLAYERS];
+static int32_t s_statEngagedTics[MAXPLAYERS];
+
+// Test aid (dm_botskill): a bot's own skill plus 1 instead of the match's; 0 = the match's.
+static int32_t s_botSkill[MAXPLAYERS];
 static uint64_t s_botThinkNanos;  // time spent in the bot AI since the last status line
 static int32_t s_botThinkCalls;
+
+// Sound load for the status log, sampled every tic while logging: playing voices and DN64 decoder
+// entries in use (peaks since the last status line) and the tics with every voice busy.
+static int32_t s_soundVoicesPeak, s_soundSlotsPeak, s_soundFullTics;
 
 //////////////////////////////////////////////////////////////////////////////
 // Bot randomness (kept apart from the game's random seed)
@@ -777,6 +793,9 @@ struct DukeBotState_t
     int16_t targetLastSect;
     int32_t reaction;
     int32_t aimErrorAng, aimErrorHoriz, aimErrorTimer;
+    int32_t acquireClock;  // when the target was last spotted after being out of sight
+    int32_t settle, settleSide;  // aim that starts off to one side after spotting the target
+    int32_t burstTimer, burstPause;
 
     int32_t goalKind;
     int32_t goalSprite;
@@ -855,29 +874,60 @@ void DukeBot_ResetAll(void)
         DukeBot_ResetState(i);
 }
 
-static int32_t DukeBot_SkillTurnRate(void)
+static int32_t DukeBot_Skill(int32_t const botNum)
+{
+    int32_t const own = (unsigned)botNum < MAXPLAYERS ? s_botSkill[botNum] : 0;
+    return clamp<int32_t>(own > 0 ? own - 1 : g_redSplitDukeMatchBotSkill, 0, 3);
+}
+
+static int32_t DukeBot_SkillTurnRate(int32_t const skill)
 {
     static int32_t const rates[4] = { 36, 60, 96, 160 };
-    return rates[clamp<int32_t>(g_redSplitDukeMatchBotSkill, 0, 3)];
+    return rates[skill];
 }
 
-static int32_t DukeBot_SkillAimError(void)
+// Bots shoot with auto aim, which puts a bullet on a target up to AUTO_AIM_ANGLE (48) away from
+// where they point. So only an aim error beyond that cone misses: the steady error of the lower
+// skills is larger than the cone, and skill 3's stays inside it.
+static int32_t DukeBot_SkillAimError(int32_t const skill)
 {
-    static int32_t const errors[4] = { 90, 52, 26, 10 };
-    return errors[clamp<int32_t>(g_redSplitDukeMatchBotSkill, 0, 3)];
+    static int32_t const errors[4] = { 150, 110, 75, 10 };
+    return errors[skill];
 }
 
-static int32_t DukeBot_SkillReaction(void)
+// After spotting a target (also one that comes out of cover), the aim starts this far off to one
+// side and closes in over the given tics, so the first shots tend to miss.
+static int32_t DukeBot_SkillSettleError(int32_t const skill)
 {
-    static int32_t const tics[4] = { 20, 13, 8, 4 };
-    return tics[clamp<int32_t>(g_redSplitDukeMatchBotSkill, 0, 3)];
+    static int32_t const errors[4] = { 260, 200, 130, 30 };
+    return errors[skill];
 }
 
-static int32_t DukeBot_SkillViewCone(void)
+static int32_t DukeBot_SkillSettleTics(int32_t const skill)
+{
+    static int32_t const tics[4] = { 45, 36, 24, 8 };
+    return tics[skill];
+}
+
+// Tics of fire and of pause: the lower skills shoot in bursts. Skill 3 holds the trigger.
+static int32_t DukeBot_SkillBurst(int32_t const skill, int32_t const pause)
+{
+    static int32_t const fireTics[4] = { 14, 21, 34, 0 };
+    static int32_t const pauseTics[4] = { 12, 9, 6, 0 };
+    return pause ? pauseTics[skill] : fireTics[skill];
+}
+
+static int32_t DukeBot_SkillReaction(int32_t const skill)
+{
+    static int32_t const tics[4] = { 24, 16, 9, 4 };
+    return tics[skill];
+}
+
+static int32_t DukeBot_SkillViewCone(int32_t const skill)
 {
     // Half angle of what the bot notices without being shot at (2048 = full turn).
     static int32_t const cones[4] = { 300, 380, 460, 560 };
-    return cones[clamp<int32_t>(g_redSplitDukeMatchBotSkill, 0, 3)];
+    return cones[skill];
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -939,7 +989,7 @@ static int32_t DukeBot_PickTarget(int32_t const botNum, int32_t *const pVisible)
     DukePlayer_t const *const ps = g_player[botNum].ps;
     DukeBotState_t &b = s_bot[botNum];
     int32_t const myAng = fix16_to_int(ps->q16ang) & 2047;
-    int32_t const cone = DukeBot_SkillViewCone();
+    int32_t const cone = DukeBot_SkillViewCone(DukeBot_Skill(botNum));
 
     int32_t best = -1;
     int64_t bestScore = INT64_MAX;
@@ -1683,7 +1733,7 @@ static void DukeBot_Think(int32_t const botNum, input_t *const out)
     if (b.itemUseTimer > 0)
         --b.itemUseTimer;
 
-    int32_t const skill  = clamp<int32_t>(g_redSplitDukeMatchBotSkill, 0, 3);
+    int32_t const skill  = DukeBot_Skill(botNum);
     int32_t const shrunk = mySprite->yrepeat < 32;
     int32_t const facing = fix16_to_int(ps->q16ang) & 2047;
     int32_t const underwater = (unsigned)ps->cursectnum < (unsigned)numsectors && sector[ps->cursectnum].lotag == ST_2_UNDERWATER;
@@ -1698,7 +1748,13 @@ static void DukeBot_Think(int32_t const botNum, input_t *const out)
     {
         if (target != b.target || !b.targetVisible)
         {
-            b.reaction = DukeBot_SkillReaction() + DukeBot_RandRange(DukeBot_SkillReaction() / 2 + 1);
+            b.reaction = DukeBot_SkillReaction(skill) + DukeBot_RandRange(DukeBot_SkillReaction(skill) / 2 + 1);
+            b.acquireClock = g_moveThingsCount;
+            b.settle = DukeBot_SkillSettleTics(skill);
+            b.settleSide = (DukeBot_Rand() & 1) ? 1 : -1;
+            b.aimErrorTimer = 0;
+            b.burstPause = 0;
+            b.burstTimer = DukeBot_SkillBurst(skill, 0);
             if (target != b.target)
                 DMLOG(2, "%s sees %s\n", DukeMatch_PlayerName(botNum), DukeMatch_PlayerName(target));
         }
@@ -1855,6 +1911,8 @@ static void DukeBot_Think(int32_t const botNum, input_t *const out)
 
     if (targetAlive && b.targetVisible)
     {
+        ++s_statEngagedTics[botNum];
+
         DukePlayer_t const *const ts = g_player[b.target].ps;
         vec3_t const chest = DukeBot_Chest(b.target);
         int32_t const dx = chest.x - ps->pos.x;
@@ -1877,13 +1935,20 @@ static void DukeBot_Think(int32_t const botNum, input_t *const out)
 
         if (--b.aimErrorTimer <= 0)
         {
-            int32_t const err = DukeBot_SkillAimError();
+            int32_t const err = DukeBot_SkillAimError(skill);
             b.aimErrorAng = DukeBot_RandSigned(err);
             b.aimErrorHoriz = DukeBot_RandSigned(err / 6);
-            b.aimErrorTimer = 8 + DukeBot_RandRange(16);
+            b.aimErrorTimer = 6 + DukeBot_RandRange(12);
         }
 
-        int32_t const aimAng = (getangle(aimX - ps->pos.x, aimY - ps->pos.y) + b.aimErrorAng) & 2047;
+        int32_t settleError = 0;
+        if (b.settle > 0)
+        {
+            settleError = b.settleSide * DukeBot_SkillSettleError(skill) * b.settle / DukeBot_SkillSettleTics(skill);
+            --b.settle;
+        }
+
+        int32_t const aimAng = (getangle(aimX - ps->pos.x, aimY - ps->pos.y) + b.aimErrorAng + settleError) & 2047;
         faceAng = aimAng;
         wantHoriz = 100 - scale(chest.z - ps->pos.z, 8, dist) + b.aimErrorHoriz;
 
@@ -1910,6 +1975,19 @@ static void DukeBot_Think(int32_t const botNum, input_t *const out)
             // Pipe bombs, trip bombs, the remote: a pickup can switch to them; never use them.
             if (info.base <= 0 && ps->curr_weapon != KNEE_WEAPON)
                 fire = 0;
+
+            // Bursts: hold the trigger, then let go for a moment.
+            if (fire && DukeBot_SkillBurst(skill, 0) > 0)
+            {
+                if (--b.burstTimer <= 0)
+                {
+                    b.burstPause = !b.burstPause;
+                    int32_t const length = DukeBot_SkillBurst(skill, b.burstPause);
+                    b.burstTimer = length + DukeBot_RandRange(length / 2 + 1);
+                }
+                if (b.burstPause)
+                    fire = 0;
+            }
         }
 
         // Fight movement: keep the weapon's distance and strafe, unless we are going for an item.
@@ -2198,7 +2276,7 @@ static void DukeBot_Think(int32_t const botNum, input_t *const out)
         out->bits |= BIT(SK_RUN);
     }
 
-    DukeBot_Turn(out, ps, faceAng, DukeBot_SkillTurnRate());
+    DukeBot_Turn(out, ps, faceAng, DukeBot_SkillTurnRate(skill));
     DukeBot_Pitch(out, ps, (targetAlive && b.targetVisible) ? wantHoriz : 100);
 }
 
@@ -2446,6 +2524,33 @@ void DukeMatch_OnStomp(int32_t const stomper, int32_t const victim)
         DMLOG(1, "%s stomped %s\n", DukeMatch_PlayerName(stomper), DukeMatch_PlayerName(victim));
 }
 
+char const *DukeMatch_QuoteText(int32_t const q, char const *const text)
+{
+    // In a match, Open brings a dead player back; the game's own quote says it restarts the level.
+    if (g_redSplitDukeMatchMode && q == QUOTE_DEAD)
+        return "Press Open to respawn";
+    return text;
+}
+
+void DukeMatch_OnHitscanShot(int32_t const shooterSprite, int32_t const hitSprite)
+{
+    if (!g_redSplitDukeMatchMode || (unsigned)shooterSprite >= MAXSPRITES || sprite[shooterSprite].picnum != APLAYER)
+        return;
+
+    int32_t const shooter = P_Get(shooterSprite);
+    if ((unsigned)shooter >= MAXPLAYERS)
+        return;
+
+    ++s_statShots[shooter];
+
+    if ((unsigned)hitSprite < MAXSPRITES && hitSprite != shooterSprite && sprite[hitSprite].picnum == APLAYER)
+    {
+        ++s_statHits[shooter];
+        if ((int32_t)(g_moveThingsCount - s_bot[shooter].acquireClock) < REALGAMETICSPERSEC)
+            ++s_statQuickHits[shooter];
+    }
+}
+
 // Duke Nukem 64 never removes shell casings. With many players shooting all match long they filled
 // the sprite list (about 1000 a minute with 12 players) until the game quit with "Too many sprites
 // spawned". In a match only the newest ones stay; G_MoveMisc deletes a casing whose xrepeat is 0.
@@ -2670,19 +2775,20 @@ static void DukeMatch_SpreadStartPositions(void)
 
 static int32_t s_cmdStartPending;
 static int32_t s_cmdHumans = 1, s_cmdBots = 3, s_cmdLevel = 30, s_cmdSkill = 1, s_cmdType = 0, s_cmdLimit = -1;
-static int32_t s_cmdWindowed;
+static int32_t s_cmdWindowed, s_cmdWindowW = 960, s_cmdWindowH = 540;
 static int32_t s_cmdQuitSeconds;
 static int32_t s_cmdShotSeconds[16];
 static int32_t s_cmdShotCount;
-static int32_t s_cmdExecSeconds[8];
-static char    s_cmdExecText[8][64];
+static int32_t s_cmdExecSeconds[32];
+static char    s_cmdExecText[32][64];
 static int32_t s_cmdExecCount;
-static uint8_t s_cmdExecDone[8];
+static uint8_t s_cmdExecDone[32];
 static int32_t s_cmdShotsTaken;
 static int32_t s_cmdView = -1;
 static int32_t s_cmdQuitRequested;
 static int32_t s_cmdTotalTics;     // game tics since the first match started, across map changes
 static int32_t s_cmdEndShotTaken;  // the end-of-match scoreboard of this map was captured
+static int32_t s_cmdBurstLeft, s_cmdBurstEvery, s_cmdBurstNextTic;  // dm_shots
 
 int32_t DukeMatch_RunInBackground(void)
 {
@@ -2751,6 +2857,12 @@ void DukeMatch_StartMatch(int32_t humans, int32_t bots, int32_t const skill, int
     g_redSplitDukeMatchLimit = limit < 0 ? DukeMatch_LimitDefault(g_redSplitDukeMatchType) : limit;
     g_redSplitDukeMatchBotSkill = clamp<int32_t>(skill, 0, 3);
     g_redSplitDukeMatchLevel = DukeMatch_ValidLevel(level);
+
+    Bmemset(s_botSkill, 0, sizeof(s_botSkill));
+    Bmemset(s_statShots, 0, sizeof(s_statShots));
+    Bmemset(s_statHits, 0, sizeof(s_statHits));
+    Bmemset(s_statQuickHits, 0, sizeof(s_statQuickHits));
+    Bmemset(s_statEngagedTics, 0, sizeof(s_statEngagedTics));
 
     ud.m_volume_number = 0;
     ud.m_level_number = g_redSplitDukeMatchLevel;
@@ -2831,6 +2943,38 @@ static void DukeMatch_LogStatus(void)
     s_botThinkNanos = 0;
     s_botThinkCalls = 0;
 
+    // Sound: voices and steals (a voice stopped early for a new one), DN64 decoder entries in use
+    // and sounds not played because none was free (both totals since startup).
+    OSD_Printf("DM:   sound: voices=%d peak=%d/%d full=%dtics steals=%d rtslots=%d peak=%d/%d failed=%d\n", FX_SoundsPlaying(),
+               s_soundVoicesPeak, ud.config.NumVoices, s_soundFullTics, MV_VoiceSteals, RT_SoundSlotsInUse(), s_soundSlotsPeak,
+               MAXRTSOUNDINSTANCES, rt_soundSlotFailures);
+    s_soundVoicesPeak = s_soundSlotsPeak = s_soundFullTics = 0;
+
+    // Aim by bot skill, over the whole match: hit% of bullets and pellets, the share of hits that
+    // came within a second of spotting the target, and frags and deaths per minute of play.
+    for (int32_t skill = 0; skill < 4; ++skill)
+    {
+        int32_t bots = 0, shots = 0, hits = 0, quick = 0, engaged = 0, frags = 0, deaths = 0;
+        for (int32_t TRAVERSE_CONNECT(i))
+            if (DukeMatch_IsBot(i) || g_dukeMatchBotPlay)
+                if (DukeBot_Skill(i) == skill)
+                {
+                    ++bots;
+                    shots += s_statShots[i];
+                    hits += s_statHits[i];
+                    quick += s_statQuickHits[i];
+                    engaged += s_statEngagedTics[i];
+                    frags += DukeMatch_GetScore(i);
+                    deaths += DukeMatch_GetDeaths(i);
+                }
+        if (bots == 0)
+            continue;
+        double const minutes = max(1, s_matchTics) / (60.0 * REALGAMETICSPERSEC) * bots;
+        OSD_Printf("DM:   skill %d: bots=%d shots=%d hits=%d (%.0f%%) quick=%.0f%% engaged=%.0f%% frags/min=%.2f deaths/min=%.2f\n",
+                   skill, bots, shots, hits, shots ? 100.0 * hits / shots : 0.0, hits ? 100.0 * quick / hits : 0.0,
+                   100.0 * engaged / max(1.0, minutes * 60.0 * REALGAMETICSPERSEC), frags / minutes, deaths / minutes);
+    }
+
     if (g_dukeMatchLog >= 2)
     {
         // The most common sprites (tile/statnum), to spot sprites that pile up during a match.
@@ -2880,12 +3024,167 @@ static void DukeMatch_LogStatus(void)
     }
 }
 
+// Test aid for weapon changes while firing (DN64), queued by dm_trials. Each trial brings out a
+// weapon with full ammo, holds fire, presses the change <delay> tics after the first shot starts and
+// logs one DM: trial line: press-to-switch time, the old weapon's shots and ammo after the press and
+// the new weapon's first shot with fire still held.
+enum { TRIAL_IDLE, TRIAL_EQUIP, TRIAL_FIRE, TRIAL_COOLDOWN };
+struct DukeMatchTrial_t { int8_t weapon, delay, pressTics, bits; int16_t ammo; };
+static DukeMatchTrial_t s_trial[128];
+static int32_t s_trialCount, s_trialNext, s_trialPlayer, s_trialPhase, s_trialTic, s_trialReady;
+static int32_t s_trialFirstShot, s_trialPress, s_trialPressFrame, s_trialSwitch, s_trialNewShot, s_trialNewWeapon;
+static int32_t s_trialFrame[3], s_trialOldShots, s_trialOldAmmo[2], s_trialNewAmmo, s_trialChanges, s_trialCurr;
+
+static void DukeMatch_TrialEnd(DukePlayer_t const *const ps, char const *const result)
+{
+    DukeMatchTrial_t const &t = s_trial[s_trialNext];
+    char press[8];
+    if (t.bits == 11 || t.bits == 12 || t.bits == 13)
+        Bstrcpy(press, t.bits == 11 ? "prev" : t.bits == 12 ? "next" : "alt");
+    else
+        Bsprintf(press, "b%d", t.bits);
+    char head[96], tail[256];
+    Bsnprintf(head, sizeof(head), "DM: trial %03d p%d wpn %2d %s x%d @%2d (frame %2d) -> ", s_trialNext, s_trialPlayer, t.weapon, press, t.pressTics,
+               t.delay, s_trialPressFrame);
+    if (result)
+        Bsnprintf(tail, sizeof(tail), "%s (curr %d kick %d pos %d last %d want %d sel %d/%d)\n", result, ps->curr_weapon, ps->kickback_pic,
+                   ps->weapon_pos, ps->last_weapon, ps->wantweaponfire, ps->dn64_372, ps->dn64_376);
+    else if (s_trialSwitch < 0)
+        Bsnprintf(tail, sizeof(tail), "NO SWITCH | old shots %d ammo %d->%d\n", s_trialOldShots, s_trialOldAmmo[0], ps->ammo_amount[t.weapon]);
+    else
+        Bsnprintf(tail, sizeof(tail), "wpn %2d in %3d tics (frames %d,%d) | old shots %d ammo %d->%d | new shot %+d ammo %d->%d | changes %d final %d snd265 %d dn388 %d\n",
+                   s_trialNewWeapon, s_trialSwitch - s_trialPress, s_trialFrame[1], s_trialFrame[0], s_trialOldShots,
+                   s_trialOldAmmo[0], s_trialOldAmmo[1], s_trialNewShot >= 0 ? s_trialNewShot - s_trialSwitch : -999,
+                   s_trialNewAmmo, ps->ammo_amount[s_trialNewWeapon], s_trialChanges, ps->curr_weapon, A_CheckSoundPlaying(ps->i, 265), ps->dn_388);
+    OSD_Printf("%s%s", head, tail);
+    s_trialPhase = TRIAL_COOLDOWN;
+    s_trialTic = 0;
+}
+
+static void DukeMatch_TrialTick(void)
+{
+    if (s_trialNext >= s_trialCount)
+        return;
+    if (!DukeMatch_PlayerValid(s_trialPlayer) || sprite[g_player[s_trialPlayer].ps->i].extra <= 0)
+        return;
+
+    DukePlayer_t *const ps = g_player[s_trialPlayer].ps;
+    uint32_t &bits = g_player[s_trialPlayer].inputBits->bits;
+    DukeMatchTrial_t const &t = s_trial[s_trialNext];
+    int32_t const frame = ps->kickback_pic;
+    ++s_trialTic;
+
+    switch (s_trialPhase)
+    {
+        case TRIAL_IDLE:
+            if (t.weapon != KNEE_WEAPON)
+                ps->gotweapon |= 1 << t.weapon;
+            for (int32_t w = 1; w < MAX_WEAPONS; ++w)
+                if (ps->gotweapon & (1 << w))
+                    ps->ammo_amount[w] = ps->max_ammo_amount[w];
+            if (t.ammo > 0)
+                ps->ammo_amount[t.weapon] = min<int32_t>(t.ammo, ps->max_ammo_amount[t.weapon]);
+            if (ps->curr_weapon != t.weapon)
+                ps->wantweaponfire = t.weapon;
+            s_trialPhase = TRIAL_EQUIP;
+            s_trialTic = s_trialReady = 0;
+            return;
+
+        case TRIAL_EQUIP:
+            if (ps->curr_weapon != t.weapon || frame || ps->weapon_pos || ps->last_weapon >= 0 || ps->wantweaponfire >= 0
+                || ps->dn64_376 > 0 || ps->dn64_378 > 0 || ps->dn64_374 || ps->interface_toggle_flag || ps->quick_kick
+                || ps->holster_weapon || ps->rapid_fire_hold)
+            {
+                s_trialReady = 0;
+                if (s_trialTic > 150)
+                {
+                    s_trialPressFrame = -1;
+                    DukeMatch_TrialEnd(ps, "NOT READY");
+                }
+                return;
+            }
+            if (++s_trialReady < 4)
+                return;
+            s_trialPhase = TRIAL_FIRE;
+            s_trialTic = 0;
+            s_trialFirstShot = s_trialPress = s_trialSwitch = s_trialNewShot = s_trialNewWeapon = -1;
+            s_trialPressFrame = -1;
+            s_trialFrame[0] = s_trialFrame[1] = s_trialFrame[2] = 0;
+            s_trialOldShots = s_trialChanges = 0;
+            s_trialCurr = ps->curr_weapon;
+            fallthrough__;
+
+        case TRIAL_FIRE:
+            bits |= BIT(SK_FIRE);
+            if (ps->curr_weapon != s_trialCurr)
+            {
+                ++s_trialChanges;
+                s_trialCurr = ps->curr_weapon;
+            }
+            if (s_trialFirstShot < 0)
+            {
+                if (frame != 0 && ps->curr_weapon == t.weapon)
+                    s_trialFirstShot = s_trialTic;
+                else if (s_trialTic > 30)
+                {
+                    DukeMatch_TrialEnd(ps, "NO SHOT");
+                    return;
+                }
+            }
+            if (s_trialFirstShot >= 0 && s_trialPress < 0 && s_trialTic - s_trialFirstShot >= t.delay)
+            {
+                s_trialPress = s_trialTic;
+                s_trialPressFrame = frame;
+                s_trialOldAmmo[0] = ps->ammo_amount[t.weapon];
+            }
+            if (s_trialPress >= 0 && s_trialTic - s_trialPress < t.pressTics)
+                bits = (bits & ~(15u << SK_WEAPON_BITS)) | ((uint32_t)t.bits << SK_WEAPON_BITS);
+            if (s_trialPress >= 0 && s_trialTic > s_trialPress && s_trialSwitch < 0 && ps->curr_weapon == t.weapon && frame != 0
+                && (s_trialFrame[0] == 0 || frame < s_trialFrame[0]))
+                ++s_trialOldShots;
+            if (s_trialPress >= 0 && s_trialSwitch < 0 && ps->curr_weapon != t.weapon)
+            {
+                s_trialSwitch = s_trialTic;
+                s_trialNewWeapon = ps->curr_weapon;
+                s_trialOldAmmo[1] = ps->ammo_amount[t.weapon];
+                s_trialNewAmmo = ps->ammo_amount[s_trialNewWeapon];
+                s_trialFrame[1] = s_trialFrame[2];
+            }
+            else if (s_trialSwitch < 0)
+                s_trialFrame[2] = s_trialFrame[0];
+            if (s_trialSwitch >= 0 && ps->curr_weapon == s_trialNewWeapon && frame != 0 && ps->weapon_pos == 0)
+            {
+                s_trialNewShot = s_trialTic;
+                DukeMatch_TrialEnd(ps, nullptr);
+                return;
+            }
+            s_trialFrame[0] = frame;
+            if (s_trialPress >= 0 && s_trialTic - s_trialPress > 90)
+                DukeMatch_TrialEnd(ps, nullptr);
+            return;
+
+        case TRIAL_COOLDOWN:
+            if (s_trialTic < 30)
+                return;
+            ++s_trialNext;
+            s_trialPhase = TRIAL_IDLE;
+            if (s_trialNext >= s_trialCount)
+            {
+                OSD_Printf("DM: trials done\n");
+                if (s_cmdQuitSeconds > 0)
+                    s_cmdQuitSeconds = 1;  // -dmquit: end the run now
+            }
+            return;
+    }
+}
+
 void DukeMatch_Tick(void)
 {
     if (!g_redSplitDukeMatchMode || ud.pause_on)
         return;
 
     ++s_cmdTotalTics;
+    DukeMatch_TrialTick();
 
     if (!s_matchOver)
     {
@@ -2903,6 +3202,15 @@ void DukeMatch_Tick(void)
                     ++standing;
             if (standing <= 1)
                 DukeMatch_EndMatch("last one standing");
+        }
+
+        if (g_dukeMatchLog)
+        {
+            int32_t const voices = FX_SoundsPlaying();
+            s_soundVoicesPeak = max(s_soundVoicesPeak, voices);
+            s_soundSlotsPeak = max(s_soundSlotsPeak, RT_SoundSlotsInUse());
+            if (voices >= ud.config.NumVoices)
+                ++s_soundFullTics;
         }
 
         if (g_dukeMatchLog && g_dukeMatchStatusSeconds > 0 && s_matchTics / REALGAMETICSPERSEC >= s_lastStatusSecond + g_dukeMatchStatusSeconds)
@@ -3160,7 +3468,7 @@ void DukeMatch_DrawScoreboard(void)
 
     int32_t const headerY = top + 28;
     minitext(52, headerY, "Name", 8, orient);
-    minitext(170, headerY, "Frags", 8, orient);
+    minitext(170, headerY, "Score", 8, orient);
     minitext(206, headerY, "Deaths", 8, orient);
     if (survivor)
         minitext(246, headerY, "Lives", 8, orient);
@@ -3202,7 +3510,7 @@ void DukeMatch_DrawScoreboard(void)
     }
     else if (g_redSplitDukeMatchType == DM_TYPE_FRAGLIMIT && g_redSplitDukeMatchLimit > 0)
     {
-        Bsnprintf(text, sizeof(text), "Frag limit %d", g_redSplitDukeMatchLimit);
+        Bsnprintf(text, sizeof(text), "Score limit %d", g_redSplitDukeMatchLimit);
         minitext(52, y + 4, text, 0, orient);
     }
 
@@ -3216,10 +3524,17 @@ void DukeMatch_DrawScoreboard(void)
 // Command line, console and test harness
 //////////////////////////////////////////////////////////////////////////////
 
+// Virtual test pads (-vpads, -vp), see DukeMatch_VirtualPadPump.
+static int32_t s_vpadCount, s_vpadStartMs = -1, s_vpStepCount, s_vpStepNext;
+static int32_t s_vpStepMs[64];
+static char s_vpStepText[64][48];
+
 // -dukematch humans,bots,level,skill,type,limit   start a DukeMatch right away (all fields optional)
-// -dmwindowed                                    windowed 960x540 instead of the forced fullscreen
-// -dmlog [level]                                 log DukeMatch events to the console/log file; 2 adds
-//                                                bot decisions and the most common sprites, 3 bot input
+// -dmwindowed [WxH]                              windowed (960x540 or WxH) instead of the forced fullscreen
+// -dmlog [level]                                 log DukeMatch events to the console/log file, with
+//                                                hit rates per bot skill every 10 s; 2 adds bot
+//                                                decisions and the most common sprites, 3 bot input.
+//                                                With -dmcmd "1,dm_botskill mix" every skill plays.
 // -dmbotplay                                     the bot AI also plays the human slots (soak test)
 // -dmquit seconds                                quit after this many seconds (all maps together)
 // -dmshot seconds                                take a screenshot at this time (repeatable); with
@@ -3264,6 +3579,15 @@ int32_t DukeMatch_ParseCommandLineArg(char const *const arg, int32_t const argc,
     if (!Bstrcasecmp(arg, "dmwindowed"))
     {
         s_cmdWindowed = 1;
+        if (char const *const size = nextValue())
+        {
+            int32_t w = 0, h = 0;
+            if (sscanf(size, "%dx%d", &w, &h) == 2 && w >= 320 && h >= 200)
+            {
+                s_cmdWindowW = w;
+                s_cmdWindowH = h;
+            }
+        }
         ++*index;
         return 1;
     }
@@ -3303,6 +3627,26 @@ int32_t DukeMatch_ParseCommandLineArg(char const *const arg, int32_t const argc,
         return 1;
     }
 
+    if (!Bstrcasecmp(arg, "vpads"))
+    {
+        char const *const value = nextValue();
+        s_vpadCount = value ? clamp(Batol(value), 0, 4) : 2;
+        ++*index;
+        return 1;
+    }
+    if (!Bstrcasecmp(arg, "vp"))
+    {
+        char const *const value = nextValue();
+        char const *const comma = value ? Bstrchr(value, ',') : nullptr;
+        if (comma && s_vpStepCount < ARRAY_SSIZE(s_vpStepMs))
+        {
+            s_vpStepMs[s_vpStepCount] = Batol(value);
+            Bstrncpyz(s_vpStepText[s_vpStepCount], comma + 1, sizeof(s_vpStepText[0]));
+            ++s_vpStepCount;
+        }
+        ++*index;
+        return 1;
+    }
     if (!Bstrcasecmp(arg, "dmcmd"))
     {
         char const *const value = nextValue();
@@ -3326,8 +3670,8 @@ void DukeMatch_ApplyStartupOverrides(void)
         return;
 
     ud.setup.fullscreen = 0;
-    ud.setup.xdim = 960;
-    ud.setup.ydim = 540;
+    ud.setup.xdim = s_cmdWindowW;
+    ud.setup.ydim = s_cmdWindowH;
 }
 
 int32_t DukeMatch_ConsumeCommandLineStart(void)
@@ -3340,8 +3684,206 @@ int32_t DukeMatch_ConsumeCommandLineStart(void)
     return 1;
 }
 
+// Test aid for the pads that start a game: virtual SDL game controllers driven by a script, so menu
+// starts can be tested without real pads. -vpads <n> attaches n virtual controllers at the first
+// frame; -vp "<ms>,<action>" (up to 64) runs <action> <ms> after that frame: "p<pad>:<button>[:<ms>]"
+// holds a button of virtual pad <pad> (1-based; a b x y back start up down left right, or lsup
+// lsdown lsleft lsright for the left stick) for 120 ms or <ms>; "k:<key>[:<ms>]" presses a key
+// (enter up down left right esc) through SDL's event queue; anything else is a console command.
+// Run with SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1 when the window has no focus.
+static SDL_Joystick *s_vpad[4];
+static int32_t s_vpadReleaseMs[4][SDL_CONTROLLER_BUTTON_MAX + 4];
+static int32_t s_vpKeyReleaseMs[6];
+static MenuID_t s_vpLastMenu = (MenuID_t)-100;
+static SDL_Scancode const s_vpKeyScancodes[6] = { SDL_SCANCODE_RETURN, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN,
+                                                  SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_ESCAPE };
+
+static void DukeMatch_VirtualKeySet(int32_t const key, int32_t const down)
+{
+    SDL_Event ev;
+    Bmemset(&ev, 0, sizeof(ev));
+    ev.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+    ev.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+    ev.key.keysym.scancode = s_vpKeyScancodes[key];
+    ev.key.keysym.sym = SDL_GetKeyFromScancode(s_vpKeyScancodes[key]);
+    SDL_PushEvent(&ev);
+}
+
+static void DukeMatch_VirtualPadSet(int32_t const pad, int32_t const control, int32_t const down)
+{
+    if (control < SDL_CONTROLLER_BUTTON_MAX)
+        SDL_JoystickSetVirtualButton(s_vpad[pad], control, down);
+    else  // the left stick: 0 lsup, 1 lsdown, 2 lsleft, 3 lsright
+    {
+        int32_t const dir = control - SDL_CONTROLLER_BUTTON_MAX;
+        SDL_JoystickSetVirtualAxis(s_vpad[pad], dir < 2 ? SDL_CONTROLLER_AXIS_LEFTY : SDL_CONTROLLER_AXIS_LEFTX,
+                                   down ? ((dir & 1) ? 32767 : -32768) : 0);
+    }
+}
+
+void DukeMatch_VirtualPadPump(void)
+{
+    if (s_vpadCount <= 0 && s_vpStepCount <= 0)
+        return;
+
+    int32_t const now = (int32_t)timerGetTicks();
+    if (s_vpadStartMs < 0)
+    {
+        s_vpadStartMs = now;
+        for (int32_t i = 0; i < s_vpadCount; ++i)
+        {
+            SDL_VirtualJoystickDesc desc;
+            Bmemset(&desc, 0, sizeof(desc));
+            desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+            desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+            desc.naxes = SDL_CONTROLLER_AXIS_MAX;
+            desc.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
+            desc.name = "Rednukem test pad";
+            int32_t const deviceIndex = SDL_JoystickAttachVirtualEx(&desc);
+            s_vpad[i] = deviceIndex >= 0 ? SDL_JoystickOpen(deviceIndex) : nullptr;
+            OSD_Printf("VP: virtual pad %d attached as SDL device %d%s\n", i + 1, deviceIndex, s_vpad[i] ? "" : " (open failed)");
+        }
+    }
+
+    for (int32_t pad = 0; pad < s_vpadCount; ++pad)
+        for (int32_t c = 0; c < SDL_CONTROLLER_BUTTON_MAX + 4; ++c)
+            if (s_vpad[pad] && s_vpadReleaseMs[pad][c] > 0 && now >= s_vpadReleaseMs[pad][c])
+            {
+                s_vpadReleaseMs[pad][c] = 0;
+                DukeMatch_VirtualPadSet(pad, c, 0);
+            }
+    for (int32_t key = 0; key < ARRAY_SSIZE(s_vpKeyReleaseMs); ++key)
+        if (s_vpKeyReleaseMs[key] > 0 && now >= s_vpKeyReleaseMs[key])
+        {
+            s_vpKeyReleaseMs[key] = 0;
+            DukeMatch_VirtualKeySet(key, 0);
+        }
+
+    if (g_currentMenu != s_vpLastMenu)
+    {
+        s_vpLastMenu = g_currentMenu;
+        OSD_Printf("VP: %d ms: menu %d\n", now - s_vpadStartMs, (int32_t)g_currentMenu);
+    }
+
+    while (s_vpStepNext < s_vpStepCount && now - s_vpadStartMs >= s_vpStepMs[s_vpStepNext])
+    {
+        char const *const text = s_vpStepText[s_vpStepNext++];
+        OSD_Printf("VP: %d ms: %s\n", now - s_vpadStartMs, text);
+        if (text[0] == 'k' && text[1] == ':')
+        {
+            static char const *const keyNames[] = { "enter", "up", "down", "left", "right", "esc" };
+            char name[16];
+            Bstrncpyz(name, text + 2, sizeof(name));
+            char *const colon = Bstrchr(name, ':');
+            int32_t const holdMs = colon ? Batol(colon + 1) : 120;
+            if (colon)
+                *colon = 0;
+            int32_t key = -1;
+            for (int32_t i = 0; i < ARRAY_SSIZE(keyNames) && key < 0; ++i)
+                if (!Bstrcasecmp(name, keyNames[i]))
+                    key = i;
+            if (key < 0)
+                OSD_Printf("VP: bad step %s\n", text);
+            else
+            {
+                DukeMatch_VirtualKeySet(key, 1);
+                s_vpKeyReleaseMs[key] = now + max<int32_t>(holdMs, 1);
+            }
+            continue;
+        }
+        if (text[0] != 'p' || text[1] < '1' || text[1] > '4' || text[2] != ':')
+        {
+            OSD_Dispatch(text);
+            continue;
+        }
+        int32_t const pad = text[1] - '1';
+        static char const *const names[] = { "a", "b", "x", "y", "back", "guide", "start", "ls", "rs", "lb", "rb",
+                                             "up", "down", "left", "right" };
+        static char const *const stickNames[] = { "lsup", "lsdown", "lsleft", "lsright" };
+        char name[16];
+        Bstrncpyz(name, text + 3, sizeof(name));
+        char *const colon = Bstrchr(name, ':');
+        int32_t const holdMs = colon ? Batol(colon + 1) : 120;
+        if (colon)
+            *colon = 0;
+        int32_t control = -1;
+        for (int32_t i = 0; i < ARRAY_SSIZE(names) && control < 0; ++i)
+            if (!Bstrcasecmp(name, names[i]))
+                control = i;
+        for (int32_t i = 0; i < ARRAY_SSIZE(stickNames) && control < 0; ++i)
+            if (!Bstrcasecmp(name, stickNames[i]))
+                control = SDL_CONTROLLER_BUTTON_MAX + i;
+        if (pad >= s_vpadCount || !s_vpad[pad] || control < 0)
+        {
+            OSD_Printf("VP: bad step %s\n", text);
+            continue;
+        }
+        DukeMatch_VirtualPadSet(pad, control, 1);
+        s_vpadReleaseMs[pad][control] = now + max<int32_t>(holdMs, 1);
+    }
+}
+
+static char const *DukeMatch_InputName(int32_t const inputSource)
+{
+    static char const *const names[] = { "none", "kbm", "pad1", "pad2", "pad3", "pad4", "pad5" };
+    return (unsigned)(inputSource + 1) < ARRAY_SIZE(names) ? names[inputSource + 1] : "?";
+}
+
+// dm_inputs: the four player slots' inputs (in use / saved, * = manual) and the connected pads.
+static int osdcmd_dm_inputs(osdcmdptr_t UNUSED(parm))
+{
+    UNREFERENCED_CONST_PARAMETER(parm);
+    char text[256];
+    int32_t len = Bsnprintf(text, sizeof(text), "VP: inputs (%d pads, %d players, menu %d, ingame %d):", joyGetConnectedGamepadCount(),
+                            ud.multimode, (int32_t)g_currentMenu,
+                            g_player[myconnectindex].ps != nullptr && (g_player[myconnectindex].ps->gm & MODE_GAME) ? 1 : 0);
+    for (int32_t i = 0; i < 4; ++i)
+        len += Bsnprintf(text + len, sizeof(text) - len, " P%d %s%s/%s%s", i + 1, DukeMatch_InputName(g_redSplitPlayerInput[i]),
+                         g_redSplitPlayerInputManual[i] ? "*" : "", DukeMatch_InputName(g_redSplitSavedPlayerInput[i]),
+                         g_redSplitSavedPlayerInputManual[i] ? "*" : "");
+    OSD_Printf("%s\n", text);
+    for (int32_t i = 0; i < SDL_NumJoysticks(); ++i)
+        OSD_Printf("VP: SDL device %d: %s\n", i, SDL_JoystickNameForIndex(i));
+    return OSDCMD_OK;
+}
+
+// dm_setinput <slot 1-4> <none|kbm|pad1-pad5> [manual]: sets a player slot's saved input, as the
+// Controls menu would.
+static int osdcmd_dm_setinput(osdcmdptr_t parm)
+{
+    if (parm->numparms < 2)
+        return OSDCMD_SHOWHELP;
+    int32_t const slot = Batol(parm->parms[0]) - 1;
+    int32_t input = -2;
+    for (int32_t i = -1; i <= RN_SPLIT_INPUT_PAD5; ++i)
+        if (!Bstrcasecmp(parm->parms[1], DukeMatch_InputName(i)))
+            input = i;
+    if ((unsigned)slot >= MAXPLAYERS || input < -1)
+        return OSDCMD_SHOWHELP;
+    int32_t const manual = parm->numparms > 2 ? Batol(parm->parms[2]) : (input != RN_SPLIT_INPUT_NONE);
+    g_redSplitSavedPlayerInput[slot] = g_redSplitPlayerInput[slot] = input;
+    g_redSplitSavedPlayerInputManual[slot] = g_redSplitPlayerInputManual[slot] = manual;
+    return OSDCMD_OK;
+}
+
+// dm_pos: every player's position and angle (to see who moves).
+static int osdcmd_dm_pos(osdcmdptr_t UNUSED(parm))
+{
+    UNREFERENCED_CONST_PARAMETER(parm);
+    char text[256];
+    int32_t len = Bsnprintf(text, sizeof(text), "VP: positions:");
+    for (int32_t TRAVERSE_CONNECT(i))
+        if (g_player[i].ps != nullptr && len < (int32_t)sizeof(text))
+            len += Bsnprintf(text + len, sizeof(text) - len, " P%d %d,%d a%d", i + 1, g_player[i].ps->pos.x, g_player[i].ps->pos.y,
+                             fix16_to_int(g_player[i].ps->q16ang));
+    OSD_Printf("%s\n", text);
+    return OSDCMD_OK;
+}
+
 void DukeMatch_MainLoopUpdate(void)
 {
+    DukeMatch_VirtualPadPump();
+
     if (s_pendingNextMap && g_redSplitDukeMatchMode)
     {
         s_pendingNextMap = 0;
@@ -3367,6 +3909,13 @@ void DukeMatch_MainLoopUpdate(void)
         ++s_cmdShotsTaken;
         videoCaptureScreen("dukematch0000.png", 0);
         OSD_Printf("DM: screenshot at %d s\n", seconds);
+    }
+
+    if (s_cmdBurstLeft > 0 && s_cmdTotalTics >= s_cmdBurstNextTic)
+    {
+        --s_cmdBurstLeft;
+        s_cmdBurstNextTic = s_cmdTotalTics + s_cmdBurstEvery;
+        videoCaptureScreen("dukematch0000.png", 0);
     }
 
     for (int32_t i = 0; i < s_cmdExecCount; ++i)
@@ -3438,6 +3987,27 @@ static int osdcmd_dm_humans(osdcmdptr_t parm)
 }
 
 // Test aid: a shrinker hit on a player, as if the shooter had fired it (for stomp tests).
+static int osdcmd_dm_botskill(osdcmdptr_t parm)
+{
+    if (parm->numparms == 1 && !Bstrcasecmp(parm->parms[0], "mix"))
+    {
+        // Every skill in one match, to compare them against the same opponents.
+        int32_t n = 0;
+        for (int32_t TRAVERSE_CONNECT(i))
+            if (DukeMatch_IsBot(i) || g_dukeMatchBotPlay)
+                s_botSkill[i] = (n++ % 4) + 1;
+    }
+    else if (parm->numparms == 2 && DukeMatch_PlayerValid(Batol(parm->parms[0])))
+        s_botSkill[Batol(parm->parms[0])] = clamp<int32_t>(Batol(parm->parms[1]), 0, 3) + 1;
+    else
+        return OSDCMD_SHOWHELP;
+
+    for (int32_t TRAVERSE_CONNECT(i))
+        if (s_botSkill[i] > 0)
+            OSD_Printf("DM: %s plays at skill %d\n", DukeMatch_PlayerName(i), s_botSkill[i] - 1);
+    return OSDCMD_OK;
+}
+
 static int osdcmd_dm_shrink(osdcmdptr_t parm)
 {
     if (parm->numparms != 2)
@@ -3457,6 +4027,91 @@ static int osdcmd_dm_shrink(osdcmdptr_t parm)
     A_DeleteSprite(spark);
 
     OSD_Printf("DM: %s shrinks %s\n", DukeMatch_PlayerName(shooter), DukeMatch_PlayerName(victim));
+    return OSDCMD_OK;
+}
+
+// Test aid for the out-of-ammo weapon switch: dm_ammo 0 all 0 2 20 3 30 empties everything but the
+// knee, then gives the shotgun 20 and the SMG 30 (slot numbers as in dm_status's wpn=).
+static int osdcmd_dm_ammo(osdcmdptr_t parm)
+{
+    if (parm->numparms < 3 || !(parm->numparms & 1))
+        return OSDCMD_SHOWHELP;
+
+    int32_t const playerNum = Batol(parm->parms[0]);
+    if (!g_redSplitDukeMatchMode || !DukeMatch_PlayerValid(playerNum))
+        return OSDCMD_OK;
+
+    DukePlayer_t *const ps = g_player[playerNum].ps;
+    for (int32_t i = 1; i + 1 < parm->numparms; i += 2)
+    {
+        int32_t const all = !Bstrcasecmp(parm->parms[i], "all");
+        int32_t const weaponNum = all ? 1 : Batol(parm->parms[i]);
+        int32_t const lastWeapon = all ? MAX_WEAPONS - 1 : weaponNum;
+        for (int32_t w = weaponNum; w <= lastWeapon && (unsigned)w < MAX_WEAPONS; ++w)
+            ps->ammo_amount[w] = clamp(Batol(parm->parms[i + 1]), 0, ps->max_ammo_amount[w]);
+    }
+
+    OSD_Printf("DM: %s ammo now", DukeMatch_PlayerName(playerNum));
+    for (int32_t w = 0; w < 15 && w < MAX_WEAPONS; ++w)
+        OSD_Printf(" %d", ps->ammo_amount[w]);
+    OSD_Printf(" (curr %d)\n", ps->curr_weapon);
+    return OSDCMD_OK;
+}
+
+// Test aid for weapon art: dm_shots 8 2 takes 8 screenshots, one every 2 game tics, starting now.
+// With -dmcmd "10,gamefunc_fire;dm_shots 8 2" it captures the firing frames.
+static int osdcmd_dm_shots(osdcmdptr_t parm)
+{
+    if (parm->numparms != 2)
+        return OSDCMD_SHOWHELP;
+
+    s_cmdBurstLeft = clamp(Batol(parm->parms[0]), 0, 64);
+    s_cmdBurstEvery = max<int32_t>(Batol(parm->parms[1]), 1);
+    s_cmdBurstNextTic = s_cmdTotalTics;
+    return OSDCMD_OK;
+}
+
+// dm_trials <player> <next|prev|alt|bN> <press tics> <ammo, 0 = full> <delays,...> <weapon slots,...>
+// queues a weapon-change trial for each slot and delay (see DukeMatch_TrialTick).
+static int osdcmd_dm_trials(osdcmdptr_t parm)
+{
+    if (parm->numparms != 6)
+        return OSDCMD_SHOWHELP;
+
+    char const *const press = parm->parms[1];
+    int32_t const bits = !Bstrcasecmp(press, "prev") ? 11 : !Bstrcasecmp(press, "next") ? 12 : !Bstrcasecmp(press, "alt") ? 13
+                       : (press[0] == 'b' ? Batol(press + 1) : 0);
+    if (bits < 1 || bits > 15)
+        return OSDCMD_SHOWHELP;
+
+    if (s_trialNext >= s_trialCount)
+        s_trialCount = s_trialNext = 0;
+    s_trialPlayer = Batol(parm->parms[0]);
+
+    for (char const *w = parm->parms[5]; *w;)
+    {
+        for (char const *d = parm->parms[4]; *d;)
+        {
+            if (s_trialCount < ARRAY_SSIZE(s_trial))
+            {
+                DukeMatchTrial_t &t = s_trial[s_trialCount++];
+                t.weapon = Batol(w);
+                t.delay = Batol(d);
+                t.pressTics = clamp(Batol(parm->parms[2]), 1, 100);
+                t.bits = bits;
+                t.ammo = Batol(parm->parms[3]);
+            }
+            while (*d && *d != ',')
+                ++d;
+            if (*d == ',')
+                ++d;
+        }
+        while (*w && *w != ',')
+            ++w;
+        if (*w == ',')
+            ++w;
+    }
+    OSD_Printf("DM: %d trials queued\n", s_trialCount - s_trialNext);
     return OSDCMD_OK;
 }
 
@@ -3482,6 +4137,13 @@ void DukeMatch_RegisterOsdCommands(void)
     OSD_RegisterFunction("dm_start", "dm_start [humans] [bots] [level] [skill] [type] [limit]: starts a local DukeMatch", osdcmd_dm_start);
     OSD_RegisterFunction("dm_humans", "dm_humans <1-4>: joins or disconnects split-screen humans in the running match", osdcmd_dm_humans);
     OSD_RegisterFunction("dm_shrink", "dm_shrink <player> <shooter>: test aid, a shrinker hit on a player", osdcmd_dm_shrink);
+    OSD_RegisterFunction("dm_ammo", "dm_ammo <player> <slot|all> <amount> [<slot> <amount>]...: test aid, sets a player's ammo", osdcmd_dm_ammo);
+    OSD_RegisterFunction("dm_trials", "dm_trials <player> <next|prev|alt|bN> <press tics> <ammo> <delays,...> <slots,...>: test aid, weapon changes while firing", osdcmd_dm_trials);
+    OSD_RegisterFunction("dm_inputs", "dm_inputs: test aid, prints the player inputs and the pads", osdcmd_dm_inputs);
+    OSD_RegisterFunction("dm_setinput", "dm_setinput <slot 1-4> <none|kbm|pad1-pad5> [manual]: test aid, sets a player's saved input", osdcmd_dm_setinput);
+    OSD_RegisterFunction("dm_pos", "dm_pos: test aid, prints the player positions", osdcmd_dm_pos);
+    OSD_RegisterFunction("dm_shots", "dm_shots <count> <every tics>: test aid, a burst of screenshots starting now", osdcmd_dm_shots);
+    OSD_RegisterFunction("dm_botskill", "dm_botskill mix | <player> <skill 0-3>: test aid, bots of different skills in one match", osdcmd_dm_botskill);
     OSD_RegisterFunction("dm_view", "dm_view [player]: watch another player in the full-screen view (no argument: back to yours)", osdcmd_dm_view);
     OSD_RegisterFunction("dm_endmatch", "dm_endmatch: ends the running DukeMatch now", osdcmd_dm_endmatch);
 }

@@ -1127,7 +1127,7 @@ void RT_DisplayTileWorld(float x, float y, float sx, float sy, int16_t picnum, i
         float const projectionFactor = 240.f / (240.f - 32.f);
         float const splitOriginX = (quarterView && aspectCorrection) ? viewX1 / projectionFactor : viewX1;
         float const splitOriginY = (quarterView && aspectCorrection) ? viewY1 / projectionFactor : viewY1;
-        int const scaleWeaponID = rt_redSplitWeaponGroupActive ? rt_redSplitWeaponGroupID : guniqhudid;
+        int const scaleWeaponID = RedSplit_WeaponTuningID(rt_redSplitWeaponGroupActive ? rt_redSplitWeaponGroupID : guniqhudid);
         int const wideScalePercent = ((unsigned)scaleWeaponID < MAX_WEAPONS && g_redSplitWeaponPerWeaponWideScalePercent[scaleWeaponID] > 0)
             ? g_redSplitWeaponPerWeaponWideScalePercent[scaleWeaponID]
             : g_redSplitWeaponWideScalePercent;
@@ -4419,7 +4419,7 @@ void RT_RotateSprite(float x, float y, float sx, float sy, int tilenum, int orie
         float const projectionFactor = 240.f / (240.f - 32.f);
         float const splitOriginX = (quarterView && screenCorrection) ? viewX1 / projectionFactor : viewX1;
         float const splitOriginY = (quarterView && screenCorrection) ? viewY1 / projectionFactor : viewY1;
-        int const scaleWeaponID = rt_redSplitWeaponGroupActive ? rt_redSplitWeaponGroupID : guniqhudid;
+        int const scaleWeaponID = RedSplit_WeaponTuningID(rt_redSplitWeaponGroupActive ? rt_redSplitWeaponGroupID : guniqhudid);
         int const wideScalePercent = ((unsigned)scaleWeaponID < MAX_WEAPONS && g_redSplitWeaponPerWeaponWideScalePercent[scaleWeaponID] > 0)
             ? g_redSplitWeaponPerWeaponWideScalePercent[scaleWeaponID]
             : g_redSplitWeaponWideScalePercent;
@@ -4730,7 +4730,7 @@ void RT_DrawTileFlash(int x, int y, int picnum, float sx, float sy, int orientat
             colortable[color][1].x, colortable[color][1].y, colortable[color][1].z);
     buildgl_setDisabled(GL_DEPTH_TEST);
     int const lastFlashWeaponID = rt_flashweaponid;
-    rt_flashweaponid = weaponID;
+    rt_flashweaponid = RedSplit_WeaponTuningID(weaponID);
     RT_DisplayTileWorld(x, y, sx, sy, picnum, orientation);
     rt_flashweaponid = lastFlashWeaponID;
     unsetfxcolor();

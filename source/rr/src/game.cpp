@@ -1764,6 +1764,28 @@ int32_t g_redSplitWeaponFlashWideOffsetX = 15;
 int32_t g_redSplitWeaponFlashWideOffsetY = -16;
 int32_t g_redSplitWeaponPerWeaponFlashWideOffsetX[MAX_WEAPONS] = { 15, 13, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15 };
 int32_t g_redSplitWeaponPerWeaponFlashWideOffsetY[MAX_WEAPONS] = { -16, -15, -16, -12, -16, -16, -16, -16, -16, -16, -16, -16, -16, -16, -16, -16, -16 };
+
+// DN64 draws Dum Dums, explosive shells and heat-seeking missiles with the pistol, shotgun and missile
+// launcher art. Each layer of a weapon has its own id: the weapon slot, or the slot shifted left by 1
+// to 3. This gives the id of the same layer with the normal ammo, so every per-weapon table here
+// serves both ammo types. The expander keeps its own entries: it has its own tuning.
+int32_t RedSplit_WeaponTuningID(int32_t const id)
+{
+    if (!REALITY || id <= 0)
+        return id;
+
+    for (int32_t shift = 0; shift <= 3; ++shift)
+    {
+        if (id == (BOWLINGBALL_WEAPON << shift))
+            return PISTOL_WEAPON << shift;
+        if (id == (MOTORCYCLE_WEAPON << shift))
+            return SHOTGUN_WEAPON << shift;
+        if (id == (BOAT_WEAPON << shift))
+            return RPG_WEAPON << shift;
+    }
+
+    return id;
+}
 int32_t g_redSplitWeaponFlashWideTopOffsetX = 0;
 int32_t g_redSplitWeaponFlashWideTopOffsetY = 0;
 int32_t g_redSplitWeaponFlashWideBottomOffsetX = 0;
@@ -2708,23 +2730,24 @@ static int32_t RedSplit_HudTextTile(char ch)
     }
 }
 
-static int32_t RedSplit_HudTextGlyphAdvance(char ch, int32_t const zoom)
+// spaceWidth: the advance of a space or of a character the font lacks, before zooming.
+static int32_t RedSplit_HudTextGlyphAdvance(char ch, int32_t const zoom, int32_t const spaceWidth = 5)
 {
     int32_t const tile = RedSplit_HudTextTile(ch);
 
     if (tile < 0 || (unsigned)tile >= MAXTILES || tilesiz[tile].x <= 0)
-        return mulscale16(5, zoom);
+        return mulscale16(spaceWidth, zoom);
 
     return max<int32_t>(1, mulscale16(tilesiz[tile].x + 1, zoom));
 }
 
-static int32_t RedSplit_HudTextWidth(char const * const text, int32_t const zoom, int32_t const charSpacing)
+static int32_t RedSplit_HudTextWidth(char const * const text, int32_t const zoom, int32_t const charSpacing, int32_t const spaceWidth = 5)
 {
     int32_t width = 0;
 
     for (char const *ch = text; ch != nullptr && *ch != '\0'; ++ch)
     {
-        width += RedSplit_HudTextGlyphAdvance(*ch, zoom);
+        width += RedSplit_HudTextGlyphAdvance(*ch, zoom, spaceWidth);
         if (*(ch + 1) != '\0')
             width += charSpacing;
     }
@@ -2733,7 +2756,7 @@ static int32_t RedSplit_HudTextWidth(char const * const text, int32_t const zoom
 }
 
 static void RedSplit_DrawMinimalHudTextSprites(RedSplitViewport_t const &view, int32_t x, int32_t const y, char const * const text,
-                                               int32_t const flags, int32_t const baseScalePercent)
+                                               int32_t const flags, int32_t const baseScalePercent, int32_t const spaceWidth = 5)
 {
     if (text == nullptr)
         return;
@@ -2743,9 +2766,9 @@ static void RedSplit_DrawMinimalHudTextSprites(RedSplitViewport_t const &view, i
     int32_t const charSpacing = RedSplit_IsQuarterViewport(view) ? g_redSplitHudQuarterTextSpacing : g_redSplitHudTextSpacing;
 
     if (flags & TEXT_XRIGHT)
-        x -= RedSplit_HudTextWidth(text, zoom, charSpacing);
+        x -= RedSplit_HudTextWidth(text, zoom, charSpacing, spaceWidth);
     else if (flags & TEXT_XCENTER)
-        x -= RedSplit_HudTextWidth(text, zoom, charSpacing) / 2;
+        x -= RedSplit_HudTextWidth(text, zoom, charSpacing, spaceWidth) / 2;
 
     for (char const *ch = text; *ch != '\0'; ++ch)
     {
@@ -2758,17 +2781,18 @@ static void RedSplit_DrawMinimalHudTextSprites(RedSplitViewport_t const &view, i
                 0, 0, view.x1, view.y1, view.x2, view.y2);
         }
 
-        x += RedSplit_HudTextGlyphAdvance(*ch, zoom);
+        x += RedSplit_HudTextGlyphAdvance(*ch, zoom, spaceWidth);
         if (*(ch + 1) != '\0')
             x += charSpacing;
     }
 }
 
-static void RedSplit_DrawMinimalHudText(RedSplitViewport_t const &view, int32_t const x, int32_t const y, char const * const text, int32_t const flags = 0, int32_t const baseScalePercent = 66)
+// spaceWidth: 0 = the font's own space; the DukeMatch lines need a wider one to keep words apart.
+static void RedSplit_DrawMinimalHudText(RedSplitViewport_t const &view, int32_t const x, int32_t const y, char const * const text, int32_t const flags = 0, int32_t const baseScalePercent = 66, int32_t const spaceWidth = 0)
 {
     if (RedSplit_IsQuarterViewport(view))
     {
-        RedSplit_DrawMinimalHudTextSprites(view, x, y, text, flags, baseScalePercent);
+        RedSplit_DrawMinimalHudTextSprites(view, x, y, text, flags, baseScalePercent, spaceWidth > 0 ? spaceWidth : 5);
         return;
     }
 
@@ -2777,7 +2801,7 @@ static void RedSplit_DrawMinimalHudText(RedSplitViewport_t const &view, int32_t 
 
     G_ScreenText(MF_Redfont.tilenum, RedSplit_ViewXFrom320(view, x) << 16, RedSplit_ViewYFrom100(view, y) << 16, zoom, 0, 0, text, 0, MF_Redfont.pal_deselected,
         RedSplit_HudTextRotateFlags(), 0,
-        scale(MF_Redfont.emptychar.x, scalePercent, 100), scale(MF_Redfont.emptychar.y, scalePercent, 100),
+        scale(spaceWidth > 0 ? spaceWidth << 16 : MF_Redfont.emptychar.x, scalePercent, 100), scale(MF_Redfont.emptychar.y, scalePercent, 100),
         scale(MF_Redfont.between.x, scalePercent, 100), scale(MF_Redfont.between.y, scalePercent, 100),
         MF_Redfont.textflags | TEXT_LITERALESCAPE | TEXT_RRMENUTEXTHACK | flags,
         view.x1, view.y1, view.x2, view.y2);
@@ -3315,19 +3339,6 @@ static void RedSplit_DrawMinimalHudForPlayer(int32_t const playerNum, RedSplitVi
     }
 }
 
-static char const *RedSplit_OrdinalSuffix(int32_t const n)
-{
-    if ((n % 100) >= 11 && (n % 100) <= 13)
-        return "TH";
-    switch (n % 10)
-    {
-        case 1: return "ST";
-        case 2: return "ND";
-        case 3: return "RD";
-    }
-    return "TH";
-}
-
 // DukeMatch line in the top right corner of a player's view: frags and place, time or lives left.
 static void RedSplit_DrawDukeMatchHudForPlayer(int32_t const playerNum, RedSplitViewport_t const &view)
 {
@@ -3344,21 +3355,27 @@ static void RedSplit_DrawDukeMatchHudForPlayer(int32_t const playerNum, RedSplit
     int32_t y = 5;
     char text[48];
 
+    // The font's own space is about as narrow as the gap between letters: words ran together
+    // ("FRAGS0", "9THOF10"). These give a gap of most of a letter; quarter views draw text
+    // sprite by sprite with a different scale, so they need a smaller value for the same gap.
+    int32_t const space = RedSplit_IsQuarterViewport(view) ? 7 : 11;
+
+    // Score, not kills: a suicide takes a point off.
     int32_t outOf = 0;
     int32_t const rank = DukeMatch_GetRank(playerNum, &outOf);
-    Bsnprintf(text, sizeof(text), "FRAGS %d", DukeMatch_GetScore(playerNum));
-    RedSplit_DrawMinimalHudText(view, x, y, text, TEXT_XRIGHT, textScale);
+    Bsnprintf(text, sizeof(text), "SCORE %d", DukeMatch_GetScore(playerNum));
+    RedSplit_DrawMinimalHudText(view, x, y, text, TEXT_XRIGHT, textScale, space);
     y += lineHeight;
 
-    Bsnprintf(text, sizeof(text), "%d%s OF %d", rank, RedSplit_OrdinalSuffix(rank), outOf);
-    RedSplit_DrawMinimalHudText(view, x, y, text, TEXT_XRIGHT, textScale);
+    Bsnprintf(text, sizeof(text), "PLACE %d OF %d", rank, outOf);
+    RedSplit_DrawMinimalHudText(view, x, y, text, TEXT_XRIGHT, textScale, space);
     y += lineHeight;
 
     int32_t const timeLeft = DukeMatch_TimeLeftSeconds();
     if (timeLeft >= 0)
     {
-        Bsnprintf(text, sizeof(text), "%d:%02d", timeLeft / 60, timeLeft % 60);
-        RedSplit_DrawMinimalHudText(view, x, y, text, TEXT_XRIGHT, textScale);
+        Bsnprintf(text, sizeof(text), "TIME %d:%02d", timeLeft / 60, timeLeft % 60);
+        RedSplit_DrawMinimalHudText(view, x, y, text, TEXT_XRIGHT, textScale, space);
     }
 
     int32_t const lives = DukeMatch_LivesLeft(playerNum);
@@ -3369,7 +3386,7 @@ static void RedSplit_DrawDukeMatchHudForPlayer(int32_t const playerNum, RedSplit
         else
         {
             Bsnprintf(text, sizeof(text), "LIVES %d", lives);
-            RedSplit_DrawMinimalHudText(view, x, y, text, TEXT_XRIGHT, textScale);
+            RedSplit_DrawMinimalHudText(view, x, y, text, TEXT_XRIGHT, textScale, space);
         }
     }
 }

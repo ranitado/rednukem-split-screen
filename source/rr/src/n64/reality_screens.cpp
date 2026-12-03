@@ -496,6 +496,7 @@ void RT_Intro(void)
     bool playing = true;
     while (playing && !I_CheckAllInput())
     {
+        DukeMatch_VirtualPadPump();  // test aid
         if (engineFPSLimit())
         {
             RT_RenderUnsetScissor();

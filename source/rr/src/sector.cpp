@@ -3671,9 +3671,46 @@ int P_NextWeapon(DukePlayer_t* p, int k, int j)
     }
 }
 
+// DN64 (P_HandleKeys runs only there): the ROM's own pickup message for the ammo a weapon slot
+// fires, shown when Alt_Weapon (D-pad Up on a pad) switches ammo type. -1 for other weapons.
+static int P_AmmoTypeQuote(int const weaponNum)
+{
+    switch (DYNAMICWEAPONMAP(weaponNum))
+    {
+        case PISTOL_WEAPON__STATIC:      return 65;   // PISTOL CLIP!
+        case BOWLINGBALL_WEAPON__STATIC: return 126;  // DUM DUMS!
+        case SHOTGUN_WEAPON__STATIC:     return 69;   // SHOTGUN SHELLS!
+        case MOTORCYCLE_WEAPON__STATIC:  return 127;  // EXPLOSIVE SHOTGUN SHELLS!
+        case RPG_WEAPON__STATIC:         return 14;   // MISSILES!
+        case BOAT_WEAPON__STATIC:        return 130;  // HEAT-SEEKING MISSILES!
+        case SHRINKER_WEAPON__STATIC:    return 78;   // SHRINKER CRYSTAL!
+        case GROW_WEAPON__STATIC:        return 123;  // EXPANDER CRYSTAL!
+        default:                         return -1;
+    }
+}
+
+// DN64: the weapon a press changes from: the one on the open weapon wheel, or the one already
+// asked for while the weapon in hand ends its shot (P_CheckWeapon), else the weapon in hand.
+static int P_SelectedWeapon(DukePlayer_t const *const pPlayer)
+{
+    if (pPlayer->dn64_376 > 0)
+        return pPlayer->dn64_372;
+    return pPlayer->wantweaponfire >= 0 ? pPlayer->wantweaponfire : pPlayer->curr_weapon;
+}
+
+// DN64: asks for a weapon or ammo type; the HUD and the weapon wheel show it at once. Asking for
+// the weapon in hand takes back a change not made yet.
+static void P_SelectWeapon(DukePlayer_t *const pPlayer, int const weaponNum)
+{
+    pPlayer->wantweaponfire = weaponNum == pPlayer->curr_weapon ? -1 : weaponNum;
+    pPlayer->dn64_372 = weaponNum;
+}
+
 int P_HandleSubweapon(DukePlayer_t *const pPlayer, int weapon, int subweapon)
 {
-    if (pPlayer->curr_weapon != weapon && pPlayer->curr_weapon != subweapon)
+    int const selectedWeapon = P_SelectedWeapon(pPlayer);
+
+    if (selectedWeapon != weapon && selectedWeapon != subweapon)
     {
         if ((pPlayer->subweapon & (1<<weapon)) && pPlayer->ammo_amount[subweapon] > 0)
             return subweapon;
@@ -3691,12 +3728,12 @@ int P_HandleSubweapon(DukePlayer_t *const pPlayer, int weapon, int subweapon)
         }
         return -1;
     }
-    if (pPlayer->curr_weapon != weapon && pPlayer->ammo_amount[weapon])
+    if (selectedWeapon != weapon && pPlayer->ammo_amount[weapon])
     {
         pPlayer->subweapon &= ~(1<<weapon);
         return weapon;
     }
-    if (pPlayer->curr_weapon != subweapon && pPlayer->ammo_amount[subweapon])
+    if (selectedWeapon != subweapon && pPlayer->ammo_amount[subweapon])
     {
         pPlayer->subweapon |= (1<<weapon);
         return subweapon;
@@ -3897,10 +3934,10 @@ CHECKINV1:
             }
         }
 
-        int const weaponSelectDuringKick = pPlayer->quick_kick > 0 || pPlayer->last_quick_kick > 0 || pPlayer->curr_weapon == KNEE_WEAPON;
-
+        // DN64: weapon and ammo changes are taken during a shot too. The weapon in hand ends its cycle
+        // first (P_CheckWeapon, RT_WeaponChangePending), so no reload, pump or throw is cut short.
         if (pPlayer->last_pissed_time <= (GAMETICSPERSEC * 218) &&
-            (pPlayer->kickback_pic == 0 || weaponSelectDuringKick) && sprite[pPlayer->i].xrepeat > 32 && pPlayer->access_incs == 0 &&
+            sprite[pPlayer->i].xrepeat > 32 && pPlayer->access_incs == 0 &&
             pPlayer->knee_incs == 0)
         {
             int weaponNum = ((playerBits & (15 << SK_WEAPON_BITS)) >> SK_WEAPON_BITS) - 1;
@@ -3926,14 +3963,21 @@ CHECKINV1:
                     pPlayer->weapon_pos = WEAPON_POS_LOWER;
                 }
                 else if (pPlayer->gotweapon&(1<<nextWeapon))
+                {
                     pPlayer->dn64_372 = nextWeapon;
+                    // The wheel takes over a change not made yet: it asks for its pick when it
+                    // closes, or for nothing when it is back on the weapon in hand.
+                    pPlayer->wantweaponfire = -1;
+                }
             }
-            else if (pPlayer->weapon_pos == 0)
+            // Also while a weapon comes up (after a change, a thrown pipe bomb or a laser trip bomb);
+            // P_CheckWeapon makes the change at once, as for the wheel.
+            else if (pPlayer->weapon_pos >= 0)
             {
                 if (weaponNum == 12)
                 {
                     int newWeapon = -1;
-                    switch (DYNAMICWEAPONMAP(pPlayer->curr_weapon))
+                    switch (DYNAMICWEAPONMAP(P_SelectedWeapon(pPlayer)))
                     {
                     case PISTOL_WEAPON__STATIC:
                     case BOWLINGBALL_WEAPON__STATIC:
@@ -3947,9 +3991,20 @@ CHECKINV1:
                     case BOAT_WEAPON__STATIC:
                         newWeapon = P_HandleSubweapon(pPlayer, RPG_WEAPON, BOAT_WEAPON);
                         break;
+                    case SHRINKER_WEAPON__STATIC:
+                    case GROW_WEAPON__STATIC:
+                        newWeapon = P_HandleSubweapon(pPlayer, SHRINKER_WEAPON, GROW_WEAPON);
+                        break;
                     }
-                    if (newWeapon >= 0 && newWeapon != pPlayer->curr_weapon)
-                        pPlayer->wantweaponfire = newWeapon;
+                    if (newWeapon >= 0 && newWeapon != P_SelectedWeapon(pPlayer))
+                    {
+                        P_SelectWeapon(pPlayer, newWeapon);
+                        // Say which ammo is now in use, when P_CheckWeapon will make the switch.
+                        int const ammoQuote = P_AmmoTypeQuote(newWeapon);
+                        if (ammoQuote >= 0 && apStrings[ammoQuote] != nullptr && (pPlayer->gotweapon & (1<<newWeapon))
+                            && pPlayer->ammo_amount[newWeapon] > 0)
+                            P_DoQuote(ammoQuote, pPlayer);
+                    }
                 }
                 else
                 {
@@ -4003,8 +4058,8 @@ CHECKINV1:
                             break;
                         }
                     }
-                    if (newWeapon >= 0 && newWeapon != pPlayer->curr_weapon)
-                        pPlayer->wantweaponfire = newWeapon;
+                    if (newWeapon >= 0 && newWeapon != P_SelectedWeapon(pPlayer))
+                        P_SelectWeapon(pPlayer, newWeapon);
                 }
             }
         }

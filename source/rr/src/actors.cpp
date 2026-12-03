@@ -3386,7 +3386,8 @@ static int P_Emerge(int const spriteNum, int const playerNum, DukePlayer_t * con
 //        if (onfloorz && sectlotag == 2 && ps->pos.z <= sector[sect].ceilingz /*&& ps->vel.z == 0*/)
     {
         if (RR && sprite[pPlayer->i].extra <= 0) return 1;
-        if (screenpeek == playerNum)
+        // As in P_Submerge: in split screen this would cut every player's sounds.
+        if (screenpeek == playerNum && (!REALITY || g_fakeMultiMode <= 1))
         {
             FX_StopAllSounds();
             S_ClearSoundLocks();

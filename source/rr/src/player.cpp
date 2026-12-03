@@ -642,6 +642,10 @@ static int Proj_DoHitscan(int spriteNum, int32_t const cstatmask, const vec3_t *
     }
     pSprite->cstat |= cstatmask;
 
+    // Bullets, pellets and expander sparks (the knee, blood and the trip bomb laser pass no mask).
+    if (cstatmask != 0)
+        DukeMatch_OnHitscanShot(spriteNum, hitData->sprite);
+
     return (hitData->sect < 0);
 }
 
@@ -4951,7 +4955,7 @@ static int32_t P_DoCounters(int playerNum)
         {
             if (pPlayer->dn_388)
             {
-                FX_StopSound(pPlayer->dn_388);
+                S_StopEnvSound(265, pPlayer->i);  // the plasma cannon's charge sound
                 pPlayer->dn_388 = 0;
             }
         }
@@ -5331,7 +5335,10 @@ void P_AddWeapon(DukePlayer_t *pPlayer, int weaponNum)
     pPlayer->kickback_pic = 0;
     pPlayer->curr_weapon = curr_weapon;
     if (REALITY)
+    {
         pPlayer->dn64_372 = curr_weapon;
+        pPlayer->wantweaponfire = -1;  // the new weapon wins over a change not made yet
+    }
 
     switch (DYNAMICWEAPONMAP(weaponNum))
     {
@@ -5416,6 +5423,52 @@ void P_RealitySwitchFromKnee(DukePlayer_t *pPlayer, int const weaponNum)
     pPlayer->wantweaponfire = weaponNum;
 }
 
+// DN64: what to bring out when the weapon in hand is out of both its ammo types. The nearest lower
+// weapon with ammo first, then the higher ones; ammo that can hurt the player (grenades, missiles,
+// explosive shells) only when no other weapon has ammo; never pipebombs, tripbombs or the detonator.
+// The Mighty Foot only when nothing else has ammo. P_NextWeapon stays as the manual LB/RB cycle.
+static int P_RealityOutOfAmmoWeapon(DukePlayer_t *pPlayer, int const weaponNum)
+{
+    int slot = weaponNum;
+    int const slotOtherAmmo = P_RealityOtherAmmoWeapon(slot);
+    if (slotOtherAmmo >= 0 && slotOtherAmmo < slot)
+        slot = slotOtherAmmo;  // Dum Dums, explosive shells, heat-seekers, expander: their weapon's slot
+    else if (slot == HANDREMOTE_WEAPON)
+        slot = HANDBOMB_WEAPON;
+    else if (slot == KNEE_WEAPON)
+        slot = 11;  // the wrap goes on to the plasma cannon
+
+    for (int pass = 0; pass < 2; pass++)
+    {
+        for (int step = 1; step <= 10; step++)
+        {
+            int base = slot - step;
+            if (base < 1)
+                base += 10;
+            if (base == HANDBOMB_WEAPON || base == TRIPBOMB_WEAPON || base == GROW_WEAPON)
+                continue;  // thrown or placed; the expander goes with the shrinker
+
+            // The ammo type the weapon was last used with first, as P_HandleSubweapon does.
+            int const otherAmmo = P_RealityOtherAmmoWeapon(base);
+            int const preferred = (otherAmmo >= 0 && (pPlayer->subweapon & (1<<base))) ? otherAmmo : base;
+            int const ammoTypes[2] = { preferred, preferred == base ? otherAmmo : base };
+
+            for (int type : ammoTypes)
+            {
+                if (type < 0 || !(pPlayer->gotweapon & (1<<type)) || pPlayer->ammo_amount[type] <= 0)
+                    continue;
+                bool const hurtsPlayer = type == DEVISTATOR_WEAPON || type == RPG_WEAPON || type == BOAT_WEAPON || type == MOTORCYCLE_WEAPON;
+                if (hurtsPlayer != (pass == 1))
+                    continue;
+                P_RealitySetAmmoType(pPlayer, type);
+                return type;
+            }
+        }
+    }
+
+    return KNEE_WEAPON;
+}
+
 void P_CheckWeapon(DukePlayer_t *pPlayer)
 {
     int playerNum = P_Get(pPlayer->i);
@@ -5426,6 +5479,15 @@ void P_CheckWeapon(DukePlayer_t *pPlayer)
 
     if (pPlayer->wantweaponfire >= 0)
     {
+        // DN64: a change asked for during a shot waits for the end of the weapon's cycle (reload, pump,
+        // throw), as RT_P_ProcessWeapon starts no new shot meanwhile. The Mighty Foot and a weapon
+        // left without ammo still change at once. A change asked for before using a toilet waits
+        // for the weapon to come back out.
+        if (REALITY && ((pPlayer->kickback_pic != 0 && pPlayer->curr_weapon != KNEE_WEAPON
+                         && (pPlayer->gotweapon & (1<<pPlayer->curr_weapon)) && pPlayer->ammo_amount[pPlayer->curr_weapon] > 0)
+                        || pPlayer->last_pissed_time > GAMETICSPERSEC * 218))
+            return;
+
         weaponNum = pPlayer->wantweaponfire;
         pPlayer->wantweaponfire = -1;
 
@@ -5448,6 +5510,10 @@ void P_CheckWeapon(DukePlayer_t *pPlayer)
             {
                 pPlayer->holster_weapon = 0;
                 pPlayer->weapon_pos = 10;
+                // DN64: the new weapon comes straight up, with nothing to lower (as in P_AddWeapon).
+                // A last_weapon left set would block fire, as only WEAPON_POS_LOWER clears it.
+                if (REALITY)
+                    pPlayer->last_weapon = -1;
             }
             else pPlayer->weapon_pos = -1;
             A_PlaySound(REALITY ? 176 : SELECT_WEAPON, pPlayer->i);
@@ -5464,6 +5530,17 @@ void P_CheckWeapon(DukePlayer_t *pPlayer)
 
     if (REALITY)
     {
+        // Out of ammo with the weapon wheel open on another weapon: the wheel's pick, as the wheel
+        // asks for it when it closes (P_HandleKeys).
+        int const wheelWeapon = pPlayer->dn64_372;
+        if (pPlayer->dn64_376 > 0 && wheelWeapon != weaponNum && (unsigned)wheelWeapon < MAX_WEAPONS
+            && (wheelWeapon == KNEE_WEAPON || wheelWeapon == HANDREMOTE_WEAPON
+                || ((pPlayer->gotweapon & (1<<wheelWeapon)) && pPlayer->ammo_amount[wheelWeapon] > 0)))
+        {
+            weaponNum = wheelWeapon;
+            goto found_weapon;
+        }
+
         // Out of this ammo type: use the weapon's other type before going down a weapon.
         int const otherAmmoWeapon = P_RealityOtherAmmoWeapon(weaponNum);
         if (otherAmmoWeapon >= 0 && (pPlayer->gotweapon & (1<<otherAmmoWeapon)) && pPlayer->ammo_amount[otherAmmoWeapon] > 0)
@@ -5473,15 +5550,7 @@ void P_CheckWeapon(DukePlayer_t *pPlayer)
             goto found_weapon;
         }
 
-        int currentWeapon = weaponNum;
-        if (currentWeapon == BOWLINGBALL_WEAPON)
-            currentWeapon = PISTOL_WEAPON;
-        else if (currentWeapon == MOTORCYCLE_WEAPON)
-            currentWeapon = SHOTGUN_WEAPON;
-        else if (currentWeapon == BOAT_WEAPON)
-            currentWeapon = RPG_WEAPON;
-
-        weaponNum = P_NextWeapon(pPlayer, currentWeapon, -1);
+        weaponNum = P_RealityOutOfAmmoWeapon(pPlayer, weaponNum);
         goto found_weapon;
     }
 
@@ -5523,6 +5592,8 @@ found_weapon:
     {
         pPlayer->holster_weapon = 0;
         pPlayer->weapon_pos = 10;
+        if (REALITY)  // as above
+            pPlayer->last_weapon = -1;
     }
     else pPlayer->weapon_pos = -1;
 }
@@ -5789,7 +5860,7 @@ void P_FragPlayer(int playerNum)
 
     if (REALITY && pPlayer->dn_388)
     {
-        FX_StopSound(pPlayer->dn_388);
+        S_StopEnvSound(265, pPlayer->i);  // the plasma cannon's charge sound
         pPlayer->dn_388 = 0;
     }
 

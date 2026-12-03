@@ -144,3 +144,6 @@ void RT_SoundDecodeEnv(const char **ptr, uint32_t *length, void *userdata);
 rt_soundinstance_t *RT_FindSoundSlot(int snum, int id);
 void RT_FreeSoundSlot(rt_soundinstance_t *snd);
 void RT_FreeSoundSlotId(int id);
+int RT_SoundSlotsInUse(void);
+int RT_FreeAllSoundSlots(void);  // only with no sound playing; returns how many were still in use
+extern int rt_soundSlotFailures;  // sounds not played because every decoder entry was in use, since startup

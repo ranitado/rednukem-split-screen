@@ -1126,7 +1126,7 @@ void G_PrintGameQuotes(int32_t snum)
         int32_t const savedRedSplitQuoteTextDrawing = g_redSplitQuoteTextDrawing;
         if (g_redSplitHudDrawingView >= 0)
             g_redSplitQuoteTextDrawing = redSplitQuoteQuarterView ? 3 : 1;
-        height = gametext_(x, y, apStrings[ps->ftq], textsh(k), pal, texto(k), texta(k), quoteFlags).y + (1<<16);
+        height = gametext_(x, y, DukeMatch_QuoteText(ps->ftq, apStrings[ps->ftq]), textsh(k), pal, texto(k), texta(k), quoteFlags).y + (1<<16);
         g_redSplitQuoteTextDrawing = savedRedSplitQuoteTextDrawing;
     }
     while (0);

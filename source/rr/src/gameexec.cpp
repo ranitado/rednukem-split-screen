@@ -201,7 +201,9 @@ static inline bool VM_SoundPlayerIsDukeBot(void)
 
 static int VM_PlayActorSound(int const soundNum)
 {
-    if (VM_IsLocalSplitScreen() && VM_IsPickupSoundSprite() && !VM_SoundPlayerIsDukeBot())
+    // Not for DN64: its pickups use globalsound, so the only sound this caught there was the item
+    // respawn sound (the item's own script, 25 s after a pickup), heard from anywhere on the map.
+    if (VM_IsLocalSplitScreen() && VM_IsPickupSoundSprite() && !REALITY && !VM_SoundPlayerIsDukeBot())
         return S_PlaySound(soundNum);
 
     return A_PlaySound(soundNum, vm.spriteNum);

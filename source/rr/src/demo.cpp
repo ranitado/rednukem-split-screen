@@ -1130,6 +1130,8 @@ nextdemo_nomenu:
         if (!Demo_IsProfiling())
             G_HandleAsync();
 
+        DukeMatch_VirtualPadPump();  // test aid: the menus before a game run here
+
         if (g_player[myconnectindex].ps->gm == MODE_GAME)
         {
             // user wants to play a game, quit showing demo!

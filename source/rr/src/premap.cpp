@@ -2601,6 +2601,19 @@ int G_EnterLevel(int gameMode)
         S_PauseSounds(false);
         FX_StopAllSounds();
         S_ClearSoundLocks();
+        if (REALITY)
+        {
+            // With every sound stopped, a DN64 decoder entry still in use was never given back:
+            // free it, so a leak can never outlast a level.
+            S_Cleanup();
+            int const leaked = RT_FreeAllSoundSlots();
+            if (leaked > 0)
+                OSD_Printf("Sound: %d DN64 decoder entries were still in use at level start; freed\n", leaked);
+
+            // The plasma cannon's charge sound was stopped with the rest.
+            for (int TRAVERSE_CONNECT(i))
+                g_player[i].ps->dn_388 = 0;
+        }
         FX_SetReverb(0);
         videoSetGameMode(ud.setup.fullscreen, ud.setup.xdim, ud.setup.ydim, ud.setup.bpp, upscalefactor);
     }

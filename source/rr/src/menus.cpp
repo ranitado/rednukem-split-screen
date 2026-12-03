@@ -45,11 +45,11 @@ droidinput_t droidinput;
 #define MENU_MARGIN_CENTER  160
 #define MENU_HEIGHT_CENTER  100
 
-#define REDNUKEM_SPLITSCREEN_VERSION "v0.10"
+#define REDNUKEM_SPLITSCREEN_VERSION "v0.11"
 // Raise by one for every published Windows build, also when only the files of an existing
 // release are replaced, and put the same number in the GitHub release title as "(build N)".
 // The update check offers a release of the same version when its build number is higher.
-#define REDNUKEM_SPLITSCREEN_BUILD 8
+#define REDNUKEM_SPLITSCREEN_BUILD 10
 
 int32_t g_skillSoundVoice = -1;
 
@@ -5792,6 +5792,9 @@ static inline int32_t RedSplit_MenuCurrentPlayerCount(void)
 static uint32_t s_redSplitGlobalMenuPadButtons[RN_SPLIT_INPUT_PAD5 - RN_SPLIT_INPUT_PAD1 + 1] = {};
 static int32_t s_redSplitLastMenuPad = -1;
 static int32_t s_redSplitLastMenuPadClock = 0;
+static int32_t s_redSplitLastMenuPadInGame = 0;  // that press was in the pause menu of a running game
+static int32_t s_redSplitLastMenuKbmClock = -1;  // the same for the keyboard and mouse
+static int32_t s_redSplitLastMenuKbmInGame = 0;
 
 static inline int32_t RedSplit_MenuInGame(void)
 {
@@ -5871,13 +5874,33 @@ static int32_t RedSplit_MenuSavedInputUsedByAnyActivePlayer(int32_t const inputS
     return 0;
 }
 
-static int32_t RedSplit_MenuKeyboardMouseActive(void)
+// A new key or mouse button press since the last call. (KB_KeyWaiting() is no use here: nothing
+// in the menus empties the key queue, so it stayed true after one Enter and every later pad press
+// counted as the keyboard.)
+static int32_t RedSplit_MenuKeyboardMousePressed(void)
 {
-    return MOUSE_GetButtons() != 0
-        || KB_KeyWaiting()
-        || KB_KeyPressed(sc_Enter)
-        || KB_KeyPressed(sc_kpad_Enter)
-        || KB_KeyPressed(sc_Space);
+    static uint8_t keysDown[MAXKEYBOARDSCAN];
+    static int32_t mouseButtons;
+    int32_t pressed = 0;
+
+    for (int32_t sc = 0; sc < MAXKEYBOARDSCAN; ++sc)
+    {
+        uint8_t const down = KB_KeyPressed(sc) != 0;
+        pressed |= down && !keysDown[sc];
+        keysDown[sc] = down;
+    }
+
+    int32_t const buttons = MOUSE_GetButtons();
+    pressed |= (buttons & ~mouseButtons) != 0;
+    mouseButtons = buttons;
+    return pressed;
+}
+
+// A press in the menus less than 4 s ago (a negative age means the game clock was reset since).
+static inline int32_t RedSplit_MenuPressRecent(int32_t const pressClock)
+{
+    int32_t const age = (int32_t)totalclock - pressClock;
+    return pressClock >= 0 && age >= 0 && age <= TICRATE * 4;
 }
 
 static void RedSplit_PollGlobalMenuPads(void)
@@ -5900,6 +5923,7 @@ static void RedSplit_PollGlobalMenuPads(void)
         {
             s_redSplitLastMenuPad = padIndex;
             s_redSplitLastMenuPadClock = (int32_t)totalclock;
+            s_redSplitLastMenuPadInGame = RedSplit_MenuInGame();
             CONTROL_LastSeenInput = LastSeenInput::Joystick;
             Menu_SuppressMouseHoverFromGamepad();
         }
@@ -5907,11 +5931,28 @@ static void RedSplit_PollGlobalMenuPads(void)
 
     for (int32_t padIndex = padCount; padIndex < (int32_t)ARRAY_SIZE(s_redSplitGlobalMenuPadButtons); ++padIndex)
         s_redSplitGlobalMenuPadButtons[padIndex] = 0;
+
+    if (RedSplit_MenuKeyboardMousePressed())
+    {
+        s_redSplitLastMenuKbmClock = (int32_t)totalclock;
+        s_redSplitLastMenuKbmInGame = RedSplit_MenuInGame();
+    }
+}
+
+// The keyboard or mouse was pressed in the menus after the last pad A/START (or with no recent one).
+// A key event that comes with the pad press itself (as a console may send for pad buttons) does not
+// count: the keyboard has to be pressed at least 1/10 s after the pad.
+static int32_t RedSplit_MenuKbmPressedLast(void)
+{
+    if (!RedSplit_MenuPressRecent(s_redSplitLastMenuKbmClock))
+        return 0;
+    return s_redSplitLastMenuPad < 0 || !RedSplit_MenuPressRecent(s_redSplitLastMenuPadClock)
+        || s_redSplitLastMenuKbmClock > s_redSplitLastMenuPadClock + TICRATE / 10;
 }
 
 static int32_t RedSplit_LastMenuPadInputSource(void)
 {
-    if (joyGetConnectedGamepadCount() == 0 || CONTROL_LastSeenInput != LastSeenInput::Joystick || RedSplit_MenuKeyboardMouseActive())
+    if (joyGetConnectedGamepadCount() == 0 || CONTROL_LastSeenInput != LastSeenInput::Joystick || RedSplit_MenuKbmPressedLast())
         return RN_SPLIT_INPUT_KBM;
 
     if (s_redSplitLastMenuPad < 0)
@@ -5926,13 +5967,68 @@ static int32_t RedSplit_LastMenuPadInputSource(void)
     return RedSplit_MenuInputSourceConnected(inputSource) ? inputSource : RN_SPLIT_INPUT_NONE;
 }
 
+static void RedSplit_SetSavedPlayerInput(int32_t const playerNum, int32_t const inputSource, int32_t const manual)
+{
+    g_redSplitSavedPlayerInput[playerNum] = g_redSplitPlayerInput[playerNum] = inputSource;
+    g_redSplitSavedPlayerInputManual[playerNum] = g_redSplitPlayerInputManual[playerNum] = inputSource != RN_SPLIT_INPUT_NONE && manual;
+}
+
+// The pad whose A or START started or loaded a game from the menus (not from the pause menu) becomes
+// player 1: with pad 1 kept as player 1, a player who started with pad 2 could not move. Player 1's
+// old input goes to the player in this game who had that pad (they swap), else to the first player
+// in it without a connected input, else it is dropped (a dropped pad can still join with START). Both
+// are saved as chosen inputs, so they stay after a restart. The other players keep their inputs.
+// Per-player settings (sensitivity, view centering, aim assist) stay with the player slot, not with
+// the pad. On PC, in a 1-player game, a keyboard start uses the same rule when player 1 has another
+// connected input (see RedSplit_AssignLastMenuPadForPlayerCount).
+static void RedSplit_MakeMenuInputPlayerOne(int32_t const newInput, int32_t const playerCount)
+{
+    int32_t const oldInput = g_redSplitSavedPlayerInput[0];
+
+    if (oldInput == newInput)
+        return;
+
+    int32_t target = -1;
+    for (int32_t playerNum = 1; playerNum < playerCount && target < 0; ++playerNum)
+        if (g_redSplitSavedPlayerInput[playerNum] == newInput)
+            target = playerNum;
+    for (int32_t playerNum = 1; playerNum < playerCount && target < 0 && RedSplit_MenuInputSourceConnected(oldInput); ++playerNum)
+        if (g_redSplitSavedPlayerInput[playerNum] == RN_SPLIT_INPUT_NONE || !RedSplit_MenuInputSourceConnected(g_redSplitSavedPlayerInput[playerNum]))
+            target = playerNum;
+
+    for (int32_t playerNum = 1; playerNum < MAXPLAYERS; ++playerNum)
+        if (g_redSplitSavedPlayerInput[playerNum] == newInput)
+            RedSplit_SetSavedPlayerInput(playerNum, RN_SPLIT_INPUT_NONE, 0);
+
+    RedSplit_SetSavedPlayerInput(0, newInput, 1);
+    if (target > 0)
+        RedSplit_SetSavedPlayerInput(target, oldInput, 1);
+
+    OSD_Printf("RedSplit: input %d started the game and is now player 1 (old input %d %s %d)\n", newInput, oldInput,
+               target > 0 ? "moved to player" : "dropped", target + 1);
+    CONFIG_WriteRedSplitPlayerInput();
+}
+
 static void RedSplit_AssignLastMenuPadForPlayerCount(int32_t const playerCount)
 {
     int32_t const inputSource = RedSplit_LastMenuPadInputSource();
+    int32_t const kbmStartedFromMenus = RedSplit_MenuPressRecent(s_redSplitLastMenuKbmClock) && !s_redSplitLastMenuKbmInGame;
+
+    // A press starts one game only: the clock restarts with every level, so an old press could look
+    // recent again at a DukeMatch map change or a quick load.
+    s_redSplitLastMenuPad = -1;
+    s_redSplitLastMenuKbmClock = -1;
+
     if (inputSource == RN_SPLIT_INPUT_NONE)
         return;
 
     int32_t const clampedPlayerCount = clamp<int32_t>(playerCount, 1, 4);
+
+    if (inputSource >= RN_SPLIT_INPUT_PAD1 && inputSource <= RN_SPLIT_INPUT_PAD4 && !s_redSplitLastMenuPadInGame)
+    {
+        RedSplit_MakeMenuInputPlayerOne(inputSource, clampedPlayerCount);
+        return;
+    }
 
     if (RedSplit_MenuSavedInputUsedByAnyActivePlayer(inputSource, clampedPlayerCount))
         return;
@@ -5949,7 +6045,20 @@ static void RedSplit_AssignLastMenuPadForPlayerCount(int32_t const playerCount)
     }
 
     if (targetPlayer < 0)
+    {
+#ifndef EDUKE32_UWP
+        // PC, 1 player whose input is another connected one, as after a pad start made that pad
+        // player 1: a keyboard start from the menus makes the keyboard player 1 again, instead of
+        // leaving the one who started with no player. With more players the keyboard user may only
+        // be setting up a game for pads, as before. (Not on a console, where the keyboard is no
+        // default input.)
+        if (inputSource == RN_SPLIT_INPUT_KBM && clampedPlayerCount == 1 && kbmStartedFromMenus)
+            RedSplit_MakeMenuInputPlayerOne(RN_SPLIT_INPUT_KBM, clampedPlayerCount);
+#else
+        (void)kbmStartedFromMenus;
+#endif
         return;
+    }
 
     for (int32_t playerNum = 0; playerNum < MAXPLAYERS; ++playerNum)
         if (playerNum != targetPlayer && g_redSplitSavedPlayerInput[playerNum] == inputSource)

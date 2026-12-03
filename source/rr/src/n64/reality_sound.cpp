@@ -555,7 +555,27 @@ rt_soundinstance_t *RT_FindSoundSlot(int snum, int id)
             return snd;
         }
     }
+    ++rt_soundSlotFailures;
     return nullptr;
+}
+
+int rt_soundSlotFailures;
+
+int RT_SoundSlotsInUse(void)
+{
+    int inUse = 0;
+    for (auto const &snd : rt_soundinstance)
+        if (snd.status)
+            ++inUse;
+    return inUse;
+}
+
+int RT_FreeAllSoundSlots(void)
+{
+    int const inUse = RT_SoundSlotsInUse();
+    for (auto &snd : rt_soundinstance)
+        snd.status = 0;
+    return inUse;
 }
 
 void RT_FreeSoundSlot(rt_soundinstance_t *snd)
@@ -568,7 +588,10 @@ void RT_FreeSoundSlot(rt_soundinstance_t *snd)
 
 void RT_FreeSoundSlotId(int id)
 {
-    for (int i = 0; i < MAXSOUNDINSTANCES; i++)
+    // Every entry: a voice stopped early is never decoded to its end, so this is the only place
+    // its entry is given back. (Looping only to MAXSOUNDINSTANCES, 8, leaked every entry past the
+    // eighth until the 256 ran out and no more sounds played.)
+    for (int i = 0; i < MAXRTSOUNDINSTANCES; i++)
     {
         auto snd = &rt_soundinstance[i];
         if (snd->status && snd->id == id)

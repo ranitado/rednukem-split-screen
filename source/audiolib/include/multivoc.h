@@ -90,6 +90,7 @@ int  MV_KillAllVoices(bool useCallBack = true);
 int  MV_Kill(int handle, bool useCallBack = true);
 int  MV_VoicesPlaying(void);
 int  MV_VoiceAvailable(int priority);
+extern int MV_VoiceSteals;  // voices stopped early to make room for a new one, since startup
 int  MV_SetPitch(int handle, int pitchoffset);
 int  MV_SetFrequency(int handle, int frequency);
 int  MV_GetFrequency(int handle, int *frequency);
