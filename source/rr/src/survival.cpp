@@ -3648,8 +3648,57 @@ static int32_t Sv_TakeTransporter(SvEnemy_t &e, int32_t const playerNum)
     return 1;
 }
 
-// The player an enemy chases: the nearest one by the way (for its class), decided again every
-// second, or at once when that player is gone. The way's length is kept in e.pathCost.
+// Who the enemies go for (sv_aimstats, test aid), counted while two or more players are alive.
+// Per player: enemy-seconds chasing them and being the nearest one by the way, switches to them
+// on sight, enemy volleys aimed at them (the one straight ahead of the shooter), hits from enemies.
+struct SvAimStats_t
+{
+    int32_t chase[SV_MAX_HUMANS], nearest[SV_MAX_HUMANS], sightSwitch[SV_MAX_HUMANS];
+    int32_t chaseTotal, chaseNearest, chaseInBand;
+    int32_t aimed[SV_MAX_HUMANS], aimedTarget, aimedNone;
+    int32_t hits[SV_MAX_HUMANS], damage[SV_MAX_HUMANS];
+    int32_t kindVolleys[3], kindNone[3], noneSteered, turnedToFire, damageAll;  // (kinds: Sv_AimKind)
+};
+static SvAimStats_t s_aim;
+
+// The nearest player by the way; among players about as near (within 3 m or 20% of the way) the
+// one fewer enemies chase, so a pack splits up between team mates standing together, and the
+// rest by turns (from the sprite number), never always the lowest player number.
+static int32_t Sv_ChooseTarget(SvEnemy_t const &e, int32_t const sectNum, vec2_t const here, int32_t *const pCost)
+{
+    int32_t cost[SV_MAX_HUMANS], best = SV_UNREACHABLE;
+    for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
+    {
+        cost[p] = Sv_PlayerPathCost(p, e.cls, sectNum, here);
+        best = min(best, cost[p]);
+    }
+    *pCost = best;
+    if (best >= SV_UNREACHABLE)
+        return -1;
+
+    int32_t const limit = best + max<int32_t>(3 * SV_METER, best / 5);
+    int32_t chasers[SV_MAX_HUMANS] = {}, aboutAsNear = 0;
+    for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
+        aboutAsNear += cost[p] <= limit;
+    if (aboutAsNear > 1)
+        for (int32_t i = 0; i < s_enemyCount; ++i)
+            if (&s_enemy[i] != &e && (unsigned)s_enemy[i].target < SV_MAX_HUMANS && sprite[s_enemy[i].sprite].extra > 0)
+                ++chasers[s_enemy[i].target];
+
+    int32_t target = -1;
+    for (int32_t k = 0; k < SV_MAX_HUMANS; ++k)
+    {
+        int32_t const p = (e.sprite + k) % SV_MAX_HUMANS;
+        if (cost[p] <= limit && (target < 0 || chasers[p] < chasers[target]))
+            target = p;
+    }
+    *pCost = cost[target];
+    return target;
+}
+
+// The player an enemy chases: the nearest one by the way (for its class, see Sv_ChooseTarget),
+// decided again every second, or at once when that player is gone. A player who hurts it is the
+// one it goes for, for a while (Survival_AfterEnemyDamage). The way's length is kept in e.pathCost.
 static int32_t Sv_RefreshTarget(SvEnemy_t &e, int32_t const force)
 {
     if (!force && e.target >= 0 && Sv_PlayerAlive(e.target) && s_tic - e.targetTic < SV_TICS)
@@ -3670,8 +3719,8 @@ static int32_t Sv_RefreshTarget(SvEnemy_t &e, int32_t const force)
     }
 
     vec2_t const here = { s->x, s->y };
-    int32_t target;
-    int32_t cost = Sv_NearestPathCost(e.cls, s->sectnum, here, &target);
+    int32_t cost;
+    int32_t target = Sv_ChooseTarget(e, s->sectnum, here, &cost);
     // Two players about as near: it keeps the one it chases (no switching back and forth), unless
     // the other one is clearly nearer.
     if (!force && target >= 0 && e.target >= 0 && target != e.target)
@@ -3838,6 +3887,14 @@ static void Sv_HelpFire(SvEnemy_t &e, spritetype const *const s, actor_t *const 
 }
 #endif
 // (end of the enemy fire rate block)
+
+// An enemy that fires while Survival turns it along its way, or facing well away from the player it
+// chases, turns to that player first (Survival_OnEnemyShot). SV_FACE_TO_FIRE 0 puts it back as in
+// 0.12.0.6.
+#define SV_FACE_TO_FIRE 1
+#if SV_FACE_TO_FIRE
+static int32_t s_faceToFire = 1;  // sv_facetofire (test aid)
+#endif
 
 void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32_t const moveFlags)
 {
@@ -4480,29 +4537,37 @@ static void Sv_UpdateEnemies(void)
             int32_t sees = e.target >= 0 && Sv_PlayerAlive(e.target) && seesPlayer(e.target);
             if (sees)
                 e.targetSeenTic = s_tic;
-            for (int32_t p = 0; p < SV_MAX_HUMANS && !sees; ++p)
+            // Another player in sight that it can reach: it goes for that one (the script and the
+            // way agree on who it chases), the nearest one by the way when it sees several. Not
+            // while it lost sight of the one it chases only a moment ago (two players moving about
+            // would make it flip back and forth).
+            int32_t const keep = e.target >= 0 && Sv_PlayerAlive(e.target) && s_tic - e.targetSeenTic < SV_TICS * 3 / 2;
+            int32_t seen = -1, seenCost = INT32_MAX;
+            vec2_t const here = { s->x, s->y };
+            for (int32_t p = 0; p < SV_MAX_HUMANS && !sees && !keep; ++p)
             {
                 if (!Sv_PlayerAlive(p) || p == e.target)
                     continue;
-                // Another player in sight that it can reach: it goes for that one (the script
-                // and the way agree on who it chases). Not while it lost sight of the one it
-                // chases only a moment ago (two players moving about would make it flip back
-                // and forth).
                 if (e.target >= 0 && Sv_FlowCost(p, e.cls, s->sectnum) >= SV_UNREACHABLE)
                     continue;
-                if (e.target >= 0 && Sv_PlayerAlive(e.target) && s_tic - e.targetSeenTic < SV_TICS * 3 / 2)
+                int32_t const cost = Sv_PlayerPathCost(p, e.cls, s->sectnum, here);
+                if (cost >= seenCost || !seesPlayer(p))
                     continue;
-                if (!seesPlayer(p))
-                    continue;
+                seen = p;
+                seenCost = cost;
+            }
+            if (seen >= 0)
+            {
                 sees = 1;
                 if (e.target >= 0)
                 {
-                    SVLOG(2, "%s (sprite %d) sees player %d: chases them instead of player %d\n", s_kinds[e.kind].name, e.sprite, p + 1,
+                    SVLOG(2, "%s (sprite %d) sees player %d: chases them instead of player %d\n", s_kinds[e.kind].name, e.sprite, seen + 1,
                           e.target + 1);
-                    e.target = p;
+                    ++s_aim.sightSwitch[seen];
+                    e.target = seen;
                     e.targetTic = s_tic;
                     e.targetSeenTic = s_tic;
-                    e.pathCost = Sv_FlowCost(p, e.cls, s->sectnum);
+                    e.pathCost = Sv_FlowCost(seen, e.cls, s->sectnum);
                     e.wpWall = -1;
                 }
             }
@@ -4514,6 +4579,19 @@ static void Sv_UpdateEnemies(void)
 
         // Once a second: the target, progress, reachability, visibility.
         Sv_RefreshTarget(e, 0);
+        if (e.target >= 0 && Sv_AlivePlayers() >= 2)
+        {
+            vec2_t const here = { s->x, s->y };
+            int32_t nearestPlayer;
+            int32_t const nearestCost = Sv_NearestPathCost(e.cls, s->sectnum, here, &nearestPlayer);
+            int32_t const own = Sv_PlayerPathCost(e.target, e.cls, s->sectnum, here);
+            ++s_aim.chase[e.target];
+            ++s_aim.chaseTotal;
+            if (nearestPlayer >= 0)
+                ++s_aim.nearest[nearestPlayer];
+            s_aim.chaseNearest += nearestPlayer == e.target;
+            s_aim.chaseInBand += own < SV_UNREACHABLE && nearestCost + max<int32_t>(3 * SV_METER, own / 5) >= own;
+        }
         int32_t const moved = FindDistance2D(s->x - e.checkPos.x, s->y - e.checkPos.y);
         int32_t const moveId = AC_MOVE_ID(a->t_data);
         int32_t const wantsToMove = moveId > 0 && moveId < g_scriptSize - 1 && apScript[moveId] > 0;
@@ -5673,13 +5751,94 @@ static void Sv_LogShotRates(void)
         s_shotVolleys[k] = s_sightTics[k] = 0;
 }
 
-// A_Shoot: an enemy shot (log).
+// The kinds sv_aimstats tells apart, also in the campaign: Assault Troopers (and Captains), Pig
+// Cops, the rest.
+static int32_t Sv_AimKind(int32_t const picnum)
+{
+    if (picnum >= LIZTROOP && picnum < LIZTROOP + 80)
+        return 0;
+    if (picnum >= PIGCOP && picnum < PIGCOP + 60)
+        return 1;
+    return 2;
+}
+
+// sv_aimstats: the player straight ahead of a volley (within 22.5 degrees of where the shooter
+// faces), by kind of shooter and per player.
+static void Sv_CountVolley(spritetype const *const s, int32_t const target, int32_t const aimKind, int32_t const steered)
+{
+    int32_t aimed = -1, bestDiff = 128;
+    for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
+    {
+        if (!Sv_PlayerAlive(p))
+            continue;
+        DukePlayer_t const *const ps = g_player[p].ps;
+        int32_t const diff = klabs(G_GetAngleDelta(s->ang, getangle(ps->pos.x - s->x, ps->pos.y - s->y)));
+        if (diff < bestDiff)
+        {
+            bestDiff = diff;
+            aimed = p;
+        }
+    }
+    ++s_aim.kindVolleys[aimKind];
+    if (aimed < 0)
+    {
+        ++s_aim.kindNone[aimKind];
+        s_aim.noneSteered += steered;
+    }
+    if (Sv_AlivePlayers() < 2)
+        return;
+    if (aimed < 0)
+        ++s_aim.aimedNone;
+    else
+    {
+        ++s_aim.aimed[aimed];
+        s_aim.aimedTarget += aimed == target;
+    }
+}
+
+// A_Shoot: an enemy shot (log). In the campaign only counted for sv_aimstats.
 void Survival_OnEnemyShot(int32_t const spriteNum)
 {
-    if (!g_survivalMode || (unsigned)spriteNum >= MAXSPRITES || s_enemySlot[spriteNum] < 0 || s_shotTic[spriteNum] == s_tic + 1)
+    if ((unsigned)spriteNum >= MAXSPRITES)
+        return;
+
+    if (!g_survivalMode)
+    {
+        static int32_t lastSprite = -1, lastClock;
+        spritetype const *const s = &sprite[spriteNum];
+        if (!A_CheckEnemySprite(s) || (spriteNum == lastSprite && (int32_t)totalclock == lastClock))
+            return;
+        lastSprite = spriteNum;
+        lastClock = (int32_t)totalclock;
+        Sv_CountVolley(s, A_FindPlayer(s, NULL), Sv_AimKind(s->picnum), 0);
+        return;
+    }
+
+    if (s_enemySlot[spriteNum] < 0 || s_shotTic[spriteNum] == s_tic + 1)
         return;
     s_shotTic[spriteNum] = s_tic + 1;
-    ++s_shotVolleys[s_enemy[s_enemySlot[spriteNum]].kind];
+    SvEnemy_t const &e = s_enemy[s_enemySlot[spriteNum]];
+    ++s_shotVolleys[e.kind];
+
+    spritetype *const s = &sprite[spriteNum];
+    int32_t const steered = Survival_SteeringOwnsAngle(spriteNum);
+#if SV_FACE_TO_FIRE
+    // It fires the way it faces. While Survival turns it along its way (Survival_SteerActor), or
+    // just after (still turning back to its target), that may be away from everybody: it turns to
+    // the player it chases first, as the campaign's enemies face the player they fire at, even with
+    // a wall in between (the script's ifcansee also passes for a point on the way to the player).
+    if (s_faceToFire && Sv_PlayerAlive(e.target))
+    {
+        DukePlayer_t const *const tps = g_player[e.target].ps;
+        int32_t const goal = getangle(tps->pos.x - s->x, tps->pos.y - s->y);
+        if (steered || klabs(G_GetAngleDelta(s->ang, goal)) > 128)
+        {
+            s->ang = goal;
+            ++s_aim.turnedToFire;
+        }
+    }
+#endif
+    Sv_CountVolley(s, e.target, e.kind == SVK_TROOPER || e.kind == SVK_CAPTAIN ? 0 : e.kind == SVK_PIGCOP ? 1 : 2, steered);
 }
 
 static void Sv_WaveCleared(void)
@@ -5688,6 +5847,11 @@ static void Sv_WaveCleared(void)
     OSD_Printf("SV: wave %d cleared at %d s (kills %d, taken off %d, relocations %d, stuck events %d)\n", s_wave, s_tic / SV_TICS, s_kills,
                s_removed, s_relocations, s_stuckEvents);
     Sv_LogShotRates();
+    static int32_t damageBefore;
+    if (s_aim.damageAll < damageBefore || s_wave == s_startWave)
+        damageBefore = 0;
+    SVLOG(1, "damage the players took from enemies in wave %d: %d (before the difficulty's share)\n", s_wave, s_aim.damageAll - damageBefore);
+    damageBefore = s_aim.damageAll;
 
     // Players who went down in this wave come back for free (not those waiting to join), and
     // the picked up items return.
@@ -6939,6 +7103,14 @@ int32_t Survival_ScalePlayerDamage(int32_t const playerNum, int32_t const attack
 
     if (s_protectUntil[playerNum] && s_tic < s_protectUntil[playerNum])
         return 0;
+
+    if (fromEnemy)
+        s_aim.damageAll += damage;
+    if (fromEnemy && playerNum < SV_MAX_HUMANS && Sv_AlivePlayers() >= 2)
+    {
+        ++s_aim.hits[playerNum];
+        s_aim.damage[playerNum] += damage;
+    }
 
     int32_t percent = s_damagePercent[s_difficulty];
     if (Sv_ActiveHumanCount() <= 2)
@@ -8623,6 +8795,76 @@ static int osdcmd_sv_maxalive(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
+// sv_coopstart <humans 1-4> <level> [skill 1-4]: a split-screen co-op campaign game in episode 1, as
+// New Game starts it (test aid: the campaign's own enemies, for sv_aimstats).
+static int osdcmd_sv_coopstart(osdcmdptr_t parm)
+{
+    if (parm->numparms < 2)
+        return OSDCMD_SHOWHELP;
+    int32_t const humans = clamp<int32_t>(Batol(parm->parms[0]), 1, SV_MAX_HUMANS);
+    Survival_EndForMenu("a co-op game");
+    RedSplit_ResetCampaignOptions();
+    ud.m_volume_number = 0;
+    ud.m_level_number = clamp<int32_t>(Batol(parm->parms[1]), 0, MAXLEVELS - 1);
+    ud.m_player_skill = parm->numparms >= 3 ? clamp<int32_t>(Batol(parm->parms[2]), 1, 4) : 2;
+    ud.m_respawn_monsters = 0;
+    ud.m_monsters_off = ud.monsters_off = 0;
+    ud.m_respawn_items = 0;
+    ud.m_respawn_inventory = 0;
+    ud.m_coop = humans > 1 ? 1 : 0;
+    ud.playerai = 0;
+    g_redSplitDukeMatchMode = 0;
+    g_redSplitDukeMatchHumanPlayers = humans;
+    g_redSplitDukeMatchBots = 0;
+    g_redSplitDukeMatchType = 0;
+    RedSplit_AssignInputsForPlayerCount(humans);
+    RedSplit_SetPlayerCount(humans);
+    M_ResetReplayCampaignProgress();
+    OSD_Printf("sv_coopstart: %d player(s), episode 1 level %d, skill %d\n", humans, ud.m_level_number + 1, ud.m_player_skill);
+    G_NewGame_EnterLevel();
+    return OSDCMD_OK;
+}
+
+#if SV_FACE_TO_FIRE
+static int osdcmd_sv_facetofire(osdcmdptr_t parm)
+{
+    if (parm->numparms >= 1)
+        s_faceToFire = clamp<int32_t>(Batol(parm->parms[0]), 0, 1);
+    OSD_Printf("sv_facetofire %d\n", s_faceToFire);
+    return OSDCMD_OK;
+}
+#endif
+
+static int osdcmd_sv_aimstats(osdcmdptr_t parm)
+{
+    if (parm->numparms >= 1 && !Bstrcasecmp(parm->parms[0], "reset"))
+    {
+        s_aim = {};
+        OSD_Printf("sv_aimstats: reset\n");
+        return OSDCMD_OK;
+    }
+    char line[768];
+    int32_t len = Bsnprintf(line, sizeof(line), "SV: aimstats t=%d:", s_tic / SV_TICS);
+    auto list = [&](char const *name, int32_t const *v) {
+        len += Bsnprintf(line + len, sizeof(line) - len, " %s", name);
+        for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
+            len += Bsnprintf(line + len, sizeof(line) - len, "%c%d", p ? '/' : ' ', v[p]);
+    };
+    list("chase", s_aim.chase);
+    list("nearest", s_aim.nearest);
+    list("sightswitch", s_aim.sightSwitch);
+    list("aimed", s_aim.aimed);
+    list("hits", s_aim.hits);
+    list("damage", s_aim.damage);
+    len += Bsnprintf(line + len, sizeof(line) - len, " | chase=nearest %d/%d, in band %d; aimed at target %d, none %d", s_aim.chaseNearest,
+                     s_aim.chaseTotal, s_aim.chaseInBand, s_aim.aimedTarget, s_aim.aimedNone);
+    len += Bsnprintf(line + len, sizeof(line) - len, " | volleys/at nobody: troopers %d/%d, pig cops %d/%d, others %d/%d (steered %d, turned %d) | damage taken %d\n",
+                     s_aim.kindVolleys[0], s_aim.kindNone[0], s_aim.kindVolleys[1], s_aim.kindNone[1], s_aim.kindVolleys[2], s_aim.kindNone[2],
+                     s_aim.noneSteered, s_aim.turnedToFire, s_aim.damageAll);
+    OSD_Printf("%s", line);
+    return OSDCMD_OK;
+}
+
 static int osdcmd_sv_testkill(osdcmdptr_t parm)
 {
     if (parm->numparms >= 1)
@@ -8753,6 +8995,11 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_chargetest", "sv_chargetest: player 1's plasma cannon charge sound and weapon change state (test aid)", osdcmd_sv_chargetest);
     OSD_RegisterFunction("sv_giveall","sv_giveall: every player gets every weapon and full ammo (test aid)", osdcmd_sv_giveall);
     OSD_RegisterFunction("sv_maxalive", "sv_maxalive [n]: enemies alive at once", osdcmd_sv_maxalive);
+    OSD_RegisterFunction("sv_aimstats", "sv_aimstats [reset]: who the enemies chase, aim at and hit, per player (test aid)", osdcmd_sv_aimstats);
+    OSD_RegisterFunction("sv_coopstart", "sv_coopstart <humans 1-4> <level> [skill 1-4]: a split-screen co-op campaign game in episode 1 (test aid)", osdcmd_sv_coopstart);
+#if SV_FACE_TO_FIRE
+    OSD_RegisterFunction("sv_facetofire", "sv_facetofire [0/1]: an enemy firing while Survival steers it, or facing well away from its target, turns to it first (test aid)", osdcmd_sv_facetofire);
+#endif
     OSD_RegisterFunction("sv_botdamage", "sv_botdamage [percent]: the bots of -dmbotplay take this much of the damage (100; pacing runs)", osdcmd_sv_botdamage);
     OSD_RegisterFunction("sv_testkill", "sv_testkill [distance] [metres in sight]: enemies that get this close to a player (or this close in sight, 20 m by default; any distance after 30 s standing in sight) die (soak tests)", osdcmd_sv_testkill);
     OSD_RegisterFunction("sv_log", "sv_log [level]: Survival log level", osdcmd_sv_log);

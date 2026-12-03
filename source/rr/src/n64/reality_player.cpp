@@ -173,7 +173,8 @@ static inline void RT_DrawWeaponTileWithIDGrouped(int uniqueID, int weaponX, int
 
 static inline int RT_RedSplitWeaponTweaksActive(void)
 {
-    return g_fakeMultiMode > 1 && g_redSplitHudDrawingView >= 0;
+    // A tall view (2P Split Vertical) maps the weapon uniformly (RT_RedSplitTallRect): no tweaks.
+    return g_fakeMultiMode > 1 && g_redSplitHudDrawingView >= 0 && !RedSplit_HudIsTall();
 }
 
 static inline int RT_RedSplitQuarterWeaponTweaksActive(void)

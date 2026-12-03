@@ -1428,6 +1428,10 @@ int32_t registerosdcommands(void)
         { "demoplay_showsync","enable/disable display of sync status",(void *)&demoplay_showsync, CVAR_BOOL, 0, 1 },
 
         { "fov", "change the field of view", (void *)&ud.fov, CVAR_INT|CVAR_FUNCPTR, 70, 120 },
+        { "r_split2p", "2-player split for tests, not saved: -1 the Display Setup choice, 0 horizontal, 1 vertical", (void *)&g_redSplitTwoPlayerLayoutOverride, CVAR_INT|CVAR_NOSAVE, -1, 1 },
+        { "r_split2p_fovrule", "vertical split 3D view (test): 0 A, 1 B capped, 2 B uncapped, 3 C", (void *)&g_redSplitTwoPlayerFovRule, CVAR_INT|CVAR_NOSAVE, 0, 3 },
+        { "r_split2p_wscale", "vertical split weapon scale percent (test)", (void *)&g_redSplitTwoPlayerWeaponScale, CVAR_INT|CVAR_NOSAVE, 80, 130 },
+        { "r_split2p_wy", "vertical split weapon Y offset in N64 units (test)", (void *)&g_redSplitTwoPlayerWeaponY, CVAR_INT|CVAR_NOSAVE, -60, 60 },
 
         { "hud_althud", "enable/disable alternate mini-hud", (void *)&ud.althud, CVAR_BOOL, 0, 1 },
         { "hud_custom", "change the custom hud", (void *)&ud.statusbarcustom, CVAR_INT, 0, ud.statusbarrange },

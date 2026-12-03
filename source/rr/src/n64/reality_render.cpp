@@ -71,6 +71,59 @@ static inline float RT_RedSplitWeaponAnchorX(float scaledX, float viewX1, float 
     }
 }
 
+// 2P Split Vertical: the HUD rect being drawn is a tall view.
+static inline bool RT_RedSplitHudTall(void)
+{
+    return g_fakeMultiMode >= 2 && g_redSplitHudDrawingView >= 0
+        && RedSplit_IsTallRect(g_redSplitHudX2 - g_redSplitHudX1 + 1, g_redSplitHudY2 - g_redSplitHudY1 + 1);
+}
+
+// The first-person layer of a tall view uses one uniform map: the N64 picture framed as single
+// player shows it at a 4:3 resolution of the view's width (N64 y 16..224 over 3/4 of the width),
+// pinned to the view's bottom. A tall view wider than 4:3 (half of a 32:9 screen) is limited by
+// its height instead, and its 256/512 sprites are pinned to the sides as in single player.
+static inline float RT_RedSplitTallScale(float const viewW, float const viewH)
+{
+    return min(viewH / 208.f, viewW / (208.f * 4.f / 3.f)) * ((float)g_redSplitTwoPlayerWeaponScale / 100.f);
+}
+
+// An N64 HUD point in screen pixels, for a tall view rect.
+void RT_RedSplitTallPoint(int32_t const viewX1, int32_t const viewY1, int32_t const viewX2, int32_t const viewY2,
+                          float const n64x, float const n64y, float * const screenX, float * const screenY)
+{
+    float const viewW = (float)(viewX2 - viewX1 + 1);
+    float const viewH = (float)(viewY2 - viewY1 + 1);
+    float const k = RT_RedSplitTallScale(viewW, viewH);
+
+    *screenX = (float)viewX1 + viewW * 0.5f + (n64x - 160.f) * k;
+    *screenY = (float)(viewY2 + 1) - (224.f - n64y) * k + (float)g_redSplitTwoPlayerWeaponY * k;
+}
+
+// A sprite's screen rect in the tall HUD rect: (x, y) is its N64 centre, sizx/sizy its N64 half
+// size. fillHeight (the scuba mask) stretches N64 y 16..224 over the whole view height.
+static void RT_RedSplitTallRect(float x, float const y, float const sizx, float const sizy, int const pinFlags,
+                                bool const fillHeight, float * const vx1, float * const vy1, float * const vx2, float * const vy2)
+{
+    float const viewW = (float)(g_redSplitHudX2 - g_redSplitHudX1 + 1);
+    float const viewH = (float)(g_redSplitHudY2 - g_redSplitHudY1 + 1);
+    float const k = RT_RedSplitTallScale(viewW, viewH);
+    float const extra = max(0.f, (viewW / k - 208.f * 4.f / 3.f) * 0.5f);
+
+    if (pinFlags & 256)
+        x -= extra;
+    else if (pinFlags & 512)
+        x += extra;
+
+    float const ky = fillHeight ? viewH / 208.f : k;
+    float const cx = (float)g_redSplitHudX1 + viewW * 0.5f + (x - 160.f) * k;
+    float const cy = (float)(g_redSplitHudY2 + 1) - (224.f - y) * ky + (fillHeight ? 0.f : (float)g_redSplitTwoPlayerWeaponY * k);
+
+    *vx1 = cx - sizx * k;
+    *vx2 = cx + sizx * k;
+    *vy1 = cy - sizy * ky;
+    *vy2 = cy + sizy * ky;
+}
+
 static inline int RT_RedSplitQuarterWeaponOffsetID(int weaponID)
 {
     if (weaponID == CHAINGUN_WEAPON || weaponID == (CHAINGUN_WEAPON << 1))
@@ -267,6 +320,9 @@ static float rt_globalhoriz;
 static float rt_globalposx, rt_globalposy, rt_globalposz;
 static float rt_globalang;
 static float rt_worldspritefactor;
+// RT_SetupMatrix: the view is a tall split view (2P Split Vertical), and its vertical FOV.
+static bool  rt_tallView;
+static float rt_lastFovy;
 
 int globalcolorred, globalcolorgreen, globalcolorblue;
 
@@ -1110,13 +1166,18 @@ void RT_DisplayTileWorld(float x, float y, float sx, float sy, int16_t picnum, i
     glMatrixMode(GL_MODELVIEW);
     glPushMatrix();
     glLoadIdentity();
-    if (aspectCorrection)
+    // 2P Split Vertical: weapon tiles and flashes in a tall view use their own map, without the
+    // projection correction.
+    bool const tallHud = (guniqhudid != 0 || rt_fxtile) && RT_RedSplitHudTall();
+    if (aspectCorrection && !tallHud)
         RT_ProjectionCorrect();
     RT_SetTexClamp(1+2);
     glOrtho(0, viewW, viewH, 0, -1.f, 1.f);
     float vx1, vx2, vy1, vy2;
     float viewX1, viewY1, viewX2, viewY2;
-    if (RT_RedSplitHudViewport(&viewX1, &viewY1, &viewX2, &viewY2) && (guniqhudid != 0 || rt_fxtile))
+    if (tallHud)
+        RT_RedSplitTallRect(x, y, sizx, sizy, 0, false, &vx1, &vy1, &vx2, &vy2);
+    else if (RT_RedSplitHudViewport(&viewX1, &viewY1, &viewX2, &viewY2) && (guniqhudid != 0 || rt_fxtile))
     {
         float const viewW = viewX2 - viewX1 + 1.f;
         float const viewH = viewY2 - viewY1 + 1.f;
@@ -1372,14 +1433,30 @@ void RT_SetupMatrix(void)
     glScalef(0.5f, 0.5f, 0.5f);
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    float fovy = atanf(tanf((float)ud.fov * (fPI / 180.f) / 2.f) * (3.f / 4.f)) * 2.f * (180.f/fPI);
-    rt_worldspritefactor = tanf(60.f * (fPI / 180.f) / 2.f) / tanf(fovy * (fPI / 180.f) / 2.f);
     int32_t viewWidth = windowxy2.x - windowxy1.x + 1;
     int32_t viewHeight = windowxy2.y - windowxy1.y + 1;
     if (viewWidth <= 0)
         viewWidth = xdim;
     if (viewHeight <= 0)
         viewHeight = ydim;
+    // 2P Split Vertical: a tall view narrower than 4:3 keeps ud.fov as its horizontal FOV and shows
+    // more vertically, up to single player's vertical FOV at fov 120 (rule B). r_split2p_fovrule
+    // picks another rule for tests: 0 as the other views, 2 B uncapped, 3 between both (C).
+    rt_tallView = g_fakeMultiMode >= 2 && g_redSplitDrawingView >= 0 && RedSplit_IsTallRect(viewWidth, viewHeight);
+    float fovy;
+    if (rt_tallView && viewWidth * 3 < viewHeight * 4 && g_redSplitTwoPlayerFovRule != 0)
+    {
+        float const aspect = (float)viewWidth / (float)viewHeight;
+        float const t = tanf((float)ud.fov * (fPI / 180.f) / 2.f);
+        float tv = g_redSplitTwoPlayerFovRule == 3 ? sqrtf(0.75f * t * t / aspect) : t / aspect;
+        if (g_redSplitTwoPlayerFovRule == 1)
+            tv = min(tv, 1.2990381f);
+        fovy = atanf(tv) * 2.f * (180.f/fPI);
+    }
+    else
+        fovy = atanf(tanf((float)ud.fov * (fPI / 180.f) / 2.f) * (3.f / 4.f)) * 2.f * (180.f/fPI);
+    rt_lastFovy = fovy;
+    rt_worldspritefactor = tanf(60.f * (fPI / 180.f) / 2.f) / tanf(fovy * (fPI / 180.f) / 2.f);
     buildgl_setPerspective(fovy, (float)viewWidth/(float)viewHeight, 5.f, 16384.f);
 
     vec3f_t v_eye = {rt_globalposx * 0.5f, rt_globalposy * 0.5f, rt_globalposz * 0.5f};
@@ -2903,7 +2980,9 @@ void RT_ScanSectors(int sectnum)
     memset(ceilingbitcheck, 0, sizeof(ceilingbitcheck));
     memset(vissectbit1, 0, sizeof(vissectbit1));
 
-    RT_ScanSector(viewangler2, viewangler1, sectnum, ud.fov > 100);
+    // A tall view relaxes the start sector's wall test as single player does at the same vertical
+    // FOV (fov above 100, a vertical FOV above 83.58 degrees).
+    RT_ScanSector(viewangler2, viewangler1, sectnum, ud.fov > 100 || (rt_tallView && rt_lastFovy > 83.58f));
     for (int i = 0; i < ((MAXWALLS+7)>>3); i++)
     {
         for (int j = 0; j < 8; j++)
@@ -4420,7 +4499,10 @@ void RT_RotateSprite(float x, float y, float sx, float sy, int tilenum, int orie
 
     RT_SetTexClamp(1+2);
 
-    if (screenCorrection)
+    // 2P Split Vertical: the sprites of a tall view's HUD stage (the weapon, fist, loogies and
+    // scuba mask) use their own map, without the projection correction.
+    bool const tallHud = RT_RedSplitHudTall();
+    if (screenCorrection && !tallHud)
         RT_ProjectionCorrect();
     float xdim43 = ydim * (4.f / 3.f);
     float scl = ydim / 240.f;
@@ -4443,7 +4525,21 @@ void RT_RotateSprite(float x, float y, float sx, float sy, int tilenum, int orie
 
     float vx1, vx2, vy1, vy2;
     float viewX1, viewY1, viewX2, viewY2;
-    if (RT_RedSplitHudViewport(&viewX1, &viewY1, &viewX2, &viewY2))
+    if (tallHud)
+    {
+        // Only the first-person layer is expected here: the weapon, its flash, the fist, loogies,
+        // the scuba mask, the knuckle cracking at a level's start and the r_drawweapon 2 icon. Say
+        // so in the log if anything else ever takes this map (a few times, not every frame).
+        static int32_t s_tallOtherTileLogs;
+        if (guniqhudid == 0 && otilenum != FIST && otilenum != LOOGIE && otilenum != SCUBAMASK && otilenum != 0xf4f
+            && (otilenum < CRACKKNUCKLES || otilenum > CRACKKNUCKLES + 3) && ud.drawweapon != 2 && s_tallOtherTileLogs < 8)
+        {
+            ++s_tallOtherTileLogs;
+            OSD_Printf("RT: 2P Split Vertical: tile %d drawn with the weapon map\n", otilenum);
+        }
+        RT_RedSplitTallRect(x, y, sizx, sizy, orientation, otilenum == SCUBAMASK, &vx1, &vy1, &vx2, &vy2);
+    }
+    else if (RT_RedSplitHudViewport(&viewX1, &viewY1, &viewX2, &viewY2))
     {
         float const viewW = viewX2 - viewX1 + 1.f;
         float const viewH = viewY2 - viewY1 + 1.f;

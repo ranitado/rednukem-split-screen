@@ -600,10 +600,20 @@ notarget:
     srcVect->z -= (2<<8);
 }
 
+// The player an enemy shoots at: the nearest one, or in Survival the one it chases (so its aim
+// up or down is for that player, not for somebody else who happens to be nearer).
+static int A_FindShotTarget(const spritetype *pSprite, int32_t *dist)
+{
+    int32_t playerNum = A_FindPlayer(pSprite, dist);
+    if (g_survivalMode)
+        Survival_RetargetPlayer((int32_t)(pSprite - sprite), &playerNum, dist);
+    return playerNum;
+}
+
 // Hitscan weapon fired from actor (sprite s);
 static void A_PreFireHitscan(const spritetype *pSprite, vec3_t * const srcVect, int32_t * const zvel, int * const shootAng, int const doSpread)
 {
-    int const           playerNum  = A_FindPlayer(pSprite, NULL);
+    int const           playerNum  = A_FindShotTarget(pSprite, NULL);
     const DukePlayer_t *pPlayer    = g_player[playerNum].ps;
     int const           playerDist = safeldist(pPlayer->i, pSprite);
 
@@ -727,8 +737,7 @@ int A_Shoot(int const spriteNum, int projecTile)
     }
     else
     {
-        if (g_survivalMode)
-            Survival_OnEnemyShot(spriteNum);
+        Survival_OnEnemyShot(spriteNum);  // (counted in the campaign too: sv_aimstats)
         shootAng = pSprite->ang;
         startPos   = *(vec3_t *)pSprite;
         startPos.z -= (((pSprite->yrepeat * tilesiz[pSprite->picnum].y)<<1) - ZOFFSET6);
@@ -797,7 +806,7 @@ growspark_rr:
                 else
                 {
                     int32_t   playerDist;
-                    int const playerSprite = g_player[A_FindPlayer(pSprite, &playerDist)].ps->i;
+                    int const playerSprite = g_player[A_FindShotTarget(pSprite, &playerDist)].ps->i;
                     Zvel                   = tabledivide32_noinline((sprite[playerSprite].z - startPos.z) << 8, playerDist + 1);
                     shootAng             = getangle(sprite[playerSprite].x - startPos.x, sprite[playerSprite].y - startPos.y);
                 }
@@ -1174,7 +1183,7 @@ growspark_rr:
             }
             else
             {
-                int const otherPlayer = A_FindPlayer(pSprite, NULL);
+                int const otherPlayer = A_FindShotTarget(pSprite, NULL);
                 if (pSprite->picnum == VIXEN)
                     shootAng -= krand2()&16;
                 else
@@ -1303,7 +1312,7 @@ growspark_rr:
             }
             else
             {
-                int const otherPlayer = A_FindPlayer(pSprite, NULL);
+                int const otherPlayer = A_FindShotTarget(pSprite, NULL);
                 if (RR)
                 {
                     if (pSprite->picnum == HULK)
@@ -1450,7 +1459,7 @@ growspark_rr:
             else
             {
                 // NOTE: otherSprite is a player index
-                otherSprite          = A_FindPlayer(pSprite, NULL);
+                otherSprite          = A_FindShotTarget(pSprite, NULL);
                 shootAng = getangle(g_player[otherSprite].ps->opos.x - startPos.x, g_player[otherSprite].ps->opos.y - startPos.y);
                 if (PN(spriteNum) == BOSS3)
                 {
@@ -1709,7 +1718,7 @@ growspark_rr:
             if (pSprite->extra >= 0)
                 pSprite->shade = -96;
 
-            int const playerSprite = g_player[A_FindPlayer(pSprite, NULL)].ps->i;
+            int const playerSprite = g_player[A_FindShotTarget(pSprite, NULL)].ps->i;
             int const playerDist   = ldist(&sprite[playerSprite], pSprite);
 
             Zvel = -playerDist >> 1;
@@ -1740,7 +1749,7 @@ growspark_rr:
             }
             else if (pSprite->statnum != STAT_EFFECTOR)
             {
-                int const otherPlayer = A_FindPlayer(pSprite, NULL);
+                int const otherPlayer = A_FindShotTarget(pSprite, NULL);
                 Zvel                  = tabledivide32_noinline((g_player[otherPlayer].ps->opos.z - startPos.z) * 512,
                                               safeldist(g_player[otherPlayer].ps->i, pSprite));
             }

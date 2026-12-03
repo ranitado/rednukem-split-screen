@@ -294,6 +294,14 @@ void G_CheckCommandLine(int32_t argc, char const * const * argv)
                     i++;
                     continue;
                 }
+                // Test overrides of the 2P Split option (not saved). Here, as unmatched they would
+                // fall into case 's' below and set the skill.
+                if (!Bstrcasecmp(c+1, "splitvertical") || !Bstrcasecmp(c+1, "splithorizontal"))
+                {
+                    g_redSplitTwoPlayerLayoutOverride = !Bstrcasecmp(c+1, "splitvertical");
+                    i++;
+                    continue;
+                }
                 {
                     int32_t dukeMatchArg = i;
                     if (DukeMatch_ParseCommandLineArg(c+1, argc, argv, &dukeMatchArg)

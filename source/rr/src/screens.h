@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 extern void G_DisplayExtraScreens(void);
 extern void G_DisplayLogo(void);
 extern void G_DoOrderScreen(void);
+void G_DrawRedSplitScreenCenterText(void);
 
 static inline int G_LastMapInfoIndex(void)
 {

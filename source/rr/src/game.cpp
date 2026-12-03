@@ -1748,6 +1748,30 @@ int32_t g_redSplitViewCentering[MAXPLAYERS] = {};
 int32_t g_redSplitAutoRun[MAXPLAYERS] = {};
 int32_t g_redSplitWeaponSwitchSet[MAXPLAYERS] = {};
 
+// 2-player split (Display Setup "2P Split", experimental): 0 horizontal (one view above the other),
+// 1 vertical (side by side). Saved in the config. The override (-splitvertical, -splithorizontal,
+// r_split2p) is for tests and never saved; -1 means none.
+int32_t g_redSplitTwoPlayerLayout = 0;
+int32_t g_redSplitTwoPlayerLayoutOverride = -1;
+// Test cvars for the vertical split, not saved: the 3D view's FOV rule (0 A, 1 B capped, 2 B
+// uncapped, 3 C), the weapon's scale percent and its Y offset in N64 units.
+int32_t g_redSplitTwoPlayerFovRule = 1;
+int32_t g_redSplitTwoPlayerWeaponScale = 100;
+int32_t g_redSplitTwoPlayerWeaponY = 0;
+
+// Only these ask for the option: RedSplit_GetViewport, the divider, the text drawn once over both
+// views and the menu. Everything else asks whether its rect is tall (RedSplit_IsTallRect).
+int32_t RedSplit_TwoPlayerVertical(void)
+{
+    return (g_redSplitTwoPlayerLayoutOverride >= 0 ? g_redSplitTwoPlayerLayoutOverride : g_redSplitTwoPlayerLayout) == 1;
+}
+
+int32_t RedSplit_HudIsTall(void)
+{
+    return g_fakeMultiMode >= 2 && g_redSplitHudDrawingView >= 0
+        && RedSplit_IsTallRect(g_redSplitHudX2 - g_redSplitHudX1 + 1, g_redSplitHudY2 - g_redSplitHudY1 + 1);
+}
+
 // The keyboard/mouse player's auto run is the game's own setting (ud.auto_run): P_GetInput
 // reads it and the Auto Run key toggles it. Each controller player, player 1 included,
 // has their own.
@@ -2744,8 +2768,19 @@ static void RedSplit_GetViewport(int32_t const viewIndex, int32_t const playerCo
 
     switch (playerCount)
     {
-    default:
     case 2:
+        // 2P Split Vertical: P1 on the left, P2 on the right, both full height (an odd xdim gives
+        // the extra column to the right view).
+        if (RedSplit_TwoPlayerVertical())
+        {
+            view->x1 = viewIndex == 0 ? 0 : halfW;
+            view->x2 = viewIndex == 0 ? halfW - 1 : xdim - 1;
+            view->y1 = 0;
+            view->y2 = ydim - 1;
+            break;
+        }
+        fallthrough__;
+    default:
         view->x1 = 0;
         view->x2 = xdim - 1;
         view->y1 = viewIndex == 0 ? 0 : halfH;
@@ -3482,7 +3517,8 @@ static void RedSplit_DrawMinimalHudForPlayer(int32_t const playerNum, RedSplitVi
 }
 
 // DukeMatch line in the top right corner of a player's view: frags and place, time or lives left.
-static void RedSplit_DrawDukeMatchHudForPlayer(int32_t const playerNum, RedSplitViewport_t const &view)
+static void RedSplit_DrawDukeMatchHudForPlayer(int32_t const playerNum, RedSplitViewport_t const &view,
+                                               RedSplitViewport_t const *const centerView = nullptr)
 {
     if (!g_redSplitDukeMatchMode || (unsigned)playerNum >= MAXPLAYERS || g_player[playerNum].ps == nullptr)
         return;
@@ -3524,7 +3560,7 @@ static void RedSplit_DrawDukeMatchHudForPlayer(int32_t const playerNum, RedSplit
     if (lives >= 0)
     {
         if (DukeMatch_IsEliminated(playerNum))
-            RedSplit_DrawMinimalHudText(view, 160, 44, "ELIMINATED", TEXT_XCENTER, layout.ammoTextScale);
+            RedSplit_DrawMinimalHudText(centerView ? *centerView : view, 160, 44, "ELIMINATED", TEXT_XCENTER, layout.ammoTextScale);
         else
         {
             Bsnprintf(text, sizeof(text), "LIVES %d", lives);
@@ -3603,7 +3639,9 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
     RedSplitViewCamera_t const &cam = g_redSplitViewCamera[playerNum];
     DukePlayer_t const *const ps = g_player[playerNum].ps;
     float const w = (float)RedSplit_ViewWidth(arrowView), h = (float)RedSplit_ViewHeight(arrowView);
-    float const unit = min(w, h);
+    // A tall arrow view (2P Split Vertical) keeps the marks' size of the other split views.
+    int32_t const tallArrowView = RedSplit_IsTallRect(RedSplit_ViewWidth(arrowView), RedSplit_ViewHeight(arrowView));
+    float const unit = tallArrowView ? min(min(w, h), (float)(ydim / 2)) : min(w, h);
     float const cx = arrowView.x1 + w * 0.5f, cy = arrowView.y1 + h * 0.5f;
     float const camW = (float)(cam.x2 - cam.x1 + 1), camH = (float)(cam.y2 - cam.y1 + 1);
     float const textW = (float)RedSplit_ViewWidth(textView), textH = (float)RedSplit_ViewHeight(textView);
@@ -3655,8 +3693,15 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
     int32_t boxCount = 0;
     for (int32_t i = 0; i < avoidCount && boxCount < 4; ++i)
         boxX[boxCount] = avoid[i][0], boxY[boxCount] = avoid[i][1], boxW[boxCount] = avoid[i][2], boxH[boxCount++] = avoid[i][3];
-    float const gunX1 = RedSplit_ScreenXForHudX(textView, 150.f), gunX2 = RedSplit_ScreenXForHudX(textView, 290.f);
-    float const gunY = textView.y1 + 46.f * textH / 100.f;
+    float gunX1 = RedSplit_ScreenXForHudX(textView, 150.f), gunX2 = RedSplit_ScreenXForHudX(textView, 290.f);
+    float gunY = textView.y1 + 46.f * textH / 100.f;
+    if (tallArrowView)
+    {
+        // Where a tall view draws the gun: N64 x 150..290, from y 116 down.
+        float unused;
+        RT_RedSplitTallPoint(arrowView.x1, arrowView.y1, arrowView.x2, arrowView.y2, 150.f, 116.f, &gunX1, &gunY);
+        RT_RedSplitTallPoint(arrowView.x1, arrowView.y1, arrowView.x2, arrowView.y2, 290.f, 116.f, &gunX2, &unused);
+    }
     auto clear = [&](float const x, float const y, float const hw, float const hh, int32_t const gun) {
         if (x - hw < arrowView.x1 + 1.f || x + hw > arrowView.x2 - 1.f || y - hh < arrowView.y1 + 1.f || y + hh > arrowView.y2 - 1.f)
             return false;
@@ -3941,7 +3986,9 @@ static void RedSplit_DrawSurvivalMarkers(int32_t const playerNum, RedSplitViewpo
     float const h = (float)RedSplit_ViewHeight(arrowView);
     float const cx = arrowView.x1 + w * 0.5f;
     float const cy = arrowView.y1 + h * 0.5f;
-    float const unit = min(w, h);
+    // A tall arrow view (2P Split Vertical) keeps the arrow's size of the other split views.
+    int32_t const tallArrowView = RedSplit_IsTallRect(RedSplit_ViewWidth(arrowView), RedSplit_ViewHeight(arrowView));
+    float const unit = tallArrowView ? min(min(w, h), (float)(ydim / 2)) : min(w, h);
     float const radius = unit * 0.2f;
     RedSplitMinimalHudLayout_t const layout = RedSplit_MinimalHudLayout(textView);
     int32_t const space = RedSplit_IsQuarterViewport(textView) ? 7 : 11;
@@ -3958,6 +4005,18 @@ static void RedSplit_DrawSurvivalMarkers(int32_t const playerNum, RedSplitViewpo
 
     float lifeBoxes[2][4];
     int32_t lifeBoxCount = 0;
+
+    // The gun's box in the text view's units; in a tall view, where it draws the gun.
+    int32_t gunVx1 = 150, gunVx2 = 290, gunVy = 46;
+    if (tallArrowView)
+    {
+        float gunX1, gunX2, gunY, unused;
+        RT_RedSplitTallPoint(arrowView.x1, arrowView.y1, arrowView.x2, arrowView.y2, 150.f, 116.f, &gunX1, &gunY);
+        RT_RedSplitTallPoint(arrowView.x1, arrowView.y1, arrowView.x2, arrowView.y2, 290.f, 116.f, &gunX2, &unused);
+        gunVx1 = RedSplit_HudXForScreenX(textView, gunX1);
+        gunVx2 = RedSplit_HudXForScreenX(textView, gunX2);
+        gunVy = scale((int32_t)gunY - textView.y1, 100, RedSplit_ViewHeight(textView));
+    }
 
     for (int32_t i = count - 1; i >= 0; --i)
     {
@@ -4050,7 +4109,7 @@ static void RedSplit_DrawSurvivalMarkers(int32_t const playerNum, RedSplitViewpo
             int32_t vy = clamp(scale((int32_t)ly - textView.y1, 100, RedSplit_ViewHeight(textView)) - 3, 2, 80);
             // Not over the gun (low, right of the middle, as high as a big one comes): on the
             // arrow's other side (one pointing up or down), else above the arrow.
-            if (vy >= 46 && vx + halfW320 > 150 && vx - halfW320 < 290)
+            if (vy >= gunVy && vx + halfW320 > gunVx1 && vx - halfW320 < gunVx2)
             {
                 if (fabsf(dy) > 0.7f)
                     lx = 2.f * tx - lx;
@@ -4085,7 +4144,19 @@ static void RedSplit_DrawSurvivalMarkers(int32_t const playerNum, RedSplitViewpo
 // Survival: wave, enemies left (or seconds to the next wave) and lives in the top right corner;
 // wave announcements and a dead player's choice in the middle of the view (in a split view below
 // the crosshair, which sits in the middle; full screen, well above it).
+// How a Survival HUD is laid out: in a split view; full screen (one player: the corner block in the
+// top half, arrows around the whole screen, their text in a band across the middle); or in a tall
+// view (2P Split Vertical: the corner block in the top band, arrows around the whole view, the
+// banner and the arrows' text in the middle band).
+enum
+{
+    REDSPLIT_SURVIVALHUD_SPLIT,
+    REDSPLIT_SURVIVALHUD_FULL,
+    REDSPLIT_SURVIVALHUD_TALL,
+};
+
 static void RedSplit_DrawSurvivalHudForPlayer(int32_t const playerNum, RedSplitViewport_t const &view,
+                                              int32_t const mode = REDSPLIT_SURVIVALHUD_SPLIT,
                                               RedSplitViewport_t const *const arrowView = nullptr, RedSplitViewport_t const *const textView = nullptr)
 {
     if (!g_survivalMode || (unsigned)playerNum >= MAXPLAYERS || g_player[playerNum].ps == nullptr)
@@ -4095,7 +4166,8 @@ static void RedSplit_DrawSurvivalHudForPlayer(int32_t const playerNum, RedSplitV
     int32_t const textScale = scale(layout.ammoTextScale, 75, 100);
     int32_t const lineHeight = RedSplit_IsQuarterViewport(view) ? 9 : 8;
     int32_t const space = RedSplit_IsQuarterViewport(view) ? 7 : 11;
-    int32_t const fullScreen = arrowView != nullptr;
+    int32_t const fullScreen = mode == REDSPLIT_SURVIVALHUD_FULL;
+    int32_t const tall = mode == REDSPLIT_SURVIVALHUD_TALL;
 
     // Under the pause menu (split views): no banner or markers across its rows.
     int32_t const underMenu = (g_player[myconnectindex].ps->gm & MODE_MENU) != 0;
@@ -4109,9 +4181,9 @@ static void RedSplit_DrawSurvivalHudForPlayer(int32_t const playerNum, RedSplitV
 
     // A player waiting to enter sees only the text; a dead one a team mate's view, dimmed.
     if (Survival_PlayerParked(playerNum))
-        RedSplit_DrawBlackRectangle(view, 0, 0, 320, 100, 100);
+        RedSplit_DrawBlackRectangle(tall ? *arrowView : view, 0, 0, 320, 100, 100);
     else if (Survival_WatchedPlayer(playerNum) >= 0)
-        RedSplit_DrawBlackRectangle(view, 0, 0, 320, 100, 55);
+        RedSplit_DrawBlackRectangle(tall ? *arrowView : view, 0, 0, 320, 100, 55);
     else if (!underMenu)
     {
         // The banner and the corner block, in the units of the view the life's label goes in.
@@ -4130,12 +4202,12 @@ static void RedSplit_DrawSurvivalHudForPlayer(int32_t const playerNum, RedSplitV
         // plate keeps its parts from showing between the words.
         if (RedSplit_IsQuarterViewport(view) && lineCount > 0)
             RedSplit_DrawBlackRectangle(view, cornerLeft - 2, 3, layout.ammoTextX - cornerLeft + 5, lineCount * lineHeight + 3, 30);
-        if (fullScreen)
+        if (fullScreen || tall)
         {
             // view is the top half of the screen, labelView a band across the middle: the
-            // same units, half a view lower.
+            // same units, half a view lower. (A tall view draws its banner in labelView.)
             int32_t const shift = scale(labelView.y1 - view.y1, 100, RedSplit_ViewHeight(view));
-            if (banner)
+            if (banner && fullScreen)
                 bannerTop -= shift, bannerEnd -= shift;
             cornerBottom -= shift;
         }
@@ -4147,9 +4219,10 @@ static void RedSplit_DrawSurvivalHudForPlayer(int32_t const playerNum, RedSplitV
 
     if (banner)
     {
-        RedSplit_DrawMinimalHudText(view, 160, bannerY, line1, TEXT_XCENTER, layout.ammoTextScale, space);
+        RedSplitViewport_t const &bannerView = tall ? *textView : view;
+        RedSplit_DrawMinimalHudText(bannerView, 160, bannerY, line1, TEXT_XCENTER, layout.ammoTextScale, space);
         if (line2[0])
-            RedSplit_DrawMinimalHudText(view, 160, bannerY + lineHeight + 3, line2, TEXT_XCENTER, textScale, space);
+            RedSplit_DrawMinimalHudText(bannerView, 160, bannerY + lineHeight + 3, line2, TEXT_XCENTER, textScale, space);
     }
 }
 
@@ -4163,7 +4236,7 @@ void RedSplit_DrawSurvivalHudFullScreen(void)
     RedSplitViewport_t const view = { 0, 0, xdim - 1, (ydim >> 1) - 1 };
     RedSplitViewport_t const screen = { 0, 0, xdim - 1, ydim - 1 };
     RedSplitViewport_t const band = { 0, ydim >> 2, xdim - 1, (ydim >> 2) + (ydim >> 1) - 1 };
-    RedSplit_DrawSurvivalHudForPlayer(screenpeek, view, &screen, &band);
+    RedSplit_DrawSurvivalHudForPlayer(screenpeek, view, REDSPLIT_SURVIVALHUD_FULL, &screen, &band);
 }
 
 static void RedSplit_HandleHudTuningInput(void)
@@ -4537,10 +4610,15 @@ static void RedSplit_DrawWeaponTuningPanel(void)
     }
 }
 
-static void RedSplit_DrawExtraMenuForPlayer(int32_t const playerNum, RedSplitViewport_t const &view)
+static void RedSplit_DrawExtraMenuForPlayer(int32_t const playerNum, RedSplitViewport_t const &view,
+                                            RedSplitViewport_t const *const textView = nullptr)
 {
     if (!RedSplit_IsExtraMenuOpenForPlayer(playerNum))
         return;
+
+    // A tall view (2P Split Vertical) shows a quarter view's menu in a band across its middle,
+    // over a backdrop on the whole view.
+    RedSplitViewport_t const &menuView = textView ? *textView : view;
 
     int32_t const savedHudDrawingView = g_redSplitHudDrawingView;
     int32_t const savedHudX1 = g_redSplitHudX1;
@@ -4549,10 +4627,10 @@ static void RedSplit_DrawExtraMenuForPlayer(int32_t const playerNum, RedSplitVie
     int32_t const savedHudY2 = g_redSplitHudY2;
 
     g_redSplitHudDrawingView = playerNum;
-    g_redSplitHudX1 = view.x1;
-    g_redSplitHudY1 = view.y1;
-    g_redSplitHudX2 = view.x2;
-    g_redSplitHudY2 = view.y2;
+    g_redSplitHudX1 = menuView.x1;
+    g_redSplitHudY1 = menuView.y1;
+    g_redSplitHudX2 = menuView.x2;
+    g_redSplitHudY2 = menuView.y2;
 
     RedSplit_DrawBlackRectangle(view, 0, 0, 320, 100);
 
@@ -4600,13 +4678,13 @@ static void RedSplit_DrawExtraMenuForPlayer(int32_t const playerNum, RedSplitVie
         break;
     }
 
-    int32_t const quarterView = RedSplit_IsQuarterViewport(view);
-    RedSplit_DrawExtraMenuText(view, quarterView ? 12 : 10, title, 1, quarterView ? 252 : 72);
+    int32_t const quarterView = RedSplit_IsQuarterViewport(menuView);
+    RedSplit_DrawExtraMenuText(menuView, quarterView ? 12 : 10, title, 1, quarterView ? 252 : 72);
 
     for (int32_t i = 0; i < optionCount; ++i)
     {
         int32_t const optionY = quarterView ? 29 + (i * 11) : 29 + (i * 13) - min<int32_t>(i, 2);
-        RedSplit_DrawExtraMenuText(view, optionY, options[i], i == selection, quarterView ? 216 : 62);
+        RedSplit_DrawExtraMenuText(menuView, optionY, options[i], i == selection, quarterView ? 216 : 62);
     }
 
     g_redSplitHudDrawingView = savedHudDrawingView;
@@ -4696,11 +4774,15 @@ static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
     vec2_t const  savedWindowXY1  = windowxy1;
     vec2_t const  savedWindowXY2  = windowxy2;
 
+    // The views' rects, the same for both passes.
+    RedSplitViewport_t views[4];
+    for (int32_t viewIndex = 0; viewIndex < playerCount; ++viewIndex)
+        RedSplit_GetViewport(viewIndex, playerCount, &views[viewIndex]);
+
     for (int32_t viewIndex = 0; viewIndex < playerCount; ++viewIndex)
     {
         int32_t const playerNum = viewIndex;
-        RedSplitViewport_t view;
-        RedSplit_GetViewport(viewIndex, playerCount, &view);
+        RedSplitViewport_t const &view = views[viewIndex];
 
         screenpeek = playerNum;
         g_redSplitDrawingView = playerNum;
@@ -4737,25 +4819,43 @@ static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
     for (int32_t viewIndex = 0; viewIndex < playerCount; ++viewIndex)
     {
         int32_t const playerNum = viewIndex;
-        RedSplitViewport_t view;
-        RedSplit_GetViewport(viewIndex, playerCount, &view);
+        RedSplitViewport_t const &view = views[viewIndex];
 
         screenpeek = playerNum;
         g_redSplitDrawingView = playerNum;
         videoSetViewableArea(view.x1, view.y1, view.x2, view.y2);
         RedSplit_SetFullOpenGLViewportWithViewScissor(view);
+        // 2P Split Vertical: a tall view holds a 4-player quarter view's HUD in three bands of a
+        // quarter's size: top (DukeMatch or Survival corner block), middle (banner, ELIMINATED,
+        // extra menu) and bottom (health, armor, ammo, weapon wheel).
+        int32_t const tall = RedSplit_IsTallRect(RedSplit_ViewWidth(view), RedSplit_ViewHeight(view));
+        int32_t const bandH = ydim / 2;
+        RedSplitViewport_t const bandTop = { view.x1, 0, view.x2, bandH - 1 };
+        RedSplitViewport_t const bandMiddle = { view.x1, ydim / 4, view.x2, ydim / 4 + bandH - 1 };
+        RedSplitViewport_t const bandBottom = { view.x1, ydim - bandH, view.x2, ydim - 1 };
+        RedSplitViewport_t const &hudView = tall ? bandBottom : view;
         g_redSplitHudDrawingView = playerNum;
-        g_redSplitHudX1 = view.x1;
-        g_redSplitHudY1 = view.y1;
-        g_redSplitHudX2 = view.x2;
-        g_redSplitHudY2 = view.y2;
+        g_redSplitHudX1 = hudView.x1;
+        g_redSplitHudY1 = hudView.y1;
+        g_redSplitHudX2 = hudView.x2;
+        g_redSplitHudY2 = hudView.y2;
         RT_DrawWeaponWheelForPlayer(playerNum, false);
         g_redSplitHudDrawingView = -1;
-        RedSplit_DrawMinimalHudForPlayer(playerNum, view);
-        RedSplit_DrawDukeMatchHudForPlayer(playerNum, view);
-        RedSplit_DrawSurvivalHudForPlayer(playerNum, view);
-        if (!g_redSplitCapturingSaveShot)
-            RedSplit_DrawExtraMenuForPlayer(playerNum, view);
+        RedSplit_DrawMinimalHudForPlayer(playerNum, hudView);
+        if (tall)
+        {
+            RedSplit_DrawDukeMatchHudForPlayer(playerNum, bandTop, &bandMiddle);
+            RedSplit_DrawSurvivalHudForPlayer(playerNum, bandTop, REDSPLIT_SURVIVALHUD_TALL, &view, &bandMiddle);
+            if (!g_redSplitCapturingSaveShot)
+                RedSplit_DrawExtraMenuForPlayer(playerNum, view, &bandMiddle);
+        }
+        else
+        {
+            RedSplit_DrawDukeMatchHudForPlayer(playerNum, view);
+            RedSplit_DrawSurvivalHudForPlayer(playerNum, view);
+            if (!g_redSplitCapturingSaveShot)
+                RedSplit_DrawExtraMenuForPlayer(playerNum, view);
+        }
     }
 
     g_redSplitDrawingView = -1;
@@ -4773,6 +4873,16 @@ static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
         buildgl_setDisabled(GL_SCISSOR_TEST);
     }
 #endif
+    if (playerCount == 2 && RedSplit_TwoPlayerVertical())
+    {
+        // 2P Split Vertical: a black divider between the views (drawn here, after the scissor
+        // reset, so it is not clipped to the last view), then the text centred on the screen that
+        // G_DisplayRest skips in tall views, once over both.
+        int32_t const dividerW  = max<int32_t>(2, xdim / 960);
+        int32_t const dividerX1 = xdim / 2 - dividerW / 2;
+        RedSplit_DrawScreenBlackRectangle(dividerX1, 0, dividerX1 + dividerW, ydim, 100);
+        G_DrawRedSplitScreenCenterText();
+    }
     RedSplit_DrawLevelTitleOnce();
     if (!g_redSplitCapturingSaveShot)
     {

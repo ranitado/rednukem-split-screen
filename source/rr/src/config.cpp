@@ -224,6 +224,7 @@ void CONFIG_SetDefaults(void)
 {
     // JBF 20031211
     ud.config.scripthandle = -1;
+    g_redSplitTwoPlayerLayout = 0;
 #ifdef __ANDROID__
     droidinput.forward_sens = 5.f;
     droidinput.strafe_sens = 5.f;
@@ -890,6 +891,9 @@ int32_t CONFIG_ReadSetup(void)
     }
 #endif
 
+    SCRIPT_GetNumber(ud.config.scripthandle, "Split Screen", "TwoPlayerLayout", &g_redSplitTwoPlayerLayout);
+    g_redSplitTwoPlayerLayout = clamp(g_redSplitTwoPlayerLayout, 0, 1);
+
 #ifdef _WIN32
     SCRIPT_GetNumber(ud.config.scripthandle, "Updates", "CheckForUpdates", &ud.config.CheckForUpdates);
     SCRIPT_GetNumber(ud.config.scripthandle, "Updates", "LastUpdateCheck", &ud.config.LastUpdateCheck);
@@ -978,8 +982,25 @@ void CONFIG_WriteRedSplitPlayerInput(void)
         SCRIPT_PutNumber(ud.config.scripthandle, "Split Screen", buf, inputSource != RN_SPLIT_INPUT_NONE, FALSE, FALSE);
     }
 
+    // Also the 2P Split choice: written right away, as the Xbox app may never get to the exit save.
+    SCRIPT_PutNumber(ud.config.scripthandle, "Split Screen", "TwoPlayerLayout", g_redSplitTwoPlayerLayout, FALSE, FALSE);
     SCRIPT_Save(ud.config.scripthandle, g_setupFileName);
 #endif
+}
+
+// The 2P Split choice alone, written as soon as it changes in Display Setup (the Xbox app may never
+// get to the exit save). Only this key: the players' inputs in memory may hold a Disconnect swap
+// that is not meant to be saved.
+void CONFIG_WriteTwoPlayerLayout(void)
+{
+    if (!ud.config.setupread)
+        return;
+
+    if (ud.config.scripthandle < 0)
+        ud.config.scripthandle = SCRIPT_Init(g_setupFileName);
+
+    SCRIPT_PutNumber(ud.config.scripthandle, "Split Screen", "TwoPlayerLayout", g_redSplitTwoPlayerLayout, FALSE, FALSE);
+    SCRIPT_Save(ud.config.scripthandle, g_setupFileName);
 }
 
 void CONFIG_WriteSetup(uint32_t flags)
@@ -993,6 +1014,7 @@ void CONFIG_WriteSetup(uint32_t flags)
 
     SCRIPT_PutNumber(ud.config.scripthandle, "Misc", "Executions",ud.executions,FALSE,FALSE);
     SCRIPT_PutNumber(ud.config.scripthandle, "Game Setup", "FriendlyFire", ud.m_ffire, FALSE, FALSE);
+    SCRIPT_PutNumber(ud.config.scripthandle, "Split Screen", "TwoPlayerLayout", g_redSplitTwoPlayerLayout, FALSE, FALSE);
 
     SCRIPT_PutNumber(ud.config.scripthandle, "Setup","ConfigVersion",BYTEVERSION_EDUKE32,FALSE,FALSE);
     SCRIPT_PutNumber(ud.config.scripthandle, "Setup", "ForceSetup", ud.setup.forcesetup, FALSE, FALSE);

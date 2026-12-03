@@ -244,6 +244,17 @@ static void G_ShowScores(void)
 }
 #undef SCORESHEETOFFSET
 
+// 2P Split Vertical: "Game Paused" and the co-op scores are centred on the screen. G_DisplayRest
+// skips them in tall views, and G_DrawMvpLocalSplitScreen draws them once over both views.
+void G_DrawRedSplitScreenCenterText(void)
+{
+    if (ud.pause_on==1 && (g_player[myconnectindex].ps->gm&MODE_MENU) == 0)
+        menutext_center(100, "Game Paused");
+
+    if (!g_redSplitDukeMatchMode && BUTTON(gamefunc_Show_DukeMatch_Scores))
+        G_ShowScores();
+}
+
 ////////// TINT ACCUMULATOR //////////
 
 typedef struct {
@@ -361,9 +372,58 @@ static int32_t G_DrawWideRedSplitCameraText(int16_t const i)
     return 1;
 }
 
+// 2P Split Vertical: in a tall view the camera's frame is a 320x200 box as wide as the view,
+// centred on its height; the static covers the whole view.
+static void G_DrawTallRedSplitCameraSprite(int32_t const viewX1, int32_t const viewY1, int32_t const viewX2, int32_t const viewY2,
+                                           int32_t const boxY, int32_t const x, int32_t const y, int32_t const z, int16_t const a,
+                                           int16_t const picnum, int8_t const dashade, char const dapalnum, int32_t const dastat)
+{
+    int32_t const scaleToWidth = divscale16(viewX2 - viewX1 + 1, 320);
+    int32_t const xFull        = x < 0 ? -(klabs(x) << 16) : x << 16;
+    int32_t const yFull        = y < 0 ? -(klabs(y) << 16) : y << 16;
+    int32_t const sx           = (viewX1 << 16) + mulscale16(xFull, scaleToWidth);
+    int32_t const sy           = (boxY << 16) + mulscale16(yFull, scaleToWidth);
+    int32_t const sz           = mulscale16(z, scaleToWidth);
+
+    rotatesprite(sx, sy, sz, a, picnum, dashade, dapalnum, dastat & ~RS_AUTO, viewX1, viewY1, viewX2, viewY2);
+}
+
+static int32_t G_DrawTallRedSplitCameraText(int16_t const i)
+{
+    if (!RedSplit_HudIsTall())
+        return 0;
+
+    int32_t const viewX1 = g_redSplitHudX1, viewY1 = g_redSplitHudY1, viewX2 = g_redSplitHudX2, viewY2 = g_redSplitHudY2;
+    int32_t const viewWidth = viewX2 - viewX1 + 1, viewHeight = viewY2 - viewY1 + 1;
+    int32_t const boxY = viewY1 + (viewHeight - scale(200, viewWidth, 320)) / 2;
+
+    if (!T1(i))
+    {
+        G_DrawTallRedSplitCameraSprite(viewX1, viewY1, viewX2, viewY2, boxY, 24, 33, 65536L, 0, CAMCORNER, 0, 0, 2);
+        G_DrawTallRedSplitCameraSprite(viewX1, viewY1, viewX2, viewY2, boxY, 320-26, 34, 65536L, 0, CAMCORNER+1, 0, 0, 2);
+        G_DrawTallRedSplitCameraSprite(viewX1, viewY1, viewX2, viewY2, boxY, 22, 163, 65536L, 512, CAMCORNER+1, 0, 0, 2+4);
+        G_DrawTallRedSplitCameraSprite(viewX1, viewY1, viewX2, viewY2, boxY, 310-10, 163, 65536L, 512, CAMCORNER+1, 0, 0, 2);
+
+        if ((int32_t)totalclock & 16)
+            G_DrawTallRedSplitCameraSprite(viewX1, viewY1, viewX2, viewY2, boxY, 46, 32, 65536L, 0, CAMLIGHT, 0, 0, 2);
+    }
+    else
+    {
+        int32_t const flipbits = ((int32_t)totalclock << 1) & 48;
+        // The view's top and bottom in the box's 320x200 units.
+        int32_t const above = scale(boxY - viewY1, 320, viewWidth) + 1;
+
+        for (bssize_t x=-64; x<394; x+=64)
+            for (bssize_t y=-((above + 63) / 64) * 64; y<200+above; y+=64)
+                G_DrawTallRedSplitCameraSprite(viewX1, viewY1, viewX2, viewY2, boxY, x, y, 65536L, 0, STATIC, 0, 0, 2+flipbits);
+    }
+
+    return 1;
+}
+
 static void G_DrawCameraText(int16_t i)
 {
-    if (G_DrawWideRedSplitCameraText(i))
+    if (G_DrawTallRedSplitCameraText(i) || G_DrawWideRedSplitCameraText(i))
         return;
 
     if (!T1(i))
@@ -1240,6 +1300,11 @@ void G_DisplayRest(int32_t smoothratio)
 
             if (ud.overhead_on == 2)
             {
+                // 2P Split Vertical: in a tall view, x relative to the view (the right view's name
+                // would be at the screen's left edge, clipped away).
+                int32_t const savedQuoteTextDrawing = g_redSplitQuoteTextDrawing;
+                if (RedSplit_HudIsTall())
+                    g_redSplitQuoteTextDrawing = 2;
                 const int32_t a = RR ? 0 : ((ud.screen_size > 0) ? 147 : 179);
                 if (RR && g_lastLevel)
                     minitext(5, a+6, "CLOSE ENCOUNTERS", 0, 2+8+16+256);
@@ -1249,6 +1314,7 @@ void G_DisplayRest(int32_t smoothratio)
                         minitext(5, a+6, g_volumeNames[ud.volume_number], 0, 2+8+16+256);
                     minitext(5, a+6+6, g_mapInfo[ud.volume_number*MAXLEVELS + ud.level_number].name, 0, 2+8+16+256);
                 }
+                g_redSplitQuoteTextDrawing = savedQuoteTextDrawing;
             }
         }
     }
@@ -1388,7 +1454,7 @@ void G_DisplayRest(int32_t smoothratio)
     }
 #endif
 
-    if (ud.pause_on==1 && (g_player[myconnectindex].ps->gm&MODE_MENU) == 0)
+    if (ud.pause_on==1 && (g_player[myconnectindex].ps->gm&MODE_MENU) == 0 && !RedSplit_HudIsTall())
         menutext_center(100, "Game Paused");
 
     if (ud.coords)
@@ -1428,6 +1494,11 @@ void G_DisplayRest(int32_t smoothratio)
         int32_t const xbetween = (tilesiz[MF_Bluefont.tilenum + 'A' - '!'].x<<16) + MF_Bluefont.between.x;
 
         int32_t textflags = TEXT_XOFFSETZERO | TEXT_GAMETEXTNUMHACK;
+
+        // 2P Split Vertical: in a tall view, x relative to the view (y is the same).
+        int32_t const savedQuoteTextDrawing = g_redSplitQuoteTextDrawing;
+        if (RedSplit_HudIsTall())
+            g_redSplitQuoteTextDrawing = 2;
 
         if (REALITY)
         {
@@ -1470,6 +1541,8 @@ void G_DisplayRest(int32_t smoothratio)
 
             RT_EnablePolymost();
         }
+
+        g_redSplitQuoteTextDrawing = savedQuoteTextDrawing;
     }
 
     if (g_player[myconnectindex].gotvote == 0 && voting != -1 && voting != myconnectindex)
@@ -1493,7 +1566,7 @@ void G_DisplayRest(int32_t smoothratio)
             DukeMatch_DrawScoreboard();
         }
     }
-    else if (BUTTON(gamefunc_Show_DukeMatch_Scores))
+    else if (BUTTON(gamefunc_Show_DukeMatch_Scores) && !RedSplit_HudIsTall())
         G_ShowScores();
 
     if (g_Debug)
