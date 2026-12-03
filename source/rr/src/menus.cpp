@@ -112,6 +112,11 @@ static int32_t Menu_IsReplayLevelCurrent(int32_t entryIndex);
 static void Menu_UpdateCurrentReplayLevelProgress(void);
 static int32_t Menu_GetReplayCampaignSecretTotal(void);
 static void Menu_StartReplayLevel(void);
+static void Menu_PlaceLevelSetupRows(MenuMenu_t *menu, MenuEntry_t *mapEntry, MenuEntry_t *startEntry);
+static void Menu_DrawLevelSetup(vec2_t origin, int32_t levelNum, int32_t mapSelected);
+static int32_t Menu_LevelSetupArrowClicked(void);
+static int32_t Menu_SyncEntryOptionCurrentOption(MenuEntry_t *entry, MenuOption_t *object);
+static int32_t Menu_RunInput_EntryOption_Modify(MenuEntry_t *entry, MenuOption_t *object, int32_t newValueIndex);
 
 struct ReplayLevelArrowButtons_t
 {
@@ -701,9 +706,17 @@ static MenuFont_t MF_LoadSavefont =   { { 5<<16, 7<<16 },   { 0, 0 },           
                                         0,                  0,                  16 };
 static MenuFont_t MF_ReplayRedfont;
 static MenuFont_t MF_ReplayBluefont;
+// The option rows of DukeMatch and Survival Options: the Levels screen's text, a little smaller so
+// that "Friendly Fire Off" fits beside the map's picture, with a cursor that shows on its left.
+static MenuFont_t MF_LevelSetupRow;
 
 static void Menu_UpdateReplayLevelFonts(void)
 {
+    MF_LevelSetupRow = MF_Bluefont;
+    MF_LevelSetupRow.zoom = 58982;
+    MF_LevelSetupRow.cursorLeftPosition = 10<<16;
+    MF_LevelSetupRow.cursorScale2 = 49152;
+
     MF_ReplayRedfont = MF_Redfont;
     MF_ReplayBluefont = MF_Redfont;
 
@@ -722,7 +735,7 @@ static MenuMenuFormat_t MMF_NewGameMode =          { {  MENU_MARGIN_CENTER<<16, 
 static MenuMenuFormat_t MMF_Top_Skill =            { {  MENU_MARGIN_CENTER<<16, 58<<16, }, -(190<<16) };
 static MenuMenuFormat_t MMF_Top_LevelReplay =      { {  MENU_MARGIN_CENTER<<16, 163<<16, }, 178<<16 };
 static MenuMenuFormat_t MMF_Top_Options =          { {  MENU_MARGIN_CENTER<<16, 38<<16, }, -(190<<16) };
-static MenuMenuFormat_t MMF_DukeMatchOptions =     { {  MENU_MARGIN_CENTER<<16, 48<<16, }, -(190<<16) };
+static MenuMenuFormat_t MMF_LevelSetup =           { {  MENU_MARGIN_CENTER<<16, 40<<16, },    200<<16 };
 static MenuMenuFormat_t MMF_Top_Joystick_Network = { {  MENU_MARGIN_CENTER<<16, 70<<16, }, -(190<<16) };
 static MenuMenuFormat_t MMF_BigOptions =           { {    MENU_MARGIN_WIDE<<16, 38<<16, }, -(190<<16) };
 static MenuMenuFormat_t MMF_SmallOptions =         { {    MENU_MARGIN_WIDE<<16, 37<<16, },    170<<16 };
@@ -745,6 +758,12 @@ static MenuEntryFormat_t MEF_MainMenu =         { 4<<16,      0,          0 };
 static MenuEntryFormat_t MEF_OptionsMenu =      { 7<<16,      0,          0 };
 static MenuEntryFormat_t MEF_CenterMenu =       { 7<<16,      0,          0 };
 static MenuEntryFormat_t MEF_LevelReplay =      { 4<<16,      0,          0 };
+// DukeMatch and Survival Options: the map row, the rows beside the map's picture (the value only,
+// its cursor to the left) and Start. Menu_PlaceLevelSetupRows sets the margins, the rows' indent and
+// the menu's y.
+static MenuEntryFormat_t MEF_LevelSetupMap =    {     0,      0,          0 };
+static MenuEntryFormat_t MEF_LevelSetupRow =    {     0,      0,     30<<16 };
+static MenuEntryFormat_t MEF_LevelSetupLastRow = {    0,      0,     30<<16 };
 static MenuEntryFormat_t MEF_BigOptions_Apply = { 4<<16, 16<<16, -(260<<16) };
 static MenuEntryFormat_t MEF_BigOptionsRt =     { 4<<16,      0, -(260<<16) };
 static MenuEntryFormat_t MEF_BigOptionsRtSections = { 3<<16,      0, -(260<<16) };
@@ -926,55 +945,56 @@ static char const *MEOSN_DUKEMATCH_TYPE[] = { "Normal", "Time Limit", "Kill Coun
 static char const *MEOSN_DUKEMATCH_LEVELS[] = { "Stadium", "Castle Dukenstein", "Piracy", "Shaft", "Noctis Labyrinthus", "Hollywood Holocaust", "Gun Crazy" };
 static int32_t MEOSV_DUKEMATCH_LEVELS[] = { 27, 30, 31, 32, 33, 0, 1 };
 static MenuOptionSet_t MEOS_DUKEMATCH_PLAYERS = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_PLAYERS, NULL, 0x2 );
-static MenuOption_t MEO_DUKEMATCH_PLAYERS = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_PLAYERS, &g_redSplitPendingDukeMatchHumanPlayers );
-static MenuEntry_t ME_DUKEMATCH_PLAYERS = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_DUKEMATCH_PLAYERS, Option );
+static MenuOption_t MEO_DUKEMATCH_PLAYERS = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_DUKEMATCH_PLAYERS, &g_redSplitPendingDukeMatchHumanPlayers );
+static MenuEntry_t ME_DUKEMATCH_PLAYERS = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_DUKEMATCH_PLAYERS, Option );
 static MenuOptionSet_t MEOS_DUKEMATCH_BOTS = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_BOTS, NULL, 0x2 );
-static MenuOption_t MEO_DUKEMATCH_BOTS = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_BOTS, &g_redSplitPendingDukeMatchBots );
-static MenuEntry_t ME_DUKEMATCH_BOTS = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_DUKEMATCH_BOTS, Option );
+static MenuOption_t MEO_DUKEMATCH_BOTS = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_DUKEMATCH_BOTS, &g_redSplitPendingDukeMatchBots );
+static MenuEntry_t ME_DUKEMATCH_BOTS = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_DUKEMATCH_BOTS, Option );
 static MenuOptionSet_t MEOS_DUKEMATCH_BOTSKILL = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_BOTSKILL, NULL, 0x2 );
-static MenuOption_t MEO_DUKEMATCH_BOTSKILL = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_BOTSKILL, &g_redSplitPendingDukeMatchBotSkill );
-static MenuEntry_t ME_DUKEMATCH_BOTSKILL = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_DUKEMATCH_BOTSKILL, Option );
+static MenuOption_t MEO_DUKEMATCH_BOTSKILL = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_DUKEMATCH_BOTSKILL, &g_redSplitPendingDukeMatchBotSkill );
+static MenuEntry_t ME_DUKEMATCH_BOTSKILL = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_DUKEMATCH_BOTSKILL, Option );
 static MenuOptionSet_t MEOS_DUKEMATCH_TYPE = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_TYPE, NULL, 0x2 );
-static MenuOption_t MEO_DUKEMATCH_TYPE = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_TYPE, &g_redSplitPendingDukeMatchType );
-static MenuEntry_t ME_DUKEMATCH_TYPE = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_DUKEMATCH_TYPE, Option );
+static MenuOption_t MEO_DUKEMATCH_TYPE = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_DUKEMATCH_TYPE, &g_redSplitPendingDukeMatchType );
+static MenuEntry_t ME_DUKEMATCH_TYPE = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_DUKEMATCH_TYPE, Option );
 static MenuOptionSet_t MEOS_DUKEMATCH_TIMELIMIT = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_TIMELIMIT, MEOSV_DUKEMATCH_TIMELIMIT, 0x2 );
-static MenuOption_t MEO_DUKEMATCH_TIMELIMIT = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_TIMELIMIT, &g_redSplitPendingDukeMatchTimeLimit );
-static MenuEntry_t ME_DUKEMATCH_TIMELIMIT = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_DUKEMATCH_TIMELIMIT, Option );
+static MenuOption_t MEO_DUKEMATCH_TIMELIMIT = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_DUKEMATCH_TIMELIMIT, &g_redSplitPendingDukeMatchTimeLimit );
+static MenuEntry_t ME_DUKEMATCH_TIMELIMIT = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_DUKEMATCH_TIMELIMIT, Option );
 static MenuOptionSet_t MEOS_DUKEMATCH_FRAGLIMIT = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_FRAGLIMIT, MEOSV_DUKEMATCH_FRAGLIMIT, 0x2 );
-static MenuOption_t MEO_DUKEMATCH_FRAGLIMIT = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_FRAGLIMIT, &g_redSplitPendingDukeMatchFragLimit );
-static MenuEntry_t ME_DUKEMATCH_FRAGLIMIT = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_DUKEMATCH_FRAGLIMIT, Option );
+static MenuOption_t MEO_DUKEMATCH_FRAGLIMIT = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_DUKEMATCH_FRAGLIMIT, &g_redSplitPendingDukeMatchFragLimit );
+static MenuEntry_t ME_DUKEMATCH_FRAGLIMIT = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_DUKEMATCH_FRAGLIMIT, Option );
 static MenuOptionSet_t MEOS_DUKEMATCH_LIVES = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_LIVES, MEOSV_DUKEMATCH_LIVES, 0x2 );
-static MenuOption_t MEO_DUKEMATCH_LIVES = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_LIVES, &g_redSplitPendingDukeMatchLives );
-static MenuEntry_t ME_DUKEMATCH_LIVES = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_DUKEMATCH_LIVES, Option );
+static MenuOption_t MEO_DUKEMATCH_LIVES = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_DUKEMATCH_LIVES, &g_redSplitPendingDukeMatchLives );
+static MenuEntry_t ME_DUKEMATCH_LIVES = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_DUKEMATCH_LIVES, Option );
 static MenuOptionSet_t MEOS_DUKEMATCH_LEVEL = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_LEVELS, MEOSV_DUKEMATCH_LEVELS, 0x2 );
 static MenuOption_t MEO_DUKEMATCH_LEVEL = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_LEVEL, &g_redSplitPendingDukeMatchLevel );
-static MenuEntry_t ME_DUKEMATCH_LEVEL = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_DUKEMATCH_LEVEL, Option );
+static MenuEntry_t ME_DUKEMATCH_LEVEL = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_LevelSetupMap, &MEO_DUKEMATCH_LEVEL, Option );
 static MenuEntry_t ME_DUKEMATCH_START = MAKE_MENUENTRY( "Start Match", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_NULL, Link );
 static MenuOptionSet_t MEOS_SURVIVAL_PLAYERS = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_PLAYERS, NULL, 0x2 );
-static MenuOption_t MEO_SURVIVAL_PLAYERS = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_SURVIVAL_PLAYERS, &g_survivalPendingPlayers );
-static MenuEntry_t ME_SURVIVAL_PLAYERS = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_SURVIVAL_PLAYERS, Option );
+static MenuOption_t MEO_SURVIVAL_PLAYERS = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_SURVIVAL_PLAYERS, &g_survivalPendingPlayers );
+static MenuEntry_t ME_SURVIVAL_PLAYERS = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_SURVIVAL_PLAYERS, Option );
 static MenuOptionSet_t MEOS_SURVIVAL_LEVEL = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_LEVELS, MEOSV_DUKEMATCH_LEVELS, 0x2 );
 static MenuOption_t MEO_SURVIVAL_LEVEL = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_SURVIVAL_LEVEL, &g_survivalPendingLevel );
-static MenuEntry_t ME_SURVIVAL_LEVEL = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_SURVIVAL_LEVEL, Option );
+static MenuEntry_t ME_SURVIVAL_LEVEL = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_LevelSetupMap, &MEO_SURVIVAL_LEVEL, Option );
 static MenuOptionSet_t MEOS_SURVIVAL_DIFFICULTY = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_BOTSKILL, NULL, 0x2 );
-static MenuOption_t MEO_SURVIVAL_DIFFICULTY = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_SURVIVAL_DIFFICULTY, &g_survivalPendingDifficulty );
-static MenuEntry_t ME_SURVIVAL_DIFFICULTY = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_SURVIVAL_DIFFICULTY, Option );
+static MenuOption_t MEO_SURVIVAL_DIFFICULTY = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_SURVIVAL_DIFFICULTY, &g_survivalPendingDifficulty );
+static MenuEntry_t ME_SURVIVAL_DIFFICULTY = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_SURVIVAL_DIFFICULTY, Option );
 // Off unless the players turn it on here: team mates' shots do not hurt each other. Not saved in
 // the config, and the co-op setting (ud.m_ffire) stays as it is.
 static char const *MEOSN_SURVIVAL_FRIENDLYFIRE[] = { "Friendly Fire Off", "Friendly Fire On" };
 static MenuOptionSet_t MEOS_SURVIVAL_FRIENDLYFIRE = MAKE_MENUOPTIONSET( MEOSN_SURVIVAL_FRIENDLYFIRE, NULL, 0x2 );
-static MenuOption_t MEO_SURVIVAL_FRIENDLYFIRE = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_SURVIVAL_FRIENDLYFIRE, &g_survivalFriendlyFire );
-static MenuEntry_t ME_SURVIVAL_FRIENDLYFIRE = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_SURVIVAL_FRIENDLYFIRE, Option );
+static MenuOption_t MEO_SURVIVAL_FRIENDLYFIRE = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_SURVIVAL_FRIENDLYFIRE, &g_survivalFriendlyFire );
+static MenuEntry_t ME_SURVIVAL_FRIENDLYFIRE = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_SURVIVAL_FRIENDLYFIRE, Option );
 static MenuEntry_t ME_SURVIVAL_START = MAKE_MENUENTRY( "Start Survival", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_NULL, Link );
 static MenuEntry_t *MEL_SURVIVALSETUP[] = {
-    &ME_SURVIVAL_PLAYERS,
     &ME_SURVIVAL_LEVEL,
+    &ME_SURVIVAL_PLAYERS,
     &ME_SURVIVAL_DIFFICULTY,
     &ME_SURVIVAL_FRIENDLYFIRE,
     &ME_SURVIVAL_START,
 };
 
 static MenuEntry_t *MEL_DUKEMATCHSETUP[] = {
+    &ME_DUKEMATCH_LEVEL,
     &ME_DUKEMATCH_PLAYERS,
     &ME_DUKEMATCH_BOTS,
     &ME_DUKEMATCH_BOTSKILL,
@@ -982,7 +1002,6 @@ static MenuEntry_t *MEL_DUKEMATCHSETUP[] = {
     &ME_DUKEMATCH_TIMELIMIT,
     &ME_DUKEMATCH_FRAGLIMIT,
     &ME_DUKEMATCH_LIVES,
-    &ME_DUKEMATCH_LEVEL,
     &ME_DUKEMATCH_START,
 };
 
@@ -2230,8 +2249,8 @@ static MenuMenu_t M_MAIN = MAKE_MENUMENU( NoTitle, &MMF_Top_Main, MEL_MAIN );
 static MenuMenu_t M_MAIN_INGAME = MAKE_MENUMENU( NoTitle, &MMF_Top_MainInGame, MEL_MAIN_INGAME );
 static MenuMenu_t M_NEWGAMEMODE = MAKE_MENUMENU( "Select Mode", &MMF_NewGameMode, MEL_NEWGAMEMODE );
 static MenuMenu_t M_COOPPLAYERS = MAKE_MENUMENU( "Cooperative Players", &MMF_Top_Episode, MEL_COOPPLAYERS );
-static MenuMenu_t M_DUKEMATCHSETUP = MAKE_MENUMENU( "Dukematch Options", &MMF_DukeMatchOptions, MEL_DUKEMATCHSETUP );
-static MenuMenu_t M_SURVIVALSETUP = MAKE_MENUMENU( "Survival Options", &MMF_DukeMatchOptions, MEL_SURVIVALSETUP );
+static MenuMenu_t M_DUKEMATCHSETUP = MAKE_MENUMENU( "Dukematch Options", &MMF_LevelSetup, MEL_DUKEMATCHSETUP );
+static MenuMenu_t M_SURVIVALSETUP = MAKE_MENUMENU( "Survival Options", &MMF_LevelSetup, MEL_SURVIVALSETUP );
 static MenuMenu_t M_EPISODE = MAKE_MENUMENU( "Select An Episode", &MMF_Top_Episode, MEL_EPISODE );
 static MenuMenu_t M_SKILL = MAKE_MENUMENU( "Select Skill", &MMF_Top_Skill, MEL_SKILL );
 static MenuMenu_t M_LEVELREPLAY = MAKE_MENUMENU( "Levels", &MMF_Top_LevelReplay, MEL_REPLAY_LEVEL );
@@ -3212,6 +3231,11 @@ static void Menu_Pre(MenuID_t cm)
         MenuEntry_HideOnCondition(&ME_DUKEMATCH_TIMELIMIT, g_redSplitPendingDukeMatchType != DM_TYPE_TIMELIMIT);
         MenuEntry_HideOnCondition(&ME_DUKEMATCH_FRAGLIMIT, g_redSplitPendingDukeMatchType != DM_TYPE_FRAGLIMIT);
         MenuEntry_HideOnCondition(&ME_DUKEMATCH_LIVES, g_redSplitPendingDukeMatchType != DM_TYPE_SURVIVOR);
+        Menu_PlaceLevelSetupRows(&M_DUKEMATCHSETUP, &ME_DUKEMATCH_LEVEL, &ME_DUKEMATCH_START);
+        break;
+
+    case MENU_SURVIVALSETUP:
+        Menu_PlaceLevelSetupRows(&M_SURVIVALSETUP, &ME_SURVIVAL_LEVEL, &ME_SURVIVAL_START);
         break;
 
     case MENU_MAIN_INGAME:
@@ -3574,6 +3598,8 @@ static void Menu_PreDrawBackground(MenuID_t cm, const vec2_t origin)
     case MENU_LOAD:
     case MENU_SAVE:
     case MENU_LEVELREPLAY:
+    case MENU_DUKEMATCHSETUP:
+    case MENU_SURVIVALSETUP:
     case MENU_CREDITS4:
     case MENU_CREDITS5:
     case MENU_CREDITS6:
@@ -3658,11 +3684,6 @@ static void Menu_PreDraw(MenuID_t cm, MenuEntry_t *entry, const vec2_t origin)
 
     switch (cm)
     {
-    case MENU_SURVIVALSETUP:
-        // The rows show only their values: say how to change them.
-        mgametextcenter(origin.x, origin.y + ((148+16)<<16), "Left/Right: Change");
-        break;
-
     case MENU_DISPLAYSETUP:
         // 2P Split is the list's last row (y 38 to 190): one line of hint fits below it.
         if (entry == &ME_DISPLAYSETUP_SPLIT2P)
@@ -3793,6 +3814,14 @@ static void Menu_PreDraw(MenuID_t cm, MenuEntry_t *entry, const vec2_t origin)
         Menu_DrawReplayLevelDetails(detailOrigin);
         break;
     }
+
+    case MENU_DUKEMATCHSETUP:
+        Menu_DrawLevelSetup(origin, g_redSplitPendingDukeMatchLevel, entry == &ME_DUKEMATCH_LEVEL);
+        break;
+
+    case MENU_SURVIVALSETUP:
+        Menu_DrawLevelSetup(origin, g_survivalPendingLevel, entry == &ME_SURVIVAL_LEVEL);
+        break;
 
     case MENU_RESETPLAYER:
         videoFadeToBlack(1);
@@ -4907,6 +4936,11 @@ static void Menu_PreInput(MenuEntry_t *entry)
             if (Menu_MoveReplayLevelSelection(1))
                 S_PlaySound(KICK_HIT);
         }
+        break;
+
+    case MENU_DUKEMATCHSETUP:
+    case MENU_SURVIVALSETUP:
+        Menu_LevelSetupArrowClicked();
         break;
 
     default:
@@ -8200,6 +8234,19 @@ static int32_t Menu_MoveReplayLevelSelection(int32_t const direction)
     return 1;
 }
 
+static int32_t Menu_GetRealityLevelThumbnailTile(int32_t const levelIndex)
+{
+    if (levelIndex <= 6)
+        return 20000 + levelIndex;
+    if (levelIndex >= 8 && levelIndex <= 18)
+        return 20016 + (levelIndex - 8);
+    if (levelIndex >= 19 && levelIndex <= 29)
+        return 20032 + (levelIndex - 19);
+    if (levelIndex >= 30 && levelIndex <= 33)
+        return 20048 + (levelIndex - 30);
+    return -1;
+}
+
 static int32_t Menu_GetReplayLevelThumbnailTile(int32_t const entryIndex)
 {
     if ((unsigned)entryIndex >= (unsigned)g_replayLevelCount)
@@ -8208,17 +8255,7 @@ static int32_t Menu_GetReplayLevelThumbnailTile(int32_t const entryIndex)
     int32_t const levelIndex = g_replayLevelIndices[entryIndex];
 
     if (REALITY)
-    {
-        if (levelIndex <= 6)
-            return 20000 + levelIndex;
-        if (levelIndex >= 8 && levelIndex <= 18)
-            return 20016 + (levelIndex - 8);
-        if (levelIndex >= 19 && levelIndex <= 29)
-            return 20032 + (levelIndex - 19);
-        if (levelIndex >= 30 && levelIndex <= 33)
-            return 20048 + (levelIndex - 30);
-        return -1;
-    }
+        return Menu_GetRealityLevelThumbnailTile(levelIndex);
 
     return 20000 + (g_replayLevelVolumes[entryIndex] * 16) + levelIndex;
 }
@@ -8382,6 +8419,139 @@ static void Menu_DrawReplayLevelDetails(vec2_t const origin)
         mminitext(origin.x + (infoX<<16), origin.y + ((infoY + 65)<<16), "Starting this level", 8);
         mminitext(origin.x + (infoX<<16), origin.y + ((infoY + 74)<<16), "loses current progress", 8);
     }
+}
+
+// DukeMatch and Survival Options, in the 320x200 menu space, like the campaign's Levels screen: the
+// map row (the first) at the top with the Levels arrows, a dark band with the map's picture on the
+// left and the other rows on its right, and Start below the band.
+enum
+{
+    LEVELSETUP_MAP_Y = 48,      // centre of the map row
+    LEVELSETUP_BAND_Y = 60,
+    LEVELSETUP_BAND_H = 104,
+    LEVELSETUP_PIC_X = 12,      // the picture, 16:9, centred in the band
+    LEVELSETUP_PIC_W = 160,
+    LEVELSETUP_ROWS_X = 192,    // left edge of the other rows, the value only
+    LEVELSETUP_ROW_STEP = 14,   // from one option row to the next; the rows are centred in the band
+    LEVELSETUP_START_Y = 176,   // centre of Start
+    // A map's own DN64 picture (splitscreen_levelthumbs.def): this tile + its level number.
+    LEVELSETUP_DN64_THUMB_TILE = 20300,
+};
+
+// Puts the rows where the layout above wants them. The rows beside the picture change with the
+// match type, so this runs before each frame.
+static void Menu_PlaceLevelSetupRows(MenuMenu_t * const menu, MenuEntry_t * const mapEntry, MenuEntry_t * const startEntry)
+{
+    MenuEntry_t *lastRow = nullptr;
+    int32_t rowCount = 0, rowHeight = 0;
+
+    for (int32_t i = 0; i < menu->numEntries; ++i)
+    {
+        MenuEntry_t * const entry = menu->entrylist[i];
+        if (entry == nullptr || entry == mapEntry || entry == startEntry || (entry->flags & MEF_Hidden))
+            continue;
+
+        entry->format = &MEF_LevelSetupRow;
+        rowHeight = entry->getHeight();
+        lastRow = entry;
+        ++rowCount;
+    }
+
+    int32_t const step = LEVELSETUP_ROW_STEP<<16;
+    int32_t const rowsHeight = rowCount > 0 ? (rowCount - 1) * step + rowHeight : 0;
+    int32_t const rowsTop = ((LEVELSETUP_BAND_Y + (LEVELSETUP_BAND_H>>1))<<16) - (rowsHeight>>1);
+    int32_t const mapTop = (LEVELSETUP_MAP_Y<<16) - (mapEntry->getHeight()>>1);
+    int32_t const mapBottom = mapTop + mapEntry->getHeight();
+    int32_t const startTop = (LEVELSETUP_START_Y<<16) - (startEntry->getHeight()>>1);
+
+    // An entry's indent and margin are scaled by its font's zoom; the value's place (the format's
+    // width) is not, and neither is the menu's x.
+    int32_t const rowZoom = MF_LevelSetupRow.zoom;
+
+    MMF_LevelSetup.pos.y = mapTop;
+    MEF_LevelSetupRow.marginBottom = divscale16(step - rowHeight, rowZoom);
+    MEF_LevelSetupRow.indent = MEF_LevelSetupLastRow.indent = divscale16((LEVELSETUP_ROWS_X - MENU_MARGIN_CENTER)<<16, rowZoom);
+    MEF_LevelSetupRow.width = MEF_LevelSetupLastRow.width = (LEVELSETUP_ROWS_X - MENU_MARGIN_CENTER)<<16;
+
+    if (lastRow == nullptr)
+    {
+        MEF_LevelSetupMap.marginBottom = startTop - mapBottom;
+        return;
+    }
+
+    lastRow->format = &MEF_LevelSetupLastRow;
+    MEF_LevelSetupMap.marginBottom = divscale16(rowsTop - mapBottom, mapEntry->font->zoom);
+    MEF_LevelSetupLastRow.marginBottom = divscale16(startTop - (rowsTop + rowsHeight), rowZoom);
+}
+
+static int32_t Menu_LevelSetupTileExists(int32_t const tile)
+{
+    return (unsigned)tile < MAXTILES && tilesiz[tile].x > 0 && tilesiz[tile].y > 0;
+}
+
+// The map's own DN64 picture or, for a campaign map, the Levels screen's; -1 if none is loaded.
+static int32_t Menu_GetLevelSetupThumbnailTile(int32_t const levelNum)
+{
+    if ((unsigned)levelNum >= MAXLEVELS)
+        return -1;
+
+    if (Menu_LevelSetupTileExists(LEVELSETUP_DN64_THUMB_TILE + levelNum))
+        return LEVELSETUP_DN64_THUMB_TILE + levelNum;
+
+    // The Levels tiles for 30-33 (DukeMatch maps, not in the campaign) show other maps.
+    int32_t const tile = levelNum < 30 ? Menu_GetRealityLevelThumbnailTile(levelNum) : -1;
+    return Menu_LevelSetupTileExists(tile) ? tile : -1;
+}
+
+static void Menu_DrawLevelSetup(vec2_t const origin, int32_t const levelNum, int32_t const mapSelected)
+{
+    Menu_BlackRectangle(origin.x, origin.y + (LEVELSETUP_BAND_Y<<16), 320<<16, LEVELSETUP_BAND_H<<16, 1|32);
+
+    int32_t const picW = LEVELSETUP_PIC_W<<16;
+    int32_t const picH = picW / 16 * 9;
+    int32_t const picX = origin.x + (LEVELSETUP_PIC_X<<16);
+    int32_t const picY = origin.y + ((LEVELSETUP_BAND_Y<<16) + (LEVELSETUP_BAND_H<<15)) - (picH>>1);
+    int32_t const tile = Menu_GetLevelSetupThumbnailTile(levelNum);
+
+    if (tile >= 0)
+        rotatesprite_fs(picX + (picW>>1), picY + (picH>>1), divscale16(LEVELSETUP_PIC_W, tilesiz[tile].x), 0, tile, 0, 0, 2|8);
+    else
+        Menu_BlackRectangle(picX, picY, picW, picH, 1|32);
+
+    // The map row's cursor: the Levels arrows, which the mouse can click.
+    if (mapSelected)
+    {
+        Menu_DrawReplayLevelArrow(origin.x + (29<<16), origin.y + ((LEVELSETUP_MAP_Y - 2)<<16), -1);
+        Menu_DrawReplayLevelArrow(origin.x + (291<<16), origin.y + ((LEVELSETUP_MAP_Y + 12)<<16), 1);
+    }
+}
+
+static int32_t Menu_LevelSetupArrowClicked(void)
+{
+    int32_t const dukeMatch = g_currentMenu == MENU_DUKEMATCHSETUP;
+    MenuMenu_t const * const menu = dukeMatch ? &M_DUKEMATCHSETUP : &M_SURVIVALSETUP;
+    MenuEntry_t * const mapEntry = dukeMatch ? &ME_DUKEMATCH_LEVEL : &ME_SURVIVAL_LEVEL;
+
+    if (m_mousecaught || !MOUSEACTIVECONDITIONAL(g_mouseClickState == MOUSE_RELEASED) || menu->entrylist[menu->currentEntry] != mapEntry)
+        return 0;
+
+    int32_t direction;
+    if (Menu_ReplayLevelArrowMouse(29<<16, (LEVELSETUP_MAP_Y - 2)<<16))
+        direction = -1;
+    else if (Menu_ReplayLevelArrowMouse(291<<16, (LEVELSETUP_MAP_Y + 12)<<16))
+        direction = 1;
+    else
+        return 0;
+
+    // Round the list, like Left and Right.
+    auto * const object = (MenuOption_t *)mapEntry->entry;
+    int32_t const count = object->options->numOptions;
+    int32_t const current = max<int32_t>(Menu_SyncEntryOptionCurrentOption(mapEntry, object), 0);
+
+    m_mousecaught = 1;
+    Menu_RunInput_EntryOption_Modify(mapEntry, object, (current + direction + count) % count);
+    S_PlaySound(KICK_HIT);
+    return 1;
 }
 
 static void Menu_StartReplayLevel(void)
@@ -10056,7 +10226,8 @@ static int32_t M_RunMenu_Menu(Menu_t *cm, MenuMenu_t *menu, MenuEntry_t *current
             if (entry->format->width < 0)
                 status |= MT_XRight;
 
-            if (dodraw && (status & MT_Selected) && state != 1 && cm->menuID != MENU_LEVELREPLAY)
+            if (dodraw && (status & MT_Selected) && state != 1 && cm->menuID != MENU_LEVELREPLAY
+                && entry != &ME_DUKEMATCH_LEVEL && entry != &ME_SURVIVAL_LEVEL)
             {
                 if (status & MT_XCenter)
                 {
