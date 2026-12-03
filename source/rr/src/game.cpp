@@ -3625,9 +3625,10 @@ struct RedSplitMarkState_t
 static RedSplitMarkState_t g_redSplitMarkState[MAXPLAYERS][4];
 
 // Survival: marks on the enemies Survival_HudMarkers gives. On the view (walls or not): a pulsing
-// yellow-orange bracket around the enemy, projected from where it is, with the way there in metres
-// (and UP or DOWN) under it. Off the view: a double chevron at the view's edge pointing at it, the
-// metres beside it. cornerLeft/cornerBottom: the corner block (wave, enemies, lives) in textView.
+// yellow-orange pointer over the enemy, down at it, projected from where it is, with the way there in
+// metres (and UP or DOWN) under the enemy. Off the view: a double chevron at the view's edge
+// pointing at it, the metres beside it. cornerLeft/cornerBottom: the corner block (wave, enemies,
+// lives) in textView.
 // avoid: boxes the labels keep clear of (screen pixels: centre x, y, half width, half height).
 static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t const *const markers, int32_t const count,
                                     RedSplitViewport_t const &arrowView, RedSplitViewport_t const &textView, int32_t const cornerLeft,
@@ -3653,8 +3654,8 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
     float const blockX = RedSplit_ScreenXForHudX(textView, (float)cornerLeft) - unit * 0.06f;
     float const blockY = textView.y1 + cornerBottom * textH / 100.f + unit * 0.06f;
 
-    // A pulse about 1.6 times a second: the colour swings from yellow to orange-red, the bracket
-    // breathes and the chevrons nudge outward.
+    // A pulse about 1.6 times a second: the colour swings from yellow to orange-red, the pointer
+    // bobs and the chevrons nudge outward.
     float const pulse = 0.5f + 0.5f * sinf((float)((int32_t)totalclock % 75) * (6.2831853f / 75.f));
     float const fill[4] = { 1.f, 0.86f - 0.5f * pulse, 0.12f - 0.08f * pulse, 0.95f };
     float const fillDim[4] = { fill[0], fill[1], fill[2], 0.7f };
@@ -3785,8 +3786,6 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
             float const wpx = max(hpx * 0.62f, unit * 0.08f);
             float const grow = 1.f + 0.12f * pulse;
             float const hx = wpx * 0.5f * grow + unit * 0.012f, hy = hpx * 0.5f * grow + unit * 0.012f;
-            float const arm = max(min(hx, hy) * 0.55f, unit * 0.022f);
-            float const thick = max(unit * 0.012f, 2.f);
             float const tri = unit * 0.022f, triY = sy - hy - unit * 0.012f;
             float const r = max(hx, hy);
             if (overlaps(sx, sy, r))
@@ -3796,18 +3795,11 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
             }
             drawnX[drawnCount] = sx, drawnY[drawnCount] = sy, drawnR[drawnCount++] = r;
 
+            // A pointer on top, down at it. (No frame round the enemy: the pointer shows it.)
             for (int32_t pass = 0; pass < 2; ++pass)
             {
                 float const e = pass == 0 ? edge : 0.f;
                 float const *const col = pass == 0 ? dark : fill;
-                for (int32_t corner = 0; corner < 4; ++corner)
-                {
-                    float const ix = (corner & 1) ? -1.f : 1.f, iy = (corner & 2) ? -1.f : 1.f;  // inward
-                    float const kx = sx - ix * hx, ky = sy - iy * hy;                           // the corner
-                    RedSplit_ScreenRect(kx, ky, kx + ix * arm, ky + iy * thick, e, col);
-                    RedSplit_ScreenRect(kx, ky, kx + ix * thick, ky + iy * arm, e, col);
-                }
-                // A pointer on top, down at it.
                 RedSplit_ScreenTri(sx - tri - e * 1.6f, triY - tri * 1.3f - e, sx + tri + e * 1.6f, triY - tri * 1.3f - e, sx,
                                    triY + e * 1.8f, col);
             }

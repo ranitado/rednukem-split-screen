@@ -4921,7 +4921,8 @@ static int P_HasClearNukeButtonPath(DukePlayer_t const * const pPlayer, int cons
 
 static int P_FindNearbyNukeButton(DukePlayer_t const * const pPlayer)
 {
-    if (!REALITY || pPlayer == nullptr || pPlayer->cursectnum < 0)
+    // Survival: the button does nothing, so the use key keeps to what is in front (a door beside it).
+    if (!REALITY || g_survivalMode || pPlayer == nullptr || pPlayer->cursectnum < 0)
         return -1;
 
     static int const maxNukeButtonUseDist = 344; // 30% shorter than the previous helper range.
@@ -5339,6 +5340,9 @@ void P_CheckSectors(int playerNum)
             case NUKEBUTTON__STATIC:
             {
                 if (RR) break;
+                // Survival never ends the level: the button does nothing (no punch, flash or sound).
+                if (REALITY && g_survivalMode)
+                    return;
                 int wallNum;
 
                 P_FindWall(pPlayer, &wallNum);

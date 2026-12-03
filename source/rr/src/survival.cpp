@@ -6895,6 +6895,42 @@ int32_t Survival_KeepDoorOpen(int32_t const sectNum)
            && (sector[sectNum].lotag & 0x3fff) == ST_23_SWINGING_DOOR && (sector[sectNum].lotag & 0x8000);
 }
 
+// The map's ways to end the level, all of them dead in Survival (log only): nuke buttons (palette:
+// a secret exit; P_CheckSectors), exit sectors (lotag 65535 now, 65534 after a few seconds;
+// P_CheckSectors), end-level switches (lotag 65535; P_ActivateSwitch) and exit effectors (SE 77;
+// actors.cpp). A boss's death (endofgame) does not end it either (gameexec.cpp).
+static void Sv_LogLevelExits(void)
+{
+    char line[512];
+    int32_t len = 0, found = 0;
+    auto add = [&](char const *const what, int32_t const sectNum, int32_t const pal) {
+        if (len < (int32_t)sizeof(line) - 80)
+            len += Bsnprintf(line + len, sizeof(line) - len, "%s%s in sect %d%s%s", found ? ", " : "", what, sectNum,
+                             pal ? " (secret)" : "", Arena_SectorAllowed(sectNum) ? "" : " (outside the arena)");
+        ++found;
+    };
+    line[0] = '\0';
+    for (int32_t i = 0; i < MAXSPRITES; ++i)
+    {
+        spritetype const &s = sprite[i];
+        if (s.statnum == MAXSTATUS)
+            continue;
+        if (s.picnum >= NUKEBUTTON && s.picnum <= NUKEBUTTON + 3)
+            add("nuke button", s.sectnum, s.pal);
+        else if (s.picnum == SECTOREFFECTOR && s.lotag == SE_77)
+            add("exit effector", s.sectnum, 0);
+        else if ((uint16_t)s.lotag == UINT16_MAX && s.picnum != SECTOREFFECTOR)
+            add("end-level switch", s.sectnum, 0);
+    }
+    for (int32_t i = 0; i < numwalls; ++i)
+        if ((uint16_t)wall[i].lotag == UINT16_MAX)
+            add("end-level switch", sectorofwall(i), 0);
+    for (int32_t i = 0; i < numsectors; ++i)
+        if ((uint16_t)sector[i].lotag == UINT16_MAX || (uint16_t)sector[i].lotag == UINT16_MAX - 1)
+            add("exit sector", i, 0);
+    SVLOG(1, "level exits (they do nothing in Survival): %s\n", found ? line : "none");
+}
+
 void Survival_OnLevelEntered(void)
 {
     if (!g_survivalMode)
@@ -6933,6 +6969,7 @@ void Survival_OnLevelEntered(void)
     SVLOG(1, "friendly fire %s\n", ud.ffire ? "on" : "off");
     OSD_Printf("SV: level %d entered: %d sectors, %d walls, %d spawn candidates, %d player spawns\n", s_level, numsectors, numwalls,
                s_candCount, g_playerSpawnCnt);
+    Sv_LogLevelExits();
 }
 
 // sv_killall: every enemy is hit every tic for a second; whatever still stands then (a cloaked
@@ -8721,6 +8758,85 @@ static int osdcmd_sv_open(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
+// sv_nukebutton [player [use|break]]: with a player, moves them in front of the first nuke button
+// they could use (within the game's 344 units, nothing between their eyes and it), facing it; break:
+// first shoots what is in the way, once, as a pistol shot would (Hollywood Holocaust's pane).
+// use: that player presses Open once where they are instead (as the game does each tic, with Open
+// held). Prints each nuke button's frame and whether it was pressed, and that player's punch, exit
+// timer and level end (test aid, any game mode).
+static int osdcmd_sv_nukebutton(osdcmdptr_t parm)
+{
+    int32_t const playerNum = parm->numparms >= 1 ? Batol(parm->parms[0]) - 1 : 0;
+    if ((unsigned)playerNum >= MAXPLAYERS || g_player[playerNum].ps == nullptr)
+        return OSDCMD_SHOWHELP;
+    DukePlayer_t *const ps = g_player[playerNum].ps;
+    char const *const option = parm->numparms >= 2 ? parm->parms[1] : "";
+    int32_t const move = parm->numparms == 1 || !Bstrcasecmp(option, "break");
+    if (!Bstrcasecmp(option, "use"))
+    {
+        input_t *const in = g_player[playerNum].inputBits;
+        uint32_t const bits = in->bits;
+        in->bits |= BIT(SK_OPEN);
+        ps->toggle_key_flag = 0;
+        P_CheckSectors(playerNum);
+        in->bits = bits;
+        OSD_Printf("SV: player %d pressed Open\n", playerNum + 1);
+    }
+    int32_t moved = -1, buttons = 0;
+    for (int32_t i = 0; i < MAXSPRITES; ++i)
+    {
+        spritetype const &s = sprite[i];
+        if (s.statnum == MAXSTATUS || s.picnum < NUKEBUTTON || s.picnum > NUKEBUTTON + 3)
+            continue;
+        ++buttons;
+        // The way it faces or the other, 0.75 or 0.5 m off; the eyes' line to it as the game checks it
+        // (P_HasClearNukeButtonPath): the button, or nothing nearer than it.
+        for (int32_t side = 0; side < 4 && move && moved < 0; ++side)
+        {
+            int32_t const a = (s.ang + (side & 1) * 1024) & 2047;
+            int32_t const reach = side < 2 ? SV_METER * 3 / 4 : SV_METER / 2;
+            vec3_t spot = { s.x + mulscale14(sintable[(a + 512) & 2047], reach), s.y + mulscale14(sintable[a], reach), 0 };
+            int16_t sect = s.sectnum;
+            updatesector(spot.x, spot.y, &sect);
+            if (sect < 0)
+                continue;
+            spot.z = getflorzofslope(sect, spot.x, spot.y);
+            vec3_t const eye = { spot.x, spot.y, spot.z - PHEIGHT };
+            vec3_t const path = { s.x - eye.x, s.y - eye.y, s.z - eye.z };
+            int32_t const targetDist = FindDistance3D(path.x, path.y, path.z);
+            hitdata_t hit;
+            for (int32_t shot = 0; shot < 2; ++shot)
+            {
+                hitscan(&eye, sect, path.x, path.y, path.z, &hit, CLIPMASK1);
+                int32_t const hitDist = FindDistance3D(hit.x - eye.x, hit.y - eye.y, hit.z - eye.z);
+                if (hit.sprite == i || !((hit.wall >= 0 || hit.sprite >= 0) && hitDist < targetDist))
+                {
+                    moved = i;
+                    break;
+                }
+                if (shot || Bstrcasecmp(option, "break") || hit.wall < 0)
+                    break;
+                OSD_Printf("SV: shooting wall %d (tile %d) in the way\n", hit.wall, wall[hit.wall].overpicnum);
+                A_DamageWall(ps->i, hit.wall, &hit.xyz, SHOTSPARK1);
+            }
+            if (moved < 0)
+                continue;
+            Sv_MovePlayerTo(playerNum, spot, sect, getangle(s.x - spot.x, s.y - spot.y));
+            ps->q16horiz = ps->oq16horiz = F16(100);
+            ps->q16horizoff = ps->oq16horizoff = 0;
+        }
+        OSD_Printf("SV: nuke button %d in sect %d%s: frame %d, pressed %d\n", i, s.sectnum, s.pal ? " (secret)" : "",
+                   s.picnum - NUKEBUTTON, actor[i].t_data[0]);
+    }
+    if (moved >= 0)
+        OSD_Printf("SV: player %d moved in front of nuke button %d\n", playerNum + 1, moved);
+    else if (move)
+        OSD_Printf("SV: no nuke button within reach of a free spot\n");
+    OSD_Printf("SV: player %d: punch %d, exit timer %d, level end %d\n", playerNum + 1, ps->fist_incs, ps->timebeforeexit,
+               (ps->gm & MODE_EOL) != 0);
+    return OSDCMD_OK;
+}
+
 // sv_extralife [here]: places the extra life now (here: on player 1, to test taking it).
 static int osdcmd_sv_extralife(osdcmdptr_t parm)
 {
@@ -8990,6 +9106,7 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_killplayer", "sv_killplayer <1-4>: kills that player (test aid)", osdcmd_sv_killplayer);
     OSD_RegisterFunction("sv_key", "sv_key <scan code>: as if that key was pressed (test aid)", osdcmd_sv_key);
     OSD_RegisterFunction("sv_open", "sv_open <1-4>: as if that player pressed Open (test aid)", osdcmd_sv_open);
+    OSD_RegisterFunction("sv_nukebutton", "sv_nukebutton [player [use|break]]: puts that player in front of a nuke button, or presses their Open; prints its state (test aid)", osdcmd_sv_nukebutton);
     OSD_RegisterFunction("sv_extralife", "sv_extralife [here]: places the extra life now (test aid)", osdcmd_sv_extralife);
     OSD_RegisterFunction("sv_lives", "sv_lives <n>: sets the shared lives (test aid)", osdcmd_sv_lives);
     OSD_RegisterFunction("sv_chargetest", "sv_chargetest: player 1's plasma cannon charge sound and weapon change state (test aid)", osdcmd_sv_chargetest);
