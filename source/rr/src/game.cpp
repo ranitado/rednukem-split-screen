@@ -3590,12 +3590,124 @@ struct RedSplitMarkState_t
     int32_t side;      // straight behind the player: the edge its chevron keeps to (-1 left, 1 right, 0 none yet)
     int32_t onScreen;  // 1: the mark is on the enemy, 0: a chevron at the edge, -1: not drawn yet
 };
-static RedSplitMarkState_t g_redSplitMarkState[MAXPLAYERS][4];
+#define REDSPLIT_MAX_MARKS 8  // the extra life, 3 enemies and 3 team mates
+static RedSplitMarkState_t g_redSplitMarkState[MAXPLAYERS][REDSPLIT_MAX_MARKS];
+
+// Team mates out of plain view get a small, soft blue mark (Survival, and the co-op campaign; never
+// Duke Match). Plain view as for Survival's enemy marks: within 40 m, on the view and not hidden
+// (their head or chest in sight; anywhere within 2 m). Checked 4 times a second: a team mate gets a
+// mark after 0.75 s out of plain view and loses it once in plain view at two checks in a row.
+#define REDSPLIT_ALLY_METER    358       // build units in a metre
+#define REDSPLIT_ALLY_FEET     (40 << 8) // a player's feet below their eyes (as their sprite is drawn)
+struct RedSplitAllySight_t
+{
+    int32_t checkClock;  // totalclock at the last check
+    uint8_t valid, marked, plainRun, hiddenRun;
+};
+static RedSplitAllySight_t g_redSplitAllySight[MAXPLAYERS][MAXPLAYERS];
+
+static int32_t RedSplit_AllyInPlainView(int32_t const viewer, int32_t const ally, vec3_t const &shift)
+{
+    DukePlayer_t const *const vps = g_player[viewer].ps;
+    DukePlayer_t const *const aps = g_player[ally].ps;
+    int32_t const dist = FindDistance2D(aps->pos.x + shift.x - vps->pos.x, aps->pos.y + shift.y - vps->pos.y);
+    if (dist >= 40 * REDSPLIT_ALLY_METER || (unsigned)vps->cursectnum >= (unsigned)numsectors
+        || (unsigned)aps->cursectnum >= (unsigned)numsectors)
+        return 0;
+    int32_t const chestZ = aps->pos.z + (16 << 8);
+    RedSplitViewCamera_t const &cam = g_redSplitViewCamera[viewer];
+    if (cam.valid && dist > 2 * REDSPLIT_ALLY_METER)
+    {
+        // On the view, as the camera draws them.
+        float c[3];
+        RedSplit_ViewClip(cam, (float)(aps->pos.x + shift.x), (float)(aps->pos.y + shift.y), (float)(chestZ + shift.z), c);
+        if (c[2] <= 1.f || fabsf(c[0]) > c[2] || fabsf(c[1]) > c[2])
+            return 0;
+    }
+    return cansee(vps->pos.x, vps->pos.y, vps->pos.z, vps->cursectnum, aps->pos.x, aps->pos.y, aps->pos.z, aps->cursectnum)
+           || cansee(vps->pos.x, vps->pos.y, vps->pos.z, vps->cursectnum, aps->pos.x, aps->pos.y, chestZ, aps->cursectnum);
+}
+
+static int32_t RedSplit_CoopAllyAlive(DukePlayer_t const *const ps)
+{
+    spritetype const *const s = &sprite[ps->i];
+    return s->extra > 0 && ps->dead_flag == 0 && s->statnum != MAXSTATUS && (s->cstat & 32768) == 0;
+}
+
+// This player's marks on their team mates (Survival_AllyMarkSpot says who in Survival).
+static int32_t RedSplit_AllyMarkers(int32_t const viewer, SurvivalMarker_t *const markers, int32_t const maxMarkers)
+{
+    int32_t const playerCount = g_fakeMultiMode > 1 ? min<int32_t>(g_fakeMultiMode, MAXPLAYERS) : 1;
+    int32_t const coop = !g_survivalMode && ud.coop == 1;
+    if ((unsigned)viewer >= MAXPLAYERS || g_redSplitDukeMatchMode || (!g_survivalMode && !coop) || playerCount < 2 || maxMarkers <= 0
+        || g_player[viewer].ps == nullptr)
+        return 0;
+
+    DukePlayer_t const *const vps = g_player[viewer].ps;
+    int32_t const clock = (int32_t)totalclock;
+    int32_t n = 0;
+    for (int32_t q = 0; q < playerCount; ++q)
+    {
+        if (q == viewer)
+            continue;
+        RedSplitAllySight_t &st = g_redSplitAllySight[viewer][q];
+        DukePlayer_t const *const aps = g_player[q].ps;
+        vec3_t shift = { 0, 0, 0 };
+        int32_t on = aps != nullptr && vps->newowner < 0;
+        if (on && g_survivalMode)
+            on = Survival_AllyMarkSpot(viewer, q, &shift);
+        else if (on)
+        {
+            // Co-op: both up, on the same side of a water surface (no mark rather than a wrong one).
+            int32_t const vs = sprite[vps->i].sectnum, as = sprite[aps->i].sectnum;
+            on = RedSplit_CoopAllyAlive(vps) && RedSplit_CoopAllyAlive(aps) && (unsigned)vs < (unsigned)numsectors
+                 && (unsigned)as < (unsigned)numsectors && (sector[vs].lotag == ST_2_UNDERWATER) == (sector[as].lotag == ST_2_UNDERWATER);
+        }
+        if (!on)
+        {
+            st = {};
+            continue;
+        }
+
+        if (!st.valid || (uint32_t)(clock - st.checkClock) >= 30u)  // (a new level sets the clock back)
+        {
+            st.valid = 1;
+            st.checkClock = clock;
+            if (RedSplit_AllyInPlainView(viewer, q, shift))
+                st.plainRun = (uint8_t)min<int32_t>(st.plainRun + 1, 255), st.hiddenRun = 0;
+            else
+                st.hiddenRun = (uint8_t)min<int32_t>(st.hiddenRun + 1, 255), st.plainRun = 0;
+            if (st.marked && st.plainRun >= 2)
+                st.marked = 0;
+            else if (!st.marked && st.hiddenRun >= 3)
+                st.marked = 1;
+        }
+        if (!st.marked || n >= maxMarkers)
+            continue;
+
+        SurvivalMarker_t &m = markers[n++];
+        m.x = aps->pos.x;
+        m.y = aps->pos.y;
+        m.z = aps->pos.z + REDSPLIT_ALLY_FEET;
+        m.kind = SURVIVAL_MARKER_ALLY;
+        m.dist = FindDistance2D(aps->pos.x + shift.x - vps->pos.x, aps->pos.y + shift.y - vps->pos.y) / REDSPLIT_ALLY_METER;
+        m.height = 0;
+        m.here = 0;
+        m.sprite = aps->i;
+        m.halfH = (REDSPLIT_ALLY_FEET + 768) / 2;  // up to the top of their head
+        m.gapZ = 1536;
+        m.shiftX = shift.x, m.shiftY = shift.y, m.shiftZ = shift.z;
+    }
+    return n;
+}
 
 // Survival: marks on the enemies and the extra life Survival_HudMarkers gives. On the view (walls or
 // not): a pulsing pointer over it, down at it, projected from where it is, with the way there in
 // metres (and UP or DOWN) over the pointer. Off the view: a double chevron at the view's edge
 // pointing at it, the metres beside it. Enemies yellow-orange, the extra life green ("LIFE").
+// Team mates (RedSplit_AllyMarkers) come last and give way to the rest: a smaller, steady, soft
+// blue pointer or single chevron with "P2", left out where it would cover another mark, and its
+// label left out where it has no room of its own.
 // cornerLeft/cornerBottom: the corner block (wave, enemies, lives) in textView.
 // avoid: boxes the labels keep clear of (screen pixels: centre x, y, half width, half height).
 static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t const *const markers, int32_t const count,
@@ -3629,6 +3741,8 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
     float const fillDim[4] = { fill[0], fill[1], fill[2], 0.7f };
     float const lifeFill[4] = { 0.2f + 0.5f * pulse, 1.f, 0.2f + 0.45f * pulse, 0.95f };  // green to pale green
     float const lifeFillDim[4] = { lifeFill[0], lifeFill[1], lifeFill[2], 0.7f };
+    float const allyFill[4] = { 0.42f, 0.7f, 1.f, 0.75f };  // soft blue, steady
+    float const allyDark[4] = { 0.f, 0.02f, 0.08f, 0.5f };
     // The metres over a pointer: this many HUD pixels above it.
     float const textGap = 4.f * (float)RedSplit_ViewHeight(textView) / 100.f;
     float const dark[4] = { 0.05f, 0.02f, 0.f, 0.8f };
@@ -3639,19 +3753,19 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
         float x, y;
         char  text[24];
     };
-    Label labels[4];
+    Label labels[REDSPLIT_MAX_MARKS];
     int32_t labelCount = 0;
-    RedSplitMarkState_t next[4] = {};
+    RedSplitMarkState_t next[REDSPLIT_MAX_MARKS] = {};
     int32_t nextCount = 0;
     int32_t const viewAng = fix16_to_int(ps->q16ang) & 2047;
 
-    // The extra life first, then the enemies nearest first: where two marks would land on top of
-    // each other, the first one's is drawn.
-    int32_t order[4], orderCount = 0, lifeCount = 0;
-    for (int32_t i = 0; i < count && orderCount < 4; ++i)
+    // The extra life first, then the enemies nearest first, then team mates: where two marks would
+    // land on top of each other, the first one's is drawn.
+    int32_t order[REDSPLIT_MAX_MARKS], orderCount = 0, lifeCount = 0;
+    for (int32_t i = 0; i < count && orderCount < REDSPLIT_MAX_MARKS; ++i)
         if (markers[i].kind == SURVIVAL_MARKER_LIFE)
             order[orderCount++] = i, ++lifeCount;
-    for (int32_t i = 0; i < count && orderCount < 4; ++i)
+    for (int32_t i = 0; i < count && orderCount < REDSPLIT_MAX_MARKS; ++i)
     {
         if (markers[i].kind != SURVIVAL_MARKER_ENEMY)
             continue;
@@ -3660,13 +3774,16 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
             order[j] = order[j - 1];
         order[j] = i;
     }
-    float drawnX[4], drawnY[4], drawnR[4];
+    for (int32_t i = 0; i < count && orderCount < REDSPLIT_MAX_MARKS; ++i)
+        if (markers[i].kind == SURVIVAL_MARKER_ALLY)
+            order[orderCount++] = i;
+    float drawnX[REDSPLIT_MAX_MARKS], drawnY[REDSPLIT_MAX_MARKS], drawnR[REDSPLIT_MAX_MARKS];
     int32_t drawnCount = 0;
 
     // A label goes where it clears the view's edges, the corner block, the boxes given (the centre
     // banner), the marks and labels already placed and (if it can) the gun, low and right of the
     // middle.
-    float boxX[8], boxY[8], boxW[8], boxH[8];
+    float boxX[4 + REDSPLIT_MAX_MARKS], boxY[4 + REDSPLIT_MAX_MARKS], boxW[4 + REDSPLIT_MAX_MARKS], boxH[4 + REDSPLIT_MAX_MARKS];
     int32_t boxCount = 0;
     for (int32_t i = 0; i < avoidCount && boxCount < 4; ++i)
         boxX[boxCount] = avoid[i][0], boxY[boxCount] = avoid[i][1], boxW[boxCount] = avoid[i][2], boxH[boxCount++] = avoid[i][3];
@@ -3696,9 +3813,13 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
                 return false;
         return true;
     };
-    auto overlaps = [&](float const x, float const y, float const r) {
+    // (A team mate's mark also keeps off the centre banner and the labels placed so far.)
+    auto overlaps = [&](float const x, float const y, float const r, int32_t const ally = 0) {
         for (int32_t d = 0; d < drawnCount; ++d)
             if (fabsf(x - drawnX[d]) < max(r, drawnR[d]) && fabsf(y - drawnY[d]) < max(r, drawnR[d]))
+                return true;
+        for (int32_t b = 0; ally && b < boxCount; ++b)
+            if (fabsf(x - boxX[b]) < r + boxW[b] && fabsf(y - boxY[b]) < r + boxH[b])
                 return true;
         return false;
     };
@@ -3710,8 +3831,11 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
     {
         SurvivalMarker_t const &m = markers[order[o]];
         int32_t const life = m.kind == SURVIVAL_MARKER_LIFE;
-        float const *const markFill = life ? lifeFill : fill;
-        float const *const markFillDim = life ? lifeFillDim : fillDim;
+        int32_t const ally = m.kind == SURVIVAL_MARKER_ALLY;
+        float const *const markFill = ally ? allyFill : life ? lifeFill : fill;
+        float const *const markFillDim = ally ? allyFill : life ? lifeFillDim : fillDim;
+        float const *const markDark = ally ? allyDark : dark;
+        float const markPulse = ally ? 0.f : pulse;  // (a team mate's mark stays still)
 
         RedSplitMarkState_t st = { m.sprite + 1, 0, -1 };
         for (RedSplitMarkState_t const &old : g_redSplitMarkState[playerNum])
@@ -3720,7 +3844,15 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
 
         // Where it is between game tics, as the game draws it.
         vec3_t pos = { m.x, m.y, m.z };
-        if ((unsigned)m.sprite < MAXSPRITES)
+        if (ally && (unsigned)m.sprite < MAXSPRITES)
+        {
+            // (A player's sprite is drawn between their last two positions.)
+            DukePlayer_t const *const aps = g_player[P_Get(m.sprite)].ps;
+            pos.x = aps->opos.x + mulscale16(aps->pos.x - aps->opos.x, cam.smoothRatio);
+            pos.y = aps->opos.y + mulscale16(aps->pos.y - aps->opos.y, cam.smoothRatio);
+            pos.z = aps->opos.z + mulscale16(aps->pos.z - aps->opos.z, cam.smoothRatio) + REDSPLIT_ALLY_FEET;
+        }
+        else if ((unsigned)m.sprite < MAXSPRITES)
         {
             vec3_t const &old = actor[m.sprite].bpos;
             pos.x = old.x + mulscale16(m.x - old.x, cam.smoothRatio);
@@ -3748,12 +3880,15 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
         st.onScreen = onScreen;
 
         char text[24];
-        if (life && m.here)
+        if (ally)
+            Bsnprintf(text, sizeof(text), "P%d", P_Get(m.sprite) + 1);
+        else if (life && m.here)
             Bstrncpyz(text, "LIFE HERE", sizeof(text));
         else
             Bsnprintf(text, sizeof(text), "%s%d M%s", life ? "LIFE " : "", m.dist, m.height > 0 ? " UP" : m.height < 0 ? " DOWN" : "");
         float const textUnit = (float)min(RedSplit_ViewWidth(textView), RedSplit_ViewHeight(textView));
-        float const halfTextW = (float)strlen(text) * 0.02f * textUnit, halfTextH = 0.025f * textUnit;
+        // (A short "P2" has no narrow space in it: a little more room, so it never touches a label beside it.)
+        float const halfTextW = ((float)strlen(text) + (ally ? 0.5f : 0.f)) * 0.02f * textUnit, halfTextH = 0.025f * textUnit;
         float lx, ly;
         float slideX = 1.f, slideY = 0.f;  // the way the label slides to clear the rest (see below)
         float besideX = 0.f, besideY = 0.f, besideOff = 0.f;  // a pointer's: beside it, if not over it
@@ -3776,22 +3911,24 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
             RedSplit_ViewClip(cam, (float)pos.x, (float)pos.y, (float)(pos.z - 2 * m.halfH - m.gapZ), cg);
             if (cg[2] > 1.f)
                 tipY = min(tipY, cam.y1 + (1.f - cg[1] / cg[2]) * 0.5f * camH);
-            float const tri = unit * 0.022f;
-            tipY = max(tipY - unit * 0.008f * pulse, arrowView.y1 + 2.f + tri * 1.3f + edge * 2.f);
+            float const tri = unit * (ally ? 0.016f : 0.022f);
+            tipY = max(tipY - unit * 0.008f * markPulse, arrowView.y1 + 2.f + tri * 1.3f + edge * 2.f);
             float const pointerTop = tipY - tri * 1.3f - edge;
-            float const r = max((footY - topY) * 0.5f, unit * 0.04f);
-            if (overlaps(sx, sy, r))
+            // (What a team mate's mark must not cover is its pointer; an enemy's, the enemy too.)
+            float const r = ally ? tri * 1.6f : max((footY - topY) * 0.5f, unit * 0.04f);
+            float const markY = ally ? tipY - tri * 0.65f : sy;
+            if (overlaps(sx, markY, r, ally))
             {
                 next[nextCount++] = st;
                 continue;
             }
-            drawnX[drawnCount] = sx, drawnY[drawnCount] = sy, drawnR[drawnCount++] = r;
+            drawnX[drawnCount] = sx, drawnY[drawnCount] = markY, drawnR[drawnCount++] = r;
 
             // A pointer on top, down at it. (No frame round the enemy: the pointer shows it.)
             for (int32_t pass = 0; pass < 2; ++pass)
             {
                 float const e = pass == 0 ? edge : 0.f;
-                float const *const col = pass == 0 ? dark : markFill;
+                float const *const col = pass == 0 ? markDark : markFill;
                 RedSplit_ScreenTri(sx - tri - e * 1.6f, tipY - tri * 1.3f - e, sx + tri + e * 1.6f, tipY - tri * 1.3f - e, sx,
                                    tipY + e * 1.8f, col);
             }
@@ -3854,21 +3991,21 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
             float t = reach(edgeT);
             if (cx + nx * t > blockX && cy + ny * t < blockY)
                 t = reach(max(edgeT, blockY));
-            float const size = unit * 0.06f;
-            float const px = cx + nx * (t - size * 0.5f + size * 0.25f * pulse), py = cy + ny * (t - size * 0.5f + size * 0.25f * pulse);
+            float const size = unit * (ally ? 0.045f : 0.06f);
+            float const px = cx + nx * (t - size * 0.5f + size * 0.25f * markPulse), py = cy + ny * (t - size * 0.5f + size * 0.25f * markPulse);
             float const qx = -ny, qy = nx;
             slideX = qx, slideY = qy;
-            if (overlaps(px, py, size * 1.4f))
+            if (overlaps(px, py, size * 1.4f, ally))
             {
                 next[nextCount++] = st;
                 continue;
             }
             drawnX[drawnCount] = px, drawnY[drawnCount] = py, drawnR[drawnCount++] = size * 1.4f;
 
-            // Two chevrons, the outer one first in line.
+            // Two chevrons, the outer one first in line (a team mate: one).
             for (int32_t pass = 0; pass < 2; ++pass)
             {
-                for (int32_t k = 1; k >= 0; --k)
+                for (int32_t k = ally ? 0 : 1; k >= 0; --k)
                 {
                     float const s = size * (k ? 0.8f : 1.f);
                     float const ox = px - nx * size * 0.75f * k, oy = py - ny * size * 0.75f * k;
@@ -3884,7 +4021,7 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
                     at(-0.5f, 0.62f, &ax, &ay);   // wings
                     at(-0.5f, -0.62f, &bx, &by);
                     at(-0.05f, 0.f, &mx, &my);    // notch
-                    float const *const col = pass == 0 ? dark : (k ? markFillDim : markFill);
+                    float const *const col = pass == 0 ? markDark : (k ? markFillDim : markFill);
                     RedSplit_ScreenTri(tx, ty, ax, ay, mx, my, col);
                     RedSplit_ScreenTri(tx, ty, mx, my, bx, by, col);
                 }
@@ -3916,10 +4053,11 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
                 }
             return false;
         };
+        int32_t labelled = 1;
         if (!place(1))
         {
             // A pointer's metres with no room over it (the banner's there): beside it, if there's
-            // room there; else over it anyway.
+            // room there; else over it anyway (a team mate's "P2": left out).
             float const overX = lx, overY = ly;
             int32_t placed = 0;
             for (int32_t sgn = 1; besideOff > 0.f && sgn >= -1 && !placed; sgn -= 2)
@@ -3927,15 +4065,17 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
                 lx = besideX + sgn * besideOff, ly = besideY;
                 placed = place(1);
             }
-            if (!placed)
+            if (!placed && ally)
+                labelled = 0;
+            else if (!placed)
             {
                 lx = overX, ly = overY;
                 place(0);
             }
         }
-        if (boxCount < 8)
+        if (labelled && boxCount < 4 + REDSPLIT_MAX_MARKS)
             boxX[boxCount] = lx, boxY[boxCount] = ly, boxW[boxCount] = halfTextW, boxH[boxCount++] = halfTextH;
-        if (labelCount < 4)
+        if (labelled && labelCount < REDSPLIT_MAX_MARKS)
         {
             labels[labelCount].x = lx;
             labels[labelCount].y = ly;
@@ -3978,8 +4118,10 @@ static void RedSplit_DrawSurvivalMarkers(int32_t const playerNum, RedSplitViewpo
                                          int32_t const bannerTop, int32_t const bannerBottom, int32_t const bannerHalfWidth,
                                          int32_t const cornerLeft, int32_t const cornerBottom)
 {
-    SurvivalMarker_t markers[4];
-    int32_t const count = Survival_HudMarkers(playerNum, markers, (int32_t)ARRAY_SIZE(markers));
+    SurvivalMarker_t markers[REDSPLIT_MAX_MARKS];
+    int32_t count = Survival_HudMarkers(playerNum, markers, 4);
+    count = max<int32_t>(count, 0);
+    count += RedSplit_AllyMarkers(playerNum, markers + count, REDSPLIT_MAX_MARKS - count);
     if (count <= 0)
         return;
 
@@ -3997,6 +4139,18 @@ static void RedSplit_DrawSurvivalMarkers(int32_t const playerNum, RedSplitViewpo
     }
 
     RedSplit_DrawEnemyMarks(playerNum, markers, count, arrowView, textView, cornerLeft, cornerBottom, banner, bannerCount);
+}
+
+// Co-op campaign: the team mates' marks as in Survival (there is no corner block or banner to keep
+// clear of). arrowView: the 3D view; textView: where HUD text goes.
+static void RedSplit_DrawCoopAllyMarks(int32_t const playerNum, RedSplitViewport_t const &arrowView, RedSplitViewport_t const &textView)
+{
+    if (g_survivalMode || g_redSplitDukeMatchMode || ud.coop != 1 || (g_player[myconnectindex].ps->gm & MODE_MENU))
+        return;
+    SurvivalMarker_t markers[REDSPLIT_MAX_MARKS];
+    int32_t const count = RedSplit_AllyMarkers(playerNum, markers, REDSPLIT_MAX_MARKS);
+    if (count > 0)
+        RedSplit_DrawEnemyMarks(playerNum, markers, count, arrowView, textView, 100000, -100000, nullptr, 0);
 }
 
 // Survival: wave, enemies left (or seconds to the next wave) and lives in the top right corner;
@@ -4705,6 +4859,7 @@ static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
         {
             RedSplit_DrawDukeMatchHudForPlayer(playerNum, bandTop, &bandMiddle);
             RedSplit_DrawSurvivalHudForPlayer(playerNum, bandTop, REDSPLIT_SURVIVALHUD_TALL, &view, &bandMiddle);
+            RedSplit_DrawCoopAllyMarks(playerNum, view, bandMiddle);
             if (!g_redSplitCapturingSaveShot)
                 RedSplit_DrawExtraMenuForPlayer(playerNum, view, &bandMiddle);
         }
@@ -4712,6 +4867,7 @@ static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
         {
             RedSplit_DrawDukeMatchHudForPlayer(playerNum, view);
             RedSplit_DrawSurvivalHudForPlayer(playerNum, view);
+            RedSplit_DrawCoopAllyMarks(playerNum, view, view);
             if (!g_redSplitCapturingSaveShot)
                 RedSplit_DrawExtraMenuForPlayer(playerNum, view);
         }

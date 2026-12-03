@@ -65,7 +65,9 @@ int32_t g_survivalFriendlyFire = 0;
 #define SV_METER             358   // build units in a metre (eye height 1.7 m = 608 units)
 #define SV_MIN_SPAWN_DIST    (20 * SV_METER)
 #define SV_PREGAME_SECONDS   10
-#define SV_REST_SECONDS      18
+#define SV_REST_SECONDS      28
+#define SV_SKIP_FROM_SECONDS 4     // the break can be cut short once "WAVE n CLEARED" has been up this long...
+#define SV_SKIP_COUNTDOWN    5     // ...down to this countdown ("WAVE 4 IN 5" and what it brings)
 #define SV_END_SECONDS       7
 #define SV_START_LIVES       3
 #define SV_MAX_LIVES         6
@@ -7065,6 +7067,52 @@ static void Sv_UpdateKillAll(void)
         s_killAllUntil = 0;
 }
 
+// Any player in the game can cut the break between waves short (R3 on a controller, Enter on the
+// keyboard: net.cpp), once "WAVE n CLEARED" has been read, and until the last seconds: what is on
+// the screen stays up, then the usual countdown ("WAVE 4 IN 5" with its boss or name) and the
+// usual start. Presses are counted as they come (a quick tap between two tics counts too).
+static uint8_t s_skipHeld[MAXPLAYERS], s_skipPressed[MAXPLAYERS];
+
+void Survival_SkipRestButton(int32_t const playerNum, int32_t const held)
+{
+    if ((unsigned)playerNum >= MAXPLAYERS)
+        return;
+    if (held && !s_skipHeld[playerNum] && g_survivalMode && !ud.pause_on)
+        s_skipPressed[playerNum] = 1;
+    s_skipHeld[playerNum] = held != 0;
+}
+
+static int32_t s_skippedRest = INT32_MIN;  // a break already cut short (its s_tic - s_stateTics): not offered again
+
+static int32_t Sv_RestSkippable(void)
+{
+    return s_state == SV_STATE_REST && s_stateTics >= SV_SKIP_FROM_SECONDS * SV_TICS
+           && SV_REST_SECONDS * SV_TICS - s_stateTics > (SV_SKIP_COUNTDOWN + 1) * SV_TICS && s_tic - s_stateTics != s_skippedRest;
+}
+
+static void Sv_CheckRestSkip(void)
+{
+    int32_t who = -1;
+    for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
+        if (s_skipPressed[p] && who < 0 && Sv_PlayerValid(p) && !s_parked[p])
+            who = p;
+    Bmemset(s_skipPressed, 0, sizeof(s_skipPressed));
+    if (who < 0 || !Sv_RestSkippable())
+        return;
+
+    if (Sv_HumanCount() > 1)
+    {
+        char line1[40];
+        Bsnprintf(line1, sizeof(line1), "PLAYER %d SKIPS THE WAIT", who + 1);
+        Sv_Banner(line1, nullptr, 2);
+    }
+    int32_t const shown = max<int32_t>(0, s_bannerUntil - s_tic) + s_bannerQueued * 2 * SV_TICS;
+    int32_t const left = min<int32_t>(SV_REST_SECONDS * SV_TICS - s_stateTics, SV_SKIP_COUNTDOWN * SV_TICS + shown);
+    s_stateTics = SV_REST_SECONDS * SV_TICS - left;
+    s_skippedRest = s_tic - s_stateTics;
+    OSD_Printf("SV: player %d skips the wait: wave %d in %d s\n", who + 1, s_wave + 1, (left + SV_TICS - 1) / SV_TICS);
+}
+
 void Survival_Tick(void)
 {
     if (!g_survivalMode || ud.pause_on || s_state == SV_STATE_OFF)
@@ -7083,6 +7131,7 @@ void Survival_Tick(void)
     Sv_UpdateExtraLife();
     Sv_UpdateEnemyNear();
     Sv_UpdateBanner();
+    Sv_CheckRestSkip();
 
     switch (s_state)
     {
@@ -7892,6 +7941,32 @@ int32_t Survival_HudMarkers(int32_t const playerNum, SurvivalMarker_t *const mar
     return n;
 }
 
+// A team mate's mark in this player's view (game.cpp draws it, when they are out of plain view):
+// while both are in the game and alive, from the countdown before the first wave to the last one's
+// end. *shift: add it to where they are. A diver counts at the water's surface over them (as the
+// enemy marks have it); seen by a diver, a team mate above the water moves with the under water copy.
+int32_t Survival_AllyMarkSpot(int32_t const viewer, int32_t const ally, vec3_t *const shift)
+{
+    *shift = { 0, 0, 0 };
+    if (!g_survivalMode || viewer == ally || (unsigned)viewer >= SV_MAX_HUMANS || (unsigned)ally >= SV_MAX_HUMANS
+        || !Sv_PlayerAlive(viewer) || !Sv_PlayerAlive(ally) || s_parked[viewer] || s_parked[ally]
+        || (s_state != SV_STATE_PREGAME && s_state != SV_STATE_WAVE && s_state != SV_STATE_REST))
+        return 0;
+
+    DukePlayer_t const *const aps = g_player[ally].ps;
+    int32_t const allySect = sprite[aps->i].sectnum, viewerSect = sprite[g_player[viewer].ps->i].sectnum;
+    int32_t const allyUnder = (unsigned)allySect < (unsigned)numsectors && s_waterSurface[allySect] >= 0;
+    int32_t const viewerUnder = (unsigned)viewerSect < (unsigned)numsectors && s_waterSurface[viewerSect] >= 0;
+    if (allyUnder && !viewerUnder)
+    {
+        vec3_t const spot = Sv_PlayerSpot(ally);
+        *shift = { spot.x - aps->pos.x, spot.y - aps->pos.y, spot.z - aps->pos.z };
+    }
+    else if (viewerUnder && !allyUnder)
+        *shift = Sv_DiverShift(viewer, allySect);
+    return 1;
+}
+
 // Test tooling (-dmbotplay): what a bot playing a human slot goes for. 1: an enemy in sight
 // (*aim: its chest), 2: none in sight, 0: nothing. *way: a point on the way to the nearest one by
 // the way (with an enemy in sight far off, the bot walks there instead of straight off a ledge).
@@ -8154,9 +8229,13 @@ int32_t Survival_HudLines(int32_t const playerNum, char lines[][32], int32_t con
     for (int32_t q = 0; q < SV_MAX_HUMANS; ++q)
         others += q != playerNum && Sv_PlayerAlive(q);
     int32_t const switchHint = watched >= 0 && others >= 2;
-    if (extra[0] && n + 2 + (watched >= 0) + switchHint <= maxLines)
+    // Between waves: the button that cuts the wait short (Sv_CheckRestSkip): R3 on a controller.
+    int32_t const skipHint = Sv_RestSkippable() && Sv_PlayerAlive(playerNum) && !s_parked[playerNum];
+    if (extra[0] && n + 2 + (watched >= 0) + switchHint + skipHint <= maxLines)
         Bstrncpyz(lines[n++], extra, 32);
     Bsnprintf(lines[n++], 32, "LIVES %d", s_lives);
+    if (skipHint && n < maxLines)
+        Bsnprintf(lines[n++], 32, "%s: SKIP THE WAIT", g_redSplitPlayerInput[playerNum] != RN_SPLIT_INPUT_KBM ? "R3" : "ENTER");
     if (watched >= 0 && n < maxLines)
         Bsnprintf(lines[n++], 32, "WATCHING P%d", watched + 1);
     if (switchHint && n < maxLines)
