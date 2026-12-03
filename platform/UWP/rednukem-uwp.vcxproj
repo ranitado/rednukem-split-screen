@@ -959,6 +959,22 @@ echo )shader^&quot;; &gt;&gt; $(IntermediateOutputPath)%(Filename)%(Extension).c
       <DeploymentContent>true</DeploymentContent>
       <Link>levelthumbs\levelthumb_a3_caribbean_l08.png</Link>
     </None>
+    <None Include="..\..\levelthumbs\levelthumb_dn64_l30.png">
+      <DeploymentContent>true</DeploymentContent>
+      <Link>levelthumbs\levelthumb_dn64_l30.png</Link>
+    </None>
+    <None Include="..\..\levelthumbs\levelthumb_dn64_l31.png">
+      <DeploymentContent>true</DeploymentContent>
+      <Link>levelthumbs\levelthumb_dn64_l31.png</Link>
+    </None>
+    <None Include="..\..\levelthumbs\levelthumb_dn64_l32.png">
+      <DeploymentContent>true</DeploymentContent>
+      <Link>levelthumbs\levelthumb_dn64_l32.png</Link>
+    </None>
+    <None Include="..\..\levelthumbs\levelthumb_dn64_l33.png">
+      <DeploymentContent>true</DeploymentContent>
+      <Link>levelthumbs\levelthumb_dn64_l33.png</Link>
+    </None>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
