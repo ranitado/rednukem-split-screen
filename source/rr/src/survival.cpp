@@ -43,7 +43,7 @@ as published by the Free Software Foundation.
 #include "screenshot.h"
 #include "cmdline.h"
 #include "survival.h"
-#include "survival_spots.h"
+#include "svspots/svspots.h"
 #ifdef REALITY
 #include "n64/reality.h"
 #endif
@@ -61,7 +61,8 @@ int32_t g_survivalFriendlyFire = 0;
 #define SV_MAX_ENEMIES       128   // tracked at once (the alive limit is lower, s_maxAlive)
 #define SV_MAX_QUEUE         256
 #define SV_MAX_BATTALIONS    16
-#define SV_MAX_CANDIDATES    768
+#define SV_MAX_CANDIDATES    896   // spawn points: the automatic ones (768 at most), then the map's own (svspots)
+#define SV_MAX_AUTO_CANDIDATES 768
 #define SV_UNREACHABLE       0x3fffffff
 #define SV_METER             358   // build units in a metre (eye height 1.7 m = 608 units)
 #define SV_MIN_SPAWN_DIST    (20 * SV_METER)
@@ -1167,10 +1168,19 @@ struct SvCandidate_t
     uint8_t stucky;    // enemies that came in here got stuck at once, twice: not used any more
     uint8_t stuckSoon; // how many did
     uint8_t flyOnly;   // arenas: off the street level, only flyers come in here
+    // The map's own spots (svspots), after the automatic ones.
+    uint8_t curated;   // one of the map's own spots (spotIndex: where in its list)
+    uint8_t exposed;   // never used: an automatic spot in open ground the map lists, or a dropped spot of its own
+    uint8_t kind, classes, cover, zone, cap;  // as in SvSpotDef_t (classes: those that fit and reach the players)
+    int16_t spotIndex;
+    int16_t ang;
+    uint16_t exposure;
+    int32_t hiddenSince; // out of every player's sight since this tic (Sv_UpdateSpotSight; INT32_MAX: seen)
 };
 
 static SvCandidate_t s_cand[SV_MAX_CANDIDATES];
 static int32_t s_candCount;
+static int32_t s_curatedFirst;  // the map's own spots: s_cand[s_curatedFirst .. s_candCount - 1]
 
 // What earlier games on this map found out about its spawn points (this session): a full size
 // boss got stuck at one, enemies were seen or got stuck as they came in. The next game starts
@@ -1278,7 +1288,7 @@ static int32_t Sv_BigRoom(int32_t const sectNum, int32_t const x, int32_t const 
 
 static void Sv_AddCandidate(int32_t const sectNum, int32_t const x, int32_t const y, int32_t const bonus)
 {
-    if (s_candCount >= SV_MAX_CANDIDATES)
+    if (s_candCount >= SV_MAX_AUTO_CANDIDATES)
         return;
     if ((unsigned)sectNum >= (unsigned)numsectors || sector[sectNum].lotag == ST_1_ABOVE_WATER || sector[sectNum].lotag == ST_2_UNDERWATER
         || s_hazard[sectNum] || !Arena_SectorAllowed(sectNum))
@@ -1321,6 +1331,10 @@ static void Sv_AddCandidate(int32_t const sectNum, int32_t const x, int32_t cons
         return;
 
     SvCandidate_t &c = s_cand[s_candCount++];
+    Bmemset(&c, 0, sizeof(c));
+    c.spotIndex = -1;
+    c.ang = -1;
+    c.hiddenSince = s_tic;
     c.x = x;
     c.y = y;
     c.z = getflorzofslope(sectNum, x, y);
@@ -1348,6 +1362,241 @@ static void Sv_AddCandidate(int32_t const sectNum, int32_t const x, int32_t cons
         c.enclosed += 1;
     if (area > (int64_t)12288 * 12288)
         c.enclosed -= 3;
+}
+
+static int32_t Sv_CandidateFits(SvCandidate_t const &c, int32_t const cls);
+
+// Which bit of SvSpotDef_t::classes a class needs (Enforcers walk: SVS_WALK).
+static inline int32_t Sv_ClassBit(int32_t const cls)
+{
+    static_assert(SVS_WALK == 1 << SV_CLASS_WALK && SVS_FLY == 1 << SV_CLASS_FLY && SVS_BIG == 1 << SV_CLASS_BIG, "svspots class bits");
+    return cls == SV_CLASS_WIDE ? SVS_WALK : 1 << cls;
+}
+
+// The map's own spawn spots (svspots/), appended after the automatic ones so those keep their
+// indices (and what earlier games here remember about them). The map's open ground loses its
+// automatic spots. A board that doesn't match the list's guard keeps the automatic spots only.
+#define SV_MAX_SPOT_DEFS 256
+static SvSpotMap_t const *s_spotMap;               // this level's list, when it matches the board
+static int16_t s_spotCand[SV_MAX_SPOT_DEFS];       // the candidate each listed spot became (-1: none)
+static char const *s_spotDrop[SV_MAX_SPOT_DEFS];   // why it was dropped (sv_spotcheck)
+
+static SvSpotMap_t const *Sv_FindSpotMap(void)
+{
+    for (SvSpotMap_t const *const map : s_spotMaps)
+        if (map->level == s_level)
+            return map;
+    return nullptr;
+}
+
+// A listed spot as a candidate (c), or why it can't be one. Its classes keep only those with room.
+static char const *Sv_SpotDefCandidate(SvSpotDef_t const &d, int32_t const index, SvCandidate_t &c)
+{
+    int32_t const sectNum = d.sect;
+    Bmemset(&c, 0, sizeof(c));
+    if ((unsigned)sectNum >= (unsigned)numsectors || inside(d.x, d.y, sectNum) != 1)
+        return "not inside its sector";
+    c.x = d.x;
+    c.y = d.y;
+    c.sect = (int16_t)sectNum;
+    c.z = getflorzofslope(sectNum, d.x, d.y);
+    c.gap = c.z - getceilzofslope(sectNum, d.x, d.y);
+    c.clearance = (int16_t)min<int32_t>(32767, Arena_Active() ? Sv_ClearanceWithNeighbours(sectNum, d.x, d.y) : Sv_Clearance(sectNum, d.x, d.y));
+    c.lastUsedTic = -100000;
+    c.curated = 1;
+    c.kind = d.kind;
+    c.cover = (uint8_t)clamp<int32_t>(d.cover, 1, 3);
+    c.zone = d.zone & 15;
+    c.cap = (uint8_t)(d.cap ? min<int32_t>(d.cap, 8) : 8);
+    c.spotIndex = (int16_t)index;
+    c.ang = d.ang;
+    c.exposure = d.exposure;
+    c.hiddenSince = s_tic;
+    c.enclosed = 2 + c.cover;
+    c.bigRoom = (d.classes & SVS_BIG) && Sv_BigRoom(sectNum, d.x, d.y, c.z);
+    for (auto const &bad : s_bigBossBadSect)
+        if (bad.level == s_level && bad.sect == sectNum)
+            c.bigBarred = 1;
+
+    int16_t check = (int16_t)sectNum;
+    updatesector(d.x, d.y, &check);
+    if (check != sectNum)
+        return "inside another sector too";
+    sectortype const *const sec = &sector[sectNum];
+    int32_t const lotag = sec->lotag & 0xff;
+    if (sec->lotag == ST_1_ABOVE_WATER || sec->lotag == ST_2_UNDERWATER)
+        return "in water";
+    if (s_hazard[sectNum])
+        return "on a hazard";
+    if (Sv_IsDoorLotag(sec->lotag) || lotag == ST_15_WARP_ELEVATOR || (lotag >= ST_16_PLATFORM_DOWN && lotag <= ST_19_ELEVATOR_UP))
+        return "in a door or a lift";
+    if (s_teleDest[sectNum] >= 0)
+        return "on a transporter";
+    if (!Arena_SectorAllowed(sectNum))
+        return "outside the arena";
+
+    c.flyOnly = !(d.classes & SVS_WALK);
+    c.classes = d.classes;
+    uint8_t fits = 0;
+    static int32_t const classes[] = { SV_CLASS_WALK, SV_CLASS_FLY, SV_CLASS_BIG };
+    for (int32_t const cls : classes)
+        if ((d.classes & Sv_ClassBit(cls)) && Sv_CandidateFits(c, cls))
+            fits |= Sv_ClassBit(cls);
+    c.classes = fits;
+    c.flyOnly = !(fits & SVS_WALK);
+    if (!fits)
+        return "no room for the enemies it lists";
+    return nullptr;
+}
+
+static void Sv_AddCuratedSpots(void)
+{
+    s_curatedFirst = s_candCount;
+    s_spotMap = nullptr;
+    for (int32_t k = 0; k < SV_MAX_SPOT_DEFS; ++k)
+        s_spotCand[k] = -1, s_spotDrop[k] = nullptr;
+
+    SvSpotMap_t const *const map = Sv_FindSpotMap();
+    if (!map)
+        return;
+    if (map->numSectors != numsectors || map->numWalls != numwalls)
+    {
+        OSD_Printf("SV: level %d's spawn spot list is for a board of %d sectors and %d walls, not %d and %d: automatic spawn points only\n",
+                   s_level, map->numSectors, map->numWalls, numsectors, numwalls);
+        return;
+    }
+    s_spotMap = map;
+
+    int32_t exposed = 0;
+    for (int32_t k = 0; k < map->exposedCount; ++k)
+        for (int32_t i = 0; i < s_candCount; ++i)
+            if (s_cand[i].sect == map->exposedSect[k] && !s_cand[i].exposed)
+                s_cand[i].exposed = 1, ++exposed;
+
+    int32_t added = 0;
+    for (int32_t k = 0; k < map->count && k < SV_MAX_SPOT_DEFS; ++k)
+    {
+        SvCandidate_t c;
+        char const *const why = Sv_SpotDefCandidate(map->spots[k], k, c);
+        if (why)
+        {
+            s_spotDrop[k] = why;
+            SVLOG(1, "spawn spot %d of the map's list (sect %d) dropped: %s\n", k, (int32_t)map->spots[k].sect, why);
+            continue;
+        }
+        if (s_candCount >= SV_MAX_CANDIDATES)
+        {
+            s_spotDrop[k] = "no room left in the candidate list";
+            continue;
+        }
+        s_spotCand[k] = (int16_t)s_candCount;
+        s_cand[s_candCount++] = c;
+        ++added;
+    }
+    SVLOG(1, "%d of the map's %d spawn spots added; %d automatic spawn points in open ground are not used\n", added, map->count, exposed);
+}
+
+// After Sv_RateSpawns: each of the map's own spots must reach the players' part of the map (a good
+// start) for each class it lists, lie 8 m or more from the good starts and be no more exposed than
+// its kind allows. Otherwise it is dropped (never used).
+static int32_t s_scratchCost[MAXSECTORS];
+static int16_t s_scratchNext[MAXSECTORS];
+static uint8_t s_spawnPoor[MAXPLAYERS];
+static int32_t Sv_NearGoodStart(int32_t x, int32_t y, int32_t z);
+
+static int32_t Sv_SpotExposureLimit(int32_t const kind)
+{
+    switch (kind)
+    {
+        case SVSPOT_WINDOW:
+        case SVSPOT_COVER:
+        case SVSPOT_LEDGE:
+        case SVSPOT_PAD:
+            return 120;
+        default:
+            return 50;
+    }
+}
+
+static void Sv_DropCurated(SvCandidate_t &c, char const *const why)
+{
+    c.classes = 0;
+    c.exposed = 1;
+    if ((unsigned)c.spotIndex < SV_MAX_SPOT_DEFS)
+        s_spotDrop[c.spotIndex] = why;
+    SVLOG(1, "spawn spot %d of the map's list (sect %d) dropped: %s\n", (int32_t)c.spotIndex, (int32_t)c.sect, why);
+}
+
+static void Sv_CheckCuratedSpots(void)
+{
+    if (s_curatedFirst >= s_candCount)
+        return;
+
+    // Which classes reach a good start from each spot.
+    static uint8_t reached[SV_MAX_CANDIDATES];
+    Bmemset(reached, 0, sizeof(reached));
+    static int32_t const classes[] = { SV_CLASS_WALK, SV_CLASS_FLY, SV_CLASS_BIG };
+    for (int32_t i = 0; i < g_playerSpawnCnt && i < MAXPLAYERS; ++i)
+    {
+        if (s_spawnPoor[i])
+            continue;
+        playerspawn_t const &sp = g_playerSpawnPoints[i];
+        for (int32_t const cls : classes)
+        {
+            if (!Sv_FlowSearch(sp.sect, { sp.pos.x, sp.pos.y }, cls, s_scratchCost, s_scratchNext))
+                continue;
+            for (int32_t k = s_curatedFirst; k < s_candCount; ++k)
+                if (s_scratchCost[s_cand[k].sect] < SV_UNREACHABLE)
+                    reached[k] |= Sv_ClassBit(cls);
+        }
+    }
+
+    int32_t used = 0;
+    for (int32_t k = s_curatedFirst; k < s_candCount; ++k)
+    {
+        SvCandidate_t &c = s_cand[k];
+        if (!c.classes)
+            continue;
+        c.classes &= reached[k];
+        c.flyOnly = !(c.classes & SVS_WALK);
+        if (!c.classes)
+            Sv_DropCurated(c, "can't get to the players' part of the map");
+        else if (Sv_NearGoodStart(c.x, c.y, c.z))
+            Sv_DropCurated(c, "within 8 m of a good player start");
+        else if (c.exposure > Sv_SpotExposureLimit(c.kind))
+            Sv_DropCurated(c, c.kind == SVSPOT_WINDOW || c.kind == SVSPOT_COVER || c.kind == SVSPOT_LEDGE || c.kind == SVSPOT_PAD
+                              ? "seen from more than 12 % of the map" : "seen from more than 5 % of the map");
+        else
+            ++used;
+    }
+    SVLOG(1, "%d of the map's spawn spots in use\n", used);
+}
+
+// The map's own spots, two a tic: since when each has been out of every player's sight (a squad
+// comes in only at a spot nobody has seen for 2 s).
+static int32_t s_spotSightNext;
+
+static int32_t Sv_CandidateSeen(SvCandidate_t const &c, int32_t const cls);
+
+static int32_t Sv_SpotSeenNow(SvCandidate_t const &c)
+{
+    return ((c.classes & SVS_WALK) && Sv_CandidateSeen(c, SV_CLASS_WALK)) || ((c.classes & SVS_FLY) && Sv_CandidateSeen(c, SV_CLASS_FLY))
+           || ((c.classes & SVS_BIG) && Sv_CandidateSeen(c, SV_CLASS_BIG));
+}
+
+static void Sv_UpdateSpotSight(void)
+{
+    int32_t const n = s_candCount - s_curatedFirst;
+    for (int32_t k = 0; k < 2 && n > 0; ++k)
+    {
+        SvCandidate_t &c = s_cand[s_curatedFirst + (s_spotSightNext++ & 0x7fffffff) % n];
+        if (!c.classes)
+            continue;
+        if (Sv_SpotSeenNow(c))
+            c.hiddenSince = INT32_MAX;
+        else if (c.hiddenSince == INT32_MAX)
+            c.hiddenSince = s_tic;
+    }
 }
 
 static void Sv_BuildCandidates(void)
@@ -1393,6 +1642,8 @@ static void Sv_BuildCandidates(void)
         }
     }
 
+    Sv_AddCuratedSpots();
+
     int32_t big = 0;
     for (int32_t i = 0; i < s_candCount; ++i)
         big += s_cand[i].bigRoom && s_cand[i].clearance >= s_classInfo[SV_CLASS_BIG].radius + 64;
@@ -1423,6 +1674,8 @@ static void Sv_BuildCandidates(void)
 static int32_t Sv_CandidateFits(SvCandidate_t const &c, int32_t const cls)
 {
     SvClassInfo_t const &ci = s_classInfo[cls];
+    if (c.curated && !(c.classes & Sv_ClassBit(cls)))
+        return 0;
     if (c.clearance < ci.radius + 64 || (c.flyOnly && !ci.fly))
         return 0;
     if (cls == SV_CLASS_BIG && (!c.bigRoom || c.bigBarred))
@@ -5047,7 +5300,7 @@ static void Sv_PlaceExtraLife(void)
     for (int32_t i = 0; i < s_candCount; ++i)
     {
         SvCandidate_t const &c = s_cand[i];
-        if (s_hazard[c.sect] || c.clearance < 256 || c.flyOnly || sector[c.sect].lotag == ST_1_ABOVE_WATER
+        if (c.curated || s_hazard[c.sect] || c.clearance < 256 || c.flyOnly || sector[c.sect].lotag == ST_1_ABOVE_WATER
             || sector[c.sect].lotag == ST_2_UNDERWATER)
             continue;
         // Not on a start: a player coming back there would take it at once.
@@ -6368,10 +6621,7 @@ static void Sv_AddDukeMatchSpawns(void)
 // Some starts are on ledges enemies can't walk to (Noctis Labyrinthus), or in a part of the map
 // the others can't walk to (Piracy): rate each one by how many enemy spawn points can walk there,
 // and keep players off the poor ones and in the same part of the map as the best one.
-static int32_t s_scratchCost[MAXSECTORS];
-static int16_t s_scratchNext[MAXSECTORS];
 static int32_t s_regionCost[MAXSECTORS];  // the way from each sector to the best start (walking)
-static uint8_t s_spawnPoor[MAXPLAYERS];
 
 // A good player start within 8 m (about the same floor): no enemy is sent there.
 static int32_t Sv_NearGoodStart(int32_t const x, int32_t const y, int32_t const z)
@@ -6399,7 +6649,7 @@ static int32_t Sv_SpawnReach(int32_t const sectNum, int32_t const x, int32_t con
 
     int32_t reach = 0;
     for (int32_t i = 0; i < s_candCount; ++i)
-        reach += s_scratchCost[s_cand[i].sect] < SV_UNREACHABLE;
+        reach += !s_cand[i].curated && s_scratchCost[s_cand[i].sect] < SV_UNREACHABLE;
     return reach;
 }
 
@@ -7004,6 +7254,7 @@ void Survival_OnLevelEntered(void)
     Sv_OpenSwingingDoors();
     Sv_BuildCandidates();
     Sv_RateSpawns();
+    Sv_CheckCuratedSpots();
     for (int32_t p = 0; p < MAXPLAYERS; ++p)
         s_spawnAng[p] = -1;
     if (Sv_HumanCount() >= 2)
@@ -7084,6 +7335,7 @@ void Survival_Tick(void)
     Sv_UpdateExtraLife();
     Sv_UpdateEnemyNear();
     Sv_UpdateBanner();
+    Sv_UpdateSpotSight();
 
     switch (s_state)
     {
@@ -9491,10 +9743,10 @@ static int osdcmd_sv_spotscan(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
-// sv_spotshow <file> | table | off | check: a still Assault Trooper (no actor) on each spot listed in
-// the file (lines "x y z sect ang", z the floor) or in this map's spawn spot table
-// (survival_spots.h), for screenshots of where spawn spots are; "check": which of them each player
-// sees now (test aid).
+// sv_spotshow <file> | table | used | off | check: a still Assault Trooper (no actor) on each spot
+// listed in the file (lines "x y z sect ang", z the floor) or in this map's spawn spot list
+// (svspots/; used: only the spots in use), for screenshots of where spawn spots are; "check": which
+// of them each player sees now (test aid).
 static int16_t s_showSprite[256];
 static int32_t s_showCount;
 
@@ -9559,13 +9811,14 @@ static int osdcmd_sv_spotshow(osdcmdptr_t parm)
     s_showCount = 0;
     if (!Bstrcasecmp(parm->parms[0], "off"))
         return OSDCMD_OK;
-    if (!Bstrcasecmp(parm->parms[0], "table"))
+    int32_t const usedOnly = !Bstrcasecmp(parm->parms[0], "used");
+    if (usedOnly || !Bstrcasecmp(parm->parms[0], "table"))
     {
-        for (SvSpotMap_t const &map : s_spotMaps)
-            if (map.level == s_level)
-                for (int32_t k = 0; k < map.count; ++k)
-                    Sv_ShowSpot(map.spots[k].x, map.spots[k].y, map.spots[k].sect, map.spots[k].ang);
-        OSD_Printf("SV: spot show: %d spots from the table of level %d\n", s_showCount, s_level);
+        if (SvSpotMap_t const *const map = Sv_FindSpotMap())
+            for (int32_t k = 0; k < map->count && k < SV_MAX_SPOT_DEFS; ++k)
+                if (!usedOnly || (s_spotCand[k] >= 0 && s_cand[s_spotCand[k]].classes))
+                    Sv_ShowSpot(map->spots[k].x, map->spots[k].y, map->spots[k].sect, map->spots[k].ang);
+        OSD_Printf("SV: spot show: %d spots from the list of level %d\n", s_showCount, s_level);
         return OSDCMD_OK;
     }
 
@@ -9584,6 +9837,479 @@ static int osdcmd_sv_spotshow(osdcmdptr_t parm)
     }
     fclose(fp);
     OSD_Printf("SV: spot show: %d spots from %s\n", s_showCount, parm->parms[0]);
+    return OSDCMD_OK;
+}
+
+// Sample eye points for how exposed a spawn spot is (sv_spotcheck, sv_spotsuggest): a 4 m grid over
+// the floor players fight on (what walks to a good start; on the arena maps, the street level),
+// every player start and every automatic spawn point, at a player's eye height.
+struct SvEye_t
+{
+    int32_t x, y, z;
+    int16_t sect;
+    uint8_t kind;  // 0: the grid, 1: a player start, 2: an automatic spawn point
+};
+#define SV_MAX_EYES 8192
+static SvEye_t s_eye[SV_MAX_EYES];
+static int32_t s_eyeCount, s_eyeKinds[3];
+static int32_t s_eyeMidX, s_eyeMidY, s_eyeFloor;  // the middle of the grid and its usual floor (zones)
+static uint8_t s_playFloor[MAXSECTORS];           // the floor players fight on
+
+static void Sv_AddEye(int32_t const x, int32_t const y, int32_t const sectNum, int32_t const kind)
+{
+    if (s_eyeCount >= SV_MAX_EYES || (unsigned)sectNum >= (unsigned)numsectors)
+        return;
+    SvEye_t &e = s_eye[s_eyeCount++];
+    e.x = x, e.y = y, e.sect = (int16_t)sectNum, e.kind = (uint8_t)kind;
+    e.z = max<int32_t>(getflorzofslope(sectNum, x, y) - PHEIGHT_DUKE, getceilzofslope(sectNum, x, y) + (4 << 8));
+    ++s_eyeKinds[kind];
+}
+
+static int Sv_CompareInt(void const *const a, void const *const b)
+{
+    int32_t const x = *(int32_t const *)a, y = *(int32_t const *)b;
+    return x < y ? -1 : x > y;
+}
+
+static void Sv_BuildEyes(void)
+{
+    s_eyeCount = 0;
+    s_eyeKinds[0] = s_eyeKinds[1] = s_eyeKinds[2] = 0;
+    Bmemset(s_playFloor, 0, sizeof(s_playFloor));
+    for (int32_t i = 0; i < g_playerSpawnCnt && i < MAXPLAYERS; ++i)
+    {
+        playerspawn_t const &sp = g_playerSpawnPoints[i];
+        if (s_spawnPoor[i] || !Sv_FlowSearch(sp.sect, { sp.pos.x, sp.pos.y }, SV_CLASS_WALK, s_scratchCost, s_scratchNext))
+            continue;
+        for (int32_t s = 0; s < numsectors; ++s)
+            s_playFloor[s] |= s_scratchCost[s] < SV_UNREACHABLE;
+    }
+
+    int32_t const step = 4 * SV_METER;
+    int64_t sumX = 0, sumY = 0;
+    for (int32_t s = 0; s < numsectors; ++s)
+    {
+        sectortype const *const sec = &sector[s];
+        if (!s_playFloor[s] || sec->lotag == ST_2_UNDERWATER || s_hazard[s] || !Arena_GroundSpawn(s) || sec->floorz - sec->ceilingz < (44 << 8))
+        {
+            s_playFloor[s] = 0;
+            continue;
+        }
+        int32_t minX = INT32_MAX, minY = INT32_MAX, maxX = INT32_MIN, maxY = INT32_MIN;
+        for (int32_t w = sec->wallptr, end = w + sec->wallnum; w < end; ++w)
+        {
+            minX = min<int32_t>(minX, wall[w].x); maxX = max<int32_t>(maxX, wall[w].x);
+            minY = min<int32_t>(minY, wall[w].y); maxY = max<int32_t>(maxY, wall[w].y);
+        }
+        int32_t const x0 = (int32_t)floorf((float)minX / step) * step + step / 2, y0 = (int32_t)floorf((float)minY / step) * step + step / 2;
+        for (int32_t x = x0; x <= maxX; x += step)
+            for (int32_t y = y0; y <= maxY; y += step)
+                if (inside(x, y, s) == 1)
+                {
+                    Sv_AddEye(x, y, s, 0);
+                    sumX += x, sumY += y;
+                }
+    }
+    int32_t const grid = s_eyeCount;
+    static int32_t floors[SV_MAX_EYES];
+    for (int32_t i = 0; i < grid; ++i)
+        floors[i] = s_eye[i].z + PHEIGHT_DUKE;
+    qsort(floors, grid, sizeof(floors[0]), Sv_CompareInt);
+    s_eyeFloor = grid > 0 ? floors[grid / 2] : 0;
+    s_eyeMidX = grid > 0 ? (int32_t)(sumX / grid) : 0;
+    s_eyeMidY = grid > 0 ? (int32_t)(sumY / grid) : 0;
+
+    for (int32_t i = 0; i < g_playerSpawnCnt; ++i)
+        Sv_AddEye(g_playerSpawnPoints[i].pos.x, g_playerSpawnPoints[i].pos.y, g_playerSpawnPoints[i].sect, 1);
+    for (int32_t i = 0; i < s_curatedFirst; ++i)
+        Sv_AddEye(s_cand[i].x, s_cand[i].y, s_cand[i].sect, 2);
+}
+
+// Does the segment a-b pass through the square of half size half around c?
+static int32_t Sv_SegmentHitsBox(int32_t const ax, int32_t const ay, int32_t const bx, int32_t const by, int32_t const cx, int32_t const cy, int32_t const half)
+{
+    float t0 = 0.f, t1 = 1.f;
+    float const d[2] = { (float)(bx - ax), (float)(by - ay) };
+    float const o[2] = { (float)(ax - cx), (float)(ay - cy) };
+    for (int32_t k = 0; k < 2; ++k)
+    {
+        if (fabsf(d[k]) < 0.001f)
+        {
+            if (o[k] < -half || o[k] > half)
+                return 0;
+            continue;
+        }
+        float ta = (-half - o[k]) / d[k], tb = (half - o[k]) / d[k];
+        if (ta > tb)
+        {
+            float const t = ta;
+            ta = tb, tb = t;
+        }
+        t0 = max(t0, ta);
+        t1 = min(t1, tb);
+        if (t0 > t1)
+            return 0;
+    }
+    return 1;
+}
+
+struct SvExposure_t
+{
+    int32_t eyes, seen, nearSeen, covered, nearest;
+};
+
+// How exposed an enemy of this class is at the spot: the share of the eye points (Sv_BuildEyes)
+// that see it at one of Sv_CandidateSeen's heights, in tenths of a percent. Also how many of those
+// are within 20 m, how many of their lines pass a big prop (cansee ignores sprites: hidden after all,
+// maybe) and the nearest, in metres. Eye points within 2 m of the spot don't count.
+static int32_t Sv_MeasureExposure(SvCandidate_t const &c, int32_t const cls, SvExposure_t *const pOut)
+{
+    SvExposure_t x = { 0, 0, 0, 0, -1 };
+    int32_t const halfH = s_classInfo[cls].halfH, ceilZ = c.z - c.gap + 512;
+    int32_t heights[6], nh = 0;
+    heights[nh++] = Sv_CandidateEyeZ(c);
+    heights[nh++] = max(c.z - (24 << 8), ceilZ);
+    heights[nh++] = max(c.z - halfH, ceilZ);
+    heights[nh++] = max(c.z - 2 * halfH, ceilZ);
+    if (cls == SV_CLASS_FLY)
+    {
+        int32_t const flyZ = max<int32_t>(c.z - c.gap + 2 * halfH + 1024, c.z - (40 << 8));
+        heights[nh++] = flyZ - halfH;
+        heights[nh++] = max(flyZ - 2 * halfH, ceilZ);
+    }
+    for (int32_t i = 0; i < s_eyeCount; ++i)
+    {
+        SvEye_t const &e = s_eye[i];
+        int32_t const dist = FindDistance2D(e.x - c.x, e.y - c.y);
+        if (dist < 2 * SV_METER)
+            continue;
+        ++x.eyes;
+        int32_t yes = 0;
+        for (int32_t k = 0; k < nh && !yes; ++k)
+            yes = cansee(e.x, e.y, e.z, e.sect, c.x, c.y, heights[k], c.sect);
+        if (!yes)
+            continue;
+        ++x.seen;
+        x.nearSeen += dist < 20 * SV_METER;
+        if (x.nearest < 0 || dist / SV_METER < x.nearest)
+            x.nearest = dist / SV_METER;
+        for (int32_t k = 0; k < s_blockerCountAll; ++k)
+            if (s_blocker[k].half >= 128 && Sv_SegmentHitsBox(e.x, e.y, c.x, c.y, s_blocker[k].x, s_blocker[k].y, s_blocker[k].half))
+            {
+                ++x.covered;
+                break;
+            }
+    }
+    if (pOut)
+        *pOut = x;
+    return x.eyes > 0 ? x.seen * 1000 / x.eyes : 0;
+}
+
+// The zone sv_spotsuggest proposes: the octant around the middle of the floor players fight on,
+// plus 8 when the spot is 4 m or more above its usual floor.
+static int32_t Sv_SuggestZone(int32_t const x, int32_t const y, int32_t const z)
+{
+    int32_t const octant = ((getangle(x - s_eyeMidX, y - s_eyeMidY) + 128) & 2047) / 256;
+    return octant + (z < s_eyeFloor - ((4 * SV_METER) << 4) ? 8 : 0);
+}
+
+// sv_spotcheck [file]: this map's own spawn spots as the game loaded them (in use, with the classes
+// that came through, or dropped and why) and each one's exposure measured now next to the list's;
+// then the automatic spawn points' exposure and the sectors to list as open ground (test aid).
+static int osdcmd_sv_spotcheck(osdcmdptr_t parm)
+{
+    if (!g_survivalMode)
+        return OSDCMD_OK;
+    char const *const fileName = parm->numparms >= 1 ? parm->parms[0] : "svspotcheck.txt";
+    FILE *const fp = fopen(fileName, "w");
+    if (!fp)
+        return OSDCMD_OK;
+    uint32_t const startMs = timerGetTicks();
+    SvSpotMap_t const *const map = Sv_FindSpotMap();
+    Sv_BuildEyes();
+    fprintf(fp, "level %d sectors %d walls %d list %s", s_level, numsectors, numwalls, !map ? "none" : s_spotMap ? "matches" : "does-not-match");
+    if (map)
+        fprintf(fp, " guard %d %d", map->numSectors, map->numWalls);
+    fprintf(fp, "\neyes %d grid %d starts %d automatic %d\n", s_eyeCount, s_eyeKinds[0], s_eyeKinds[1], s_eyeKinds[2]);
+    fprintf(fp, "# spot n sect x y classes exposure listed nearSeen nearestM covered zone kind status\n");
+
+    int32_t inUse = 0, dropped = 0, over = 0;
+    for (int32_t k = 0; map && k < map->count && k < SV_MAX_SPOT_DEFS; ++k)
+    {
+        SvSpotDef_t const &d = map->spots[k];
+        int32_t const i = s_spotCand[k];
+        SvCandidate_t c;
+        if (i >= 0)
+            c = s_cand[i];
+        else
+            Sv_SpotDefCandidate(d, k, c);
+        int32_t const measurable = (unsigned)d.sect < (unsigned)numsectors && inside(d.x, d.y, d.sect) == 1;
+        SvExposure_t x = { 0, 0, 0, 0, -1 };
+        int32_t const exposure = measurable ? Sv_MeasureExposure(c, (d.classes & SVS_WALK) ? SV_CLASS_WALK : SV_CLASS_FLY, &x) : -1;
+        int32_t const used = i >= 0 && s_cand[i].classes;
+        char const *const status = !s_spotMap ? "list not loaded" : used ? "in use" : s_spotDrop[k] ? s_spotDrop[k] : "dropped";
+        fprintf(fp, "spot %d %d %d %d %d %d %d %d %d %d %d %d %s\n", k, (int32_t)d.sect, d.x, d.y, used ? (int32_t)s_cand[i].classes : 0, exposure,
+                (int32_t)d.exposure, x.nearSeen, x.nearest, x.covered, (int32_t)d.zone, (int32_t)d.kind, status);
+        inUse += used;
+        dropped += !used;
+        if (!used)
+            OSD_Printf("SV: spot %d (sect %d): %s\n", k, (int32_t)d.sect, status);
+        if (exposure > Sv_SpotExposureLimit(d.kind))
+        {
+            ++over;
+            OSD_Printf("SV: spot %d (sect %d): seen from %d.%d %% of the map now (listed %d.%d %%), over its kind's %d %%\n", k, (int32_t)d.sect,
+                       exposure / 10, exposure % 10, d.exposure / 10, d.exposure % 10, Sv_SpotExposureLimit(d.kind) / 10);
+        }
+    }
+
+    static int32_t sectExposure[MAXSECTORS];
+    for (int32_t s = 0; s < numsectors; ++s)
+        sectExposure[s] = -1;
+    for (int32_t i = 0; i < s_curatedFirst; ++i)
+    {
+        SvCandidate_t const &c = s_cand[i];
+        int32_t const exposure = Sv_MeasureExposure(c, c.flyOnly ? SV_CLASS_FLY : SV_CLASS_WALK, nullptr);
+        sectExposure[c.sect] = max(sectExposure[c.sect], exposure);
+        fprintf(fp, "auto %d %d %d %d %d %d %d\n", i, (int32_t)c.sect, c.x, c.y, exposure, (int32_t)c.flyOnly, (int32_t)c.exposed);
+    }
+    int32_t open = 0;
+    fprintf(fp, "exposedsuggest");
+    for (int32_t s = 0; s < numsectors; ++s)
+        if (sectExposure[s] > 120)
+            fprintf(fp, " %d", s), ++open;
+    fprintf(fp, "\n");
+    fclose(fp);
+    OSD_Printf("SV: spot check of level %d: %d spots in use, %d dropped, %d over their exposure limit now; %d eye points; %d sectors "
+               "to list as open ground; %u ms: %s\n", s_level, inUse, dropped, over, s_eyeCount, open, timerGetTicks() - startMs, fileName);
+    return OSDCMD_OK;
+}
+
+// sv_spotsuggest [file] [showfile]: places that might make good spawn spots: just inside the doors
+// enemies come through, corridor ends, the back of rooms with one or two ways in, secret rooms,
+// ledges 2 m or more above the floor players fight on (flyers), the far side of big props, beside
+// transporter exit pads, and the automatic spawn points. Each with its measurements: room for each
+// class, whether walkers and flyers get to a good start (and the walkers' way, in metres),
+// exposure as sv_spotcheck measures it, open ground, a zone and a facing. showfile gets
+// "x y z sect ang" lines for sv_spotshow (test aid).
+enum { SVSG_DOOR, SVSG_CORRIDOR, SVSG_ROOM, SVSG_SECRET, SVSG_LEDGE, SVSG_PROP, SVSG_PAD, SVSG_AUTO };
+static char const *const s_suggestSource[] = { "door", "corridor", "room", "secret", "ledge", "prop", "pad", "auto" };
+struct SvSuggest_t
+{
+    int32_t x, y;
+    int16_t sect;
+    uint8_t source;
+};
+#define SV_MAX_SUGGEST 2048
+static SvSuggest_t s_suggest[SV_MAX_SUGGEST];
+static int32_t s_suggestCount;
+
+static void Sv_Suggest(int32_t const x, int32_t const y, int32_t const sectNum, int32_t const source)
+{
+    if (s_suggestCount >= SV_MAX_SUGGEST || (unsigned)sectNum >= (unsigned)numsectors || inside(x, y, sectNum) != 1)
+        return;
+    for (int32_t i = 0; i < s_suggestCount; ++i)
+        if (s_suggest[i].sect == sectNum && FindDistance2D(s_suggest[i].x - x, s_suggest[i].y - y) < SV_METER)
+            return;
+    s_suggest[s_suggestCount++] = { x, y, (int16_t)sectNum, (uint8_t)source };
+}
+
+// A point len units into the sector from the middle of its wall w.
+static int32_t Sv_IntoSector(int32_t const sectNum, int32_t const w, int32_t const len, vec2_t *const pOut)
+{
+    vec2_t const a = { wall[w].x, wall[w].y }, b = { wall[wall[w].point2].x, wall[wall[w].point2].y };
+    int32_t const dx = b.x - a.x, dy = b.y - a.y, l = max<int32_t>(1, FindDistance2D(dx, dy));
+    vec2_t const mid = { (a.x + b.x) / 2, (a.y + b.y) / 2 };
+    for (int32_t side = 1; side >= -1; side -= 2)
+    {
+        vec2_t const p = { mid.x - (int32_t)((int64_t)dy * len / l) * side, mid.y + (int32_t)((int64_t)dx * len / l) * side };
+        if (inside(p.x, p.y, sectNum) == 1)
+        {
+            *pOut = p;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// The point of the sector farthest from its openings (with none: with the most room), on a 1 m
+// grid, with room for a walker.
+static int32_t Sv_SectorBack(int32_t const sectNum, vec2_t *const pOut)
+{
+    sectortype const *const sec = &sector[sectNum];
+    int32_t minX = INT32_MAX, minY = INT32_MAX, maxX = INT32_MIN, maxY = INT32_MIN;
+    for (int32_t w = sec->wallptr, end = w + sec->wallnum; w < end; ++w)
+    {
+        minX = min<int32_t>(minX, wall[w].x); maxX = max<int32_t>(maxX, wall[w].x);
+        minY = min<int32_t>(minY, wall[w].y); maxY = max<int32_t>(maxY, wall[w].y);
+    }
+    int32_t best = -1;
+    for (int32_t x = minX + SV_METER / 2; x <= maxX; x += SV_METER)
+        for (int32_t y = minY + SV_METER / 2; y <= maxY; y += SV_METER)
+        {
+            if (inside(x, y, sectNum) != 1)
+                continue;
+            int32_t const clearance = Sv_Clearance(sectNum, x, y);
+            if (clearance < s_classInfo[SV_CLASS_WALK].radius + 64)
+                continue;
+            int32_t nearest = INT32_MAX;
+            for (int32_t w = sec->wallptr, end = w + sec->wallnum; w < end; ++w)
+                if (wall[w].nextsector >= 0)
+                    nearest = min(nearest, Sv_PointSegmentDist(x, y, wall[w].x, wall[w].y, wall[wall[w].point2].x, wall[wall[w].point2].y));
+            int32_t const score = nearest == INT32_MAX ? clearance : nearest + clearance / 4;
+            if (score > best)
+                best = score, *pOut = { x, y };
+        }
+    return best >= 0;
+}
+
+static int osdcmd_sv_spotsuggest(osdcmdptr_t parm)
+{
+    if (!g_survivalMode)
+        return OSDCMD_OK;
+    char const *const fileName = parm->numparms >= 1 ? parm->parms[0] : "svsuggest.txt";
+    FILE *const fp = fopen(fileName, "w");
+    if (!fp)
+        return OSDCMD_OK;
+    FILE *const show = parm->numparms >= 2 ? fopen(parm->parms[1], "w") : nullptr;
+    uint32_t const startMs = timerGetTicks();
+    Sv_BuildEyes();
+
+    s_suggestCount = 0;
+    vec2_t p;
+    for (int32_t s = 0; s < numsectors; ++s)
+    {
+        sectortype const *const sec = &sector[s];
+        if (sec->lotag == ST_2_UNDERWATER || sec->lotag == ST_1_ABOVE_WATER || s_hazard[s] || Sv_IsDoorLotag(sec->lotag) || s_teleDest[s] >= 0
+            || !Arena_SectorAllowed(s) || sec->floorz - sec->ceilingz < (32 << 8))
+            continue;
+        int32_t openings = 0, ledge = 0;
+        int32_t minX = INT32_MAX, minY = INT32_MAX, maxX = INT32_MIN, maxY = INT32_MIN;
+        for (int32_t w = sec->wallptr, end = w + sec->wallnum; w < end; ++w)
+        {
+            minX = min<int32_t>(minX, wall[w].x); maxX = max<int32_t>(maxX, wall[w].x);
+            minY = min<int32_t>(minY, wall[w].y); maxY = max<int32_t>(maxY, wall[w].y);
+            int32_t const next = wall[w].nextsector;
+            if (next < 0)
+                continue;
+            ++openings;
+            if (Sv_IsDoorLotag(sector[next].lotag) && (Sv_DoorEnemyOpenable(next) || (sector[next].lotag & 0xff) == ST_23_SWINGING_DOOR)
+                && Sv_IntoSector(s, w, 3 * SV_METER / 2, &p))
+                Sv_Suggest(p.x, p.y, s, SVSG_DOOR);
+            if (s_playFloor[next] && sector[next].floorz - sec->floorz >= ((2 * SV_METER) << 4))
+                ledge = 1;
+        }
+        int32_t const width = maxX - minX, height = maxY - minY;
+        if (openings == 2 && max(width, height) >= 3 * max<int32_t>(1, min(width, height)))
+            for (int32_t w = sec->wallptr, end = w + sec->wallnum; w < end; ++w)
+                if (wall[w].nextsector >= 0 && Sv_IntoSector(s, w, 3 * SV_METER / 2, &p))
+                    Sv_Suggest(p.x, p.y, s, SVSG_CORRIDOR);
+        if (sec->lotag == 32767 && Sv_SectorBack(s, &p))
+            Sv_Suggest(p.x, p.y, s, SVSG_SECRET);
+        else if (openings >= 1 && openings <= 2 && Sv_SectorBack(s, &p))
+            Sv_Suggest(p.x, p.y, s, SVSG_ROOM);
+        if (ledge && !s_playFloor[s] && Sv_SectorBack(s, &p))
+            Sv_Suggest(p.x, p.y, s, SVSG_LEDGE);
+    }
+    int32_t const behind = s_classInfo[SV_CLASS_WALK].radius + 160;
+    for (int32_t s = 0; s < numsectors; ++s)
+        for (int32_t k = s_blockerFirst[s], end = k + s_blockerCount[s]; k < end; ++k)
+        {
+            SvBlocker_t const &b = s_blocker[k];
+            if (b.half < 160)
+                continue;
+            for (int32_t a = 0; a < 4; ++a)
+            {
+                int32_t const px = b.x + (a == 0 ? b.half + behind : a == 2 ? -b.half - behind : 0);
+                int32_t const py = b.y + (a == 1 ? b.half + behind : a == 3 ? -b.half - behind : 0);
+                int16_t sect = (int16_t)s;
+                updatesector(px, py, &sect);
+                if (sect >= 0 && !s_hazard[sect] && sector[sect].lotag != ST_2_UNDERWATER && Arena_SectorAllowed(sect))
+                    Sv_Suggest(px, py, sect, SVSG_PROP);
+            }
+        }
+    for (int32_t s = 0; s < numsectors; ++s)
+    {
+        if (s_teleDest[s] < 0 || (unsigned)s_teleSprite[s] >= MAXSPRITES || (unsigned)sprite[s_teleSprite[s]].owner >= MAXSPRITES)
+            continue;
+        spritetype const *const e = &sprite[sprite[s_teleSprite[s]].owner];
+        for (int32_t a = 0; a < 2048; a += 256)
+        {
+            int32_t const px = e->x + mulscale14(2 * SV_METER, sintable[(a + 512) & 2047]), py = e->y + mulscale14(2 * SV_METER, sintable[a & 2047]);
+            int16_t sect = e->sectnum;
+            updatesector(px, py, &sect);
+            if (sect >= 0 && s_teleDest[sect] < 0 && !s_hazard[sect] && Arena_SectorAllowed(sect))
+                Sv_Suggest(px, py, sect, SVSG_PAD);
+        }
+    }
+    for (int32_t i = 0; i < s_curatedFirst; ++i)
+        Sv_Suggest(s_cand[i].x, s_cand[i].y, s_cand[i].sect, SVSG_AUTO);
+
+    // The ways to the good starts: walkers (the shortest, and where it goes first) and flyers.
+    static int32_t way[MAXSECTORS];
+    static int16_t wayNext[MAXSECTORS];
+    static uint8_t flyReach[MAXSECTORS];
+    for (int32_t s = 0; s < numsectors; ++s)
+        way[s] = SV_UNREACHABLE, wayNext[s] = -1, flyReach[s] = 0;
+    for (int32_t i = 0; i < g_playerSpawnCnt && i < MAXPLAYERS; ++i)
+    {
+        playerspawn_t const &sp = g_playerSpawnPoints[i];
+        if (s_spawnPoor[i])
+            continue;
+        if (Sv_FlowSearch(sp.sect, { sp.pos.x, sp.pos.y }, SV_CLASS_WALK, s_scratchCost, s_scratchNext))
+            for (int32_t s = 0; s < numsectors; ++s)
+                if (s_scratchCost[s] < way[s])
+                    way[s] = s_scratchCost[s], wayNext[s] = s_scratchNext[s];
+        if (Sv_FlowSearch(sp.sect, { sp.pos.x, sp.pos.y }, SV_CLASS_FLY, s_scratchCost, s_scratchNext))
+            for (int32_t s = 0; s < numsectors; ++s)
+                flyReach[s] |= s_scratchCost[s] < SV_UNREACHABLE;
+    }
+
+    fprintf(fp, "level %d sectors %d walls %d eyes %d grid %d suggestions %d\n", s_level, numsectors, numwalls, s_eyeCount, s_eyeKinds[0], s_suggestCount);
+    fprintf(fp, "# suggest n source x y z sect ang walk fly big clearance reachWalk reachFly wayM exposure nearSeen nearestM covered open zone\n");
+    for (int32_t n = 0; n < s_suggestCount; ++n)
+    {
+        SvSuggest_t const &sg = s_suggest[n];
+        SvCandidate_t c;
+        Bmemset(&c, 0, sizeof(c));
+        c.x = sg.x, c.y = sg.y, c.sect = sg.sect;
+        c.z = getflorzofslope(sg.sect, sg.x, sg.y);
+        c.gap = c.z - getceilzofslope(sg.sect, sg.x, sg.y);
+        c.clearance = (int16_t)min<int32_t>(32767, Arena_Active() ? Sv_ClearanceWithNeighbours(sg.sect, sg.x, sg.y) : Sv_Clearance(sg.sect, sg.x, sg.y));
+        c.bigRoom = (uint8_t)Sv_BigRoom(sg.sect, sg.x, sg.y, c.z);
+        int32_t const walk = Sv_CandidateFits(c, SV_CLASS_WALK) && Sv_RoomAt(SV_CLASS_WALK, sg.sect, { sg.x, sg.y });
+        int32_t const fly = Sv_CandidateFits(c, SV_CLASS_FLY);
+        int32_t const big = Sv_CandidateFits(c, SV_CLASS_BIG);
+        int32_t const reachWalk = way[sg.sect] < SV_UNREACHABLE, reachFly = flyReach[sg.sect];
+        SvExposure_t x;
+        int32_t const exposure = Sv_MeasureExposure(c, walk && reachWalk ? SV_CLASS_WALK : SV_CLASS_FLY, &x);
+        sectortype const *const sec = &sector[sg.sect];
+        int32_t minX = INT32_MAX, minY = INT32_MAX, maxX = INT32_MIN, maxY = INT32_MIN;
+        for (int32_t w = sec->wallptr, end = w + sec->wallnum; w < end; ++w)
+        {
+            minX = min<int32_t>(minX, wall[w].x); maxX = max<int32_t>(maxX, wall[w].x);
+            minY = min<int32_t>(minY, wall[w].y); maxY = max<int32_t>(maxY, wall[w].y);
+        }
+        int32_t const open = (int64_t)(maxX - minX) * (maxY - minY) > (int64_t)12288 * 12288 || sec->lotag == 3;
+        int32_t ang = -1;
+        int32_t const next = wayNext[sg.sect];
+        if (next >= 0)
+        {
+            vec2_t const mid = Sv_WallMid(next);
+            ang = getangle(mid.x - sg.x, mid.y - sg.y);
+        }
+        else if (next <= -2 && (unsigned)(-next - 2) < MAXSPRITES)
+            ang = getangle(sprite[-next - 2].x - sg.x, sprite[-next - 2].y - sg.y);
+        fprintf(fp, "suggest %d %s %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", n, s_suggestSource[sg.source], sg.x, sg.y, c.z,
+                (int32_t)sg.sect, ang, walk, fly, big, (int32_t)c.clearance, reachWalk, (int32_t)reachFly,
+                reachWalk ? way[sg.sect] / SV_METER : -1, exposure, x.nearSeen, x.nearest, x.covered, open, Sv_SuggestZone(sg.x, sg.y, c.z));
+        if (show)
+            fprintf(show, "%d %d %d %d %d\n", sg.x, sg.y, c.z, (int32_t)sg.sect, ang);
+    }
+    fclose(fp);
+    if (show)
+        fclose(show);
+    OSD_Printf("SV: %d spawn spot suggestions for level %d (%d eye points) in %u ms: %s\n", s_suggestCount, s_level, s_eyeCount,
+               timerGetTicks() - startMs, fileName);
     return OSDCMD_OK;
 }
 
@@ -9608,9 +10334,9 @@ static int osdcmd_sv_dumpnav(osdcmdptr_t parm)
     for (int32_t s = 0; s < numsectors; ++s)
     {
         sectortype const *const sec = &sector[s];
-        fprintf(fp, "sector %d %d %d %d %d %d %d %d %d %d\n", s, (int32_t)sec->wallptr, (int32_t)sec->wallnum, (int32_t)sec->floorz,
+        fprintf(fp, "sector %d %d %d %d %d %d %d %d %d %d %d %d\n", s, (int32_t)sec->wallptr, (int32_t)sec->wallnum, (int32_t)sec->floorz,
                 (int32_t)sec->ceilingz, (int32_t)sec->lotag, (int32_t)sec->hitag, (int32_t)s_hazard[s], (int32_t)s_teleDest[s],
-                (int32_t)Sv_DoorEnemyOpenable(s));
+                (int32_t)Sv_DoorEnemyOpenable(s), (int32_t)sec->ceilingstat, (int32_t)sec->floorstat);
     }
     for (int32_t s = 0; s < numsectors; ++s)
         for (int32_t k = s_blockerFirst[s], end = k + s_blockerCount[s]; k < end; ++k)
@@ -9652,8 +10378,13 @@ static int osdcmd_sv_dumpnav(osdcmdptr_t parm)
                     (int32_t)sprite[j].hitag);
     }
     for (int32_t i = 0; i < s_candCount; ++i)
-        fprintf(fp, "cand %d %d %d %d %d %d %d\n", i, s_cand[i].x, s_cand[i].y, (int32_t)s_cand[i].sect, (int32_t)s_cand[i].clearance,
-                s_cand[i].enclosed, s_cand[i].gap);
+    {
+        SvCandidate_t const &c = s_cand[i];
+        // ... z, the map's own spot (its index in the list, -1: automatic), never used, flyers only,
+        // classes, zone, exposure
+        fprintf(fp, "cand %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", i, c.x, c.y, (int32_t)c.sect, (int32_t)c.clearance, c.enclosed, c.gap, c.z,
+                c.curated ? (int32_t)c.spotIndex : -1, (int32_t)c.exposed, (int32_t)c.flyOnly, (int32_t)c.classes, (int32_t)c.zone, (int32_t)c.exposure);
+    }
     for (int32_t i = 0; i < s_enemyCount; ++i)
     {
         SvEnemy_t const &e = s_enemy[i];
@@ -9676,8 +10407,10 @@ static int osdcmd_sv_dumpnav(osdcmdptr_t parm)
 void Survival_RegisterOsdCommands(void)
 {
     OSD_RegisterFunction("sv_spotscan", "sv_spotscan [file] [step] [offset]: the map's floor on a grid, with what sees each point, for choosing spawn spots (test aid)", osdcmd_sv_spotscan);
-    OSD_RegisterFunction("sv_spotshow", "sv_spotshow <file> | table | off | check: a still trooper on each spot of the file or of this map's table, or which of them the players see (test aid)", osdcmd_sv_spotshow);
+    OSD_RegisterFunction("sv_spotshow", "sv_spotshow <file> | table | used | off | check: a still trooper on each spot of the file or of this map's list, or which of them the players see (test aid)", osdcmd_sv_spotshow);
     OSD_RegisterFunction("sv_dumpnav", "sv_dumpnav [file]: writes the enemy navigation data (debugging)", osdcmd_sv_dumpnav);
+    OSD_RegisterFunction("sv_spotsuggest", "sv_spotsuggest [file] [showfile]: places that might make good spawn spots, with how exposed each is (test aid)", osdcmd_sv_spotsuggest);
+    OSD_RegisterFunction("sv_spotcheck", "sv_spotcheck [file]: this map's own spawn spots as loaded, and how exposed each is now (test aid)", osdcmd_sv_spotcheck);
     OSD_RegisterFunction("sv_status", "sv_status: prints the Survival wave and enemy states", osdcmd_sv_status);
     OSD_RegisterFunction("sv_start", "sv_start [humans] [level] [difficulty 0-3] [wave]: starts a Survival game", osdcmd_sv_start);
     OSD_RegisterFunction("sv_killall", "sv_killall [n]: kills every Survival enemy but the n farthest (test aid)", osdcmd_sv_killall);

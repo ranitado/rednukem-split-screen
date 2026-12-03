@@ -165,9 +165,6 @@
     <ClInclude Include="..\..\source\rr\src\survival.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\source\rr\src\survival_spots.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\source\rr\src\arena.h">
       <Filter>Header Files</Filter>
     </ClInclude>
