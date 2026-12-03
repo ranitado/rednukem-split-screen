@@ -790,11 +790,35 @@ void P_RandomSpawnPoint(int playerNum)
             i = dukeMatchSpawn;
     }
 
+    if (g_survivalMode)
+    {
+        int32_t const survivalSpawn = Survival_PickPlayerSpawn(playerNum);
+        if (survivalSpawn >= 0)
+            i = survivalSpawn;
+    }
+
     pPlayer->pos        = g_playerSpawnPoints[i].pos;
     pPlayer->opos       = pPlayer->pos;
     pPlayer->bobpos     = *(vec2_t *)&pPlayer->pos;
-    pPlayer->q16ang       = fix16_from_int(g_playerSpawnPoints[i].ang);
+    // Survival: a player who comes back faces the open way, not a wall.
+    pPlayer->q16ang       = fix16_from_int(g_survivalMode ? Survival_PlayerSpawnAngle(playerNum, g_playerSpawnPoints[i].ang) : g_playerSpawnPoints[i].ang);
     pPlayer->cursectnum = g_playerSpawnPoints[i].sect;
+
+    // Survival: a free respawn between waves comes back beside a living team mate.
+    if (g_survivalMode)
+    {
+        vec3_t pos;
+        int16_t sect;
+        int32_t ang;
+        if (Survival_RespawnBesideTeam(playerNum, &pos, &sect, &ang))
+        {
+            pPlayer->pos        = pos;
+            pPlayer->opos       = pos;
+            pPlayer->bobpos     = *(vec2_t *)&pos;
+            pPlayer->q16ang     = fix16_from_int(ang);
+            pPlayer->cursectnum = sect;
+        }
+    }
 
     sprite[pPlayer->i].cstat = 1 + 256;
 }
@@ -949,7 +973,7 @@ void P_ResetStatus(int playerNum)
     pPlayer->rapid_fire_hold   = 0;
     pPlayer->toggle_key_flag   = 0;
     pPlayer->access_spritenum  = -1;
-    pPlayer->got_access        = ((g_netServer || (ud.multimode > 1 && !g_fakeMultiMode)) && (g_gametypeFlags[ud.coop] & GAMETYPE_ACCESSATSTART)) ? 7 : 0;
+    pPlayer->got_access        = ((g_netServer || (ud.multimode > 1 && !g_fakeMultiMode)) && (g_gametypeFlags[ud.coop] & GAMETYPE_ACCESSATSTART) && !Arena_Active()) ? 7 : 0;
     pPlayer->random_club_frame = 0;
     pus                        = 1;
     pPlayer->on_warping_sector = 0;
@@ -1989,6 +2013,8 @@ void G_NewGame(int volumeNum, int levelNum, int skillNum)
 
     ready2send = 0;
 
+    Survival_OnNewGame();
+
     if (ud.m_recstat != 2 && ud.last_level >= 0 &&
         (g_netServer || ud.multimode > 1) && (ud.coop&GAMETYPE_SCORESHEET))
     {
@@ -2019,7 +2045,7 @@ void G_NewGame(int volumeNum, int levelNum, int skillNum)
 
     int const UserMap = Menu_HaveUserMap();
 
-    if (REALITY && !g_redSplitDukeMatchMode && !g_netServer && (ud.multimode < 2 || g_fakeMultiMode > 1) && UserMap == 0 && levelNum == 0)
+    if (REALITY && !g_redSplitDukeMatchMode && !g_survivalMode && !g_netServer && (ud.multimode < 2 || g_fakeMultiMode > 1) && UserMap == 0 && levelNum == 0)
         RT_Intro();
 
     // we don't want the intro to play after the multiplayer setup screen
@@ -2256,6 +2282,9 @@ static void resetpspritevars(char gameMode)
                 g_player[j].ps->i = i;
                 g_player[j].ps->frag_ps = j;
                 actor[i].owner = i;
+                // What last hurt the player: nothing yet. A value left from the sprite's earlier
+                // use made a first death by drowning read "Player 1 tried to leave".
+                actor[i].picnum = APLAYER;
 
                 g_player[j].ps->autostep = (20L<<8);
                 g_player[j].ps->autostep_sbw = (4L<<8);
@@ -2601,6 +2630,19 @@ int G_EnterLevel(int gameMode)
         S_PauseSounds(false);
         FX_StopAllSounds();
         S_ClearSoundLocks();
+        if (REALITY)
+        {
+            // With every sound stopped, a DN64 decoder entry still in use was never given back:
+            // free it, so a leak can never outlast a level.
+            S_Cleanup();
+            int const leaked = RT_FreeAllSoundSlots();
+            if (leaked > 0)
+                OSD_Printf("Sound: %d DN64 decoder entries were still in use at level start; freed\n", leaked);
+
+            // The plasma cannon's charge sound was stopped with the rest.
+            for (int TRAVERSE_CONNECT(i))
+                g_player[i].ps->dn_388 = 0;
+        }
         FX_SetReverb(0);
         videoSetGameMode(ud.setup.fullscreen, ud.setup.xdim, ud.setup.ydim, ud.setup.bpp, upscalefactor);
     }
@@ -2731,6 +2773,7 @@ int G_EnterLevel(int gameMode)
 
     //clearbufbyte(Actor,sizeof(Actor),0l); // JBF 20040531: yes? no?
 
+    Arena_ApplyBoardPatch();  // DukeMatch/Survival arenas: before prelevel spawns anything
     prelevel(gameMode);
 
     G_InitRRRASkies();
@@ -2841,6 +2884,7 @@ int G_EnterLevel(int gameMode)
     G_ResetTimers(0);  // Here we go
 
     DukeMatch_OnLevelEntered();
+    Survival_OnLevelEntered();
 
     //Bsprintf(g_szBuf,"G_EnterLevel L=%d V=%d",ud.level_number, ud.volume_number);
     //AddLog(g_szBuf);

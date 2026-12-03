@@ -1255,7 +1255,7 @@ void G_DisplayRest(int32_t smoothratio)
 
     if (!REALITY && pp->invdisptime > 0) G_DrawInventory(pp);
 
-    if (!g_redSplitDeferHud)
+    if (!g_redSplitDeferHud && !Survival_PlayerParked(screenpeek))
         G_DrawStatusBar(screenpeek);
 
 #ifdef SPLITSCREEN_MOD_HACKS
@@ -1337,7 +1337,8 @@ void G_DisplayRest(int32_t smoothratio)
     int32_t const crosshairPlayer = (g_redSplitDrawingView >= 0) ? screenpeek : myconnectindex;
     DukePlayer_t const * const crosshairPs = g_player[crosshairPlayer].ps;
 
-    if (!DEER && crosshairPs != nullptr && crosshairPs->newowner == -1 && ud.overhead_on == 0 && ud.crosshair && ud.camerasprite == -1)
+    if (!DEER && crosshairPs != nullptr && crosshairPs->newowner == -1 && ud.overhead_on == 0 && ud.crosshair && ud.camerasprite == -1
+        && !Survival_HideCrosshair(crosshairPlayer))
     {
         int32_t a = CROSSHAIR;
         if ((unsigned) a < MAXTILES)
@@ -1479,6 +1480,9 @@ void G_DisplayRest(int32_t smoothratio)
         gametext_center(48, tempbuf);
         gametext_center(70, "Press F1 to Accept, F2 to Decline");
     }
+
+    if (g_survivalMode && g_redSplitHudDrawingView < 0)
+        RedSplit_DrawSurvivalHudFullScreen();
 
     if (g_redSplitDukeMatchMode)
     {
@@ -1837,7 +1841,8 @@ void G_DisplayLogo(void)
         G_FadePalette(0, 0, 0, 0);
         totalclock = 0;
 
-        int32_t const introTicks = 4 * (16 + 120 + 16);
+        // Back from a Survival game to its menu: no startup logos.
+        int32_t const introTicks = Menu_SurvivalSetupPending() ? 0 : 4 * (16 + 120 + 16);
 
         while ((int)totalclock < introTicks && !I_CheckAllInput())
         {

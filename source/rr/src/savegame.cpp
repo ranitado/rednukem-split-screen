@@ -421,6 +421,7 @@ int32_t G_LoadPlayer(savebrief_t & sv)
 
     // some setup first
     DukeMatch_EndForLoad();
+    Survival_EndForLoad();
     G_ApplyLocalSavePlayerCount(h.numplayers);
     RedSplit_AssignInputsForPlayerCount(h.numplayers);
 
@@ -710,6 +711,17 @@ int32_t G_SavePlayerMaybeMulti(savebrief_t & sv, bool isAutoSave)
         if (!isAutoSave)
         {
             Bstrcpy(apStrings[QUOTE_RESERVED4], "Can't Save With Duke Bots");
+            P_DoQuote(QUOTE_RESERVED4, g_player[myconnectindex].ps);
+        }
+        return 127;
+    }
+
+    if (g_survivalMode)
+    {
+        OSD_Printf("G_SavePlayerMaybeMulti: blocked, Survival\n");
+        if (!isAutoSave)
+        {
+            Bstrcpy(apStrings[QUOTE_RESERVED4], "Can't Save In Survival");
             P_DoQuote(QUOTE_RESERVED4, g_player[myconnectindex].ps);
         }
         return 127;

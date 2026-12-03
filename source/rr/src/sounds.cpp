@@ -568,8 +568,9 @@ static int S_TakeSlot(int soundNum)
     if (slot != MAXSOUNDINSTANCES)
         return slot;
 
+    // No callback: the line below queues the cleanup, and a second entry would count the voice twice.
     if (FX_SoundActive(snd.voices[bestslot].id))
-        FX_StopSound(snd.voices[bestslot].id);
+        FX_StopSound(snd.voices[bestslot].id, false);
 
     dq[dnum++ & (DQSIZE-1)] = (soundNum * MAXSOUNDINSTANCES) + bestslot;
     S_Cleanup();
@@ -667,6 +668,7 @@ static int32_t S_IsSplitPlayerManagedSound(int32_t const soundNum)
             case 39:  // DN64 jetpack idle
             case 40:  // DN64 jetpack off
             case 253: // DN64 grow/expander charge
+            case 265: // DN64 plasma cannon charge (stopped with S_StopEnvSound, so it needs its owner)
                 return 1;
         }
     }
@@ -763,6 +765,11 @@ sound_further_processing:
         case PIPEBOMB_EXPLODE__STATIC:
         case LASERTRIP_EXPLODE__STATIC:
         case RPG_EXPLODE__STATIC:
+            // Duke 3D's explosion sounds. In DN64 these numbers are the shrinker charge, the trip bomb
+            // arming and breaking glass: in split screen they were heard at full volume from anywhere
+            // and shook the nearest player's view. (Single player is left as it was.)
+            if (REALITY && g_fakeMultiMode >= 2)
+                break;
             explosion = true;
             if (sndist > 6144)
                 sndist = 6144;
@@ -1042,7 +1049,13 @@ int A_PlaySound(int soundNum, int spriteNum)
 
 void S_StopEnvSound(int32_t num, int32_t i)
 {
-    if (EDUKE32_PREDICT_FALSE((unsigned)num > (unsigned)g_highestSoundIdx) || g_sounds[num].num <= 0)
+    if (EDUKE32_PREDICT_FALSE((unsigned)num > (unsigned)g_highestSoundIdx))
+        return;
+
+    // Forget the voices that already ended first: their handles may belong to new sounds by now.
+    S_Cleanup();
+
+    if (g_sounds[num].num <= 0)
         return;
 
     int32_t j;
@@ -1153,8 +1166,16 @@ void S_Update(void)
         {
             int const spriteNum = voice.owner;
 
-            if ((unsigned)spriteNum >= MAXSPRITES || voice.id <= FX_Ok || !FX_SoundActive(voice.id))
+            if (voice.id <= FX_Ok || !FX_SoundActive(voice.id))
                 continue;
+
+            // A sound with no owner (played to every player) is not moved, but it still ages, so
+            // that taking a slot for a new copy stops the oldest copy rather than the newest.
+            if ((unsigned)spriteNum >= MAXSPRITES)
+            {
+                voice.clock++;
+                continue;
+            }
 
             int32_t sndist, sndang;
 

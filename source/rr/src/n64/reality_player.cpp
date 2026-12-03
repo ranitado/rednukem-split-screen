@@ -409,8 +409,8 @@ void RT_P_DisplayWeapon(void)
 
     if (RT_RedSplitWideWeaponTweaksActive() && (unsigned)currentWeapon < MAX_WEAPONS)
     {
-        weaponX += g_redSplitWeaponPerWeaponOffsetX[currentWeapon];
-        weaponY += g_redSplitWeaponPerWeaponOffsetY[currentWeapon];
+        weaponX += g_redSplitWeaponPerWeaponOffsetX[RedSplit_WeaponTuningID(currentWeapon)];
+        weaponY += g_redSplitWeaponPerWeaponOffsetY[RedSplit_WeaponTuningID(currentWeapon)];
     }
     hudweap.gunposy     = weaponYOffset;
     hudweap.lookhoriz   = weaponY;
@@ -583,7 +583,7 @@ void RT_P_DisplayWeapon(void)
         case SHOTGUN_WEAPON__STATIC:
         case MOTORCYCLE_WEAPON__STATIC:
             weaponX -= 8;
-            if (RT_RedSplitWideWeaponTweaksActive() && currentWeapon == SHOTGUN_WEAPON)
+            if (RT_RedSplitWideWeaponTweaksActive() && RedSplit_WeaponTuningID(currentWeapon) == SHOTGUN_WEAPON)
                 weaponYOffset += 15;
 
             if (*weaponFrame > 3 && *weaponFrame < 8)
@@ -893,6 +893,14 @@ enddisplayweapon:
 
 static int lastvisinc;
 
+// DN64: a weapon or ammo change was asked for during a shot (P_CheckWeapon makes it when the weapon
+// is free) or is being picked on the weapon wheel.
+static bool RT_WeaponChangePending(DukePlayer_t const *pPlayer)
+{
+    return (pPlayer->wantweaponfire >= 0 && pPlayer->wantweaponfire != pPlayer->curr_weapon)
+        || (pPlayer->dn64_376 > 0 && pPlayer->dn64_372 != pPlayer->curr_weapon);
+}
+
 void RT_P_ProcessWeapon(int playerNum)
 {
     DukePlayer_t *const pPlayer      = g_player[playerNum].ps;
@@ -903,6 +911,11 @@ void RT_P_ProcessWeapon(int playerNum)
 
     if (pPlayer->curr_weapon == SHRINKER_WEAPON || pPlayer->curr_weapon == GROW_WEAPON)
         pPlayer->random_club_frame += 64; // Glowing
+
+    // DN64: while a change is pending, fire counts as let go: the shot in progress ends its cycle as on
+    // release (the plasma charge goes off, a held pipebomb is thrown) and no new shot starts.
+    if (RT_WeaponChangePending(pPlayer))
+        playerBits &= ~BIT(SK_FIRE);
 
     if (pPlayer->rapid_fire_hold == 1)
     {
@@ -1097,11 +1110,16 @@ void RT_P_ProcessWeapon(int playerNum)
                 pPlayer->hbomb_hold_delay++;
             else if ((*weaponFrame) > 19)
             {
+                // A change asked for during the throw comes out instead of the detonator.
+                bool const changePending = RT_WeaponChangePending(pPlayer);
                 (*weaponFrame) = 0;
                 pPlayer->weapon_pos = WEAPON_POS_RAISE;
                 pPlayer->curr_weapon = HANDREMOTE_WEAPON;
-                pPlayer->wantweaponfire = HANDREMOTE_WEAPON;
-                pPlayer->dn64_372 = HANDREMOTE_WEAPON;
+                if (!changePending)
+                {
+                    pPlayer->wantweaponfire = HANDREMOTE_WEAPON;
+                    pPlayer->dn64_372 = HANDREMOTE_WEAPON;
+                }
                 pPlayer->last_weapon = -1;
             }
             break;
@@ -1115,7 +1133,9 @@ void RT_P_ProcessWeapon(int playerNum)
             if ((*weaponFrame) == 10)
             {
                 (*weaponFrame) = 0;
-                if (pPlayer->ammo_amount[HANDBOMB_WEAPON] > 0)
+                if (RT_WeaponChangePending(pPlayer))
+                    ;  // P_HandleKeys brings out the weapon asked for, not another pipebomb
+                else if (pPlayer->ammo_amount[HANDBOMB_WEAPON] > 0)
                 {
                     pPlayer->curr_weapon = HANDBOMB_WEAPON;
                     pPlayer->wantweaponfire = HANDBOMB_WEAPON;
@@ -1383,8 +1403,11 @@ void RT_P_ProcessWeapon(int playerNum)
                 if ((RT_KRand2()&31) < 10)
                     sprite[pPlayer->i].shade = -96;
 
+                // dn_388 only says the charge sound was started; it is stopped by sound and owner,
+                // never by a voice handle that may belong to another sound by then. A start that
+                // failed is tried again on the next tic.
                 if (!pPlayer->dn_388)
-                    pPlayer->dn_388 = A_PlaySound(265, pPlayer->i);
+                    pPlayer->dn_388 = A_PlaySound(265, pPlayer->i) > FX_Ok;
             }
             else if (*weaponFrame > 3)
             {
@@ -1397,7 +1420,7 @@ void RT_P_ProcessWeapon(int playerNum)
                 pPlayer->visibility = 0;
                 lastvisinc = (int32_t) totalclock;
                 A_Shoot(pPlayer->i, DN64TILE3841);
-                FX_StopSound(pPlayer->dn_388);
+                S_StopEnvSound(265, pPlayer->i);
                 pPlayer->dn_388 = 0;
                 if (pPlayer->hbomb_hold_delay < 66)
                     A_PlaySound(264, pPlayer->i);

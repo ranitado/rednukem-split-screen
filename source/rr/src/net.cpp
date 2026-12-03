@@ -2379,6 +2379,8 @@ static void RedSplit_BuildGamepadInput(int32_t playerNum, int32_t padIndex, inpu
         weaponSelection = 12;
     else if (gameplayPressed & BIT(RN_PAD_LEFTSHOULDER))
         weaponSelection = 11;
+    else if (gameplayPressed & BIT(RN_PAD_DPAD_UP))  // the button itself: the stick does not count
+        weaponSelection = 13;  // Alt_Weapon: the other ammo type of the weapon in hand
 
     out->bits = (weaponSelection << SK_WEAPON_BITS);
     out->bits |= fireHeld << SK_FIRE;
@@ -2487,6 +2489,7 @@ void Net_GetInput(void)
         DukeBot_GetInput(myconnectindex, &playerInput);
         playerInput.bits |= escape;
     }
+    Arena_OverrideInput(myconnectindex, &playerInput);
     localInput = playerInput;
 
     avgfvel += localInput.fvel;
@@ -2531,6 +2534,7 @@ void Net_GetInput(void)
                 if (DukeMatch_BotControlsPlayer(i))
                     DukeBot_GetInput(i, &remoteInput);
             }
+            Arena_OverrideInput(i, &remoteInput);
             inputfifo[g_player[i].movefifoend & (MOVEFIFOSIZ - 1)][i] = remoteInput;
             g_player[i].movefifoend++;
         }

@@ -198,6 +198,15 @@ int RNCDecompress(const char *inbuf, char *outbuf)
 
 int RT_FakeKRand(void)
 {
+    // Survival: the weapon's flash is drawn once a frame, so drawing it must not move the game's
+    // random numbers (the enemies' and the bots' choices), or a run turns out differently at
+    // another frame rate.
+    if (g_survivalMode)
+    {
+        static uint32_t drawSeed = 17;
+        drawSeed = drawSeed * 27584621u + 1u;
+        return (int)(drawSeed >> 16);
+    }
     // if (rt_gamestate == 2)
         return _krand();
     // return 42;

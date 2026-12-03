@@ -1126,7 +1126,7 @@ void G_PrintGameQuotes(int32_t snum)
         int32_t const savedRedSplitQuoteTextDrawing = g_redSplitQuoteTextDrawing;
         if (g_redSplitHudDrawingView >= 0)
             g_redSplitQuoteTextDrawing = redSplitQuoteQuarterView ? 3 : 1;
-        height = gametext_(x, y, apStrings[ps->ftq], textsh(k), pal, texto(k), texta(k), quoteFlags).y + (1<<16);
+        height = gametext_(x, y, DukeMatch_QuoteText(ps->ftq, apStrings[ps->ftq]), textsh(k), pal, texto(k), texta(k), quoteFlags).y + (1<<16);
         g_redSplitQuoteTextDrawing = savedRedSplitQuoteTextDrawing;
     }
     while (0);
@@ -1136,7 +1136,8 @@ void G_PrintGameQuotes(int32_t snum)
 
     int32_t y = redSplitQuoteText ? redSplitQuoteY : ybase;
 
-    if (!redSplitQuoteText && k > 1 && !reserved_quote)
+    // Below the pickup quote (in a split view it is always at the top).
+    if (k > 1 && (redSplitQuoteText || !reserved_quote))
         y += k <= 8 ? (height * (k-1))>>3 : height;
 
     for (size_t i = MAXUSERQUOTES-1; i < MAXUSERQUOTES; --i)
@@ -1186,7 +1187,7 @@ void P_DoQuote(int32_t q, DukePlayer_t *p)
     }
 
     // DukeMatch: no "press open to restart" once the match is over or the player is out of lives.
-    if (q == QUOTE_DEAD && !DukeMatch_ShowDeadQuote(p))
+    if (q == QUOTE_DEAD && (!DukeMatch_ShowDeadQuote(p) || g_survivalMode))
         return;
 
     if (p->fta > 0 && q != QUOTE_RESERVED && q != QUOTE_RESERVED2)

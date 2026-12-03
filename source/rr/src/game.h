@@ -114,6 +114,7 @@ extern int32_t g_redSplitWeaponFlashWideOffsetX;
 extern int32_t g_redSplitWeaponFlashWideOffsetY;
 extern int32_t g_redSplitWeaponPerWeaponFlashWideOffsetX[MAX_WEAPONS];
 extern int32_t g_redSplitWeaponPerWeaponFlashWideOffsetY[MAX_WEAPONS];
+int32_t RedSplit_WeaponTuningID(int32_t id);
 extern int32_t g_redSplitWeaponFlashWideTopOffsetX;
 extern int32_t g_redSplitWeaponFlashWideTopOffsetY;
 extern int32_t g_redSplitWeaponFlashWideBottomOffsetX;

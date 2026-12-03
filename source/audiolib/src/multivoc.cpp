@@ -473,6 +473,8 @@ static inline void MV_FinishAllocation(VoiceNode* voice, uint32_t const allocsiz
     Bmemset(voice->rawdataptr, 0, allocsize);
 }
 
+int MV_VoiceSteals;
+
 VoiceNode *MV_AllocVoice(int priority, uint32_t allocsize /* = 0 */)
 {
     MV_Lock();
@@ -483,7 +485,10 @@ VoiceNode *MV_AllocVoice(int priority, uint32_t allocsize /* = 0 */)
         auto voice = MV_GetLowestPriorityVoice();
 
         if (voice != &VoiceList && voice->priority <= priority && voice->handle >= MV_MINVOICEHANDLE && FX_SoundValidAndActive(voice->handle))
+        {
             MV_Kill(voice->handle);
+            ++MV_VoiceSteals;
+        }
 
         if (LL::Empty(&VoicePool))
         {

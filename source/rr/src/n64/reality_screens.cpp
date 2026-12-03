@@ -210,6 +210,18 @@ void RT_MenuText(float x, float y, const char *text)
         TEXT_N64COORDS | TEXT_N64NOPAL | TEXT_BIGALPHANUM, 0, 0, xdim, ydim);
 }
 
+// Width of a line of RT_GameText, in the same units as its x.
+static float RT_GameTextWidth(const char *text)
+{
+    return G_ScreenTextSize(STARTALPHANUM, 0, 0, 65536, 0, text, ROTATESPRITE_FULL16, 7 * 65536, 0, 0, 0,
+        TEXT_N64COORDS | TEXT_N64NOPAL, 0, 0, xdim, ydim).x / 65536.f;
+}
+
+// The Survival results: values end on this x, and centred rows stay this narrow, so both stay
+// inside the picture (it covers about x 21-299).
+#define RT_SURVIVAL_VALUE_RIGHT 292
+#define RT_SURVIVAL_ROW_WIDTH 264
+
 static int32_t RT_BonusPlayerCount(void)
 {
     return g_fakeMultiMode > 1 ? clamp<int32_t>(g_fakeMultiMode, 2, 4) : 1;
@@ -893,7 +905,7 @@ void RT_Bonus(void)
     FX_SetReverb(0L);
     CONTROL_BindsEnabled = 1; // so you can use your screenshot bind on the score screens
 
-    if (ud.multimode == 1 || ud.coop)
+    if ((ud.multimode == 1 || ud.coop) && !g_survivalMode)
     {
         if (rt_levelnum == 6 || rt_levelnum == 17)
         {
@@ -988,7 +1000,7 @@ void RT_Bonus(void)
                     RT_RotateSprite(79, 138, 100, 100, 0xf0a + dukeframe, RTRS_SCALED);
                     RT_RotateSpriteSetColor(bonus_alpha * 150.f, bonus_alpha * 200.f, bonus_alpha * 255.f, 256);
                     RT_MenuText(-1, 30, rt_level_names[rt_levelnum]);
-                    RT_GameText(-1, 47, "COMPLETED");
+                    RT_GameText(-1, 47, g_survivalMode ? Survival_ResultTitle() : "COMPLETED");
                     int const showSplitPlayerStats = RT_BonusPlayerCount() > 1;
                     int kills = showSplitPlayerStats ? RT_BonusActorsKilled() : g_player[0].ps->actors_killed;
                     int secrets = showSplitPlayerStats ? RT_BonusSecretRooms() : g_player[0].ps->secret_rooms;
@@ -1020,7 +1032,86 @@ void RT_Bonus(void)
                         // savegame
                     }
                     */
-                    if (showSplitPlayerStats)
+                    if (g_survivalMode)
+                    {
+                        // Survival: the team's result, the time from the first wave, the
+                        // difficulty and, with more players, each one's kills.
+                        // Values are right-aligned, so long ones (12:34) stay inside the picture.
+                        if ((int)totalclock > 16 * 4)
+                        {
+                            RT_RotateSpriteSetColor(bonus_alpha * 150, bonus_alpha * 255, bonus_alpha * 150, 256);
+                            RT_GameText(0x8c, 0x46, "WAVES CLEARED");
+                            sprintf(buf, "%d", Survival_ResultWaves());
+                            RT_GameTextRight(RT_SURVIVAL_VALUE_RIGHT, 0x46, buf);
+                        }
+                        if ((int)totalclock > 32 * 4)
+                        {
+                            RT_RotateSpriteSetColor(bonus_alpha * 255, bonus_alpha * 150, bonus_alpha * 150, 256);
+                            RT_GameText(0x8c, 0x50, "ENEMIES KILLED");
+                            sprintf(buf, "%d", Survival_ResultKills());
+                            RT_GameTextRight(RT_SURVIVAL_VALUE_RIGHT, 0x50, buf);
+                        }
+                        if ((int)totalclock > 48 * 4)
+                        {
+                            RT_RotateSpriteSetColor(bonus_alpha * 150, bonus_alpha * 255, bonus_alpha * 150, 256);
+                            RT_GameText(0x8c, 0x69, Survival_ResultVictory() ? "LIVES LEFT" : "LIVES FOUND");
+                            sprintf(buf, "%d", Survival_ResultVictory() ? Survival_ResultLives() : Survival_ResultExtraLives());
+                            RT_GameTextRight(RT_SURVIVAL_VALUE_RIGHT, 0x69, buf);
+                        }
+                        if ((int)totalclock > 64 * 4)
+                        {
+                            RT_RotateSpriteSetColor(bonus_alpha * 255, bonus_alpha * 150, bonus_alpha * 150, 256);
+                            RT_GameText(0x8c, 0x73, "TIME");
+                            int32_t const seconds = Survival_ResultSeconds();
+                            sprintf(buf, "%d:%02d", min(seconds / 60, 99), seconds % 60);
+                            RT_GameTextRight(RT_SURVIVAL_VALUE_RIGHT, 0x73, buf);
+                        }
+                        if ((int)totalclock > 80 * 4)
+                        {
+                            RT_RotateSpriteSetColor(bonus_alpha * 150, bonus_alpha * 200, bonus_alpha * 255, 256);
+                            RT_GameText(-1, 0x8c, Survival_ResultDifficulty());
+                        }
+                        if ((int)totalclock > 96 * 4 && RT_BonusPlayerCount() > 1)
+                        {
+                            // Each player's kills, then the kills nobody made (an enemy's blast that
+                            // hit another enemy): on the same row when it fits, else on its own row.
+                            int32_t const other = Survival_ResultOtherKills();
+                            char byEnemies[32] = "";
+                            if (other > 0)
+                                sprintf(byEnemies, "BY ENEMIES %d", other);
+
+                            char line[96] = "";
+                            int32_t ownRow = 0;
+                            // Three spaces between the entries, then two; then BY ENEMIES moves to
+                            // the next row; one space only as the last resort.
+                            static int32_t const layouts[][2] = { { 3, 0 }, { 2, 0 }, { 3, 1 }, { 2, 1 }, { 1, 1 } };
+                            for (auto const &layout : layouts)
+                            {
+                                int32_t const gapLen = layout[0];
+                                ownRow = layout[1];
+                                char const *const gap = gapLen == 3 ? "   " : gapLen == 2 ? "  " : " ";
+                                line[0] = 0;
+                                for (int32_t p = 0; p < RT_BonusPlayerCount(); ++p)
+                                {
+                                    char part[24];
+                                    sprintf(part, "%sP%d:%d", p > 0 ? gap : "", p + 1, Survival_ResultPlayerKills(p));
+                                    Bstrcat(line, part);
+                                }
+                                if (byEnemies[0] && !ownRow)
+                                {
+                                    Bstrcat(line, gap);
+                                    Bstrcat(line, byEnemies);
+                                }
+                                if (RT_GameTextWidth(line) <= RT_SURVIVAL_ROW_WIDTH)
+                                    break;
+                            }
+                            RT_RotateSpriteSetColor(bonus_alpha * 255, bonus_alpha * 150, bonus_alpha * 150, 256);
+                            RT_GameText(-1, 0x96, line);
+                            if (byEnemies[0] && ownRow)
+                                RT_GameText(-1, 0xa0, byEnemies);
+                        }
+                    }
+                    else if (showSplitPlayerStats)
                     {
                         int32_t const splitRevealStep = RT_BonusSplitRevealStep((int)totalclock);
                         if (splitRevealStep > 0)
@@ -1071,16 +1162,35 @@ void RT_Bonus(void)
                             RT_GameText(0x10e, 0x96, buf);
                         }
                     }
-                    int cnt = showSplitPlayerStats ? RT_BonusSplitRevealStep((int)totalclock) - 1 : (int)totalclock >> 6;
-                    if (soundcnt3 <= cnt && cnt < 7)
+                    if (g_survivalMode)
                     {
-                        S_PlaySound(12);
-                        soundcnt3 = cnt+1;
+                        // A tick as each row shows.
+                        int32_t const rows = RT_BonusPlayerCount() > 1 ? 6 : 5;
+                        int32_t const shown = clamp<int32_t>(((int)totalclock - 1) / (16 * 4), 0, rows);
+                        if (shown > soundcnt3)
+                        {
+                            S_PlaySound(12);
+                            soundcnt3 = shown;
+                        }
+                    }
+                    else
+                    {
+                        int cnt = showSplitPlayerStats ? RT_BonusSplitRevealStep((int)totalclock) - 1 : (int)totalclock >> 6;
+                        if (soundcnt3 <= cnt && cnt < 7)
+                        {
+                            S_PlaySound(12);
+                            soundcnt3 = cnt+1;
+                        }
                     }
                     int alpha2 = (192 + (sintable[((int)totalclock & 255) * 8] / 256)) * bonus_alpha;
                     RT_RotateSpriteSetColor(alpha2, alpha2, alpha2, 256);
-                    RT_GameText(-1, 0xc3, "PRESS START TO ENTER");
-                    RT_MenuText(-1, 0xcd, rt_level_names[RT_NextLevel()]);
+                    if (g_survivalMode)
+                        RT_GameText(-1, 0xc3, "PRESS START TO CONTINUE");
+                    else
+                    {
+                        RT_GameText(-1, 0xc3, "PRESS START TO ENTER");
+                        RT_MenuText(-1, 0xcd, rt_level_names[RT_NextLevel()]);
+                    }
                     RT_RotateSpriteSetColor(255, 255, 255, 256);
                 }
             }
@@ -1090,6 +1200,8 @@ void RT_Bonus(void)
                 break;
             }
             RT_EnablePolymost();
+            if (g_survivalMode)
+                Survival_ResultsScreenUpdate();  // test runs: a screenshot, then quit
             videoNextPage();
         }
     } while (1);

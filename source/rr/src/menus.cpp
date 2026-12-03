@@ -45,11 +45,11 @@ droidinput_t droidinput;
 #define MENU_MARGIN_CENTER  160
 #define MENU_HEIGHT_CENTER  100
 
-#define REDNUKEM_SPLITSCREEN_VERSION "v0.10"
+#define REDNUKEM_SPLITSCREEN_VERSION "v0.12"
 // Raise by one for every published Windows build, also when only the files of an existing
 // release are replaced, and put the same number in the GitHub release title as "(build N)".
 // The update check offers a release of the same version when its build number is higher.
-#define REDNUKEM_SPLITSCREEN_BUILD 8
+#define REDNUKEM_SPLITSCREEN_BUILD 10
 
 int32_t g_skillSoundVoice = -1;
 
@@ -81,7 +81,18 @@ static int32_t g_redSplitPendingDukeMatchLevel = 30;
 static int32_t g_redSplitPendingDukeMatchTimeLimit = 10;
 static int32_t g_redSplitPendingDukeMatchFragLimit = 20;
 static int32_t g_redSplitPendingDukeMatchLives = 3;
+static int32_t g_survivalPendingPlayers = 0;  // index: 0 = 1 player
+static int32_t g_survivalPendingLevel = 30;
+static int32_t g_survivalPendingDifficulty = 1;
+// A Survival game ended (results screen or END GAME): Survival Options open again once the game
+// is back in its menus, START on the cursor, which a held button must not press at once.
+static int32_t g_survivalBackToSetup = 0;
+static int32_t g_survivalSetupGuardUntil = 0;
 static int32_t g_redSplitPauseMenuInputSuppressUntil = 0;
+// Player Input: the row the cursor moved to after a join or a disconnect, which a second press
+// of the same button must not change (until this time).
+static MenuEntry_t const *g_redSplitPlayerInputGuardRow = nullptr;
+static int32_t g_redSplitPlayerInputGuardUntil = 0;
 
 // The game clock starts again at 0 on every new level and loaded game, so a deadline further away
 // than its own length was set before that and has expired.
@@ -90,6 +101,8 @@ static int32_t RedSplit_MenuClockDeadlinePending(int32_t const deadline, int32_t
     int32_t const remaining = deadline - (int32_t)totalclock;
     return remaining > 0 && remaining <= length;
 }
+
+#define RED_SPLIT_PLAYER_INPUT_GUARD_TICS (TICRATE * 3 / 2)
 
 static void Menu_PopulateReplayLevelMenu(void);
 static void Menu_DrawReplayLevelDetails(vec2_t const origin);
@@ -217,14 +230,32 @@ static FORCE_INLINE void Menu_StopTextInput()
 #endif
 }
 
+// Options a Survival game sets (no map enemies, items that come back, no markers) that a
+// campaign game must not keep.
+void RedSplit_ResetCampaignOptions(void)
+{
+    ud.m_monsters_off = ud.monsters_off = 0;
+    ud.m_respawn_monsters = 0;
+    ud.m_respawn_items = 0;
+    ud.m_respawn_inventory = 0;
+    ud.m_noexits = 0;
+    ud.m_marker = 1;
+}
+
 static void Menu_EndGameToTitle(void)
 {
+    // END GAME in a Survival game: Survival over, back to Survival Options with the same players
+    // (Menu_OpenSurvivalSetupAfterGame); any other game goes back to the title with one player.
+    int32_t const survival = Survival_LevelEnded();
+    if (survival)
+        RedSplit_ResetCampaignOptions();
+
     g_player[myconnectindex].ps->gm = MODE_DEMO;
     if (ud.recstat == 1)
         G_CloseDemoWrite();
     artClearMapArt();
 
-    if (REALITY)
+    if (REALITY && !survival)
         RedSplit_SetPlayerCount(1);
 }
 
@@ -863,10 +894,13 @@ static MenuLink_t MEO_NEWGAMEMODE_DUKEMATCH = { MENU_DUKEMATCHSETUP, MA_Advance,
 static MenuEntry_t ME_NEWGAMEMODE_DUKEMATCH = MAKE_MENUENTRY( "Duke Match", &MF_Redfont, &MEF_CenterMenu, &MEO_NEWGAMEMODE_DUKEMATCH, Link );
 static MenuLink_t MEO_NEWGAMEMODE_COOP = { MENU_COOPPLAYERS, MA_Advance, };
 static MenuEntry_t ME_NEWGAMEMODE_COOP = MAKE_MENUENTRY( "Cooperative", &MF_Redfont, &MEF_CenterMenu, &MEO_NEWGAMEMODE_COOP, Link );
+static MenuLink_t MEO_NEWGAMEMODE_SURVIVAL = { MENU_SURVIVALSETUP, MA_Advance, };
+static MenuEntry_t ME_NEWGAMEMODE_SURVIVAL = MAKE_MENUENTRY( "Survival", &MF_Redfont, &MEF_CenterMenu, &MEO_NEWGAMEMODE_SURVIVAL, Link );
 static MenuEntry_t *MEL_NEWGAMEMODE[] = {
     &ME_NEWGAMEMODE_SINGLE,
     &ME_NEWGAMEMODE_COOP,
     &ME_NEWGAMEMODE_DUKEMATCH,
+    &ME_NEWGAMEMODE_SURVIVAL,
 };
 
 static MenuLink_t MEO_COOPPLAYERS = { MENU_SKILL, MA_Advance, };
@@ -889,8 +923,8 @@ static char const *MEOSN_DUKEMATCH_LIVES[] = { "1 Life", "3 Lives", "5 Lives", "
 static int32_t MEOSV_DUKEMATCH_LIVES[] = { 1, 3, 5, 10 };
 static char const *MEOSN_DUKEMATCH_BOTSKILL[] = { "Piece Of Cake", "Let's Rock", "Come Get Some", "Damn I'm Good" };
 static char const *MEOSN_DUKEMATCH_TYPE[] = { "Normal", "Time Limit", "Kill Count", "Survivor" };
-static char const *MEOSN_DUKEMATCH_LEVELS[] = { "Stadium", "Castle Dukenstein", "Piracy", "Shaft", "Noctis Labyrinthus" };
-static int32_t MEOSV_DUKEMATCH_LEVELS[] = { 27, 30, 31, 32, 33 };
+static char const *MEOSN_DUKEMATCH_LEVELS[] = { "Stadium", "Castle Dukenstein", "Piracy", "Shaft", "Noctis Labyrinthus", "Hollywood Holocaust", "Gun Crazy" };
+static int32_t MEOSV_DUKEMATCH_LEVELS[] = { 27, 30, 31, 32, 33, 0, 1 };
 static MenuOptionSet_t MEOS_DUKEMATCH_PLAYERS = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_PLAYERS, NULL, 0x2 );
 static MenuOption_t MEO_DUKEMATCH_PLAYERS = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_PLAYERS, &g_redSplitPendingDukeMatchHumanPlayers );
 static MenuEntry_t ME_DUKEMATCH_PLAYERS = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_DUKEMATCH_PLAYERS, Option );
@@ -916,6 +950,30 @@ static MenuOptionSet_t MEOS_DUKEMATCH_LEVEL = MAKE_MENUOPTIONSET( MEOSN_DUKEMATC
 static MenuOption_t MEO_DUKEMATCH_LEVEL = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_LEVEL, &g_redSplitPendingDukeMatchLevel );
 static MenuEntry_t ME_DUKEMATCH_LEVEL = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_DUKEMATCH_LEVEL, Option );
 static MenuEntry_t ME_DUKEMATCH_START = MAKE_MENUENTRY( "Start Match", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_NULL, Link );
+static MenuOptionSet_t MEOS_SURVIVAL_PLAYERS = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_PLAYERS, NULL, 0x2 );
+static MenuOption_t MEO_SURVIVAL_PLAYERS = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_SURVIVAL_PLAYERS, &g_survivalPendingPlayers );
+static MenuEntry_t ME_SURVIVAL_PLAYERS = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_SURVIVAL_PLAYERS, Option );
+static MenuOptionSet_t MEOS_SURVIVAL_LEVEL = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_LEVELS, MEOSV_DUKEMATCH_LEVELS, 0x2 );
+static MenuOption_t MEO_SURVIVAL_LEVEL = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_SURVIVAL_LEVEL, &g_survivalPendingLevel );
+static MenuEntry_t ME_SURVIVAL_LEVEL = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_SURVIVAL_LEVEL, Option );
+static MenuOptionSet_t MEOS_SURVIVAL_DIFFICULTY = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_BOTSKILL, NULL, 0x2 );
+static MenuOption_t MEO_SURVIVAL_DIFFICULTY = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_SURVIVAL_DIFFICULTY, &g_survivalPendingDifficulty );
+static MenuEntry_t ME_SURVIVAL_DIFFICULTY = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_SURVIVAL_DIFFICULTY, Option );
+// Off unless the players turn it on here: team mates' shots do not hurt each other. Not saved in
+// the config, and the co-op setting (ud.m_ffire) stays as it is.
+static char const *MEOSN_SURVIVAL_FRIENDLYFIRE[] = { "Friendly Fire Off", "Friendly Fire On" };
+static MenuOptionSet_t MEOS_SURVIVAL_FRIENDLYFIRE = MAKE_MENUOPTIONSET( MEOSN_SURVIVAL_FRIENDLYFIRE, NULL, 0x2 );
+static MenuOption_t MEO_SURVIVAL_FRIENDLYFIRE = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_SURVIVAL_FRIENDLYFIRE, &g_survivalFriendlyFire );
+static MenuEntry_t ME_SURVIVAL_FRIENDLYFIRE = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_SURVIVAL_FRIENDLYFIRE, Option );
+static MenuEntry_t ME_SURVIVAL_START = MAKE_MENUENTRY( "Start Survival", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_NULL, Link );
+static MenuEntry_t *MEL_SURVIVALSETUP[] = {
+    &ME_SURVIVAL_PLAYERS,
+    &ME_SURVIVAL_LEVEL,
+    &ME_SURVIVAL_DIFFICULTY,
+    &ME_SURVIVAL_FRIENDLYFIRE,
+    &ME_SURVIVAL_START,
+};
+
 static MenuEntry_t *MEL_DUKEMATCHSETUP[] = {
     &ME_DUKEMATCH_PLAYERS,
     &ME_DUKEMATCH_BOTS,
@@ -1363,6 +1421,18 @@ static MenuEntry_t *MEL_PLAYERINPUT[] = {
     &ME_PLAYERINPUT_DISCONNECT3,
     &ME_PLAYERINPUT_DISCONNECT4,
 };
+
+static MenuEntry_t *RedSplit_PlayerInputRow(int32_t const playerNum)
+{
+    static MenuEntry_t * const rows[] = { &ME_PLAYERINPUT_P1, &ME_PLAYERINPUT_P2, &ME_PLAYERINPUT_P3, &ME_PLAYERINPUT_P4 };
+    return rows[clamp<int32_t>(playerNum, 0, (int32_t)ARRAY_SIZE(rows) - 1)];
+}
+
+static int32_t RedSplit_IsPlayerInputDisconnectRow(MenuEntry_t const * const entry)
+{
+    return entry == &ME_PLAYERINPUT_DISCONNECT1 || entry == &ME_PLAYERINPUT_DISCONNECT2 || entry == &ME_PLAYERINPUT_DISCONNECT3
+           || entry == &ME_PLAYERINPUT_DISCONNECT4;
+}
 
 static int32_t RedSplit_PlayerInputEntryToPlayer(MenuEntry_t const * const entry)
 {
@@ -2154,6 +2224,7 @@ static MenuMenu_t M_MAIN_INGAME = MAKE_MENUMENU( NoTitle, &MMF_Top_MainInGame, M
 static MenuMenu_t M_NEWGAMEMODE = MAKE_MENUMENU( "Select Mode", &MMF_NewGameMode, MEL_NEWGAMEMODE );
 static MenuMenu_t M_COOPPLAYERS = MAKE_MENUMENU( "Cooperative Players", &MMF_Top_Episode, MEL_COOPPLAYERS );
 static MenuMenu_t M_DUKEMATCHSETUP = MAKE_MENUMENU( "Dukematch Options", &MMF_DukeMatchOptions, MEL_DUKEMATCHSETUP );
+static MenuMenu_t M_SURVIVALSETUP = MAKE_MENUMENU( "Survival Options", &MMF_DukeMatchOptions, MEL_SURVIVALSETUP );
 static MenuMenu_t M_EPISODE = MAKE_MENUMENU( "Select An Episode", &MMF_Top_Episode, MEL_EPISODE );
 static MenuMenu_t M_SKILL = MAKE_MENUMENU( "Select Skill", &MMF_Top_Skill, MEL_SKILL );
 static MenuMenu_t M_LEVELREPLAY = MAKE_MENUMENU( "Levels", &MMF_Top_LevelReplay, MEL_REPLAY_LEVEL );
@@ -2288,6 +2359,7 @@ static Menu_t Menus[] = {
     { &M_NEWGAMEMODE, MENU_NEWGAMEMODE, MENU_MAIN, MA_Return, Menu },
     { &M_COOPPLAYERS, MENU_COOPPLAYERS, MENU_NEWGAMEMODE, MA_Return, Menu },
     { &M_DUKEMATCHSETUP, MENU_DUKEMATCHSETUP, MENU_NEWGAMEMODE, MA_Return, Menu },
+    { &M_SURVIVALSETUP, MENU_SURVIVALSETUP, MENU_NEWGAMEMODE, MA_Return, Menu },
     { &M_EPISODE, MENU_EPISODE, MENU_NEWGAMEMODE, MA_Return, Menu },
     { &M_USERMAP, MENU_USERMAP, MENU_EPISODE, MA_Return, FileSelect },
     { &M_SKILL, MENU_SKILL, MENU_PREVIOUS, MA_Return, Menu },
@@ -3137,8 +3209,11 @@ static void Menu_Pre(MenuID_t cm)
 
     case MENU_MAIN_INGAME:
         MenuEntry_DisableOnCondition(&ME_MAIN_LOADGAME, (RRRA && ud.player_skill == 4) || (RR && !RRRA && ud.player_skill == 5));
-        MenuEntry_DisableOnCondition(&ME_MAIN_SAVEGAME, ud.recstat == 2 || (RRRA && ud.player_skill == 4) || (RR && !RRRA && ud.player_skill == 5));
-        MenuEntry_HideOnCondition(&ME_MAIN_LEVELS, !Menu_CanUseReplayLevels());
+        MenuEntry_DisableOnCondition(&ME_MAIN_SAVEGAME, ud.recstat == 2 || (RRRA && ud.player_skill == 4) || (RR && !RRRA && ud.player_skill == 5) || g_survivalMode);
+        // Greyed out (not hidden) in Survival and in a Duke Match: hiding the first entry of the
+        // pause list used to leave the cursor on nothing.
+        MenuEntry_HideOnCondition(&ME_MAIN_LEVELS, !Menu_CanUseReplayLevels() && !g_survivalMode && !g_redSplitDukeMatchMode);
+        MenuEntry_DisableOnCondition(&ME_MAIN_LEVELS, g_survivalMode || g_redSplitDukeMatchMode);
         MenuEntry_DisableOnCondition(&ME_MAIN_QUITTOTITLE, g_netServer || numplayers > 1);
         fallthrough__;
     case MENU_MAIN:
@@ -3160,6 +3235,9 @@ static void Menu_Pre(MenuID_t cm)
         break;
 
     case MENU_GAMESETUP:
+        // The co-op setting: a Survival game has its own (Survival Options), so the row is hidden
+        // while one runs (it read ON with Survival's friendly fire off).
+        MenuEntry_HideOnCondition(&ME_GAMESETUP_FRIENDLYFIRE, g_survivalMode);
 #ifdef REDNUKEM_DESKTOP_WIN32
         Menu_UpdateRednukemUpdateCheck();
         ME_GAMESETUP_INSTALLUPDATE.name = Menu_RednukemInstallUpdateLabel();
@@ -3573,6 +3651,11 @@ static void Menu_PreDraw(MenuID_t cm, MenuEntry_t *entry, const vec2_t origin)
 
     switch (cm)
     {
+    case MENU_SURVIVALSETUP:
+        // The rows show only their values: say how to change them.
+        mgametextcenter(origin.x, origin.y + ((148+16)<<16), "Left/Right: Change");
+        break;
+
     case MENU_MAIN_INGAME:
         if (DEER)
             break;
@@ -3885,7 +3968,9 @@ static void Menu_PreDraw(MenuID_t cm, MenuEntry_t *entry, const vec2_t origin)
 
     case MENU_QUITTOTITLE:
         videoFadeToBlack(1);
-        Menu_DrawVerifyPrompt(origin.x, origin.y, "End game and return to title screen?");
+        // (A Survival game goes back to its own menu, Survival Options.)
+        Menu_DrawVerifyPrompt(origin.x, origin.y, REALITY && g_survivalMode ? "End game and return to Survival options?"
+                                                                            : "End game and return to title screen?");
         break;
 
     case MENU_NETWAITMASTER:
@@ -5726,6 +5811,10 @@ static void Menu_InstallRednukemUpdate(void)
 
 static void Menu_StartGameWithoutSkill(void)
 {
+    // A new game from inside a Survival game: Survival ends first (its players are not joining it).
+    Survival_EndForMenu("a new game");
+    RedSplit_ResetCampaignOptions();
+
     ud.m_player_skill = M_SKILL.currentEntry+1;
 
     g_skillSoundVoice = S_PlaySound(RR ? 341 : (REALITY ? 0x33 : PISTOL_BODYHIT));
@@ -5792,6 +5881,9 @@ static inline int32_t RedSplit_MenuCurrentPlayerCount(void)
 static uint32_t s_redSplitGlobalMenuPadButtons[RN_SPLIT_INPUT_PAD5 - RN_SPLIT_INPUT_PAD1 + 1] = {};
 static int32_t s_redSplitLastMenuPad = -1;
 static int32_t s_redSplitLastMenuPadClock = 0;
+static int32_t s_redSplitLastMenuPadInGame = 0;  // that press was in the pause menu of a running game
+static int32_t s_redSplitLastMenuKbmClock = -1;  // the same for the keyboard and mouse
+static int32_t s_redSplitLastMenuKbmInGame = 0;
 
 static inline int32_t RedSplit_MenuInGame(void)
 {
@@ -5871,13 +5963,33 @@ static int32_t RedSplit_MenuSavedInputUsedByAnyActivePlayer(int32_t const inputS
     return 0;
 }
 
-static int32_t RedSplit_MenuKeyboardMouseActive(void)
+// A new key or mouse button press since the last call. (KB_KeyWaiting() is no use here: nothing
+// in the menus empties the key queue, so it stayed true after one Enter and every later pad press
+// counted as the keyboard.)
+static int32_t RedSplit_MenuKeyboardMousePressed(void)
 {
-    return MOUSE_GetButtons() != 0
-        || KB_KeyWaiting()
-        || KB_KeyPressed(sc_Enter)
-        || KB_KeyPressed(sc_kpad_Enter)
-        || KB_KeyPressed(sc_Space);
+    static uint8_t keysDown[MAXKEYBOARDSCAN];
+    static int32_t mouseButtons;
+    int32_t pressed = 0;
+
+    for (int32_t sc = 0; sc < MAXKEYBOARDSCAN; ++sc)
+    {
+        uint8_t const down = KB_KeyPressed(sc) != 0;
+        pressed |= down && !keysDown[sc];
+        keysDown[sc] = down;
+    }
+
+    int32_t const buttons = MOUSE_GetButtons();
+    pressed |= (buttons & ~mouseButtons) != 0;
+    mouseButtons = buttons;
+    return pressed;
+}
+
+// A press in the menus less than 4 s ago (a negative age means the game clock was reset since).
+static inline int32_t RedSplit_MenuPressRecent(int32_t const pressClock)
+{
+    int32_t const age = (int32_t)totalclock - pressClock;
+    return pressClock >= 0 && age >= 0 && age <= TICRATE * 4;
 }
 
 static void RedSplit_PollGlobalMenuPads(void)
@@ -5900,6 +6012,7 @@ static void RedSplit_PollGlobalMenuPads(void)
         {
             s_redSplitLastMenuPad = padIndex;
             s_redSplitLastMenuPadClock = (int32_t)totalclock;
+            s_redSplitLastMenuPadInGame = RedSplit_MenuInGame();
             CONTROL_LastSeenInput = LastSeenInput::Joystick;
             Menu_SuppressMouseHoverFromGamepad();
         }
@@ -5907,11 +6020,28 @@ static void RedSplit_PollGlobalMenuPads(void)
 
     for (int32_t padIndex = padCount; padIndex < (int32_t)ARRAY_SIZE(s_redSplitGlobalMenuPadButtons); ++padIndex)
         s_redSplitGlobalMenuPadButtons[padIndex] = 0;
+
+    if (RedSplit_MenuKeyboardMousePressed())
+    {
+        s_redSplitLastMenuKbmClock = (int32_t)totalclock;
+        s_redSplitLastMenuKbmInGame = RedSplit_MenuInGame();
+    }
+}
+
+// The keyboard or mouse was pressed in the menus after the last pad A/START (or with no recent one).
+// A key event that comes with the pad press itself (as a console may send for pad buttons) does not
+// count: the keyboard has to be pressed at least 1/10 s after the pad.
+static int32_t RedSplit_MenuKbmPressedLast(void)
+{
+    if (!RedSplit_MenuPressRecent(s_redSplitLastMenuKbmClock))
+        return 0;
+    return s_redSplitLastMenuPad < 0 || !RedSplit_MenuPressRecent(s_redSplitLastMenuPadClock)
+        || s_redSplitLastMenuKbmClock > s_redSplitLastMenuPadClock + TICRATE / 10;
 }
 
 static int32_t RedSplit_LastMenuPadInputSource(void)
 {
-    if (joyGetConnectedGamepadCount() == 0 || CONTROL_LastSeenInput != LastSeenInput::Joystick || RedSplit_MenuKeyboardMouseActive())
+    if (joyGetConnectedGamepadCount() == 0 || CONTROL_LastSeenInput != LastSeenInput::Joystick || RedSplit_MenuKbmPressedLast())
         return RN_SPLIT_INPUT_KBM;
 
     if (s_redSplitLastMenuPad < 0)
@@ -5926,13 +6056,68 @@ static int32_t RedSplit_LastMenuPadInputSource(void)
     return RedSplit_MenuInputSourceConnected(inputSource) ? inputSource : RN_SPLIT_INPUT_NONE;
 }
 
+static void RedSplit_SetSavedPlayerInput(int32_t const playerNum, int32_t const inputSource, int32_t const manual)
+{
+    g_redSplitSavedPlayerInput[playerNum] = g_redSplitPlayerInput[playerNum] = inputSource;
+    g_redSplitSavedPlayerInputManual[playerNum] = g_redSplitPlayerInputManual[playerNum] = inputSource != RN_SPLIT_INPUT_NONE && manual;
+}
+
+// The pad whose A or START started or loaded a game from the menus (not from the pause menu) becomes
+// player 1: with pad 1 kept as player 1, a player who started with pad 2 could not move. Player 1's
+// old input goes to the player in this game who had that pad (they swap), else to the first player
+// in it without a connected input, else it is dropped (a dropped pad can still join with START). Both
+// are saved as chosen inputs, so they stay after a restart. The other players keep their inputs.
+// Per-player settings (sensitivity, view centering, aim assist) stay with the player slot, not with
+// the pad. On PC, in a 1-player game, a keyboard start uses the same rule when player 1 has another
+// connected input (see RedSplit_AssignLastMenuPadForPlayerCount).
+static void RedSplit_MakeMenuInputPlayerOne(int32_t const newInput, int32_t const playerCount)
+{
+    int32_t const oldInput = g_redSplitSavedPlayerInput[0];
+
+    if (oldInput == newInput)
+        return;
+
+    int32_t target = -1;
+    for (int32_t playerNum = 1; playerNum < playerCount && target < 0; ++playerNum)
+        if (g_redSplitSavedPlayerInput[playerNum] == newInput)
+            target = playerNum;
+    for (int32_t playerNum = 1; playerNum < playerCount && target < 0 && RedSplit_MenuInputSourceConnected(oldInput); ++playerNum)
+        if (g_redSplitSavedPlayerInput[playerNum] == RN_SPLIT_INPUT_NONE || !RedSplit_MenuInputSourceConnected(g_redSplitSavedPlayerInput[playerNum]))
+            target = playerNum;
+
+    for (int32_t playerNum = 1; playerNum < MAXPLAYERS; ++playerNum)
+        if (g_redSplitSavedPlayerInput[playerNum] == newInput)
+            RedSplit_SetSavedPlayerInput(playerNum, RN_SPLIT_INPUT_NONE, 0);
+
+    RedSplit_SetSavedPlayerInput(0, newInput, 1);
+    if (target > 0)
+        RedSplit_SetSavedPlayerInput(target, oldInput, 1);
+
+    OSD_Printf("RedSplit: input %d started the game and is now player 1 (old input %d %s %d)\n", newInput, oldInput,
+               target > 0 ? "moved to player" : "dropped", target + 1);
+    CONFIG_WriteRedSplitPlayerInput();
+}
+
 static void RedSplit_AssignLastMenuPadForPlayerCount(int32_t const playerCount)
 {
     int32_t const inputSource = RedSplit_LastMenuPadInputSource();
+    int32_t const kbmStartedFromMenus = RedSplit_MenuPressRecent(s_redSplitLastMenuKbmClock) && !s_redSplitLastMenuKbmInGame;
+
+    // A press starts one game only: the clock restarts with every level, so an old press could look
+    // recent again at a DukeMatch map change or a quick load.
+    s_redSplitLastMenuPad = -1;
+    s_redSplitLastMenuKbmClock = -1;
+
     if (inputSource == RN_SPLIT_INPUT_NONE)
         return;
 
     int32_t const clampedPlayerCount = clamp<int32_t>(playerCount, 1, 4);
+
+    if (inputSource >= RN_SPLIT_INPUT_PAD1 && inputSource <= RN_SPLIT_INPUT_PAD4 && !s_redSplitLastMenuPadInGame)
+    {
+        RedSplit_MakeMenuInputPlayerOne(inputSource, clampedPlayerCount);
+        return;
+    }
 
     if (RedSplit_MenuSavedInputUsedByAnyActivePlayer(inputSource, clampedPlayerCount))
         return;
@@ -5949,7 +6134,20 @@ static void RedSplit_AssignLastMenuPadForPlayerCount(int32_t const playerCount)
     }
 
     if (targetPlayer < 0)
+    {
+#ifndef EDUKE32_UWP
+        // PC, 1 player whose input is another connected one, as after a pad start made that pad
+        // player 1: a keyboard start from the menus makes the keyboard player 1 again, instead of
+        // leaving the one who started with no player. With more players the keyboard user may only
+        // be setting up a game for pads, as before. (Not on a console, where the keyboard is no
+        // default input.)
+        if (inputSource == RN_SPLIT_INPUT_KBM && clampedPlayerCount == 1 && kbmStartedFromMenus)
+            RedSplit_MakeMenuInputPlayerOne(RN_SPLIT_INPUT_KBM, clampedPlayerCount);
+#else
+        (void)kbmStartedFromMenus;
+#endif
         return;
+    }
 
     for (int32_t playerNum = 0; playerNum < MAXPLAYERS; ++playerNum)
         if (playerNum != targetPlayer && g_redSplitSavedPlayerInput[playerNum] == inputSource)
@@ -6371,6 +6569,7 @@ void RedSplit_SetPlayerCount(int32_t const playerCount)
     RedSplit_ResetInputLatches();
     RedSplit_ResetInputQueues();
     DukeMatch_AfterHumanCountChange(clampedPlayerCount);
+    Survival_AfterHumanCountChange(oldPlayerCount, clampedPlayerCount, inGame);
 }
 
 static void RedSplit_TransferDisconnectedPlayerAccess(int32_t const playerNum)
@@ -6406,6 +6605,7 @@ void RedSplit_DisconnectPlayer(int32_t const playerNum)
 
     RedSplit_CloseExtraMenu();
     RedSplit_TransferDisconnectedPlayerAccess(playerNum);
+    Survival_BeforePlayerDisconnect(playerNum, lastPlayer);
 
     if (playerNum != lastPlayer && g_player[playerNum].ps != nullptr && g_player[lastPlayer].ps != nullptr)
     {
@@ -6594,7 +6794,16 @@ static void Menu_EntryLinkActivate(MenuEntry_t *entry)
             Menu_StartDukeMatchGame();
         break;
 
+    case MENU_SURVIVALSETUP:
+        if (entry == &ME_SURVIVAL_START && !RedSplit_MenuClockDeadlinePending(g_survivalSetupGuardUntil, TICRATE))
+            Survival_StartGame(g_survivalPendingPlayers + 1, Menu_ValidateDukeMatchLevel(g_survivalPendingLevel),
+                               g_survivalPendingDifficulty, 1);
+        break;
+
     case MENU_PLAYERINPUT:
+    {
+        int32_t const playersBefore = RedSplit_MenuCurrentPlayerCount();
+
         if (entry == &ME_PLAYERINPUT_JOIN2 && g_player[myconnectindex].ps != nullptr && (g_player[myconnectindex].ps->gm & MODE_GAME))
             RedSplit_SetPlayerCount(2);
         else if (entry == &ME_PLAYERINPUT_JOIN3 && g_player[myconnectindex].ps != nullptr && (g_player[myconnectindex].ps->gm & MODE_GAME))
@@ -6609,7 +6818,26 @@ static void Menu_EntryLinkActivate(MenuEntry_t *entry)
             RedSplit_DisconnectPlayer(2);
         else if (entry == &ME_PLAYERINPUT_DISCONNECT4)
             RedSplit_DisconnectPlayer(3);
+
+        // The row that was pressed is gone now. After a join the cursor goes to the new player's
+        // row, after a disconnect to the first row: pressing again must not join another player
+        // or disconnect one.
+        int32_t const playersAfter = RedSplit_MenuCurrentPlayerCount();
+        if (playersAfter != playersBefore)
+        {
+            MenuEntry_t const * const target = playersAfter > playersBefore ? RedSplit_PlayerInputRow(playersAfter - 1) : RedSplit_PlayerInputRow(0);
+            for (int32_t i = 0; i < M_PLAYERINPUT.numEntries; ++i)
+            {
+                if (M_PLAYERINPUT.entrylist[i] == target)
+                    M_PLAYERINPUT.currentEntry = i;
+            }
+
+            // A quick second press lands on that row: it does not change that player's input.
+            g_redSplitPlayerInputGuardRow = target;
+            g_redSplitPlayerInputGuardUntil = (int32_t)totalclock + RED_SPLIT_PLAYER_INPUT_GUARD_TICS;
+        }
         break;
+    }
 
     case MENU_EPISODE:
         if (entry != &ME_EPISODE_USERMAP)
@@ -6642,6 +6870,10 @@ static void Menu_EntryLinkActivate(MenuEntry_t *entry)
 
     case MENU_SKILL:
     {
+        // A new game from inside a Survival game: Survival ends first (its players are not joining it).
+        Survival_EndForMenu("a new game");
+        RedSplit_ResetCampaignOptions();
+
         int32_t skillsound = RR ? 341 : (REALITY ? 0x33 : PISTOL_BODYHIT);
 
         if (RR)
@@ -6905,6 +7137,11 @@ static int32_t Menu_EntryOptionModify(MenuEntry_t *entry, int32_t newOption)
     int32_t x;
     DukePlayer_t *ps = g_player[myconnectindex].ps;
 
+    // Pressing JOIN or DISCONNECT twice: the second press is ignored (see Menu_EntryLinkActivate).
+    if (entry == g_redSplitPlayerInputGuardRow
+        && RedSplit_MenuClockDeadlinePending(g_redSplitPlayerInputGuardUntil, RED_SPLIT_PLAYER_INPUT_GUARD_TICS))
+        return -1;
+
     if (entry == &ME_GAMESETUP_DEMOREC)
     {
         if ((ps->gm&MODE_GAME))
@@ -6915,7 +7152,12 @@ static int32_t Menu_EntryOptionModify(MenuEntry_t *entry, int32_t newOption)
         ud.config.LastUpdateCheck = 0;
 #endif
     else if (entry == &ME_GAMESETUP_FRIENDLYFIRE)
-        ud.ffire = newOption;
+    {
+        // The co-op setting. A Survival game keeps the one from Survival Options; this one
+        // applies again when Survival ends.
+        if (!g_survivalMode)
+            ud.ffire = newOption;
+    }
     else if (entry == &ME_PLAYER_AUTORUN)
         RedSplit_SetAutoRun(RedSplit_PlayerSetupPlayer(), newOption);
     else if (entry == &ME_GAMESETUP_WEAPSWITCH_PICKUP || entry == &ME_PLAYER_WEAPSWITCH_PICKUP)
@@ -7714,7 +7956,8 @@ static int32_t Menu_GetReplayLevelMapSecretTotal(int32_t const volumeIndex, int3
 static int32_t Menu_CanUseReplayLevels(void)
 {
     DukePlayer_t const * const ps = g_player[myconnectindex].ps;
-    return ps != nullptr && (ps->gm & MODE_GAME) && !G_HaveUserMap() && !g_netServer && !g_netClient;
+    return ps != nullptr && (ps->gm & MODE_GAME) && !G_HaveUserMap() && !g_netServer && !g_netClient && !g_survivalMode
+           && !g_redSplitDukeMatchMode;
 }
 
 static void Menu_UpdateCurrentReplayLevelProgress(void)
@@ -8127,6 +8370,12 @@ static void Menu_StartReplayLevel(void)
     if (g_replayLevelCount <= 0)
         return;
 
+    if (g_survivalMode)
+    {
+        Survival_EndForMenu("a level replay");
+        RedSplit_ResetCampaignOptions();
+    }
+
     int32_t const entryIndex = clamp<int32_t>(g_replayLevelSelectedIndex, 0, g_replayLevelCount - 1);
     if (Menu_IsReplayLevelCurrent(entryIndex))
         return;
@@ -8239,7 +8488,19 @@ static int32_t Menu_SyncEntryOptionCurrentOption(MenuEntry_t *entry, MenuOption_
         ? Menu_EntryOptionSource(entry, object->currentOption)
         : *((int32_t *)object->data);
 
-    int32_t const currentOption = Menu_FindOptionBinarySearch(object, source, 0, object->options->numOptions - 1);
+    int32_t currentOption = Menu_FindOptionBinarySearch(object, source, 0, object->options->numOptions - 1);
+    // An unsorted list (DukeMatch/Survival levels: the campaign maps come after Noctis) is looked through.
+    if (currentOption < 0 && object->options->optionValues != NULL)
+    {
+        for (int32_t i = 0; i < object->options->numOptions; ++i)
+        {
+            if (object->options->optionValues[i] == source)
+            {
+                currentOption = i;
+                break;
+            }
+        }
+    }
     if (currentOption >= 0)
         object->currentOption = currentOption;
 
@@ -8400,10 +8661,21 @@ static void Menu_Verify(int32_t input)
     case MENU_QUITTOTITLE:
         if (input)
         {
+            if (REALITY)
+            {
+                // The same as END GAME without the question: Survival ends and its options
+                // (no map enemies, items that come back) are dropped, back to Survival Options
+                // with the same players (any other game: the title, one player).
+                Menu_EndGameToTitle();
+                break;
+            }
+
             g_player[myconnectindex].ps->gm = MODE_DEMO;
             if (ud.recstat == 1)
                 G_CloseDemoWrite();
             artClearMapArt();
+            if (Survival_LevelEnded())  // End Game also ends Survival
+                RedSplit_ResetCampaignOptions();
         }
         break;
 
@@ -8850,20 +9122,41 @@ static void Menu_ReadSaveGameHeaders()
     // lexicographical sorting?
 }
 
+static void Menu_ResetUnsafePauseSelection(MenuMenu_t * const menu);
+
 static void Menu_CheckHiddenSelection(Menu_t* m)
 {
     auto const menu = (MenuMenu_t *)m->object;
+    if (menu->numEntries <= 0)
+        G_GameExit("Menu_CheckHiddenSelection: menu has no entries!");
+    if (menu->currentEntry < 0 || menu->currentEntry >= menu->numEntries)
+        menu->currentEntry = 0;
     auto const orig = menu->currentEntry;
+    int32_t moved = 0;
+
+    // When the selected entry gets hidden, the pause menu looks for the next entry down (from a
+    // hidden LEVELS that is NEW GAME, never QUIT); every other menu looks up, as it always did.
+    // It never stops on a DISCONNECT row: pressing again must not disconnect a player.
+    int32_t const step = m->menuID == MENU_MAIN_INGAME ? 1 : -1;
 
     while (!menu->entrylist[menu->currentEntry] ||
         (((MenuEntry_t*) menu->entrylist[menu->currentEntry])->flags & MEF_Hidden) ||
-        ((MenuEntry_t*) menu->entrylist[menu->currentEntry])->type == Spacer)
+        ((MenuEntry_t*) menu->entrylist[menu->currentEntry])->type == Spacer ||
+        (moved && RedSplit_IsPlayerInputDisconnectRow(menu->entrylist[menu->currentEntry])))
     {
-        if (--menu->currentEntry < 0)
-            menu->currentEntry = menu->numEntries;
+        menu->currentEntry += step;
+        if (menu->currentEntry >= menu->numEntries)
+            menu->currentEntry = 0;
+        else if (menu->currentEntry < 0)
+            menu->currentEntry = menu->numEntries - 1;
+        moved = 1;
         if (menu->currentEntry == orig)
             G_GameExit("Menu_CheckHiddenSelection: menu has no entries!");
     }
+
+    // A pause menu never opens on QUIT (or on a greyed out entry) because of a hidden entry.
+    if (moved && REALITY && m->menuID == MENU_MAIN_INGAME)
+        Menu_ResetUnsafePauseSelection(menu);
 }
 
 static int32_t Menu_IsUnsafeInitialPauseEntry(MenuEntry_t const * const entry)
@@ -8876,13 +9169,14 @@ static void Menu_ResetUnsafePauseSelection(MenuMenu_t * const menu)
     if (menu == nullptr || menu->currentEntry < 0 || menu->currentEntry >= menu->numEntries)
         return;
 
-    if (!Menu_IsUnsafeInitialPauseEntry(menu->entrylist[menu->currentEntry]))
+    MenuEntry_t const * const current = menu->entrylist[menu->currentEntry];
+    if (current != nullptr && !Menu_IsUnsafeInitialPauseEntry(current) && !(current->flags & (MEF_Hidden | MEF_Disabled)))
         return;
 
     for (int32_t i = 0; i < menu->numEntries; ++i)
     {
         MenuEntry_t * const entry = menu->entrylist[i];
-        if (entry == nullptr || (entry->flags & MEF_Hidden) || entry->type == Spacer || Menu_IsUnsafeInitialPauseEntry(entry))
+        if (entry == nullptr || (entry->flags & (MEF_Hidden | MEF_Disabled)) || entry->type == Spacer || Menu_IsUnsafeInitialPauseEntry(entry))
             continue;
 
         menu->currentEntry = i;
@@ -8895,6 +9189,12 @@ static void Menu_AboutToStartDisplaying(Menu_t * m)
 {
     switch (m->menuID)
     {
+    case MENU_SURVIVALSETUP:
+        // Opened from a running game (New Game in the pause menu): the players playing now.
+        if (REALITY && (g_player[myconnectindex].ps->gm & MODE_GAME))
+            g_survivalPendingPlayers = RedSplit_MenuCurrentPlayerCount() - 1;
+        break;
+
     case MENU_MAIN:
         if (DEER)
             Menu_DHLeaonardHeadReset();
@@ -8902,7 +9202,13 @@ static void Menu_AboutToStartDisplaying(Menu_t * m)
 
     case MENU_MAIN_INGAME:
         if (REALITY && m->type == Menu)
-            Menu_ResetUnsafePauseSelection((MenuMenu_t *)m->object);
+        {
+            Menu_Pre(MENU_MAIN_INGAME);
+            auto const menu = (MenuMenu_t *)m->object;
+            if (menu->currentEntry < 0 || menu->currentEntry >= menu->numEntries)
+                menu->currentEntry = 0;
+            Menu_ResetUnsafePauseSelection(menu);
+        }
 
         if (DEER)
         {
@@ -9128,6 +9434,44 @@ int Menu_Change(MenuID_t cm)
 
 
 
+
+// A Survival game ended (its results screen, or END GAME): Survival Options come back, set as
+// for that game, with the players it ended with.
+void Menu_SurvivalEnded(int32_t const level, int32_t const difficulty)
+{
+    if (!REALITY)
+        return;
+    g_survivalPendingPlayers = RedSplit_MenuCurrentPlayerCount() - 1;
+    g_survivalPendingLevel = level;
+    g_survivalPendingDifficulty = difficulty;
+    g_survivalBackToSetup = 1;
+}
+
+int32_t Menu_SurvivalSetupPending(void)
+{
+    return g_survivalBackToSetup;
+}
+
+// MAIN_LOOP_RESTART, once the game is back in its menus: Survival Options (Back: New Game, then
+// the main menu), the cursor on START.
+void Menu_OpenSurvivalSetupAfterGame(void)
+{
+    if (!g_survivalBackToSetup)
+        return;
+    g_survivalBackToSetup = 0;
+
+    for (int32_t i = 0; i < M_NEWGAMEMODE.numEntries; ++i)
+        if (M_NEWGAMEMODE.entrylist[i] == &ME_NEWGAMEMODE_SURVIVAL)
+            M_NEWGAMEMODE.currentEntry = i;
+    Menu_Change(MENU_SURVIVALSETUP);
+    for (int32_t i = 0; i < M_SURVIVALSETUP.numEntries; ++i)
+        if (M_SURVIVALSETUP.entrylist[i] == &ME_SURVIVAL_START)
+            M_SURVIVALSETUP.currentEntry = i;
+    g_survivalSetupGuardUntil = (int32_t)totalclock + TICRATE;
+
+    OSD_Printf("SV: Survival Options: %d player(s), level %d, difficulty %d\n", g_survivalPendingPlayers + 1,
+               g_survivalPendingLevel, g_survivalPendingDifficulty);
+}
 
 int G_CheckPlayerColor(int color)
 {
@@ -10863,6 +11207,15 @@ static MenuEntry_t *Menu_RunInput_Menu_MovementVerify(MenuMenu_t *menu)
     return Menu_AdjustForCurrentEntryAssignment(menu);
 }
 
+// The cursor skips hidden entries and spacers. In the pause menu it also skips greyed out entries
+// (LEVELS and SAVE in Survival, LEVELS in a Duke Match): they do nothing when pressed. NEW GAME
+// and OPTIONS are never greyed out, so there is always somewhere to stop.
+static int32_t Menu_MovementSkipsEntry(MenuMenu_t const * const menu, MenuEntry_t const * const entry)
+{
+    return !entry || (entry->flags & MEF_Hidden) || entry->type == Spacer
+           || (REALITY && menu == &M_MAIN_INGAME && (entry->flags & MEF_Disabled));
+}
+
 static MenuEntry_t *Menu_RunInput_Menu_Movement(MenuMenu_t *menu, MenuMovement_t direction)
 {
     if (menu->numEntries == 1)
@@ -10880,9 +11233,7 @@ static MenuEntry_t *Menu_RunInput_Menu_Movement(MenuMenu_t *menu, MenuMovement_t
                     if (menu->currentEntry < 0)
                         return Menu_RunInput_Menu_Movement(menu, MM_End);
                 }
-                while (!menu->entrylist[menu->currentEntry] ||
-                       (menu->entrylist[menu->currentEntry]->flags & MEF_Hidden) ||
-                       menu->entrylist[menu->currentEntry]->type == Spacer);
+                while (Menu_MovementSkipsEntry(menu, menu->entrylist[menu->currentEntry]));
             break;
 
         case MM_Home:
@@ -10895,9 +11246,7 @@ static MenuEntry_t *Menu_RunInput_Menu_Movement(MenuMenu_t *menu, MenuMovement_t
                     if (menu->currentEntry >= menu->numEntries)
                         return Menu_RunInput_Menu_Movement(menu, MM_Home);
                 }
-                while (!menu->entrylist[menu->currentEntry] ||
-                       (menu->entrylist[menu->currentEntry]->flags & MEF_Hidden) ||
-                       menu->entrylist[menu->currentEntry]->type == Spacer);
+                while (Menu_MovementSkipsEntry(menu, menu->entrylist[menu->currentEntry]));
             break;
 
         case MM_Swap:
@@ -10915,13 +11264,20 @@ static void Menu_RunInput_EntryLink_Activate(MenuEntry_t *entry)
 {
     auto *link = (MenuLink_t*)entry->entry;
 
+    // In Survival, QUIT GAME and END GAME ask first: one press must not throw away a run.
+    if (REALITY && g_survivalMode && g_currentMenu == MENU_MAIN_INGAME && entry == &ME_MAIN_QUITGAME)
+    {
+        Menu_AnimateChange(MENU_QUIT_INGAME, MA_Advance);
+        return;
+    }
+
     if (entry == &ME_MAIN_QUIT || entry == &ME_MAIN_QUITGAME)
     {
         G_GameQuit();
         return;
     }
 
-    if (REALITY && g_currentMenu == MENU_MAIN_INGAME && entry == &ME_MAIN_QUITTOTITLE)
+    if (REALITY && g_currentMenu == MENU_MAIN_INGAME && entry == &ME_MAIN_QUITTOTITLE && !g_survivalMode)
     {
         Menu_EndGameToTitle();
         Menu_AnimateChange(MENU_CLOSE, MA_None);
@@ -11046,6 +11402,12 @@ static int32_t Menu_RunInput_EntryOption_Movement(MenuEntry_t *entry, MenuOption
 
 static int32_t Menu_RunInput_EntryOption_Activate(MenuEntry_t *entry, MenuOption_t *object)
 {
+    // Survival, Player Input: A/Enter on a player's row does nothing, Left/Right change the input.
+    // A pad player who taps A a few more times after joining no longer hands the slot to
+    // another pad.
+    if (REALITY && g_survivalMode && RedSplit_PlayerInputEntryToPlayer(entry) >= 0)
+        return -1;
+
     Menu_SyncEntryOptionCurrentOption(entry, object);
 
     if (object->options->features & 2)
@@ -11393,23 +11755,8 @@ static void Menu_RunInput_FileSelect_Select(MenuFileSelect_t *object)
     }
 }
 
-static void Menu_RunInput(Menu_t *cm)
+static void Menu_RunInputFiltered(Menu_t *cm)
 {
-    if (REALITY)
-        RedSplit_PollGlobalMenuPads();
-
-    if (REALITY && g_redSplitPauseMenuInputSuppressUntil > 0)
-    {
-        if (RedSplit_MenuClockDeadlinePending(g_redSplitPauseMenuInputSuppressUntil, TICRATE))
-            goto process_input;
-
-        g_redSplitPauseMenuInputSuppressUntil = 0;
-        CONTROL_ClearUserInputFilter();
-        I_ClearAllInput();
-        return;
-    }
-
-process_input:
     int32_t const escapeTrigger = I_EscapeTrigger();
 
     if (REALITY && cm->menuID == MENU_MAIN && !(g_player[myconnectindex].ps->gm & MODE_GAME) && escapeTrigger)
@@ -12191,6 +12538,29 @@ process_input:
 
             break;
         }
+    }
+}
+
+// For a second after a player opens the pause menu, only that player's pad (or the keyboard)
+// works it. A key pressed in the frame that second ends still counts (it used to be dropped):
+// that frame is read with the filter still on, and what the others pressed meanwhile is cleared
+// after it.
+static void Menu_RunInput(Menu_t *cm)
+{
+    if (REALITY)
+        RedSplit_PollGlobalMenuPads();
+
+    int32_t const suppressUntil = g_redSplitPauseMenuInputSuppressUntil;
+    int32_t const suppressEnds = REALITY && suppressUntil > 0 && !RedSplit_MenuClockDeadlinePending(suppressUntil, TICRATE);
+
+    Menu_RunInputFiltered(cm);
+
+    // Unless that input closed the menu or a player opened it again.
+    if (suppressEnds && g_redSplitPauseMenuInputSuppressUntil == suppressUntil)
+    {
+        g_redSplitPauseMenuInputSuppressUntil = 0;
+        CONTROL_ClearUserInputFilter();
+        I_ClearAllInput();
     }
 }
 

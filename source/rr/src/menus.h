@@ -45,6 +45,7 @@ enum MenuIndex_t {
     MENU_NEWGAMEMODE    = 90,
     MENU_COOPPLAYERS    = 95,
     MENU_DUKEMATCHSETUP = 96,
+    MENU_SURVIVALSETUP  = 97,
     MENU_EPISODE        = 100,
     MENU_USERMAP        = 101,
     MENU_SKILL          = 110,
@@ -517,6 +518,10 @@ int32_t Menu_RunRednukemUpdaterMode(int argc, char const* const* argv);
 void M_DisplayMenus(void);
 void Menu_SuppressMouseHoverFromGamepad(void);
 void Menu_SuppressPauseMenuInputBriefly(int32_t inputSource);
+void RedSplit_ResetCampaignOptions(void);  // drop what a Survival game set (no map enemies, items back)
+void Menu_SurvivalEnded(int32_t level, int32_t difficulty);  // a Survival game ended: its menu comes back
+int32_t Menu_SurvivalSetupPending(void);   // ... (the title's startup logos are skipped)
+void Menu_OpenSurvivalSetupAfterGame(void);  // MAIN_LOOP_RESTART: Survival Options, set as for that game
 
 extern MenuFont_t MF_Redfont, MF_Bluefont, MF_Minifont;
 

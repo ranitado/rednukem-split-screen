@@ -1127,7 +1127,7 @@ void RT_DisplayTileWorld(float x, float y, float sx, float sy, int16_t picnum, i
         float const projectionFactor = 240.f / (240.f - 32.f);
         float const splitOriginX = (quarterView && aspectCorrection) ? viewX1 / projectionFactor : viewX1;
         float const splitOriginY = (quarterView && aspectCorrection) ? viewY1 / projectionFactor : viewY1;
-        int const scaleWeaponID = rt_redSplitWeaponGroupActive ? rt_redSplitWeaponGroupID : guniqhudid;
+        int const scaleWeaponID = RedSplit_WeaponTuningID(rt_redSplitWeaponGroupActive ? rt_redSplitWeaponGroupID : guniqhudid);
         int const wideScalePercent = ((unsigned)scaleWeaponID < MAX_WEAPONS && g_redSplitWeaponPerWeaponWideScalePercent[scaleWeaponID] > 0)
             ? g_redSplitWeaponPerWeaponWideScalePercent[scaleWeaponID]
             : g_redSplitWeaponWideScalePercent;
@@ -3526,10 +3526,27 @@ void RT_LoadBOSS2MDL(void)
     boss2_interp = 0;
 }
 
+// The Cycloid Emperor's sprite on this map, or -1. Looked up each time: the sprite seen last can
+// be gone (and its slot reused), or never seen yet.
+static int RT_FindBOSS2(void)
+{
+    static int const stats[] = { STAT_ACTOR, STAT_ZOMBIEACTOR };
+    for (int const stat : stats)
+        for (int i = headspritestat[stat]; i >= 0; i = nextspritestat[i])
+            if (sprite[i].picnum == BOSS2)
+                return i;
+    return -1;
+}
+
 void RT_AnimateBOSS2(void)
 {
     if (rt_boardnum != 27)
         return;
+
+    int const boss = RT_FindBOSS2();
+    if (boss < 0)
+        return;
+    rt_boss2_sprite = boss;
 
     boss2mdlstate = sprite[rt_boss2_sprite].pal;
     if (boss2mdlstate == 0)
@@ -3703,6 +3720,16 @@ void RT_BOSS2Draw(int x, int y, int z, int ang)
 #endif
 }
 
+// The view RT_DrawRooms last set up: world (x/4, y/4, z/64) to clip coordinates (16 floats).
+void RT_GetViewProjection(float *m)
+{
+#ifdef USE_OPENGL
+    Bmemcpy(m, rt_projmatrix, sizeof(rt_projmatrix));
+#else
+    Bmemset(m, 0, 16 * sizeof(float));
+#endif
+}
+
 void RT_DrawRooms(int x, int y, int z, fix16_t ang, fix16_t horiz, int16_t sectnum, int smoothRatio)
 {
 #ifdef USE_OPENGL
@@ -3801,7 +3828,19 @@ void RT_DrawRooms(int x, int y, int z, fix16_t ang, fix16_t horiz, int16_t sectn
     //    RT_DrawWall(i);
     //}
 
-    if (rt_boardnum == 27 && ud.monsters_off == 0)
+    if (rt_boardnum == 27 && g_survivalMode)
+    {
+        // Survival: the map's own Emperor is not there (no map enemies); the wave's one is drawn
+        // where it is now, in every view, while it exists.
+        int const boss = RT_FindBOSS2();
+        if (boss >= 0)
+        {
+            spritetype const *const pBoss = &sprite[boss];
+            vec3_t const &old = actor[boss].bpos;
+            RT_BOSS2Draw(old.x + mulscale16(pBoss->x - old.x, smoothRatio), old.y + mulscale16(pBoss->y - old.y, smoothRatio), 8192, pBoss->ang);
+        }
+    }
+    else if (rt_boardnum == 27 && ud.monsters_off == 0)
         RT_BOSS2Draw(rt_boss2_x, rt_boss2_y, 8192, rt_boss2_ang);
 
     RT_DrawMasks();
@@ -4419,7 +4458,7 @@ void RT_RotateSprite(float x, float y, float sx, float sy, int tilenum, int orie
         float const projectionFactor = 240.f / (240.f - 32.f);
         float const splitOriginX = (quarterView && screenCorrection) ? viewX1 / projectionFactor : viewX1;
         float const splitOriginY = (quarterView && screenCorrection) ? viewY1 / projectionFactor : viewY1;
-        int const scaleWeaponID = rt_redSplitWeaponGroupActive ? rt_redSplitWeaponGroupID : guniqhudid;
+        int const scaleWeaponID = RedSplit_WeaponTuningID(rt_redSplitWeaponGroupActive ? rt_redSplitWeaponGroupID : guniqhudid);
         int const wideScalePercent = ((unsigned)scaleWeaponID < MAX_WEAPONS && g_redSplitWeaponPerWeaponWideScalePercent[scaleWeaponID] > 0)
             ? g_redSplitWeaponPerWeaponWideScalePercent[scaleWeaponID]
             : g_redSplitWeaponWideScalePercent;
@@ -4730,7 +4769,7 @@ void RT_DrawTileFlash(int x, int y, int picnum, float sx, float sy, int orientat
             colortable[color][1].x, colortable[color][1].y, colortable[color][1].z);
     buildgl_setDisabled(GL_DEPTH_TEST);
     int const lastFlashWeaponID = rt_flashweaponid;
-    rt_flashweaponid = weaponID;
+    rt_flashweaponid = RedSplit_WeaponTuningID(weaponID);
     RT_DisplayTileWorld(x, y, sx, sy, picnum, orientation);
     rt_flashweaponid = lastFlashWeaponID;
     unsetfxcolor();
