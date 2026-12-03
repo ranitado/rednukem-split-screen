@@ -853,63 +853,82 @@ int32_t CONFIG_GetSavedRedSplitPlayerOption(int32_t const playerNum, int32_t con
     return s_redSplitSavedPlayerOption[playerNum][option];
 }
 
-// Gives players 1-4 their saved options: at startup, and from the menus before each game (so a
-// Disconnect swap or Duke Bots in the slots of players 2-4 last one game only). Colour, team and
-// Equip pickups with nothing saved are left as they are; the other options go back to their defaults.
+// Gives one player their saved options: players 1-4 at startup and before each new game from the
+// menus, and a player joining a game in progress (so a Disconnect swap, a Duke Match slot move or Duke
+// Bots in the slots of players 2-4 last one game only). Player 1's colour, team and Equip pickups with
+// nothing saved are left as they are; players 2-4 get their defaults (Auto colour, their default team,
+// player 1's Equip pickups, no name), and every other option goes back to its default.
+void CONFIG_ApplyRedSplitPlayerOptionsFor(int32_t const playerNum)
+{
+    if (!REALITY || !s_redSplitPlayerOptionsReady || (unsigned)playerNum >= RN_SAVED_OPTION_PLAYERS)
+        return;
+
+    int32_t const *const saved = s_redSplitSavedPlayerOption[playerNum];
+    playerdata_t *const pd = &g_player[playerNum];
+    DukePlayer_t *const ps = pd->ps;
+
+    if (saved[RN_PLAYER_OPTION_COLOR] >= 0)
+    {
+        pd->pcolor = saved[RN_PLAYER_OPTION_COLOR];
+        if (playerNum == 0)
+            ud.color = pd->pcolor;
+    }
+    else if (playerNum > 0)
+        pd->pcolor = 0;
+
+    if (saved[RN_PLAYER_OPTION_TEAM] >= 0)
+    {
+        pd->pteam = saved[RN_PLAYER_OPTION_TEAM];
+        if (playerNum == 0)
+            ud.team = pd->pteam;
+    }
+    else if (playerNum > 0)
+        pd->pteam = playerNum & 1;
+
+    int32_t const equipPickups = saved[RN_PLAYER_OPTION_EQUIP_PICKUPS];
+    if (equipPickups >= 0)
+    {
+        // Like Player Setup: only "If new" changes, and By rating (4) only goes when it does.
+        if (playerNum == 0 && (ud.weaponswitch & 1) != equipPickups)
+            ud.weaponswitch = (ud.weaponswitch & ~(1 | 4)) | equipPickups;
+        if (ps != nullptr && (ps->weaponswitch & 1) != equipPickups)
+            ps->weaponswitch = (ps->weaponswitch & ~(1 | 4)) | equipPickups;
+        if (playerNum > 0)
+            g_redSplitWeaponSwitchSet[playerNum] = 1;
+    }
+    else if (playerNum > 0)
+    {
+        // What a game gives them (P_SetupMiscInputSettings): player 1's setting.
+        g_redSplitWeaponSwitchSet[playerNum] = 0;
+        if (ps != nullptr)
+            ps->weaponswitch = g_player[0].ps != nullptr ? g_player[0].ps->weaponswitch : ud.weaponswitch;
+    }
+
+    // Player 1 always plays with the game's own setting (P_SetupMiscInputSettings, which only runs
+    // once a game starts). Before that, at the title, Player Setup shows and keeps player 1's value
+    // from here: left at 0 it showed Never and turned ud.weaponswitch to Never on the way out.
+    if (playerNum == 0 && ps != nullptr)
+        ps->weaponswitch = ud.weaponswitch;
+
+    g_redSplitAutoRun[playerNum] = saved[RN_PLAYER_OPTION_AUTO_RUN];
+    g_redSplitLookSensitivityX[playerNum] = saved[RN_PLAYER_OPTION_LOOK_SENS_X];
+    g_redSplitLookSensitivityY[playerNum] = saved[RN_PLAYER_OPTION_LOOK_SENS_Y];
+    g_redSplitInvertAim[playerNum] = saved[RN_PLAYER_OPTION_INVERT_AIM];
+    g_redSplitViewCentering[playerNum] = saved[RN_PLAYER_OPTION_VIEW_CENTERING];
+
+    // Players 2-4: the saved name, else none (shown as Player N), so a Duke Bot's or a demo's
+    // name never stays on a player.
+    if (playerNum > 0)
+        Bstrncpyz(pd->user_name, s_redSplitSavedPlayerName[playerNum], sizeof(pd->user_name));
+}
+
 void CONFIG_ApplyRedSplitPlayerOptions(void)
 {
     if (!REALITY || !s_redSplitPlayerOptionsReady)
         return;
 
     for (int32_t playerNum = 0; playerNum < RN_SAVED_OPTION_PLAYERS; ++playerNum)
-    {
-        int32_t const *const saved = s_redSplitSavedPlayerOption[playerNum];
-        playerdata_t *const pd = &g_player[playerNum];
-        DukePlayer_t *const ps = pd->ps;
-
-        if (saved[RN_PLAYER_OPTION_COLOR] >= 0)
-        {
-            pd->pcolor = saved[RN_PLAYER_OPTION_COLOR];
-            if (playerNum == 0)
-                ud.color = pd->pcolor;
-        }
-
-        if (saved[RN_PLAYER_OPTION_TEAM] >= 0)
-        {
-            pd->pteam = saved[RN_PLAYER_OPTION_TEAM];
-            if (playerNum == 0)
-                ud.team = pd->pteam;
-        }
-
-        int32_t const equipPickups = saved[RN_PLAYER_OPTION_EQUIP_PICKUPS];
-        if (equipPickups >= 0)
-        {
-            // Like Player Setup: only "If new" changes, and By rating (4) only goes when it does.
-            if (playerNum == 0 && (ud.weaponswitch & 1) != equipPickups)
-                ud.weaponswitch = (ud.weaponswitch & ~(1 | 4)) | equipPickups;
-            if (ps != nullptr && (ps->weaponswitch & 1) != equipPickups)
-                ps->weaponswitch = (ps->weaponswitch & ~(1 | 4)) | equipPickups;
-            if (playerNum > 0)
-                g_redSplitWeaponSwitchSet[playerNum] = 1;
-        }
-
-        // Player 1 always plays with the game's own setting (P_SetupMiscInputSettings, which only runs
-        // once a game starts). Before that, at the title, Player Setup shows and keeps player 1's value
-        // from here: left at 0 it showed Never and turned ud.weaponswitch to Never on the way out.
-        if (playerNum == 0 && ps != nullptr)
-            ps->weaponswitch = ud.weaponswitch;
-
-        g_redSplitAutoRun[playerNum] = saved[RN_PLAYER_OPTION_AUTO_RUN];
-        g_redSplitLookSensitivityX[playerNum] = saved[RN_PLAYER_OPTION_LOOK_SENS_X];
-        g_redSplitLookSensitivityY[playerNum] = saved[RN_PLAYER_OPTION_LOOK_SENS_Y];
-        g_redSplitInvertAim[playerNum] = saved[RN_PLAYER_OPTION_INVERT_AIM];
-        g_redSplitViewCentering[playerNum] = saved[RN_PLAYER_OPTION_VIEW_CENTERING];
-
-        // Players 2-4: the saved name, else none (shown as Player N), so a Duke Bot's or a demo's
-        // name never stays on a player.
-        if (playerNum > 0)
-            Bstrncpyz(pd->user_name, s_redSplitSavedPlayerName[playerNum], sizeof(pd->user_name));
-    }
+        CONFIG_ApplyRedSplitPlayerOptionsFor(playerNum);
 
     if (s_redSplitSavedKeyboardAutoRun >= 0)
         ud.auto_run = s_redSplitSavedKeyboardAutoRun;

@@ -54,6 +54,7 @@ enum
 void CONFIG_WriteRedSplitPlayerOptions(int32_t playerNum, uint32_t optionBits);
 void CONFIG_WriteKeyboardAutoRun(void);
 void CONFIG_ApplyRedSplitPlayerOptions(void);
+void CONFIG_ApplyRedSplitPlayerOptionsFor(int32_t playerNum);
 int32_t CONFIG_GetSavedRedSplitPlayerOption(int32_t playerNum, int32_t option);
 void CONFIG_SetupMouse( void );
 void CONFIG_SetupJoystick( void );

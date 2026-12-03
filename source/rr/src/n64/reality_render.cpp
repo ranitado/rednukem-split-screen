@@ -102,7 +102,7 @@ static constexpr float REDSPLIT_TALL_TRIPBOMB_HALF_WIDTH = 131.f;
 
 enum { REDSPLIT_TALL_PIECE_NONE, REDSPLIT_TALL_PIECE_MOVE, REDSPLIT_TALL_PIECE_TRIPBOMB };
 
-static int RT_RedSplitTallWeaponPiece(int const tilenum, float const x, float * const left, float * const right)
+static int RT_RedSplitTallWeaponPiece(int const tilenum, int const pinFlags, float const x, float * const left, float * const right)
 {
     int weapon;
     bool mirror = false;
@@ -117,7 +117,9 @@ static int RT_RedSplitTallWeaponPiece(int const tilenum, float const x, float * 
         *left = -113.f, *right = 31.f;
         return REDSPLIT_TALL_PIECE_MOVE;
     }
-    else if ((guniqhudid > 0 && guniqhudid < 200) || (guniqhudid == 0 && (tilenum == KNEE || tilenum == KNEE + 1)))
+    // The Mighty Foot's boot. The stomp's knee (the same picture, mirrored) is drawn before hudweap.cur
+    // is set for its view, so it may hold another view's weapon: the knee stays where single player has it.
+    else if ((guniqhudid > 0 && guniqhudid < 200) || (guniqhudid == 0 && (tilenum == KNEE || tilenum == KNEE + 1) && !(pinFlags & 4)))
     {
         weapon = RedSplit_WeaponTuningID(hudweap.cur);
         mirror = weapon == CHAINGUN_WEAPON && guniqhudid == (CHAINGUN_WEAPON << 1);
@@ -243,7 +245,7 @@ static void RT_RedSplitTallRect(float x, float y, float sizx, float sizy, int co
     else if (!fillHeight)
     {
         float left, right;
-        switch (RT_RedSplitTallWeaponPiece(tilenum, x, &left, &right))
+        switch (RT_RedSplitTallWeaponPiece(tilenum, pinFlags, x, &left, &right))
         {
         case REDSPLIT_TALL_PIECE_MOVE:
             x += RT_RedSplitTallPieceShift(half, -margin, left, right);
