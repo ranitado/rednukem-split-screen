@@ -2,7 +2,7 @@
 
 Rednukem Split-Screen is a source fork of Rednukem/NBlood adding experimental local split-screen support for Duke Nukem 64, on PC and on Xbox Series X|S (Developer Mode).
 
-Current release: `v0.10`
+Current release: `v0.12`
 
 ## Features
 
@@ -10,6 +10,11 @@ Current release: `v0.10`
 * Experimental 2, 3, and 4 player split-screen rendering.
 * Gamepad player assignment and basic join/disconnect support.
 * Per-player simplified in-game setup menus for extra players.
+* Duke Match for 1 to 4 players with up to 10 Duke Bots, and Time Limit, Kill Count and Survivor matches.
+* Experimental Survival mode: 1 to 4 players fight 10 waves of enemies on a Duke Match map, with shared lives.
+* Duke Match and Survival maps include cut-down versions of Hollywood Holocaust and Gun Crazy.
+* Optional side-by-side split for 2 players (Display Setup, 2P Split).
+* Each player's settings (name, color, auto run, sensitivity, ...) are remembered by player number.
 * Split-screen HUD, weapon positioning, and audio/input work in progress.
 * Optional level music, taken from your own Duke Nukem 3D data (see [Music](#music-optional)).
 * Runs on Xbox Series X|S in Developer Mode, with up to 4 controllers (tested on Xbox Series S).
@@ -27,7 +32,7 @@ The mod needs your own Duke Nukem 64 ROM (a dump of the Nintendo 64 cartridge). 
 
 ## Installing on Windows
 
-1. Extract `rednukem-split-screen-v0.10-windows-x64.zip` to a new folder.
+1. Extract `rednukem-split-screen-v0.12-windows-x64.zip` to a new folder.
 2. Copy your ROM into that folder.
 3. Run `rednukem-split-screen.exe`.
 
@@ -36,8 +41,8 @@ The mod needs your own Duke Nukem 64 ROM (a dump of the Nintendo 64 cartridge). 
 You need an Xbox in Developer Mode and a PC on the same network. The same steps are in
 `INSTALL-XBOX.txt` inside the Xbox ZIP.
 
-1. Download `rednukem-split-screen-v0.10-xbox.zip` and extract it on the PC. It has the game
-   (`rednukem-split-screen-v0.10.msix`), a runtime the game needs (`Microsoft.VCLibs.x64.14.00.appx`)
+1. Download `rednukem-split-screen-v0.12-xbox.zip` and extract it on the PC. It has the game
+   (`rednukem-split-screen-v0.12.msix`), a runtime the game needs (`Microsoft.VCLibs.x64.14.00.appx`)
    and these steps (`INSTALL-XBOX.txt`).
 2. On the Xbox, open **Dev Home** → **Remote Access Settings** and tick **Enable Xbox Device
    Portal**. Dev Home shows its address, for example `https://192.168.1.20:11443`.
