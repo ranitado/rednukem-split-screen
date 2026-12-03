@@ -750,6 +750,266 @@ void CONFIG_SetGameControllerDefaultsClear()
     }
 }
 
+// Split-screen options saved by player number (players 1-4), independent of the pad and of the player
+// count: what player 2 chose is player 2's default next time, whoever holds which pad. Each key is
+// written only when that player changes that option, right away (the Xbox app may never get to the
+// exit save), so the in-memory swaps (a Disconnect moving the last player into the freed slot, a pad
+// becoming player 1) are never saved. A missing key keeps today's default.
+// Player 1's colour, team and Equip pickups are also the game's own settings (ud.color, ud.team,
+// ud.weaponswitch, written to settings.cfg only at the exit save); a key here wins over them.
+// Player 1's name stays the game's own [Comm Setup] PlayerName, now also written right away.
+// The keyboard/mouse player's auto run is the game's own ud.auto_run, saved as KeyboardAutoRun.
+static char const * const s_redSplitPlayerOptionKeys[RN_PLAYER_OPTION_NAME] =
+{
+    "PlayerColor", "PlayerTeam", "PlayerEquipPickups", "PlayerAutoRun",
+    "PlayerLookSensX", "PlayerLookSensY", "PlayerInvertAim", "PlayerViewCentering",
+};
+// The value with no key. -1: leave the value the game has alone.
+static int32_t const s_redSplitPlayerOptionDefaults[RN_PLAYER_OPTION_NAME] = { -1, -1, -1, 0, 5, 3, 0, 0 };
+static int32_t s_redSplitSavedPlayerOption[RN_SAVED_OPTION_PLAYERS][RN_PLAYER_OPTION_NAME];
+static char    s_redSplitSavedPlayerName[RN_SAVED_OPTION_PLAYERS][MAXPLAYERNAME];  // players 2-4; empty: none
+static int32_t s_redSplitSavedKeyboardAutoRun = -1;
+static int32_t s_redSplitPlayerOptionsReady = 0;
+
+static int32_t CONFIG_ValidRedSplitPlayerOption(int32_t const option, int32_t const value)
+{
+    switch (option)
+    {
+    case RN_PLAYER_OPTION_COLOR:
+    {
+        // The colours Player Setup and the in-game player menu offer.
+        static int32_t const colors[] = { 0, 9, 10, 11, 12, 13, 14, 15, 16, 21, 23 };
+        for (int32_t const color : colors)
+            if (value == color)
+                return 1;
+        return 0;
+    }
+    case RN_PLAYER_OPTION_TEAM:
+    case RN_PLAYER_OPTION_VIEW_CENTERING:
+        return value >= 0 && value <= 3;
+    case RN_PLAYER_OPTION_LOOK_SENS_X:
+    case RN_PLAYER_OPTION_LOOK_SENS_Y:
+        return value >= 1 && value <= 10;
+    default:
+        return value == 0 || value == 1;
+    }
+}
+
+static void CONFIG_ResetRedSplitPlayerOptions(void)
+{
+    for (int32_t playerNum = 0; playerNum < RN_SAVED_OPTION_PLAYERS; ++playerNum)
+    {
+        for (int32_t option = 0; option < RN_PLAYER_OPTION_NAME; ++option)
+            s_redSplitSavedPlayerOption[playerNum][option] = s_redSplitPlayerOptionDefaults[option];
+        s_redSplitSavedPlayerName[playerNum][0] = '\0';
+    }
+
+    s_redSplitSavedKeyboardAutoRun = -1;
+    s_redSplitPlayerOptionsReady = 1;
+}
+
+static void CONFIG_ReadRedSplitPlayerOptions(void)
+{
+    char key[32];
+
+    for (int32_t playerNum = 0; playerNum < RN_SAVED_OPTION_PLAYERS; ++playerNum)
+    {
+        for (int32_t option = 0; option < RN_PLAYER_OPTION_NAME; ++option)
+        {
+            int32_t value;
+            Bsprintf(key, "%s%d", s_redSplitPlayerOptionKeys[option], playerNum + 1);
+            if (!SCRIPT_GetNumber(ud.config.scripthandle, "Split Screen", key, &value) && CONFIG_ValidRedSplitPlayerOption(option, value))
+                s_redSplitSavedPlayerOption[playerNum][option] = value;
+        }
+
+        if (playerNum == 0)
+            continue;
+
+        char name[1024] = {};
+        Bsprintf(key, "PlayerName%d", playerNum + 1);
+        if (SCRIPT_GetString(ud.config.scripthandle, "Split Screen", key, name) || name[0] == '\0')
+            continue;
+
+        // The same limit as player 1's name: 10 characters without the colour codes.
+        char stripped[MAXPLAYERNAME * 2];
+        name[MAXPLAYERNAME - 1] = '\0';
+        while (Bstrlen(OSD_StripColors(stripped, name)) > 10)
+            name[Bstrlen(name) - 1] = '\0';
+
+        Bstrncpyz(s_redSplitSavedPlayerName[playerNum], name, sizeof(s_redSplitSavedPlayerName[playerNum]));
+    }
+
+    int32_t value;
+    if (!SCRIPT_GetNumber(ud.config.scripthandle, "Split Screen", "KeyboardAutoRun", &value))
+        s_redSplitSavedKeyboardAutoRun = value != 0;
+}
+
+// Only what the config holds for this player; -1 when nothing is saved for the option.
+int32_t CONFIG_GetSavedRedSplitPlayerOption(int32_t const playerNum, int32_t const option)
+{
+    if (!s_redSplitPlayerOptionsReady || (unsigned)playerNum >= RN_SAVED_OPTION_PLAYERS || (unsigned)option >= RN_PLAYER_OPTION_NAME)
+        return -1;
+
+    return s_redSplitSavedPlayerOption[playerNum][option];
+}
+
+// Gives players 1-4 their saved options: at startup, and from the menus before each game (so a
+// Disconnect swap or Duke Bots in the slots of players 2-4 last one game only). Colour, team and
+// Equip pickups with nothing saved are left as they are; the other options go back to their defaults.
+void CONFIG_ApplyRedSplitPlayerOptions(void)
+{
+    if (!REALITY || !s_redSplitPlayerOptionsReady)
+        return;
+
+    for (int32_t playerNum = 0; playerNum < RN_SAVED_OPTION_PLAYERS; ++playerNum)
+    {
+        int32_t const *const saved = s_redSplitSavedPlayerOption[playerNum];
+        playerdata_t *const pd = &g_player[playerNum];
+        DukePlayer_t *const ps = pd->ps;
+
+        if (saved[RN_PLAYER_OPTION_COLOR] >= 0)
+        {
+            pd->pcolor = saved[RN_PLAYER_OPTION_COLOR];
+            if (playerNum == 0)
+                ud.color = pd->pcolor;
+        }
+
+        if (saved[RN_PLAYER_OPTION_TEAM] >= 0)
+        {
+            pd->pteam = saved[RN_PLAYER_OPTION_TEAM];
+            if (playerNum == 0)
+                ud.team = pd->pteam;
+        }
+
+        int32_t const equipPickups = saved[RN_PLAYER_OPTION_EQUIP_PICKUPS];
+        if (equipPickups >= 0)
+        {
+            // Like Player Setup: only "If new" changes, and By rating (4) only goes when it does.
+            if (playerNum == 0 && (ud.weaponswitch & 1) != equipPickups)
+                ud.weaponswitch = (ud.weaponswitch & ~(1 | 4)) | equipPickups;
+            if (ps != nullptr && (ps->weaponswitch & 1) != equipPickups)
+                ps->weaponswitch = (ps->weaponswitch & ~(1 | 4)) | equipPickups;
+            if (playerNum > 0)
+                g_redSplitWeaponSwitchSet[playerNum] = 1;
+        }
+
+        // Player 1 always plays with the game's own setting (P_SetupMiscInputSettings, which only runs
+        // once a game starts). Before that, at the title, Player Setup shows and keeps player 1's value
+        // from here: left at 0 it showed Never and turned ud.weaponswitch to Never on the way out.
+        if (playerNum == 0 && ps != nullptr)
+            ps->weaponswitch = ud.weaponswitch;
+
+        g_redSplitAutoRun[playerNum] = saved[RN_PLAYER_OPTION_AUTO_RUN];
+        g_redSplitLookSensitivityX[playerNum] = saved[RN_PLAYER_OPTION_LOOK_SENS_X];
+        g_redSplitLookSensitivityY[playerNum] = saved[RN_PLAYER_OPTION_LOOK_SENS_Y];
+        g_redSplitInvertAim[playerNum] = saved[RN_PLAYER_OPTION_INVERT_AIM];
+        g_redSplitViewCentering[playerNum] = saved[RN_PLAYER_OPTION_VIEW_CENTERING];
+
+        // Players 2-4: the saved name, else none (shown as Player N), so a Duke Bot's or a demo's
+        // name never stays on a player.
+        if (playerNum > 0)
+            Bstrncpyz(pd->user_name, s_redSplitSavedPlayerName[playerNum], sizeof(pd->user_name));
+    }
+
+    if (s_redSplitSavedKeyboardAutoRun >= 0)
+        ud.auto_run = s_redSplitSavedKeyboardAutoRun;
+}
+
+static int32_t CONFIG_BeginRedSplitOptionWrite(void)
+{
+    if (!ud.config.setupread)
+        return 0;
+
+    if (ud.config.scripthandle < 0)
+        ud.config.scripthandle = SCRIPT_Init(g_setupFileName);
+
+    return 1;
+}
+
+static void CONFIG_PutKeyboardAutoRun(int32_t const write)
+{
+    s_redSplitSavedKeyboardAutoRun = ud.auto_run != 0;
+    if (write)
+        SCRIPT_PutNumber(ud.config.scripthandle, "Split Screen", "KeyboardAutoRun", s_redSplitSavedKeyboardAutoRun, FALSE, FALSE);
+}
+
+// Writes the options in optionBits (RN_PLAYER_OPTION_BIT) of one player, with the values that player
+// has now. Call it only when the player changed them, never after a swap.
+void CONFIG_WriteRedSplitPlayerOptions(int32_t const playerNum, uint32_t const optionBits)
+{
+    if (!REALITY || !s_redSplitPlayerOptionsReady || (unsigned)playerNum >= RN_SAVED_OPTION_PLAYERS || optionBits == 0)
+        return;
+
+    int32_t const write = CONFIG_BeginRedSplitOptionWrite();
+    playerdata_t const *const pd = &g_player[playerNum];
+    char key[32];
+
+    for (int32_t option = 0; option < RN_PLAYER_OPTION_COUNT; ++option)
+    {
+        if (!(optionBits & RN_PLAYER_OPTION_BIT(option)))
+            continue;
+
+        if (option == RN_PLAYER_OPTION_NAME)
+        {
+            if (playerNum == 0)
+            {
+                if (write)
+                    SCRIPT_PutString(ud.config.scripthandle, "Comm Setup", "PlayerName", pd->user_name);
+                continue;
+            }
+
+            Bstrncpyz(s_redSplitSavedPlayerName[playerNum], pd->user_name, sizeof(s_redSplitSavedPlayerName[playerNum]));
+            Bsprintf(key, "PlayerName%d", playerNum + 1);
+            if (write)
+                SCRIPT_PutString(ud.config.scripthandle, "Split Screen", key, pd->user_name);
+            continue;
+        }
+
+        // The keyboard/mouse player's auto run is the game's own setting (RedSplit_SetAutoRun).
+        if (option == RN_PLAYER_OPTION_AUTO_RUN && g_redSplitPlayerInput[playerNum] == RN_SPLIT_INPUT_KBM)
+        {
+            CONFIG_PutKeyboardAutoRun(write);
+            continue;
+        }
+
+        int32_t value = -1;
+        switch (option)
+        {
+        case RN_PLAYER_OPTION_COLOR:          value = pd->pcolor; break;
+        case RN_PLAYER_OPTION_TEAM:           value = pd->pteam; break;
+        case RN_PLAYER_OPTION_EQUIP_PICKUPS:  value = pd->ps != nullptr ? (pd->ps->weaponswitch & 1) : -1; break;
+        case RN_PLAYER_OPTION_AUTO_RUN:       value = g_redSplitAutoRun[playerNum] != 0; break;
+        case RN_PLAYER_OPTION_LOOK_SENS_X:    value = g_redSplitLookSensitivityX[playerNum]; break;
+        case RN_PLAYER_OPTION_LOOK_SENS_Y:    value = g_redSplitLookSensitivityY[playerNum]; break;
+        case RN_PLAYER_OPTION_INVERT_AIM:     value = g_redSplitInvertAim[playerNum] != 0; break;
+        case RN_PLAYER_OPTION_VIEW_CENTERING: value = g_redSplitViewCentering[playerNum]; break;
+        }
+
+        if (!CONFIG_ValidRedSplitPlayerOption(option, value))
+            continue;
+
+        s_redSplitSavedPlayerOption[playerNum][option] = value;
+        Bsprintf(key, "%s%d", s_redSplitPlayerOptionKeys[option], playerNum + 1);
+        if (write)
+            SCRIPT_PutNumber(ud.config.scripthandle, "Split Screen", key, value, FALSE, FALSE);
+    }
+
+    if (write)
+        SCRIPT_Save(ud.config.scripthandle, g_setupFileName);
+}
+
+// The Auto Run key (and the player menus for the keyboard/mouse player) change ud.auto_run.
+void CONFIG_WriteKeyboardAutoRun(void)
+{
+    if (!REALITY || !s_redSplitPlayerOptionsReady)
+        return;
+
+    int32_t const write = CONFIG_BeginRedSplitOptionWrite();
+    CONFIG_PutKeyboardAutoRun(write);
+    if (write)
+        SCRIPT_Save(ud.config.scripthandle, g_setupFileName);
+}
+
 int32_t CONFIG_ReadSetup(void)
 {
     int32_t dummy;
@@ -758,6 +1018,7 @@ int32_t CONFIG_ReadSetup(void)
 
     CONTROL_ClearAssignments();
     CONFIG_SetDefaults();
+    CONFIG_ResetRedSplitPlayerOptions();
 
     ud.config.setupread = 1;
     pathsearchmode = 1;
@@ -893,6 +1154,8 @@ int32_t CONFIG_ReadSetup(void)
 
     SCRIPT_GetNumber(ud.config.scripthandle, "Split Screen", "TwoPlayerLayout", &g_redSplitTwoPlayerLayout);
     g_redSplitTwoPlayerLayout = clamp(g_redSplitTwoPlayerLayout, 0, 1);
+
+    CONFIG_ReadRedSplitPlayerOptions();
 
 #ifdef _WIN32
     SCRIPT_GetNumber(ud.config.scripthandle, "Updates", "CheckForUpdates", &ud.config.CheckForUpdates);

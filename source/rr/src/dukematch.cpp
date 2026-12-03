@@ -60,7 +60,7 @@ static int32_t DukeMatch_BotCount(void)
     if (!g_redSplitDukeMatchMode)
         return 0;
 
-    return clamp<int32_t>(g_redSplitDukeMatchBots, 0, MAXPLAYERS - DukeMatch_HumanCount());
+    return clamp<int32_t>(g_redSplitDukeMatchBots, 0, min<int32_t>(DUKEMATCH_MAX_BOTS, MAXPLAYERS - DukeMatch_HumanCount()));
 }
 
 int32_t DukeMatch_IsBot(int32_t const playerNum)
@@ -3332,7 +3332,7 @@ void DukeMatch_BeforeHumanCountChange(int32_t const oldHumans, int32_t const new
     if (!DukeMatch_InGameWithBots() || newHumans <= oldHumans)
         return;
 
-    int32_t const bots = clamp<int32_t>(g_redSplitDukeMatchBots, 0, MAXPLAYERS - newHumans);
+    int32_t const bots = clamp<int32_t>(g_redSplitDukeMatchBots, 0, min<int32_t>(DUKEMATCH_MAX_BOTS, MAXPLAYERS - newHumans));
     g_redSplitDukeMatchBots = bots;
 
     // Move the bots up so the new human slots are free.
@@ -3349,7 +3349,7 @@ void DukeMatch_AfterHumanCountChange(int32_t const newHumans)
     if (!DukeMatch_InGameWithBots())
         return;
 
-    int32_t const bots = clamp<int32_t>(g_redSplitDukeMatchBots, 0, MAXPLAYERS - newHumans);
+    int32_t const bots = clamp<int32_t>(g_redSplitDukeMatchBots, 0, min<int32_t>(DUKEMATCH_MAX_BOTS, MAXPLAYERS - newHumans));
     int32_t const oldHumans = s_humansBeforeChange >= 0 ? s_humansBeforeChange : newHumans;
     s_humansBeforeChange = -1;
 
