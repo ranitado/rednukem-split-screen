@@ -201,7 +201,9 @@ static inline bool VM_SoundPlayerIsDukeBot(void)
 
 static int VM_PlayActorSound(int const soundNum)
 {
-    if (VM_IsLocalSplitScreen() && VM_IsPickupSoundSprite() && !VM_SoundPlayerIsDukeBot())
+    // Not for DN64: its pickups use globalsound, so the only sound this caught there was the item
+    // respawn sound (the item's own script, 25 s after a pickup), heard from anywhere on the map.
+    if (VM_IsLocalSplitScreen() && VM_IsPickupSoundSprite() && !REALITY && !VM_SoundPlayerIsDukeBot())
         return S_PlaySound(soundNum);
 
     return A_PlaySound(soundNum, vm.spriteNum);
@@ -335,7 +337,13 @@ static int32_t VM_CheckSquished(void)
     if (vm.pSprite->pal == 1 ? (floorZ - ceilZ >= ZOFFSET5 || (pSector->lotag & 32768u)) : (floorZ - ceilZ >= ZOFFSET4))
     return 0;
 
-    P_DoQuote(QUOTE_SQUISHED, vm.pPlayer);
+    // Survival: an enemy a door closes on out of everyone's sight is moved out of it instead.
+    if (g_survivalMode && vm.pSprite->picnum != APLAYER && Survival_EnemySquished(vm.spriteNum))
+        return 0;
+
+    // Survival: only a squished player hears about it (not whoever an enemy was near).
+    if (!g_survivalMode || vm.pSprite->picnum == APLAYER)
+        P_DoQuote(QUOTE_SQUISHED, vm.pPlayer);
 
     if (A_CheckEnemySprite(vm.pSprite))
         vm.pSprite->xvel = 0;
@@ -796,13 +804,16 @@ GAMEEXEC_STATIC void VM_Move(void)
     
     AC_COUNT(vm.pData)++;
 
-    if (movflags&face_player)
+    // Survival: while it follows its way to a player, the script's turns toward the player stay off.
+    int const steeringOwnsAngle = g_survivalMode && Survival_SteeringOwnsAngle(vm.spriteNum);
+
+    if ((movflags&face_player) && !steeringOwnsAngle)
         VM_FacePlayer(2);
 
     if (movflags&spin)
         vm.pSprite->ang += sintable[((AC_COUNT(vm.pData)<<3)&2047)]>>6;
 
-    if (movflags&face_player_slow)
+    if ((movflags&face_player_slow) && !steeringOwnsAngle)
     {
         int const goalAng = (vm.pPlayer->newowner >= 0) ? getangle(vm.pPlayer->opos.x - vm.pSprite->x, vm.pPlayer->opos.y - vm.pSprite->y)
                                                  : getangle(vm.pPlayer->pos.x - vm.pSprite->x, vm.pPlayer->pos.y - vm.pSprite->y);
@@ -826,7 +837,7 @@ GAMEEXEC_STATIC void VM_Move(void)
             : (sintable[(512+(AC_COUNT(vm.pData)<<4))&2047]>>5);
     }
 
-    if (movflags&face_player_smart)
+    if ((movflags&face_player_smart) && !steeringOwnsAngle)
     {
         vec2_t const vect = { vm.pPlayer->pos.x + (vm.pPlayer->vel.x / 768), vm.pPlayer->pos.y + (vm.pPlayer->vel.y / 768) };
         VM_AddAngle(2, getangle(vect.x - vm.pSprite->x, vect.y - vm.pSprite->y));
@@ -886,7 +897,11 @@ GAMEEXEC_STATIC void VM_Move(void)
         A_Dodge(vm.pSprite);
 
     if (vm.pSprite->picnum != APLAYER)
+    {
         VM_AlterAng(movflags);
+        if (g_survivalMode)
+            Survival_SteerActor(vm.spriteNum, vm.playerNum, movflags);
+    }
 
     if (vm.pSprite->xvel > -6 && vm.pSprite->xvel < 6)
         vm.pSprite->xvel = 0;
@@ -2166,7 +2181,7 @@ GAMEEXEC_STATIC void VM_Execute(native_t loop)
                 continue;
 
             case CON_ENDOFGAME:
-                if (REALITY && g_redSplitDukeMatchMode)
+                if (REALITY && (g_redSplitDukeMatchMode || g_survivalMode))
                 {
                     insptr += 2;
                     continue;
@@ -2703,7 +2718,11 @@ GAMEEXEC_STATIC void VM_Execute(native_t loop)
                 VM_CONDITIONAL(((vm.pActor->floorz - vm.pActor->ceilingz) >> 8) < *insptr);
                 continue;
 
-            case CON_IFHITSPACE: VM_CONDITIONAL(TEST_SYNC_KEY(g_player[vm.playerNum].inputBits->bits, SK_OPEN)); continue;
+            case CON_IFHITSPACE:
+                // Survival decides when a dead player comes back (P_Dead); Open must not replay the death.
+                VM_CONDITIONAL(TEST_SYNC_KEY(g_player[vm.playerNum].inputBits->bits, SK_OPEN)
+                               && !(g_survivalMode && VM_RedSplitDeadPlayerManualRespawn()));
+                continue;
 
             case CON_IFOUTSIDE:
                 if (DEER)
@@ -3119,6 +3138,15 @@ void VM_UpdateAnim(int spriteNum, int32_t *pData)
 // NORECURSE
 void A_Execute(int spriteNum, int playerNum, int playerDist)
 {
+    // Survival: an enemy goes for the player its way leads to, not one it can't reach.
+    if (g_survivalMode)
+    {
+        int32_t survivalPlayer = playerNum, survivalDist = playerDist;
+        Survival_RetargetPlayer(spriteNum, &survivalPlayer, &survivalDist);
+        playerNum = survivalPlayer;
+        playerDist = survivalDist;
+    }
+
     if (REALITY)
     {
         RT_Execute(spriteNum, playerNum, playerDist);
@@ -3677,7 +3705,7 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
                 continue;
 
             case RT_CON_ENDOFGAME:
-                if (g_redSplitDukeMatchMode)
+                if (g_redSplitDukeMatchMode || g_survivalMode)
                 {
                     insptr += 2;
                     continue;
@@ -3696,6 +3724,10 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
                     if (pPlayer->newowner >= 0)
                         G_ClearCameraView(pPlayer);
 
+                    // Survival: enemy bites and stomps are scaled like their shots.
+                    int32_t const healthDelta = (g_survivalMode && *insptr < 0)
+                        ? -Survival_ScalePlayerDamage(vm.playerNum, vm.spriteNum, -*insptr) : *insptr;
+
                     int newHealth = sprite[pPlayer->i].extra;
 
                     if (vm.pSprite->picnum != ATOMICHEALTH)
@@ -3708,7 +3740,7 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
                         else
                         {
                             if (newHealth > 0)
-                                newHealth += *insptr;
+                                newHealth += healthDelta;
                             if (newHealth > pPlayer->max_player_health && *insptr > 0)
                                 newHealth = pPlayer->max_player_health;
                         }
@@ -3716,7 +3748,7 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
                     else
                     {
                         if (newHealth > 0)
-                            newHealth += *insptr;
+                            newHealth += healthDelta;
                         if (newHealth > (pPlayer->max_player_health << 1))
                             newHealth = (pPlayer->max_player_health << 1);
                     }
@@ -3956,7 +3988,10 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
                 RT_VM_CONDITIONAL(((vm.pActor->floorz - vm.pActor->ceilingz) >> 8) < *insptr);
                 continue;
 
-            case RT_CON_IFHITSPACE: RT_VM_CONDITIONAL(TEST_SYNC_KEY(g_player[vm.playerNum].inputBits->bits, SK_OPEN)); continue;
+            case RT_CON_IFHITSPACE:
+                RT_VM_CONDITIONAL(TEST_SYNC_KEY(g_player[vm.playerNum].inputBits->bits, SK_OPEN)
+                                  && !(g_survivalMode && VM_RedSplitDeadPlayerManualRespawn()));
+                continue;
 
             case RT_CON_IFOUTSIDE:
                 RT_VM_CONDITIONAL(sector[vm.pSprite->sectnum].ceilingstat & 1);
@@ -4007,7 +4042,10 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
             case RT_CON_IFBULLETNEAR: RT_VM_CONDITIONAL(A_Dodge(vm.pSprite) == 1); continue;
 
             case RT_CON_IFRESPAWN:
-                if (A_CheckEnemySprite(vm.pSprite) || A_CheckCorpseSprite(vm.pSprite))
+                // Survival: a dead Octabrain is a corpse like the others (it never comes back as
+                // an item would); elsewhere it stays as it always was.
+                if (A_CheckEnemySprite(vm.pSprite) || A_CheckCorpseSprite(vm.pSprite)
+                    || (g_survivalMode && vm.pSprite->picnum == OCTADEADSPRITE))
                     RT_VM_CONDITIONAL(ud.respawn_monsters);
                 else if (A_CheckInventorySprite(vm.pSprite))
                     RT_VM_CONDITIONAL(ud.respawn_inventory);

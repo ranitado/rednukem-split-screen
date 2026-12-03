@@ -1130,6 +1130,12 @@ nextdemo_nomenu:
         if (!Demo_IsProfiling())
             G_HandleAsync();
 
+        // Test runs: the real-time part of the Survival and Duke Match harness goes on in the
+        // menus outside a game (after a game, at the title).
+        if (!g_survivalMode)
+            Survival_MainLoopUpdate();
+        DukeMatch_RealTimeHarness();
+
         if (g_player[myconnectindex].ps->gm == MODE_GAME)
         {
             // user wants to play a game, quit showing demo!

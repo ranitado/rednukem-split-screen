@@ -291,6 +291,12 @@ SKIPWALLCHECK:
 
                     dmgActor.owner = pSprite->owner;
                 }
+                else if (g_survivalMode && pOther->picnum != RADIUSEXPLOSION && pSprite->owner >= 0)
+                {
+                    // Survival: the shooter died while its rocket flew; the blast is still its
+                    // (an enemy's blast is scaled down like its shots).
+                    dmgActor.owner = pSprite->owner;
+                }
             }
 next_sprite:
             otherSprite = nextOther;
@@ -392,9 +398,9 @@ int32_t A_MoveSprite(int32_t spriteNum, vec3_t const * const change, uint32_t cl
         if (RR)
             clipDist = 192;
         else if (pSprite->xrepeat > 60)
-            clipDist = 1024;
+            clipDist = Survival_EnemyClipDist(spriteNum, 1024);
         else if (pSprite->picnum == LIZMAN)
-            clipDist = 292;
+            clipDist = g_survivalMode ? 192 : 292;  // Survival: as wide as a trooper (diagonal doorways)
         else if (A_CheckSpriteFlags(spriteNum, SFLAG_BADGUY))
             clipDist = pSprite->clipdist<<2;
         else
@@ -429,6 +435,9 @@ int32_t A_MoveSprite(int32_t spriteNum, vec3_t const * const change, uint32_t cl
                 || ((pSprite->picnum == BOSS1 || pSprite->picnum == BOSS2) && sector[newSectnum].lotag == ST_1_ABOVE_WATER)
                 || (sector[newSectnum].lotag == ST_1_ABOVE_WATER
                     && (pSprite->picnum == LIZMAN || (pSprite->picnum == LIZTROOP && pSprite->zvel == 0)))))
+                // Survival: no walker of a wave walks into water (it would sink and never come back).
+                || (g_survivalMode && newSectnum != pSprite->sectnum && sector[newSectnum].lotag == ST_1_ABOVE_WATER
+                    && Survival_KeepOutOfWater(spriteNum))
                 ))
         {
             *(vec2_t *) pSprite = oldPos;
@@ -1029,6 +1038,18 @@ int A_IncurDamage(int const spriteNum)
                 }
         }
 
+        // Survival: a player just back in a wave takes no hit at all from enemies or team mates,
+        // so no red flash, blood, pain sound or shove either (it looked like damage).
+        if (g_survivalMode && Survival_PlayerProtected(playerNum, pActor->owner))
+        {
+            pActor->owner = -1;
+            pActor->extra = -1;
+            return -1;
+        }
+
+        if (g_survivalMode)
+            pActor->extra = Survival_ScalePlayerDamage(playerNum, pActor->owner, pActor->extra);
+
         pSprite->extra -= pActor->extra;
 
         if (pActor->owner >= 0 && pSprite->extra <= 0 && (REALITY || pActor->picnum != FREEZEBLAST))
@@ -1075,7 +1096,14 @@ default_case:
     if (pActor->extra == 0 && (RR || pActor->picnum == SHRINKSPARK) && pSprite->xrepeat < 24)
         return -1;
 
+    // Survival: an enemy's own blast never hurts it; another enemy's hardly does (Survival_ScaleEnemyDamage).
+    if (g_survivalMode)
+        pActor->extra = Survival_ScaleEnemyDamage(spriteNum, pActor->owner, pActor->extra);
+
     pSprite->extra -= pActor->extra;
+
+    if (g_survivalMode)
+        Survival_AfterEnemyDamage(spriteNum, pActor->owner, pActor->extra);
 
     if (pSprite->picnum != RECON && pSprite->owner >= 0 && sprite[pSprite->owner].statnum < MAXSTATUS)
         pSprite->owner = pActor->owner;
@@ -1176,6 +1204,13 @@ ACTOR_STATIC void G_MovePlayers(void)
         int const           playerNum  = P_GetP(pSprite);
         DukePlayer_t *const pPlayer    = g_player[playerNum].ps;
 
+        // Survival: a player waiting to enter has no body yet.
+        if (Survival_PlayerParked(playerNum))
+        {
+            spriteNum = nextSprite;
+            continue;
+        }
+
         if (pSprite->owner >= 0)
         {
             if (pPlayer->newowner >= 0)  //Looking thru the camera
@@ -1226,7 +1261,7 @@ ACTOR_STATIC void G_MovePlayers(void)
                     {
                         for (int32_t TRAVERSE_CONNECT(otherPlayer))
                         {
-                            if (otherPlayer == playerNum || g_player[otherPlayer].ps == nullptr)
+                            if (otherPlayer == playerNum || g_player[otherPlayer].ps == nullptr || Survival_BlockStomp(playerNum, otherPlayer))
                                 continue;
 
                             DukePlayer_t *const pOtherPlayer = g_player[otherPlayer].ps;
@@ -1272,7 +1307,7 @@ ACTOR_STATIC void G_MovePlayers(void)
                     }
                 }
 
-                if (ud.god)
+                if (ud.god && !Survival_GodBlocked(playerNum))
                 {
                     pSprite->extra = pPlayer->max_player_health;
                     pSprite->cstat = 257;
@@ -3386,7 +3421,8 @@ static int P_Emerge(int const spriteNum, int const playerNum, DukePlayer_t * con
 //        if (onfloorz && sectlotag == 2 && ps->pos.z <= sector[sect].ceilingz /*&& ps->vel.z == 0*/)
     {
         if (RR && sprite[pPlayer->i].extra <= 0) return 1;
-        if (screenpeek == playerNum)
+        // As in P_Submerge: in split screen this would cut every player's sounds.
+        if (screenpeek == playerNum && (!REALITY || g_fakeMultiMode <= 1))
         {
             FX_StopAllSounds();
             S_ClearSoundLocks();
@@ -3506,6 +3542,9 @@ ACTOR_STATIC void G_MoveTransports(void)
                                 }
                                 for (int TRAVERSE_CONNECT(otherPlayer))
                                 {
+                                    // Survival: no telefragging a team mate who stands at the exit.
+                                    if (Survival_BlockStomp(playerNum, otherPlayer))
+                                        continue;
                                     if (g_player[otherPlayer].ps->cursectnum == sprite[OW(spriteNum)].sectnum)
                                     {
                                         g_player[otherPlayer].ps->frag_ps         = playerNum;
@@ -8264,6 +8303,10 @@ ACTOR_STATIC void G_MoveEffectors(void)   //STATNUM 3
                             && pSprite->sectnum == sprite[g_player[playerNum].ps->i].sectnum)
                             j = 0;
 
+                // Survival: nor while an enemy stands in it (it would crush it).
+                if (j == 1 && (pSector->lotag&0xff) != ST_27_STRETCH_BRIDGE && Survival_HoldDoor(pSprite->sectnum))
+                    j = 0;
+
                 if (j == 1)
                 {
                     if (pData[0] > spriteHitag)
@@ -9626,7 +9669,7 @@ ACTOR_STATIC void G_MoveEffectors(void)   //STATNUM 3
         case SE_77:
             if (!REALITY)
                 break;
-            if (g_redSplitDukeMatchMode)
+            if (g_redSplitDukeMatchMode || g_survivalMode)
                 break;
             // if (ud.multimode > 1 && ud.coop == 0 && dukematch_mode != 1)
             //     break;

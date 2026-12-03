@@ -566,6 +566,12 @@
     <ClCompile Include="..\..\source\rr\src\dukematch.cpp">
       <ObjectFileName>$(IntDir)rr\</ObjectFileName>
     </ClCompile>
+    <ClCompile Include="..\..\source\rr\src\survival.cpp">
+      <ObjectFileName>$(IntDir)rr\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\source\rr\src\arena.cpp">
+      <ObjectFileName>$(IntDir)rr\</ObjectFileName>
+    </ClCompile>
     <ClCompile Include="..\..\source\rr\src\osdcmds.cpp">
       <ObjectFileName>$(IntDir)rr\</ObjectFileName>
     </ClCompile>

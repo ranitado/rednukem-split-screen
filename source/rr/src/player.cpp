@@ -48,15 +48,23 @@ static int32_t g_redSplitRespawnOpenWasDown[MAXPLAYERS];
 
 static int32_t P_GetPlayerIndexFromPs(DukePlayer_t const * const pPlayer);
 
+// The clock these deadlines use, in totalclock units. Survival counts game tics (the same at normal
+// speed; a sped-up test run stays in step and repeats the same way).
+static int32_t P_RedSplitGameClock(void)
+{
+    return g_survivalMode ? Survival_GameTic() * TICSPERFRAME : (int32_t)totalclock;
+}
+
 // These deadlines are game clock values, and the game clock starts again at 0 on every new level and
 // loaded game. A deadline further away than its own length was set before that, so it has expired.
 static int32_t P_RedSplitClockDeadlinePending(int32_t &deadline, int32_t const length)
 {
-    int32_t const remaining = deadline - (int32_t)totalclock;
+    int32_t const now = P_RedSplitGameClock();
+    int32_t const remaining = deadline - now;
 
     if (remaining > length)
     {
-        deadline = (int32_t)totalclock;
+        deadline = now;
         return 0;
     }
 
@@ -131,7 +139,7 @@ static bool P_NewWeaponPickupSwitchAllowed(DukePlayer_t const * const pPlayer, b
     if (playerNum < 0)
         return true;
 
-    int32_t const now = (int32_t)totalclock;
+    int32_t const now = P_RedSplitGameClock();
 
     if (!forceAllow && P_RedSplitClockDeadlinePending(g_newWeaponPickupSwitchLockUntil[playerNum], TICRATE))
         return false;
@@ -606,7 +614,8 @@ static void A_PreFireHitscan(const spritetype *pSprite, vec3_t * const srcVect, 
     if (pSprite->picnum == BOSS1)
         *shootAng = getangle(pPlayer->pos.x - srcVect->x, pPlayer->pos.y - srcVect->y);
 
-    Proj_MaybeAddSpread(doSpread, zvel, shootAng, 256, 128 >> (uint8_t)(pSprite->picnum != BOSS1));
+    int const angRange = 128 >> (uint8_t)(pSprite->picnum != BOSS1);
+    Proj_MaybeAddSpread(doSpread, zvel, shootAng, 256, g_survivalMode ? Survival_EnemyAimSpread(angRange) : angRange);
 }
 
 static int Proj_DoHitscan(int spriteNum, int32_t const cstatmask, const vec3_t * const srcVect, int zvel, int const shootAng, hitdata_t * const hitData)
@@ -641,6 +650,10 @@ static int Proj_DoHitscan(int spriteNum, int32_t const cstatmask, const vec3_t *
         }
     }
     pSprite->cstat |= cstatmask;
+
+    // Bullets, pellets and expander sparks (the knee, blood and the trip bomb laser pass no mask).
+    if (cstatmask != 0)
+        DukeMatch_OnHitscanShot(spriteNum, hitData->sprite);
 
     return (hitData->sect < 0);
 }
@@ -714,6 +727,8 @@ int A_Shoot(int const spriteNum, int projecTile)
     }
     else
     {
+        if (g_survivalMode)
+            Survival_OnEnemyShot(spriteNum);
         shootAng = pSprite->ang;
         startPos   = *(vec3_t *)pSprite;
         startPos.z -= (((pSprite->yrepeat * tilesiz[pSprite->picnum].y)<<1) - ZOFFSET6);
@@ -1298,6 +1313,11 @@ growspark_rr:
                     else if (pSprite->picnum != UFOBEAM)
                         shootAng += 16 - (krand2() & 31);
                 }
+                else if (g_survivalMode && A_CheckEnemySprite(pSprite))
+                {
+                    int const spread = max<int>(Survival_EnemyAimSpread(32), 1);
+                    shootAng += spread / 2 - (krand2() % spread);
+                }
                 else
                     shootAng           += 16 - (krand2() & 31);
                 hitData.x             = REALITY ? safeFindDistance2D(sprite[g_player[otherPlayer].ps->i].x - pSprite->x, sprite[g_player[otherPlayer].ps->i].y - pSprite->y)
@@ -1456,6 +1476,14 @@ growspark_rr:
 
                 if (A_CheckEnemySprite(pSprite) && (AC_MOVFLAGS(pSprite, &actor[spriteNum]) & face_player_smart))
                     shootAng = pSprite->ang + (krand2() & 31) - 16;
+
+                // Survival: on the easier levels rockets miss more too.
+                if (g_survivalMode && A_CheckEnemySprite(pSprite))
+                {
+                    int const extra = Survival_EnemyAimSpread(32) - 32;
+                    if (extra > 0)
+                        shootAng += extra / 2 - (krand2() % extra);
+                }
             }
 
             //if (numplayers > 1 && g_netClient)
@@ -4951,7 +4979,7 @@ static int32_t P_DoCounters(int playerNum)
         {
             if (pPlayer->dn_388)
             {
-                FX_StopSound(pPlayer->dn_388);
+                S_StopEnvSound(265, pPlayer->i);  // the plasma cannon's charge sound
                 pPlayer->dn_388 = 0;
             }
         }
@@ -5120,6 +5148,9 @@ void P_DropWeapon(int const playerNum)
     DukePlayer_t *const pPlayer       = g_player[playerNum].ps;
     int const currentWeapon = WW2GI ? PWEAPON(playerNum, pPlayer->curr_weapon, WorksLike) : pPlayer->curr_weapon;
 
+    if (Survival_DropArsenal(playerNum))
+        return;
+
     if (RRRA && (g_netServer || numplayers > 1))
     {
         if (pPlayer->on_motorcycle)
@@ -5222,6 +5253,7 @@ static int32_t P_WeaponChargeSoundForWeapon(int32_t const weaponNum)
     {
         case SHRINKER_WEAPON__STATIC: return REALITY ? 9 : SHRINKER_FIRE;
         case GROW_WEAPON__STATIC:     return REALITY ? 253 : (RR ? 431 : EXPANDERSHOOT);
+        case FREEZE_WEAPON__STATIC:   return REALITY ? 265 : -1;  // DN64 plasma cannon charge
     }
 
     return -1;
@@ -5237,6 +5269,11 @@ void P_StopWeaponChargeSounds(DukePlayer_t *pPlayer, int weaponNum)
         return;
 
     S_StopEnvSound(soundNum, pPlayer->i);
+
+    // A switch in the middle of a plasma cannon charge drops the shot that would have stopped the
+    // charge sound (it never ends by itself), and the next charge must start it again.
+    if (REALITY && soundNum == 265)
+        pPlayer->dn_388 = 0;
 }
 
 void P_AddWeapon(DukePlayer_t *pPlayer, int weaponNum)
@@ -5416,6 +5453,52 @@ void P_RealitySwitchFromKnee(DukePlayer_t *pPlayer, int const weaponNum)
     pPlayer->wantweaponfire = weaponNum;
 }
 
+// DN64: what to bring out when the weapon in hand is out of both its ammo types. The nearest lower
+// weapon with ammo first, then the higher ones; ammo that can hurt the player (grenades, missiles,
+// explosive shells) only when no other weapon has ammo; never pipebombs, tripbombs or the detonator.
+// The Mighty Foot only when nothing else has ammo. P_NextWeapon stays as the manual LB/RB cycle.
+static int P_RealityOutOfAmmoWeapon(DukePlayer_t *pPlayer, int const weaponNum)
+{
+    int slot = weaponNum;
+    int const slotOtherAmmo = P_RealityOtherAmmoWeapon(slot);
+    if (slotOtherAmmo >= 0 && slotOtherAmmo < slot)
+        slot = slotOtherAmmo;  // Dum Dums, explosive shells, heat-seekers, expander: their weapon's slot
+    else if (slot == HANDREMOTE_WEAPON)
+        slot = HANDBOMB_WEAPON;
+    else if (slot == KNEE_WEAPON)
+        slot = 11;  // the wrap goes on to the plasma cannon
+
+    for (int pass = 0; pass < 2; pass++)
+    {
+        for (int step = 1; step <= 10; step++)
+        {
+            int base = slot - step;
+            if (base < 1)
+                base += 10;
+            if (base == HANDBOMB_WEAPON || base == TRIPBOMB_WEAPON || base == GROW_WEAPON)
+                continue;  // thrown or placed; the expander goes with the shrinker
+
+            // The ammo type the weapon was last used with first, as P_HandleSubweapon does.
+            int const otherAmmo = P_RealityOtherAmmoWeapon(base);
+            int const preferred = (otherAmmo >= 0 && (pPlayer->subweapon & (1<<base))) ? otherAmmo : base;
+            int const ammoTypes[2] = { preferred, preferred == base ? otherAmmo : base };
+
+            for (int type : ammoTypes)
+            {
+                if (type < 0 || !(pPlayer->gotweapon & (1<<type)) || pPlayer->ammo_amount[type] <= 0)
+                    continue;
+                bool const hurtsPlayer = type == DEVISTATOR_WEAPON || type == RPG_WEAPON || type == BOAT_WEAPON || type == MOTORCYCLE_WEAPON;
+                if (hurtsPlayer != (pass == 1))
+                    continue;
+                P_RealitySetAmmoType(pPlayer, type);
+                return type;
+            }
+        }
+    }
+
+    return KNEE_WEAPON;
+}
+
 void P_CheckWeapon(DukePlayer_t *pPlayer)
 {
     int playerNum = P_Get(pPlayer->i);
@@ -5473,15 +5556,7 @@ void P_CheckWeapon(DukePlayer_t *pPlayer)
             goto found_weapon;
         }
 
-        int currentWeapon = weaponNum;
-        if (currentWeapon == BOWLINGBALL_WEAPON)
-            currentWeapon = PISTOL_WEAPON;
-        else if (currentWeapon == MOTORCYCLE_WEAPON)
-            currentWeapon = SHOTGUN_WEAPON;
-        else if (currentWeapon == BOAT_WEAPON)
-            currentWeapon = RPG_WEAPON;
-
-        weaponNum = P_NextWeapon(pPlayer, currentWeapon, -1);
+        weaponNum = P_RealityOutOfAmmoWeapon(pPlayer, weaponNum);
         goto found_weapon;
     }
 
@@ -5789,7 +5864,7 @@ void P_FragPlayer(int playerNum)
 
     if (REALITY && pPlayer->dn_388)
     {
-        FX_StopSound(pPlayer->dn_388);
+        S_StopEnvSound(265, pPlayer->i);  // the plasma cannon's charge sound
         pPlayer->dn_388 = 0;
     }
 
@@ -5804,7 +5879,18 @@ void P_FragPlayer(int playerNum)
         P_GetDisplayPlayerName(playerNum, victimName, sizeof(victimName));
         P_GetDisplayPlayerName(pPlayer->frag_ps, killerName, sizeof(killerName));
 
-        if (pPlayer->frag_ps != playerNum)
+        if (pPlayer->frag_ps != playerNum && g_survivalMode)
+        {
+            // Survival is co-op: a team mate's kill (friendly fire turned on) counts no frag.
+            // (Short, so they fit beside the corner block in a quarter of the screen; the banner
+            // everybody sees says it was a team mate.)
+            Bsprintf(apStrings[QUOTE_RESERVED], "KILLED BY P%d", pPlayer->frag_ps + 1);
+            P_DoQuote(QUOTE_RESERVED, pPlayer);
+            Bsprintf(apStrings[QUOTE_RESERVED2], "YOU KILLED P%d", playerNum + 1);
+            P_DoQuote(QUOTE_RESERVED2, g_player[pPlayer->frag_ps].ps);
+            Survival_TeamKill(pPlayer->frag_ps, playerNum);
+        }
+        else if (pPlayer->frag_ps != playerNum)
         {
             g_player[pPlayer->frag_ps].ps->frag++;
             g_player[pPlayer->frag_ps].frags[playerNum]++;
@@ -5839,7 +5925,7 @@ void P_FragPlayer(int playerNum)
 
         DukeMatch_OnFrag(pPlayer->frag_ps, playerNum);
 
-        g_redSplitDeathRespawnClock[playerNum] = (int32_t)totalclock + TICRATE * 2;
+        g_redSplitDeathRespawnClock[playerNum] = P_RedSplitGameClock() + TICRATE * 2;
         pPlayer->frag_ps = playerNum;
         if ((pSprite->cstat & 32768) == 0)
             pSprite->cstat = 0;
@@ -7452,7 +7538,7 @@ static void P_ProcessWeapon(int playerNum)
 
 void P_EndLevel(void)
 {
-    if (REALITY && g_redSplitDukeMatchMode)
+    if (REALITY && (g_redSplitDukeMatchMode || g_survivalMode))
         return;
 
     // if (REALITY)
@@ -7491,7 +7577,7 @@ static int P_DoFist(DukePlayer_t *pPlayer)
 
     if (pPlayer->fist_incs > 42)
     {
-        if (REALITY && g_redSplitDukeMatchMode)
+        if (REALITY && (g_redSplitDukeMatchMode || g_survivalMode))
         {
             pPlayer->fist_incs = 0;
             return 1;
@@ -7720,7 +7806,7 @@ static void P_Dead(int const playerNum, int const sectorLotag, int const floorZ,
         pPlayer->opyoff = pPlayer->pyoff;
         pPlayer->on_warping_sector = 0;
 
-        if (P_RedSplitManualRespawnPressed(playerNum) && DukeMatch_CanRespawn(playerNum))
+        if (Survival_CheckRespawn(playerNum, P_RedSplitManualRespawnPressed(playerNum) && DukeMatch_CanRespawn(playerNum)))
         {
             P_ResetPlayer(playerNum);
             pus = NUMPAGES;
@@ -9817,6 +9903,7 @@ HORIZONLY:;
                     default:
                         if (A_CheckEnemySprite(&sprite[pPlayer->actorsqu]))
                             P_AddKills(pPlayer, 1);
+                        Survival_EnemyStomped(pPlayer->actorsqu, playerNum);
                         A_DeleteSprite(pPlayer->actorsqu);
                         break;
                 }

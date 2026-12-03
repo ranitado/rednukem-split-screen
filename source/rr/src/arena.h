@@ -1,0 +1,36 @@
+//-------------------------------------------------------------------------
+/*
+Copyright (C) 2026 Duke Nukem 64 split-screen mod contributors
+
+This file is part of the Duke Nukem 64 split-screen mod for Rednukem.
+
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License version 2
+as published by the Free Software Foundation.
+*/
+//-------------------------------------------------------------------------
+
+// Arenas: Hollywood Holocaust and Gun Crazy (Red Light District) cut down to their main area
+// for DukeMatch and Survival. The patch edits the board right after it is loaded and before
+// prelevel spawns anything; the campaign never sees it.
+
+#ifndef arena_h_
+#define arena_h_
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void    Arena_ApplyBoardPatch(void);          // G_EnterLevel: after RT_LoadBoard, before prelevel
+int32_t Arena_Active(void);                   // a patch was applied to the current board
+int32_t Arena_SectorAllowed(int32_t sectNum); // inside the arena (always 1 without a patch)
+int32_t Arena_GroundSpawn(int32_t sectNum);   // ground enemies may spawn here (always 1 without a patch)
+void    Arena_Tick(void);                     // once per game tic: leak log and test input
+void    Arena_OverrideInput(int32_t playerNum, input_t *in);  // test aid: arena_input
+void    Arena_RegisterOsdCommands(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

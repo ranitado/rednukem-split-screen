@@ -677,6 +677,9 @@ void G_OperateSectors(int sectNum, int spriteNum)
     int32_t i;
     sectortype *const pSector = &sector[sectNum];
 
+    if (Survival_KeepDoorOpen(sectNum))
+        return;
+
     switch (pSector->lotag & (uint16_t)~49152u)
     {
     case 41:
@@ -1642,7 +1645,7 @@ default_case:
 
     if ((uint16_t)lotag == UINT16_MAX)
     {
-        if (REALITY && g_redSplitDukeMatchMode)
+        if (REALITY && (g_redSplitDukeMatchMode || g_survivalMode))
             return 0;
 
         P_EndLevel();
@@ -3671,6 +3674,24 @@ int P_NextWeapon(DukePlayer_t* p, int k, int j)
     }
 }
 
+// DN64 (P_HandleKeys runs only there): the ROM's own pickup message for the ammo a weapon slot
+// fires, shown when Alt_Weapon (D-pad Up on a pad) switches ammo type. -1 for other weapons.
+static int P_AmmoTypeQuote(int const weaponNum)
+{
+    switch (DYNAMICWEAPONMAP(weaponNum))
+    {
+        case PISTOL_WEAPON__STATIC:      return 65;   // PISTOL CLIP!
+        case BOWLINGBALL_WEAPON__STATIC: return 126;  // DUM DUMS!
+        case SHOTGUN_WEAPON__STATIC:     return 69;   // SHOTGUN SHELLS!
+        case MOTORCYCLE_WEAPON__STATIC:  return 127;  // EXPLOSIVE SHOTGUN SHELLS!
+        case RPG_WEAPON__STATIC:         return 14;   // MISSILES!
+        case BOAT_WEAPON__STATIC:        return 130;  // HEAT-SEEKING MISSILES!
+        case SHRINKER_WEAPON__STATIC:    return 78;   // SHRINKER CRYSTAL!
+        case GROW_WEAPON__STATIC:        return 123;  // EXPANDER CRYSTAL!
+        default:                         return -1;
+    }
+}
+
 int P_HandleSubweapon(DukePlayer_t *const pPlayer, int weapon, int subweapon)
 {
     if (pPlayer->curr_weapon != weapon && pPlayer->curr_weapon != subweapon)
@@ -3947,9 +3968,20 @@ CHECKINV1:
                     case BOAT_WEAPON__STATIC:
                         newWeapon = P_HandleSubweapon(pPlayer, RPG_WEAPON, BOAT_WEAPON);
                         break;
+                    case SHRINKER_WEAPON__STATIC:
+                    case GROW_WEAPON__STATIC:
+                        newWeapon = P_HandleSubweapon(pPlayer, SHRINKER_WEAPON, GROW_WEAPON);
+                        break;
                     }
                     if (newWeapon >= 0 && newWeapon != pPlayer->curr_weapon)
+                    {
                         pPlayer->wantweaponfire = newWeapon;
+                        // Say which ammo is now in use, when P_CheckWeapon will make the switch.
+                        int const ammoQuote = P_AmmoTypeQuote(newWeapon);
+                        if (ammoQuote >= 0 && apStrings[ammoQuote] != nullptr && (pPlayer->gotweapon & (1<<newWeapon))
+                            && pPlayer->ammo_amount[newWeapon] > 0)
+                            P_DoQuote(ammoQuote, pPlayer);
+                    }
                 }
                 else
                 {
@@ -4940,7 +4972,7 @@ void P_CheckSectors(int playerNum)
                 return;
 
             case UINT16_MAX:
-                if (REALITY && g_redSplitDukeMatchMode)
+                if (REALITY && (g_redSplitDukeMatchMode || g_survivalMode))
                     return;
 
                 // if (REALITY && ud.multimode > 1 && ud.coop == 0 && dukematch_mode != 1)
@@ -4969,7 +5001,7 @@ void P_CheckSectors(int playerNum)
                 return;
 
             case UINT16_MAX-1:
-                if (REALITY && g_redSplitDukeMatchMode)
+                if (REALITY && (g_redSplitDukeMatchMode || g_survivalMode))
                     return;
 
                 // if (REALITY && ud.multimode > 1 && ud.coop == 0 && dukematch_mode != 1)

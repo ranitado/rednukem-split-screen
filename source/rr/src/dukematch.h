@@ -59,6 +59,8 @@ void DukeMatch_Tick(void);
 void DukeMatch_OnFrag(int32_t killer, int32_t victim);
 void DukeMatch_OnStomp(int32_t stomper, int32_t victim);
 void DukeMatch_OnShellSpawned(int32_t spriteNum);
+void DukeMatch_OnHitscanShot(int32_t shooterSprite, int32_t hitSprite);
+char const *DukeMatch_QuoteText(int32_t q, char const *text);
 int32_t DukeMatch_CanRespawn(int32_t playerNum);
 int32_t DukeMatch_IsEliminated(int32_t playerNum);
 int32_t DukeMatch_MatchOver(void);
@@ -96,6 +98,7 @@ void DukeMatch_ApplyStartupOverrides(void);
 int32_t DukeMatch_ConsumeCommandLineStart(void);
 void DukeMatch_RegisterOsdCommands(void);
 void DukeMatch_MainLoopUpdate(void);
+void DukeMatch_RealTimeHarness(void);  // the "@" test entries: also in menus and at the title
 int32_t DukeMatch_RunInBackground(void);  // automated test runs (-dmquit) keep going without focus
 
 #ifdef __cplusplus

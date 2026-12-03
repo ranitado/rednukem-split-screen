@@ -910,6 +910,8 @@ rr_game_objs := \
     namesdyn.cpp \
     net.cpp \
     dukematch.cpp \
+    survival.cpp \
+    arena.cpp \
     savegame.cpp \
     rts.cpp \
     osdfuncs.cpp \

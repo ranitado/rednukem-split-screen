@@ -409,8 +409,8 @@ void RT_P_DisplayWeapon(void)
 
     if (RT_RedSplitWideWeaponTweaksActive() && (unsigned)currentWeapon < MAX_WEAPONS)
     {
-        weaponX += g_redSplitWeaponPerWeaponOffsetX[currentWeapon];
-        weaponY += g_redSplitWeaponPerWeaponOffsetY[currentWeapon];
+        weaponX += g_redSplitWeaponPerWeaponOffsetX[RedSplit_WeaponTuningID(currentWeapon)];
+        weaponY += g_redSplitWeaponPerWeaponOffsetY[RedSplit_WeaponTuningID(currentWeapon)];
     }
     hudweap.gunposy     = weaponYOffset;
     hudweap.lookhoriz   = weaponY;
@@ -583,7 +583,7 @@ void RT_P_DisplayWeapon(void)
         case SHOTGUN_WEAPON__STATIC:
         case MOTORCYCLE_WEAPON__STATIC:
             weaponX -= 8;
-            if (RT_RedSplitWideWeaponTweaksActive() && currentWeapon == SHOTGUN_WEAPON)
+            if (RT_RedSplitWideWeaponTweaksActive() && RedSplit_WeaponTuningID(currentWeapon) == SHOTGUN_WEAPON)
                 weaponYOffset += 15;
 
             if (*weaponFrame > 3 && *weaponFrame < 8)
@@ -1383,8 +1383,11 @@ void RT_P_ProcessWeapon(int playerNum)
                 if ((RT_KRand2()&31) < 10)
                     sprite[pPlayer->i].shade = -96;
 
+                // dn_388 only says the charge sound was started; it is stopped by sound and owner,
+                // never by a voice handle that may belong to another sound by then. A start that
+                // failed is tried again on the next tic.
                 if (!pPlayer->dn_388)
-                    pPlayer->dn_388 = A_PlaySound(265, pPlayer->i);
+                    pPlayer->dn_388 = A_PlaySound(265, pPlayer->i) > FX_Ok;
             }
             else if (*weaponFrame > 3)
             {
@@ -1397,7 +1400,7 @@ void RT_P_ProcessWeapon(int playerNum)
                 pPlayer->visibility = 0;
                 lastvisinc = (int32_t) totalclock;
                 A_Shoot(pPlayer->i, DN64TILE3841);
-                FX_StopSound(pPlayer->dn_388);
+                S_StopEnvSound(265, pPlayer->i);
                 pPlayer->dn_388 = 0;
                 if (pPlayer->hbomb_hold_delay < 66)
                     A_PlaySound(264, pPlayer->i);
