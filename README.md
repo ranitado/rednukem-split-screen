@@ -8,10 +8,9 @@ Current release: `v0.12`
 
 * Single player and local split-screen co-op modes.
 * 2, 3, and 4 player split-screen rendering.
-* Local Duke Match with the original Duke Match map list and basic Duke Bots (the bots are still experimental).
 * Gamepad player assignment and basic join/disconnect support.
 * Per-player simplified in-game setup menus for extra players.
-* Duke Match for 1 to 4 players with up to 10 Duke Bots, and Time Limit, Kill Count and Survivor matches.
+* Local Duke Match for 1 to 4 players with up to 10 Duke Bots, and Time Limit, Kill Count and Survivor matches.
 * Experimental Survival mode: 1 to 4 players fight 10 waves of enemies on a Duke Match map, with shared lives.
 * Duke Match and Survival maps include cut-down versions of Hollywood Holocaust and Gun Crazy.
 * Optional side-by-side split for 2 players (Display Setup, 2P Split).
@@ -90,7 +89,7 @@ Do not redistribute the Duke Nukem 64 ROM or any commercial game data with this 
 
 ## Notes
 
-Split-screen support is still being developed and may have visual, input, audio, or gameplay bugs. The Duke Match bots are still experimental.
+Split-screen support is still being developed and may have visual, input, audio, or gameplay bugs. The Survival mode is still experimental.
 
 The Xbox version is a homebrew build for consoles in Developer Mode, not a Microsoft Store app.
 How it is built is described in [platform/UWP/README.md](platform/UWP/README.md).
