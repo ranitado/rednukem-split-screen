@@ -998,7 +998,13 @@ growspark_rr:
                     sprite[spr].ang = (sprite[spawnedSprite].ang + 1024) & 2047;
                     A_SetSprite(spr, CLIPMASK0);
                     int dmg = sprite[spawnedSprite].extra;
+                    // The blast is the shooter's (spawned from the spark, it was the spark's): friendly
+                    // fire off, a player just back in a Survival wave, the kill's credit and Survival's
+                    // share of your own blasts go by it.
+                    int16_t const sparkOwner = sprite[spr].owner;
+                    sprite[spr].owner = sprite[spawnedSprite].owner;
                     A_RadiusDamage(spr, 2500, dmg >> 2, dmg >> 1, dmg - (dmg >> 2), dmg);
+                    sprite[spr].owner = sparkOwner;
                     A_PlaySound(12, spr);
                 }
                 

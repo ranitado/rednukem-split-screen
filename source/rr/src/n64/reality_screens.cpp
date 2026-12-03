@@ -210,17 +210,9 @@ void RT_MenuText(float x, float y, const char *text)
         TEXT_N64COORDS | TEXT_N64NOPAL | TEXT_BIGALPHANUM, 0, 0, xdim, ydim);
 }
 
-// Width of a line of RT_GameText, in the same units as its x.
-static float RT_GameTextWidth(const char *text)
-{
-    return G_ScreenTextSize(STARTALPHANUM, 0, 0, 65536, 0, text, ROTATESPRITE_FULL16, 7 * 65536, 0, 0, 0,
-        TEXT_N64COORDS | TEXT_N64NOPAL, 0, 0, xdim, ydim).x / 65536.f;
-}
-
-// The Survival results: values end on this x, and centred rows stay this narrow, so both stay
-// inside the picture (it covers about x 21-299).
+// The Survival results for one player: values end on this x, so they stay inside the picture (it
+// covers about x 21-299).
 #define RT_SURVIVAL_VALUE_RIGHT 292
-#define RT_SURVIVAL_ROW_WIDTH 264
 
 static int32_t RT_BonusPlayerCount(void)
 {
@@ -434,6 +426,117 @@ static void RT_DrawSplitBonusTable(float alpha, int32_t enemiesLeft, int32_t bab
         RT_DrawBonusStatsText(alpha, 255.f, 150.f, 150.f, labelX, rowBabesLeftY, "BABES LEFT");
         Bsprintf(buf, "%d", babesLeft);
         RT_DrawBonusStatsNumberRight(alpha, 150.f, 200.f, 255.f, 160, rowBabesLeftY, buf);
+    }
+}
+
+// Survival with more players: the campaign's split-screen table above, one column per player for
+// what each one did (the best green, the most deaths red), then the team's rows, then the
+// difficulty. Rows come in as the campaign's do (visibleStep 1-5).
+static void RT_DrawSurvivalSplitTable(float alpha, int32_t visibleStep)
+{
+    char buf[16];
+    int32_t const playerCount = RT_BonusPlayerCount();
+    int32_t const labelX = 18;
+    int32_t const colStep = playerCount >= 4 ? 39 : 48;
+    int32_t const colStart = playerCount >= 4 ? 154 : 166;
+    int32_t const teamValueX = 160;
+    int32_t const rowHeaderY = 66;
+    int32_t const rowKillsY = rowHeaderY + 14;
+    int32_t const rowDeathsY = rowKillsY + 11;
+    int32_t const rowFoundY = rowDeathsY + 11;
+    int32_t const rowWavesY = rowFoundY + 18;
+    int32_t const rowTotalY = rowWavesY + 11;
+    int32_t const rowByEnemiesY = rowTotalY + 11;
+    int32_t const rowLivesY = rowByEnemiesY + 11;
+    int32_t const rowTimeY = rowLivesY + 11;
+    int32_t const rowDifficultyY = rowTimeY + 14;
+    int32_t kills[MAXPLAYERS] = {};
+    int32_t deaths[MAXPLAYERS] = {};
+    int32_t found[MAXPLAYERS] = {};
+    int32_t bestKills = 0, mostDeaths = 0, bestFound = 0;
+
+    for (int32_t playerIndex = 0; playerIndex < playerCount; ++playerIndex)
+    {
+        kills[playerIndex] = Survival_ResultPlayerKills(playerIndex);
+        deaths[playerIndex] = Survival_ResultPlayerDeaths(playerIndex);
+        found[playerIndex] = Survival_ResultPlayerLivesFound(playerIndex);
+        bestKills = max<int32_t>(bestKills, kills[playerIndex]);
+        mostDeaths = max<int32_t>(mostDeaths, deaths[playerIndex]);
+        bestFound = max<int32_t>(bestFound, found[playerIndex]);
+
+        static int32_t const playerLabelOffsetX[] = { 7, 4, 4, 4 };
+        Bsprintf(buf, "P%d", playerIndex + 1);
+        RT_DrawBonusStatsText(alpha, 150.f, 200.f, 255.f, colStart + playerLabelOffsetX[playerIndex] + playerIndex * colStep, rowHeaderY, buf);
+    }
+
+    if (visibleStep >= 1)
+        RT_DrawBonusStatsText(alpha, 150.f, 255.f, 150.f, labelX, rowKillsY, "ENEMIES KILLED");
+    if (visibleStep >= 2)
+        RT_DrawBonusStatsText(alpha, 255.f, 150.f, 150.f, labelX, rowDeathsY, "DEATHS");
+    if (visibleStep >= 3)
+        RT_DrawBonusStatsText(alpha, 150.f, 255.f, 150.f, labelX, rowFoundY, "LIVES FOUND");
+
+    for (int32_t playerIndex = 0; playerIndex < playerCount; ++playerIndex)
+    {
+        int32_t const valueX = colStart + playerIndex * colStep + 22;
+
+        if (visibleStep >= 1)
+        {
+            Bsprintf(buf, "%d", kills[playerIndex]);
+            if (bestKills > 0 && kills[playerIndex] == bestKills)
+                RT_DrawBonusStatsNumberRight(alpha, 150.f, 255.f, 150.f, valueX, rowKillsY, buf);
+            else
+                RT_DrawBonusStatsNumberRight(alpha, 150.f, 200.f, 255.f, valueX, rowKillsY, buf);
+        }
+
+        if (visibleStep >= 2)
+        {
+            Bsprintf(buf, "%d", deaths[playerIndex]);
+            if (mostDeaths > 0 && deaths[playerIndex] == mostDeaths)
+                RT_DrawBonusStatsNumberRight(alpha, 255.f, 150.f, 150.f, valueX, rowDeathsY, buf);
+            else
+                RT_DrawBonusStatsNumberRight(alpha, 150.f, 200.f, 255.f, valueX, rowDeathsY, buf);
+        }
+
+        if (visibleStep >= 3)
+        {
+            Bsprintf(buf, "%d", found[playerIndex]);
+            if (bestFound > 0 && found[playerIndex] == bestFound)
+                RT_DrawBonusStatsNumberRight(alpha, 150.f, 255.f, 150.f, valueX, rowFoundY, buf);
+            else
+                RT_DrawBonusStatsNumberRight(alpha, 150.f, 200.f, 255.f, valueX, rowFoundY, buf);
+        }
+    }
+
+    if (visibleStep >= 4)
+    {
+        RT_DrawBonusStatsText(alpha, 150.f, 255.f, 150.f, labelX, rowWavesY, "WAVES CLEARED");
+        Bsprintf(buf, "%d", Survival_ResultWaves());
+        RT_DrawBonusStatsNumberRight(alpha, 150.f, 200.f, 255.f, teamValueX, rowWavesY, buf);
+
+        RT_DrawBonusStatsText(alpha, 150.f, 255.f, 150.f, labelX, rowTotalY, "TOTAL KILLS");
+        Bsprintf(buf, "%d", Survival_ResultKills());
+        RT_DrawBonusStatsNumberRight(alpha, 150.f, 200.f, 255.f, teamValueX, rowTotalY, buf);
+
+        // Enemies killed by another enemy's shot or blast: in the total, in nobody's column.
+        RT_DrawBonusStatsText(alpha, 255.f, 150.f, 150.f, labelX, rowByEnemiesY, "BY ENEMIES");
+        Bsprintf(buf, "%d", Survival_ResultOtherKills());
+        RT_DrawBonusStatsNumberRight(alpha, 150.f, 200.f, 255.f, teamValueX, rowByEnemiesY, buf);
+    }
+
+    if (visibleStep >= 5)
+    {
+        RT_DrawBonusStatsText(alpha, 150.f, 255.f, 150.f, labelX, rowLivesY, "LIVES LEFT");
+        Bsprintf(buf, "%d", Survival_ResultLives());
+        RT_DrawBonusStatsNumberRight(alpha, 150.f, 200.f, 255.f, teamValueX, rowLivesY, buf);
+
+        RT_DrawBonusStatsText(alpha, 255.f, 150.f, 150.f, labelX, rowTimeY, "TIME");
+        int32_t const seconds = Survival_ResultSeconds();
+        Bsprintf(buf, "%d:%02d", min(seconds / 60, 99), seconds % 60);
+        RT_DrawBonusStatsNumberRight(alpha, 150.f, 200.f, 255.f, teamValueX, rowTimeY, buf);
+
+        RT_RotateSpriteSetColor(alpha * 150.f, alpha * 200.f, alpha * 255.f, 256);
+        RT_GameText(-1, rowDifficultyY, Survival_ResultDifficulty());
     }
 }
 
@@ -1032,10 +1135,17 @@ void RT_Bonus(void)
                         // savegame
                     }
                     */
-                    if (g_survivalMode)
+                    if (g_survivalMode && showSplitPlayerStats)
                     {
-                        // Survival: the team's result, the time from the first wave, the
-                        // difficulty and, with more players, each one's kills.
+                        // Survival with more players: the campaign's split-screen table.
+                        int32_t const splitRevealStep = RT_BonusSplitRevealStep((int)totalclock);
+                        if (splitRevealStep > 0)
+                            RT_DrawSurvivalSplitTable(bonus_alpha, splitRevealStep);
+                    }
+                    else if (g_survivalMode)
+                    {
+                        // Survival, one player: the team's result, the time from the first wave
+                        // and the difficulty, laid out as the campaign's one player screen.
                         // Values are right-aligned, so long ones (12:34) stay inside the picture.
                         if ((int)totalclock > 16 * 4)
                         {
@@ -1070,45 +1180,6 @@ void RT_Bonus(void)
                         {
                             RT_RotateSpriteSetColor(bonus_alpha * 150, bonus_alpha * 200, bonus_alpha * 255, 256);
                             RT_GameText(-1, 0x8c, Survival_ResultDifficulty());
-                        }
-                        if ((int)totalclock > 96 * 4 && RT_BonusPlayerCount() > 1)
-                        {
-                            // Each player's kills, then the kills nobody made (an enemy's blast that
-                            // hit another enemy): on the same row when it fits, else on its own row.
-                            int32_t const other = Survival_ResultOtherKills();
-                            char byEnemies[32] = "";
-                            if (other > 0)
-                                sprintf(byEnemies, "BY ENEMIES %d", other);
-
-                            char line[96] = "";
-                            int32_t ownRow = 0;
-                            // Three spaces between the entries, then two; then BY ENEMIES moves to
-                            // the next row; one space only as the last resort.
-                            static int32_t const layouts[][2] = { { 3, 0 }, { 2, 0 }, { 3, 1 }, { 2, 1 }, { 1, 1 } };
-                            for (auto const &layout : layouts)
-                            {
-                                int32_t const gapLen = layout[0];
-                                ownRow = layout[1];
-                                char const *const gap = gapLen == 3 ? "   " : gapLen == 2 ? "  " : " ";
-                                line[0] = 0;
-                                for (int32_t p = 0; p < RT_BonusPlayerCount(); ++p)
-                                {
-                                    char part[24];
-                                    sprintf(part, "%sP%d:%d", p > 0 ? gap : "", p + 1, Survival_ResultPlayerKills(p));
-                                    Bstrcat(line, part);
-                                }
-                                if (byEnemies[0] && !ownRow)
-                                {
-                                    Bstrcat(line, gap);
-                                    Bstrcat(line, byEnemies);
-                                }
-                                if (RT_GameTextWidth(line) <= RT_SURVIVAL_ROW_WIDTH)
-                                    break;
-                            }
-                            RT_RotateSpriteSetColor(bonus_alpha * 255, bonus_alpha * 150, bonus_alpha * 150, 256);
-                            RT_GameText(-1, 0x96, line);
-                            if (byEnemies[0] && ownRow)
-                                RT_GameText(-1, 0xa0, byEnemies);
                         }
                     }
                     else if (showSplitPlayerStats)
@@ -1162,10 +1233,10 @@ void RT_Bonus(void)
                             RT_GameText(0x10e, 0x96, buf);
                         }
                     }
-                    if (g_survivalMode)
+                    if (g_survivalMode && !showSplitPlayerStats)
                     {
                         // A tick as each row shows.
-                        int32_t const rows = RT_BonusPlayerCount() > 1 ? 6 : 5;
+                        int32_t const rows = 5;
                         int32_t const shown = clamp<int32_t>(((int)totalclock - 1) / (16 * 4), 0, rows);
                         if (shown > soundcnt3)
                         {
@@ -1200,8 +1271,7 @@ void RT_Bonus(void)
                 break;
             }
             RT_EnablePolymost();
-            if (g_survivalMode)
-                Survival_ResultsScreenUpdate();  // test runs: a screenshot, then quit
+            Survival_ResultsScreenUpdate();  // test runs: a screenshot, then quit
             videoNextPage();
         }
     } while (1);

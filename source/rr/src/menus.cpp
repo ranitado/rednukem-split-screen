@@ -3658,11 +3658,6 @@ static void Menu_PreDraw(MenuID_t cm, MenuEntry_t *entry, const vec2_t origin)
 
     switch (cm)
     {
-    case MENU_SURVIVALSETUP:
-        // The rows show only their values: say how to change them.
-        mgametextcenter(origin.x, origin.y + ((148+16)<<16), "Left/Right: Change");
-        break;
-
     case MENU_DISPLAYSETUP:
         // 2P Split is the list's last row (y 38 to 190): one line of hint fits below it.
         if (entry == &ME_DISPLAYSETUP_SPLIT2P)

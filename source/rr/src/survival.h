@@ -48,7 +48,7 @@ int32_t Survival_SteeringOwnsAngle(int32_t spriteNum);  // VM_Move: no face_play
 void Survival_RetargetPlayer(int32_t spriteNum, int32_t *pPlayerNum, int32_t *pPlayerDist);  // A_Execute: the player it chases
 int32_t Survival_EnemyClipDist(int32_t spriteNum, int32_t clipDist);              // A_MoveSprite
 int32_t Survival_KeepOutOfWater(int32_t spriteNum);                               // A_MoveSprite: no walking into water
-int32_t Survival_ScalePlayerDamage(int32_t playerNum, int32_t attackerSprite, int32_t damage);
+int32_t Survival_ScalePlayerDamage(int32_t playerNum, int32_t attackerSprite, int32_t damage, int32_t hitPicnum);
 int32_t Survival_PlayerProtected(int32_t playerNum, int32_t attackerSprite);       // A_IncurDamage: drop the hit whole
 int32_t Survival_ScaleEnemyDamage(int32_t targetSprite, int32_t attackerSprite, int32_t damage);  // A_IncurDamage
 int32_t Survival_BlockStomp(int32_t playerNum, int32_t otherPlayer);              // no stomping a shrunk team mate
@@ -83,8 +83,8 @@ int32_t Survival_HideCrosshair(int32_t playerNum);  // dead or waiting to enter
 int32_t Survival_HudLines(int32_t playerNum, char lines[][32], int32_t maxLines);
 int32_t Survival_HudBanner(int32_t playerNum, char *line1, char *line2, int32_t size);
 
-// Markers (game.cpp draws them): an arrow around the crosshair to the extra life; a mark on each
-// remaining enemy the player should look for (on it, through walls; at the view's edge when off it).
+// Markers (game.cpp draws them): the extra life, and each remaining enemy the player should look for:
+// a pointer over it (through walls), or a double chevron at the view's edge when it is off the view.
 #define SURVIVAL_MARKER_LIFE  0
 #define SURVIVAL_MARKER_ENEMY 1
 typedef struct
@@ -95,7 +95,8 @@ typedef struct
     int32_t height;  // 1 well above, -1 well below
     int32_t here;    // the extra life: right here
     int32_t sprite;  // the enemy (or the extra life)
-    int32_t halfH;   // half the enemy's height (z units)
+    int32_t halfH;   // half its height as drawn (z units): the pointer goes over it
+    int32_t gapZ;    // how far over its top the pointer's tip goes (z units)
     int32_t shiftX, shiftY, shiftZ;  // add to where it is: a diver's view is the map's under water copy, far from the surface
 } SurvivalMarker_t;
 int32_t Survival_HudMarkers(int32_t playerNum, SurvivalMarker_t *markers, int32_t maxMarkers);
@@ -111,6 +112,8 @@ int32_t Survival_ResultExtraLives(void);
 int32_t Survival_ResultSeconds(void);
 char const *Survival_ResultDifficulty(void);
 int32_t Survival_ResultPlayerKills(int32_t playerNum);
+int32_t Survival_ResultPlayerDeaths(int32_t playerNum);
+int32_t Survival_ResultPlayerLivesFound(int32_t playerNum);
 void Survival_ResultsScreenUpdate(void);  // the results screen's loop (test runs quit from there)
 
 // Command line, console and test harness.

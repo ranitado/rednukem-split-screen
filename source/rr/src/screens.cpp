@@ -1104,16 +1104,24 @@ void G_DisplayRest(int32_t smoothratio)
     if (!REALITY)
         palaccum_add(&tint, &pp->pals, pp->pals.f);
 #ifdef SPLITSCREEN_MOD_HACKS
-    if (pp2)
+    if (pp2 && !REALITY)
         palaccum_add(&tint, &pp2->pals, pp2->pals.f);
 #endif
+    // Split screen: the green of a spit goes on the view of the player it hit alone, drawn at the
+    // end. (The palette fade covers the whole window, and the last view drawn decided it for all.)
+    int32_t viewLoogie = 0;
     if (!RR)
     {
         static const palette_t loogiepal = { 0, 63, 0, 0 };
 
-        palaccum_add(&tint, &loogiepal, pp->loogcnt>>1);
+#ifdef USE_OPENGL
+        if (g_redSplitDrawingView >= 0 && videoGetRenderMode() >= REND_POLYMOST)
+            viewLoogie = pp->loogcnt >> 1;
+        else
+#endif
+            palaccum_add(&tint, &loogiepal, pp->loogcnt>>1);
 #ifdef SPLITSCREEN_MOD_HACKS
-        if (pp2)
+        if (pp2 && !REALITY)
             palaccum_add(&tint, &loogiepal, pp2->loogcnt>>1);
 #endif
     }
@@ -1605,6 +1613,15 @@ void G_DisplayRest(int32_t smoothratio)
             applied = 0;
         }
     }
+
+#ifdef USE_OPENGL
+    if (viewLoogie > 0)
+    {
+        // The same green as the fade (63 * 4, strength 4 per step), in this view's scissor.
+        fullscreen_tint_gl(0, 252, 0, clamp(viewLoogie << 2, 0, 255));
+        glColor4f(1.f, 1.f, 1.f, 1.f);
+    }
+#endif
 }
 
 void G_FadePalette(int32_t r, int32_t g, int32_t b, int32_t e)

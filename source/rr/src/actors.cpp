@@ -1048,7 +1048,7 @@ int A_IncurDamage(int const spriteNum)
         }
 
         if (g_survivalMode)
-            pActor->extra = Survival_ScalePlayerDamage(playerNum, pActor->owner, pActor->extra);
+            pActor->extra = Survival_ScalePlayerDamage(playerNum, pActor->owner, pActor->extra, pActor->picnum);
 
         pSprite->extra -= pActor->extra;
 
@@ -3107,7 +3107,12 @@ ACTOR_STATIC void G_MoveWeapons(void)
                                         A_DoGuts(spriteNum, RABBITJIBB, 2);
                                         A_DoGuts(spriteNum, RABBITJIBC, 2);
                                     }
-                                    P_HandleBeingSpitOn(g_player[playerNum].ps);
+                                    // Survival: not on a player the hit can't hurt (just back in
+                                    // a wave) or a dead one watching a team mate.
+                                    if (!g_survivalMode
+                                        || (!Survival_PlayerProtected(playerNum, pSprite->owner)
+                                            && sprite[g_player[playerNum].ps->i].extra > 0))
+                                        P_HandleBeingSpitOn(g_player[playerNum].ps);
                                 }
                             }
                             break;

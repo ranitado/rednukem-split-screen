@@ -40,8 +40,12 @@ static void RT_P_DisplaySpit(void)
         int const rotAng = klabs(sintable[((loogCounter + i) << 5) & 2047]) >> 5;
         int const rotZoom  = (4096 + ((loogCounter + i) << 9) - (i<<8))*100/65536;
         int const rotX     = (-fix16_to_int(g_player[screenpeek].inputBits->q16avel) >> 1) + (sintable[((loogCounter + i) << 6) & 2047] >> 10);
+        // P_HandleBeingSpitOn picks the spots in screen pixels (xdim, ydim); this draws in the
+        // 320x200 HUD (at 1080p every glob was below the screen).
+        int const loogX = pPlayer->loogiex[i] * 320 / max(xdim, 1);
+        int const loogY = pPlayer->loogiey[i] * 200 / max(ydim, 1);
 
-        RT_RotateSprite(pPlayer->loogiex[i] + rotX, 200 + pPlayer->loogiey[i] - rotY, rotZoom, rotZoom, LOOGIE, 0);
+        RT_RotateSprite(loogX + rotX, 200 + loogY - rotY, rotZoom, rotZoom, LOOGIE, 0);
     }
 }
 

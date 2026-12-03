@@ -2657,49 +2657,6 @@ static bool RedSplit_DrawScreenBlackRectangle(int32_t const left, int32_t const 
     return false;
 }
 
-// A filled triangle in screen pixels (OpenGL only; returns false otherwise).
-static bool RedSplit_DrawScreenTriangle(float const x0, float const y0, float const x1, float const y1, float const x2, float const y2,
-                                        float const r, float const g, float const b, float const a)
-{
-#ifdef USE_OPENGL
-    if (videoGetRenderMode() >= REND_POLYMOST && in3dmode())
-    {
-        renderDisableFog();
-        polymostSet2dView();
-        buildgl_setDisabled(GL_TEXTURE_2D);
-        buildgl_setDisabled(GL_ALPHA_TEST);
-        buildgl_setDisabled(GL_DEPTH_TEST);
-        buildgl_setEnabled(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        polymost_useColorOnly(true);
-        glColor4f(r, g, b, a);
-        glBegin(GL_TRIANGLES);
-        glVertex2f(x0, y0);
-        glVertex2f(x1, y1);
-        glVertex2f(x2, y2);
-        glEnd();
-        polymost_useColorOnly(false);
-        glColor4f(1.f, 1.f, 1.f, 1.f);
-        buildgl_setEnabled(GL_TEXTURE_2D);
-        renderEnableFog();
-        return true;
-    }
-#else
-    UNREFERENCED_PARAMETER(x0);
-    UNREFERENCED_PARAMETER(y0);
-    UNREFERENCED_PARAMETER(x1);
-    UNREFERENCED_PARAMETER(y1);
-    UNREFERENCED_PARAMETER(x2);
-    UNREFERENCED_PARAMETER(y2);
-    UNREFERENCED_PARAMETER(r);
-    UNREFERENCED_PARAMETER(g);
-    UNREFERENCED_PARAMETER(b);
-    UNREFERENCED_PARAMETER(a);
-#endif
-
-    return false;
-}
-
 // Many filled triangles in screen pixels in one go (OpenGL only): Begin, then RedSplit_ScreenTri or
 // RedSplit_ScreenRect any number of times, then End.
 static bool RedSplit_ScreenTrisBegin(void)
@@ -3624,11 +3581,11 @@ struct RedSplitMarkState_t
 };
 static RedSplitMarkState_t g_redSplitMarkState[MAXPLAYERS][4];
 
-// Survival: marks on the enemies Survival_HudMarkers gives. On the view (walls or not): a pulsing
-// yellow-orange pointer over the enemy, down at it, projected from where it is, with the way there in
-// metres (and UP or DOWN) under the enemy. Off the view: a double chevron at the view's edge
-// pointing at it, the metres beside it. cornerLeft/cornerBottom: the corner block (wave, enemies,
-// lives) in textView.
+// Survival: marks on the enemies and the extra life Survival_HudMarkers gives. On the view (walls or
+// not): a pulsing pointer over it, down at it, projected from where it is, with the way there in
+// metres (and UP or DOWN) over the pointer. Off the view: a double chevron at the view's edge
+// pointing at it, the metres beside it. Enemies yellow-orange, the extra life green ("LIFE").
+// cornerLeft/cornerBottom: the corner block (wave, enemies, lives) in textView.
 // avoid: boxes the labels keep clear of (screen pixels: centre x, y, half width, half height).
 static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t const *const markers, int32_t const count,
                                     RedSplitViewport_t const &arrowView, RedSplitViewport_t const &textView, int32_t const cornerLeft,
@@ -3659,6 +3616,10 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
     float const pulse = 0.5f + 0.5f * sinf((float)((int32_t)totalclock % 75) * (6.2831853f / 75.f));
     float const fill[4] = { 1.f, 0.86f - 0.5f * pulse, 0.12f - 0.08f * pulse, 0.95f };
     float const fillDim[4] = { fill[0], fill[1], fill[2], 0.7f };
+    float const lifeFill[4] = { 0.2f + 0.5f * pulse, 1.f, 0.2f + 0.45f * pulse, 0.95f };  // green to pale green
+    float const lifeFillDim[4] = { lifeFill[0], lifeFill[1], lifeFill[2], 0.7f };
+    // The metres over a pointer: this many HUD pixels above it.
+    float const textGap = 4.f * (float)RedSplit_ViewHeight(textView) / 100.f;
     float const dark[4] = { 0.05f, 0.02f, 0.f, 0.8f };
     float const edge = max(unit * 0.005f, 1.5f);
 
@@ -3673,23 +3634,27 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
     int32_t nextCount = 0;
     int32_t const viewAng = fix16_to_int(ps->q16ang) & 2047;
 
-    // Nearest first: where two marks would land on top of each other, the nearer enemy's is drawn.
-    int32_t order[4], orderCount = 0;
+    // The extra life first, then the enemies nearest first: where two marks would land on top of
+    // each other, the first one's is drawn.
+    int32_t order[4], orderCount = 0, lifeCount = 0;
+    for (int32_t i = 0; i < count && orderCount < 4; ++i)
+        if (markers[i].kind == SURVIVAL_MARKER_LIFE)
+            order[orderCount++] = i, ++lifeCount;
     for (int32_t i = 0; i < count && orderCount < 4; ++i)
     {
         if (markers[i].kind != SURVIVAL_MARKER_ENEMY)
             continue;
         int32_t j = orderCount++;
-        for (; j > 0 && markers[order[j - 1]].dist > markers[i].dist; --j)
+        for (; j > lifeCount && markers[order[j - 1]].dist > markers[i].dist; --j)
             order[j] = order[j - 1];
         order[j] = i;
     }
     float drawnX[4], drawnY[4], drawnR[4];
     int32_t drawnCount = 0;
 
-    // A label goes where it clears the view's edges, the corner block, the boxes given (the extra
-    // life's arrow and label), the marks and labels already placed and (if it can) the gun, low and
-    // right of the middle, as the extra life's label does.
+    // A label goes where it clears the view's edges, the corner block, the boxes given (the centre
+    // banner), the marks and labels already placed and (if it can) the gun, low and right of the
+    // middle.
     float boxX[8], boxY[8], boxW[8], boxH[8];
     int32_t boxCount = 0;
     for (int32_t i = 0; i < avoidCount && boxCount < 4; ++i)
@@ -3731,6 +3696,9 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
     for (int32_t o = 0; o < orderCount; ++o)
     {
         SurvivalMarker_t const &m = markers[order[o]];
+        int32_t const life = m.kind == SURVIVAL_MARKER_LIFE;
+        float const *const markFill = life ? lifeFill : fill;
+        float const *const markFillDim = life ? lifeFillDim : fillDim;
 
         RedSplitMarkState_t st = { m.sprite + 1, 0, -1 };
         for (RedSplitMarkState_t const &old : g_redSplitMarkState[playerNum])
@@ -3767,27 +3735,38 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
         st.onScreen = onScreen;
 
         char text[24];
-        Bsnprintf(text, sizeof(text), "%d M%s", m.dist, m.height > 0 ? " UP" : m.height < 0 ? " DOWN" : "");
+        if (life && m.here)
+            Bstrncpyz(text, "LIFE HERE", sizeof(text));
+        else
+            Bsnprintf(text, sizeof(text), "%s%d M%s", life ? "LIFE " : "", m.dist, m.height > 0 ? " UP" : m.height < 0 ? " DOWN" : "");
         float const textUnit = (float)min(RedSplit_ViewWidth(textView), RedSplit_ViewHeight(textView));
         float const halfTextW = (float)strlen(text) * 0.02f * textUnit, halfTextH = 0.025f * textUnit;
         float lx, ly;
-        float slideX = 1.f, slideY = 0.f, otherY = -1.f;  // where else the label may go (see below)
+        float slideX = 1.f, slideY = 0.f;  // the way the label slides to clear the rest (see below)
+        float besideX = 0.f, besideY = 0.f, besideOff = 0.f;  // a pointer's: beside it, if not over it
 
         if (onScreen)
         {
-            // Its height on the view (feet to head), within limits so a far one still shows.
-            float hpx = unit * 0.1f;
-            float ct[3], cb[3];
+            // Where its head and feet are on the view (its own height as drawn).
+            float topY = sy - unit * 0.05f, footY = sy + unit * 0.05f;
+            float ct[3], cb[3], cg[3];
             RedSplit_ViewClip(cam, (float)pos.x, (float)pos.y, (float)(pos.z - 2 * m.halfH), ct);
             RedSplit_ViewClip(cam, (float)pos.x, (float)pos.y, (float)pos.z, cb);
             if (ct[2] > 1.f && cb[2] > 1.f)
-                hpx = fabsf(ct[1] / ct[2] - cb[1] / cb[2]) * 0.5f * camH;
-            hpx = clamp(hpx, unit * 0.1f, unit * 0.45f);
-            float const wpx = max(hpx * 0.62f, unit * 0.08f);
-            float const grow = 1.f + 0.12f * pulse;
-            float const hx = wpx * 0.5f * grow + unit * 0.012f, hy = hpx * 0.5f * grow + unit * 0.012f;
-            float const tri = unit * 0.022f, triY = sy - hy - unit * 0.012f;
-            float const r = max(hx, hy);
+            {
+                topY = cam.y1 + (1.f - ct[1] / ct[2]) * 0.5f * camH;
+                footY = cam.y1 + (1.f - cb[1] / cb[2]) * 0.5f * camH;
+            }
+            // The pointer's tip over its head (m.gapZ: half as far as it used to be), at least a little
+            // far away, bobbing with the pulse. Never off the view top.
+            float tipY = topY - unit * 0.012f;
+            RedSplit_ViewClip(cam, (float)pos.x, (float)pos.y, (float)(pos.z - 2 * m.halfH - m.gapZ), cg);
+            if (cg[2] > 1.f)
+                tipY = min(tipY, cam.y1 + (1.f - cg[1] / cg[2]) * 0.5f * camH);
+            float const tri = unit * 0.022f;
+            tipY = max(tipY - unit * 0.008f * pulse, arrowView.y1 + 2.f + tri * 1.3f + edge * 2.f);
+            float const pointerTop = tipY - tri * 1.3f - edge;
+            float const r = max((footY - topY) * 0.5f, unit * 0.04f);
             if (overlaps(sx, sy, r))
             {
                 next[nextCount++] = st;
@@ -3799,18 +3778,25 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
             for (int32_t pass = 0; pass < 2; ++pass)
             {
                 float const e = pass == 0 ? edge : 0.f;
-                float const *const col = pass == 0 ? dark : fill;
-                RedSplit_ScreenTri(sx - tri - e * 1.6f, triY - tri * 1.3f - e, sx + tri + e * 1.6f, triY - tri * 1.3f - e, sx,
-                                   triY + e * 1.8f, col);
+                float const *const col = pass == 0 ? dark : markFill;
+                RedSplit_ScreenTri(sx - tri - e * 1.6f, tipY - tri * 1.3f - e, sx + tri + e * 1.6f, tipY - tri * 1.3f - e, sx,
+                                   tipY + e * 1.8f, col);
             }
 
-            // The metres under it (over it when that is too low).
+            // The metres over the pointer, always (never under the enemy); at the view's top, beside
+            // the pointer.
+            besideX = sx, besideY = (pointerTop + tipY) * 0.5f, besideOff = tri + halfTextW + unit * 0.015f;
             lx = sx;
-            ly = sy + hy + unit * 0.012f + halfTextH;
-            if (ly + halfTextH > arrowView.y2 - unit * 0.18f)
-                ly = triY - tri * 1.3f - unit * 0.01f - halfTextH;
-            else
-                otherY = triY - tri * 1.3f - unit * 0.01f - halfTextH;
+            ly = pointerTop - textGap - halfTextH;
+            if (ly - halfTextH < arrowView.y1 + 2.f)
+            {
+                ly = arrowView.y1 + 2.f + halfTextH;
+                if (ly + halfTextH > pointerTop - 1.f)
+                {
+                    float const side = sx + tri + 2.f * halfTextW + unit * 0.03f < arrowView.x2 ? 1.f : -1.f;
+                    lx = sx + side * (tri + halfTextW + unit * 0.015f);
+                }
+            }
         }
         else
         {
@@ -3885,7 +3871,7 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
                     at(-0.5f, 0.62f, &ax, &ay);   // wings
                     at(-0.5f, -0.62f, &bx, &by);
                     at(-0.05f, 0.f, &mx, &my);    // notch
-                    float const *const col = pass == 0 ? dark : (k ? fillDim : fill);
+                    float const *const col = pass == 0 ? dark : (k ? markFillDim : markFill);
                     RedSplit_ScreenTri(tx, ty, ax, ay, mx, my, col);
                     RedSplit_ScreenTri(tx, ty, mx, my, bx, by, col);
                 }
@@ -3897,18 +3883,16 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
             ly = py - ny * out;
         }
 
-        // Inside the view, clear of the corner block.
+        // Inside the view, clear of the corner block (a chevron's under it; a pointer's slides aside).
         lx = clamp(lx, arrowView.x1 + halfTextW + 2.f, arrowView.x2 - halfTextW - 2.f);
         ly = clamp(ly, arrowView.y1 + halfTextH + 2.f, arrowView.y2 - halfTextH - 2.f);
-        if (lx + halfTextW > blockX + unit * 0.06f && ly - halfTextH < blockY - unit * 0.06f)
+        if (!onScreen && lx + halfTextW > blockX + unit * 0.06f && ly - halfTextH < blockY - unit * 0.06f)
             ly = blockY - unit * 0.06f + halfTextH + 1.f;
-        // Clear of the rest: on the bracket's other side, else slid along the view's edge (a
-        // chevron) or sideways (a bracket), as little as it takes. (The gun only if it can.)
+        // Clear of the rest: slid along the view's edge (a chevron) or sideways (a pointer, so it
+        // stays over it), as little as it takes. (The gun only if it can.)
         auto place = [&](int32_t const gun) {
             if (clear(lx, ly, halfTextW, halfTextH, gun))
                 return true;
-            if (otherY >= 0.f && clear(lx, otherY, halfTextW, halfTextH, gun))
-                return ly = otherY, true;
             float const step = (fabsf(slideX) * halfTextW + fabsf(slideY) * halfTextH) * 0.5f;
             for (int32_t k = 1; k <= 12; ++k)
                 for (int32_t sgn = 1; sgn >= -1; sgn -= 2)
@@ -3920,7 +3904,22 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
             return false;
         };
         if (!place(1))
-            place(0);
+        {
+            // A pointer's metres with no room over it (the banner's there): beside it, if there's
+            // room there; else over it anyway.
+            float const overX = lx, overY = ly;
+            int32_t placed = 0;
+            for (int32_t sgn = 1; besideOff > 0.f && sgn >= -1 && !placed; sgn -= 2)
+            {
+                lx = besideX + sgn * besideOff, ly = besideY;
+                placed = place(1);
+            }
+            if (!placed)
+            {
+                lx = overX, ly = overY;
+                place(0);
+            }
+        }
         if (boxCount < 8)
             boxX[boxCount] = lx, boxY[boxCount] = ly, boxW[boxCount] = halfTextW, boxH[boxCount++] = halfTextH;
         if (labelCount < 4)
@@ -3959,10 +3958,9 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
     }
 }
 
-// Survival: an arrow around the crosshair toward the extra life (red, with the way's length and an
-// up or down hint), and the enemy marks (RedSplit_DrawEnemyMarks).
+// Survival: the marks on the extra life and the enemies (RedSplit_DrawEnemyMarks).
 // arrowView: the 3D view; textView: where HUD text goes; bannerTop/bannerBottom: the band the
-// centre banner takes in textView (-1: none), kept free of the life's label.
+// centre banner takes in textView (INT32_MIN: none; it may be above textView), kept free of the labels.
 static void RedSplit_DrawSurvivalMarkers(int32_t const playerNum, RedSplitViewport_t const &arrowView, RedSplitViewport_t const &textView,
                                          int32_t const bannerTop, int32_t const bannerBottom, int32_t const bannerHalfWidth,
                                          int32_t const cornerLeft, int32_t const cornerBottom)
@@ -3972,165 +3970,20 @@ static void RedSplit_DrawSurvivalMarkers(int32_t const playerNum, RedSplitViewpo
     if (count <= 0)
         return;
 
-    DukePlayer_t const *const ps = g_player[playerNum].ps;
-    int32_t const viewAng = fix16_to_int(ps->q16ang) & 2047;
-    float const w = (float)RedSplit_ViewWidth(arrowView);
-    float const h = (float)RedSplit_ViewHeight(arrowView);
-    float const cx = arrowView.x1 + w * 0.5f;
-    float const cy = arrowView.y1 + h * 0.5f;
-    // A tall arrow view (2P Split Vertical) keeps the arrow's size of the other split views.
-    int32_t const tallArrowView = RedSplit_IsTallRect(RedSplit_ViewWidth(arrowView), RedSplit_ViewHeight(arrowView));
-    float const unit = tallArrowView ? min(min(w, h), (float)(ydim / 2)) : min(w, h);
-    float const radius = unit * 0.2f;
-    RedSplitMinimalHudLayout_t const layout = RedSplit_MinimalHudLayout(textView);
-    int32_t const space = RedSplit_IsQuarterViewport(textView) ? 7 : 11;
-    float const textW = (float)RedSplit_ViewWidth(textView), textH = (float)RedSplit_ViewHeight(textView);
-
-    // The banner's box in screen pixels (none: empty).
-    float const banY1 = bannerTop >= 0 ? textView.y1 + bannerTop * textH / 100.f : 0.f;
-    float const banY2 = bannerTop >= 0 ? textView.y1 + bannerBottom * textH / 100.f : -1.f;
-    float const banX1 = textView.x1 + (160 - bannerHalfWidth) * textW / 320.f;
-    float const banX2 = textView.x1 + (160 + bannerHalfWidth) * textW / 320.f;
-    auto inBanner = [&](float const x, float const y, float const margin) {
-        return y + margin > banY1 && y - margin < banY2 && x + margin > banX1 && x - margin < banX2;
-    };
-
-    float lifeBoxes[2][4];
-    int32_t lifeBoxCount = 0;
-
-    // The gun's box in the text view's units; in a tall view, where it draws the gun.
-    int32_t gunVx1 = 150, gunVx2 = 290, gunVy = 46;
-    if (tallArrowView)
+    // The labels keep clear of the centre banner (its box in screen pixels; 2 more below it, as a
+    // label's letters stand a little higher than its box).
+    float banner[1][4];
+    int32_t bannerCount = 0;
+    if (bannerTop != INT32_MIN)
     {
-        float gunX1, gunX2, gunY, unused;
-        RT_RedSplitTallPoint(arrowView.x1, arrowView.y1, arrowView.x2, arrowView.y2, 150.f, 116.f, &gunX1, &gunY);
-        RT_RedSplitTallPoint(arrowView.x1, arrowView.y1, arrowView.x2, arrowView.y2, 290.f, 116.f, &gunX2, &unused);
-        gunVx1 = RedSplit_HudXForScreenX(textView, gunX1);
-        gunVx2 = RedSplit_HudXForScreenX(textView, gunX2);
-        gunVy = scale((int32_t)gunY - textView.y1, 100, RedSplit_ViewHeight(textView));
+        float const textW = (float)RedSplit_ViewWidth(textView), textH = (float)RedSplit_ViewHeight(textView);
+        float const y1 = textView.y1 + bannerTop * textH / 100.f, y2 = textView.y1 + (bannerBottom + 2) * textH / 100.f;
+        float const x1 = textView.x1 + (160 - bannerHalfWidth) * textW / 320.f, x2 = textView.x1 + (160 + bannerHalfWidth) * textW / 320.f;
+        banner[0][0] = (x1 + x2) * 0.5f, banner[0][1] = (y1 + y2) * 0.5f, banner[0][2] = (x2 - x1) * 0.5f, banner[0][3] = (y2 - y1) * 0.5f;
+        bannerCount = 1;
     }
 
-    for (int32_t i = count - 1; i >= 0; --i)
-    {
-        SurvivalMarker_t const &m = markers[i];
-        if (m.kind != SURVIVAL_MARKER_LIFE)
-            continue;
-        int32_t const life = 1;
-        // (A diver: from where they are in the under water copy.)
-        int32_t rel = (getangle(m.x + m.shiftX - ps->pos.x, m.y + m.shiftY - ps->pos.y) - viewAng) & 2047;
-        // A real arrow (a head on a shaft), so the way it points reads at a glance.
-        float const ring = life ? radius : radius * 1.3f;
-        float const len = unit * (life ? 0.08f : 0.064f);
-        float const half = unit * (life ? 0.024f : 0.019f);
-        // An arrow that would cross the banner slides along the ring, toward the side it
-        // already leans to, until it is clear (at most a quarter turn).
-        for (int32_t k = 0; k < 8 && bannerTop >= 0; ++k)
-        {
-            float const r = (float)rel * (6.2831853f / 2048.f);
-            float const ddx = sinf(r), ddy = -cosf(r);
-            int32_t hit = 0;
-            for (int32_t t = 0; t <= 4 && !hit; ++t)
-            {
-                float const d = ring + len * t / 4.f;
-                hit = inBanner(cx + ddx * d, cy + ddy * d, half);
-            }
-            if (!hit)
-                break;
-            int32_t const side = ddx >= 0.f ? 1 : -1;
-            int32_t const away = ddy < 0.f ? side : -side;  // up: turn toward the side; down: back up it
-            rel = (rel + away * 64) & 2047;
-        }
-        float const rad = (float)rel * (6.2831853f / 2048.f);
-        float const dx = sinf(rad), dy = -cosf(rad);  // screen: up is straight ahead
-        float const px = -dy, py = dx;
-        float const shaft = half * 0.4f;
-        float const edge = unit * 0.008f;
-        float const sx = cx + dx * ring, sy = cy + dy * ring;                          // tail
-        float const nx = cx + dx * (ring + len * 0.5f), ny = cy + dy * (ring + len * 0.5f);  // where the head starts
-        float const tx = cx + dx * (ring + len), ty = cy + dy * (ring + len);          // tip
-
-        for (int32_t pass = 0; pass < 2; ++pass)
-        {
-            // A dark edge first, so the arrow reads on any wall.
-            float const e = pass == 0 ? edge : 0.f;
-            float const r = pass == 0 ? 0.f : 1.f;
-            float const g = pass == 0 ? 0.f : life ? 0.1f : 0.55f;
-            float const b = pass == 0 ? 0.f : life ? 0.1f : 0.05f;
-            float const a = pass == 0 ? 0.6f : 0.92f;
-            float const w = shaft + e;
-            float const ax = sx - dx * e, ay = sy - dy * e;
-            RedSplit_DrawScreenTriangle(ax + px * w, ay + py * w, ax - px * w, ay - py * w, nx + px * w, ny + py * w, r, g, b, a);
-            RedSplit_DrawScreenTriangle(ax - px * w, ay - py * w, nx - px * w, ny - py * w, nx + px * w, ny + py * w, r, g, b, a);
-            float const hw = half + e * 2.f;
-            float const hx = nx - dx * e, hy = ny - dy * e;
-            RedSplit_DrawScreenTriangle(tx + dx * e * 2.f, ty + dy * e * 2.f, hx + px * hw, hy + py * hw, hx - px * hw, hy - py * hw, r, g, b, a);
-        }
-        lifeBoxes[0][0] = cx + dx * (ring + len * 0.5f), lifeBoxes[0][1] = cy + dy * (ring + len * 0.5f);
-        lifeBoxes[0][2] = fabsf(dx) * len * 0.5f + fabsf(dy) * half, lifeBoxes[0][3] = fabsf(dy) * len * 0.5f + fabsf(dx) * half;
-        lifeBoxCount = 1;
-
-        // The life's label.
-        char text[32];
-        if (m.here)
-            Bstrncpyz(text, "LIFE HERE", sizeof(text));
-        else
-            Bsnprintf(text, sizeof(text), "LIFE %d M%s", m.dist, m.height > 0 ? " UP" : m.height < 0 ? " DOWN" : "");
-
-        if (text[0])
-        {
-            // Past the tip, far enough that the text (about 0.04 of the text view per letter)
-            // never covers its own arrow; beside the tip when the arrow points up or down.
-            float const textUnit = (float)min(RedSplit_ViewWidth(textView), RedSplit_ViewHeight(textView));
-            float const halfW = (float)strlen(text) * 0.02f * textUnit, halfH = 0.025f * textUnit;
-            float lx, ly;
-            if (fabsf(dy) > 0.7f)
-            {
-                float const side = dx >= 0.f ? 1.f : -1.f;
-                lx = tx + side * (halfW + half * 1.5f + unit * 0.01f);
-                ly = ty;
-            }
-            else
-            {
-                float const out = unit * 0.02f + halfW * fabsf(dx) + halfH * fabsf(dy);
-                lx = tx + dx * out;
-                ly = ty + dy * out;
-            }
-            // In the text view's 320 x 100 units, inside it, above the health and ammo.
-            int32_t const halfW320 = (int32_t)(halfW * 320.f / textW) + 1;
-            int32_t vx = clamp(RedSplit_HudXForScreenX(textView, lx), max(40, halfW320 + 2), min(280, 318 - halfW320));
-            int32_t vy = clamp(scale((int32_t)ly - textView.y1, 100, RedSplit_ViewHeight(textView)) - 3, 2, 80);
-            // Not over the gun (low, right of the middle, as high as a big one comes): on the
-            // arrow's other side (one pointing up or down), else above the arrow.
-            if (vy >= gunVy && vx + halfW320 > gunVx1 && vx - halfW320 < gunVx2)
-            {
-                if (fabsf(dy) > 0.7f)
-                    lx = 2.f * tx - lx;
-                else
-                {
-                    lx = cx + dx * (ring + len * 0.5f);
-                    ly = min(sy, ty) - half - halfH - unit * 0.02f;
-                    if (fabsf(lx - cx) < halfW + unit * 0.02f)  // and above the crosshair, not on it
-                        ly = min(ly, cy - halfH - unit * 0.03f);
-                    vy = clamp(scale((int32_t)ly - textView.y1, 100, RedSplit_ViewHeight(textView)) - 3, 2, 80);
-                }
-                vx = clamp(RedSplit_HudXForScreenX(textView, lx), max(40, halfW320 + 2), min(280, 318 - halfW320));
-            }
-            // Off the corner block (wave, enemies, lives), with a gap...
-            if (cornerBottom > 0 && vy < cornerBottom && vx + halfW320 > cornerLeft - 12)
-                vy = cornerBottom + 1;
-            // ...and off the banner: above it, else below it.
-            if (bannerTop >= 0 && vy + 8 > bannerTop && vy < bannerBottom && vx + halfW320 > 160 - bannerHalfWidth
-                && vx - halfW320 < 160 + bannerHalfWidth)
-                vy = bannerTop - 9 >= max(2, cornerBottom > 0 && vx + halfW320 > cornerLeft - 12 ? cornerBottom + 1 : 2) ? bannerTop - 9 : bannerBottom + 1;
-            vy = clamp(vy, 2, 84);
-            RedSplit_DrawMinimalHudText(textView, vx, vy, text, TEXT_XCENTER, scale(layout.ammoTextScale, 75, 100), space);
-            lifeBoxes[1][0] = RedSplit_ScreenXForHudX(textView, (float)vx), lifeBoxes[1][1] = textView.y1 + (vy + 3) * textH / 100.f;
-            lifeBoxes[1][2] = halfW, lifeBoxes[1][3] = halfH;
-            lifeBoxCount = 2;
-        }
-    }
-
-    RedSplit_DrawEnemyMarks(playerNum, markers, count, arrowView, textView, cornerLeft, cornerBottom, lifeBoxes, lifeBoxCount);
+    RedSplit_DrawEnemyMarks(playerNum, markers, count, arrowView, textView, cornerLeft, cornerBottom, banner, bannerCount);
 }
 
 // Survival: wave, enemies left (or seconds to the next wave) and lives in the top right corner;
@@ -4188,7 +4041,7 @@ static void RedSplit_DrawSurvivalHudForPlayer(int32_t const playerNum, RedSplitV
         int32_t const smallZoom = scale(65536, RedSplit_HudDrawScalePercent(view, textScale), 100);
         for (int32_t i = 0; i < lineCount; ++i)
             cornerWidth = max(cornerWidth, RedSplit_HudTextWidth(lines[i], smallZoom, charSpacing, space));
-        int32_t bannerTop = banner ? bannerY - 2 : -1, bannerEnd = bannerBottom;
+        int32_t bannerTop = banner ? bannerY - 2 : INT32_MIN, bannerEnd = bannerBottom;  // (full screen: above 0 once shifted)
         int32_t cornerLeft = layout.ammoTextX - cornerWidth - 2, cornerBottom = 5 + lineCount * lineHeight + 2;
         // In a quarter of the screen a big weapon reaches up behind the corner block: a faint
         // plate keeps its parts from showing between the words.

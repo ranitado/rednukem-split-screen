@@ -3726,7 +3726,7 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
 
                     // Survival: enemy bites and stomps are scaled like their shots.
                     int32_t const healthDelta = (g_survivalMode && *insptr < 0)
-                        ? -Survival_ScalePlayerDamage(vm.playerNum, vm.spriteNum, -*insptr) : *insptr;
+                        ? -Survival_ScalePlayerDamage(vm.playerNum, vm.spriteNum, -*insptr, -1) : *insptr;
 
                     int newHealth = sprite[pPlayer->i].extra;
 

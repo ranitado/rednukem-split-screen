@@ -20,7 +20,8 @@ as published by the Free Software Foundation.
 //     others get a blocking wall (cstat 1) on both sides;
 //   - doors, cracks, switches, transporters and cards that would open a way out are made inert
 //     or removed;
-//   - player starts and items are moved into the arena.
+//   - player starts and items are moved into the arena;
+//   - Survival only: a few weapons the map does not have are added, in its harder to reach corners.
 // Every edit checks the board size and the sprite's picnum or the wall's neighbour first; an edit
 // that does not match (another ROM region, a changed board) is skipped and counted.
 // The sector lists say where players and enemies may be: bots and Survival enemies never path out
@@ -33,9 +34,10 @@ as published by the Free Software Foundation.
 struct ArenaSector { int16_t sect, expectLotag, lotag; uint8_t close; };  // close: ceiling down to the floor
 enum : uint8_t { AW_BLOCK, AW_PICNUM, AW_LOTAG };
 struct ArenaWall { int16_t wall, expectNext; uint8_t op; int16_t expectValue, value; };  // AW_BLOCK: wall and nextwall
-enum : uint8_t { AS_DELETE, AS_HITAG, AS_LOTAG, AS_PAL0, AS_MOVE, AS_START };
-// sect: the sector the sprite must be in (AS_DELETE/HITAG/LOTAG/PAL0) or goes to (AS_MOVE/START).
+enum : uint8_t { AS_DELETE, AS_HITAG, AS_LOTAG, AS_PAL0, AS_MOVE, AS_START, AS_ITEM };
+// sect: the sector the sprite must be in (AS_DELETE/HITAG/LOTAG/PAL0) or goes to (AS_MOVE/START/ITEM).
 // AS_START: value is the new lotag; sprite -1 inserts a new APLAYER. AS_HITAG/AS_LOTAG: value is the new tag.
+// AS_ITEM (sprite -1, Survival only): a new pickup of tile expectPic there; it falls to the floor.
 struct ArenaSprite { int16_t sprite, expectPic; uint8_t op; int16_t sect; int32_t x, y, z; int16_t ang; int32_t value; };
 
 // Hollywood Holocaust (board 0): 391 sectors, 2469 walls, 711 sprites in the ROM
@@ -88,6 +90,11 @@ static ArenaSprite const Arena0Sprites[] = {
     { 336, 53, AS_MOVE, 241, -28352, -25984, 8192, 0, 0 },  // from (-6476,-24896,-10240) sector 313, lotag 0 pal 0
     { 606, 52, AS_MOVE, 139, -34060, -21824, 8192, 0, 0 },  // from (-11340,-16448,0) sector 239, lotag 0 pal 0
     { 272, 57, AS_MOVE, 355, -30000, -24500, 9216, 0, 0 },  // from (-10496,-7744,-14336) sector 130, lotag 0 pal 0
+    { -1, 29, AS_ITEM, 352, -29388, -4096, 7168, 0, 0 },  // missile launcher, behind the last pillar of the west arcade
+    { -1, 42, AS_ITEM, 352, -29388, -9088, 7168, 0, 0 },  // missiles, behind its first pillar
+    { -1, 25, AS_ITEM, 162, -21100, -21750, 8192, 0, 0 },  // shrinker, at the back of the covered corner by the crack
+    { -1, 45, AS_ITEM, 162, -21100, -22050, 8192, 0, 0 },  // expander ammo, beside it
+    { -1, 27, AS_ITEM, 282, -34976, -26144, 1024, 0, 0 },  // laser tripbombs, on the taxi's roof in the north-west corner
 };
 static int16_t const Arena0List[] = { 0, 2, 3, 92, 93, 94, 95, 114, 122, 125, 126, 127, 128, 129, 139, 140, 141, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 159, 161, 162, 163, 164, 165, 171, 172, 173, 187, 188, 189, 190, 191, 192, 193, 194, 197, 198, 199, 200, 228, 240, 241, 249, 256, 257, 258, 266, 267, 268, 269, 273, 274, 279, 280, 281, 282, 283, 352, 355, 356, 357 };
 static int16_t const Arena0Ground[] = { 0, 122, 139, 162, 163, 164, 165, 198, 240, 241, 352, 355, 356 };
@@ -152,6 +159,12 @@ static ArenaSprite const Arena1Sprites[] = {
     { 245, 49, AS_MOVE, 258, -8704, 12288, 9216, 0, 0 },  // from (-13568,27840,-32768) sector 225, lotag 0 pal 0
     { 110, 41, AS_MOVE, 261, 5632, 24576, 9216, 0, 0 },  // from (-17792,27840,-32768) sector 229, lotag 0 pal 0
     { 668, 41, AS_MOVE, 260, 8704, 32768, 9216, 0, 0 },  // from (-64,12800,-29696) sector 31, lotag 0 pal 0
+    { -1, 24, AS_ITEM, 231, -6400, 10368, -1024, 0, 0 },  // plasma cannon, up on a ledge in the alley by the gun shop
+    { -1, 37, AS_ITEM, 404, -6400, 12160, -1024, 0, 0 },  // plasma ammo, on the next ledge
+    { -1, 29, AS_ITEM, 290, -4672, 23488, 3072, 0, 0 },  // missile launcher, on the ledge of Duke Burger's side room
+    { -1, 42, AS_ITEM, 291, -5500, 23500, 8192, 0, 0 },  // missiles, in that room
+    { -1, 25, AS_ITEM, 312, -7136, 30624, 3072, 0, 0 },  // shrinker, up behind Duke Burger's counter
+    { -1, 45, AS_ITEM, 310, -6432, 30560, 2048, 0, 0 },  // expander ammo, beside it
 };
 static int16_t const Arena1List[] = { 97, 130, 149, 154, 155, 171, 172, 173, 174, 175, 176, 177, 178, 179, 182, 192, 193, 194, 195, 231, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 310, 312, 313, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 327, 328, 329, 400, 401, 403, 404 };
 static int16_t const Arena1Ground[] = { 149, 154, 155, 178, 179, 258, 259, 260, 261, 262, 264, 265, 266, 267, 268, 270, 279, 280, 281, 282, 283, 286, 287, 291, 293, 294, 295, 296, 297, 298, 302, 303, 306, 315, 317, 318, 321, 322, 323, 324, 327, 329, 401, 403 };
@@ -221,7 +234,7 @@ static int32_t Arena_BoardSprites(void)
 
 static int32_t Arena_ApplySprite(ArenaSprite const &e, int32_t const level)
 {
-    if (e.sprite < 0)  // a new player start
+    if (e.sprite < 0)  // a new player start or (AS_ITEM) pickup
     {
         if ((unsigned)e.sect >= (unsigned)numsectors)
             return 0;
@@ -233,14 +246,14 @@ static int32_t Arena_ApplySprite(ArenaSprite const &e, int32_t const level)
         Bmemset(s, 0, sizeof(spritetype));
         s->sectnum = sect;
         s->statnum = stat;
-        s->picnum = APLAYER;
+        s->picnum = e.op == AS_ITEM ? e.expectPic : APLAYER;
         s->x = e.x;
         s->y = e.y;
         s->z = e.z;
         s->ang = e.ang;
-        s->lotag = e.value;
+        s->lotag = e.op == AS_ITEM ? 0 : e.value;
         s->owner = -1;
-        s->xrepeat = s->yrepeat = 42;
+        s->xrepeat = s->yrepeat = e.op == AS_ITEM ? 32 : 42;
         return 1;
     }
 
@@ -374,7 +387,7 @@ void Arena_ApplyBoardPatch(void)
         for (int32_t k = 0; k < p->spriteCount; ++k)
         {
             ArenaSprite const &e = p->sprites[k];
-            if ((e.op == AS_DELETE) != (pass == 1))
+            if ((e.op == AS_DELETE) != (pass == 1) || (e.op == AS_ITEM && !g_survivalMode))
                 continue;
             if (Arena_ApplySprite(e, p->level))
                 ++done;

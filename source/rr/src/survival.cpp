@@ -298,6 +298,7 @@ static int32_t s_removed;          // enemies taken off the map for good (hopele
 static int8_t  s_hitBy[MAXSPRITES];       // the last player who hurt this sprite (-1: none) ...
 static int32_t s_hitTic[MAXSPRITES];      // ... and when: a kill within 5 s of it is theirs
 static int16_t s_countedPic[MAXSPRITES];  // tile of an enemy whose death was counted (-1: none): never twice
+static int32_t s_markHalfH[MAXSPRITES];   // the height its mark goes over it (eased; 0: none yet)
 static int16_t s_zeroPic[MAXSPRITES];     // an untracked enemy seen standing at 0 health a second ago
 static int32_t s_relocations;
 static int32_t s_stuckEvents;
@@ -334,6 +335,8 @@ static int32_t s_testOpen[MAXPLAYERS]; // sv_open: a pretend Open press (tests)
 static int32_t s_autoRespawn[MAXPLAYERS];  // everybody down: this one comes back by itself (for a life)
 static vec3_t  s_deathPos[MAXPLAYERS];
 static int32_t s_playerKills[MAXPLAYERS];
+static int32_t s_playerDeaths[MAXPLAYERS];      // the results screen's per player rows
+static int32_t s_playerLivesFound[MAXPLAYERS];  // extra lives this player picked up
 
 // The extra life: a lifebuoy with "+1" over it, on the map after waves 3, 6 and 9 (SV_LIFE_TILE).
 static int32_t s_extraLifeSprite = -1;
@@ -913,6 +916,16 @@ static void Sv_BuildNavData(void)
 
     for (int32_t c = 0; c < SV_CLASSES; ++c)
         SVLOG(1, "class %d: radius %d, half height %d (%d<<8)\n", c, s_classInfo[c].radius, s_classInfo[c].halfH, s_classInfo[c].halfH >> 8);
+
+    // What the ROM's script gives the blasts (the damage at the middle of an explosion), and each
+    // enemy's height as drawn at repeat 40 (where the marks go): for the log.
+    SVLOG(1, "strengths: rocket (RPG) %d, pipe bomb (HEAVYHBOMB) %d, tile 3634 %d, explosive shell (tile 2599) %d, trip bomb %d\n",
+          G_DefaultActorHealth(RPG), G_DefaultActorHealth(HEAVYHBOMB), G_DefaultActorHealth(DN64TILE3634), G_DefaultActorHealth(DN64TILE2599),
+          G_DefaultActorHealth(TRIPBOMB));
+    static int32_t const drawnTiles[] = { LIZTROOP, PIGCOP, LIZMAN, OCTABRAIN, DRONE, COMMANDER, NEWBEAST, BOSS1, BOSS2, BOSS3, BOSS4 };
+    for (int32_t const tile : drawnTiles)
+        SVLOG(1, "tile %d: %d x %d, y offset %d: drawn %d z high at repeat 40\n", tile, tilesiz[tile].x, tilesiz[tile].y, picanm[tile].yofs,
+              (tilesiz[tile].y + picanm[tile].yofs) * 40 * 4);
 }
 
 // Reverse search from a point: for each sector, the cost and the way to that point.
@@ -2145,6 +2158,7 @@ static void Sv_TrackEnemy(int32_t const spriteNum, int32_t const kind, int32_t c
     for (int32_t k = 0; k < 3; ++k)
         e.relocTic[k] = e.teleTic[k] = INT32_MIN / 2;
     s_enemySlot[spriteNum] = s_enemyCount++;
+    s_markHalfH[spriteNum] = 0;
     s_hitBy[spriteNum] = -1;
     s_countedPic[spriteNum] = -1;
     s_zeroPic[spriteNum] = -1;
@@ -4892,6 +4906,35 @@ static void Sv_FreezeItemRespawns(int32_t const release)
 #define SV_LABEL_LIFT    42    // over the lifebuoy (x SV_LABEL_REPEAT x 4 z units: from 11264 z)
 #define SV_LABEL_SPREAD  60    // world units from the middle to each character, across the view
 
+// Half the height an enemy is drawn (tile, repeat and offset, as RT_DrawSpriteFlat draws it): where
+// the marks go over it. The tallest frame of the action it is in (seen from the front, as
+// G_DoSpriteAnimations picks them): an Enforcer spitting stands lower than one walking, a trooper
+// ducking lower than one standing. Its own tile without an action. (A class's half height is its
+// tallest member's.)
+static int32_t Sv_DrawnHalfHeight(int32_t const spriteNum)
+{
+    spritetype const *const s = &sprite[spriteNum];
+    int32_t tallest = tilesiz[s->picnum].y + picanm[s->picnum].yofs;
+    int32_t const action = AC_ACTION_ID(actor[spriteNum].t_data);
+    if (G_HaveActor(s->picnum) && action > 0 && action + ACTION_PARAM_COUNT <= g_scriptSize)
+    {
+        int32_t const views = klabs(apScript[action + ACTION_VIEWTYPE]);
+        int32_t const frames = clamp<int32_t>(apScript[action + ACTION_NUMFRAMES], 1, 16);
+        int32_t const first = s->picnum + apScript[action + ACTION_STARTFRAME];
+        int32_t found = 0;
+        for (int32_t k = 0; k < frames; ++k)
+        {
+            int32_t const tile = first + views * k;
+            if ((unsigned)tile < MAXTILES && tilesiz[tile].x > 0 && tilesiz[tile].y > 0)
+                found = max<int32_t>(found, tilesiz[tile].y + picanm[tile].yofs);
+        }
+        if (found > 0)
+            tallest = found;
+    }
+    int32_t const height = (tallest + s->yoffset) * s->yrepeat * 4;
+    return max<int32_t>(height, 8 << 8) / 2;
+}
+
 static int32_t Sv_ExtraLifePresent(void)
 {
     int32_t const i = s_extraLifeSprite;
@@ -5052,6 +5095,8 @@ static void Sv_ExtraLifeTaken(int32_t const playerNum)
     Sv_RemoveLifeLabels();
     s_lives = min<int32_t>(s_lives + 1, SV_MAX_LIVES);
     ++s_extraLivesTaken;
+    if ((unsigned)playerNum < MAXPLAYERS)
+        ++s_playerLivesFound[playerNum];
     char line1[40], line2[40];
     if (Sv_HumanCount() > 1 && (unsigned)playerNum < SV_MAX_HUMANS)
         Bsnprintf(line1, sizeof(line1), "PLAYER %d FOUND AN EXTRA LIFE", playerNum + 1);
@@ -5125,6 +5170,9 @@ struct SvMark_t
 };
 static SvMark_t s_marks[SV_MAX_HUMANS][SV_MAX_MARKS];
 static uint8_t  s_marksOn[SV_MAX_HUMANS];
+static int32_t  s_poseSprite[SV_MAX_MARKS];  // sv_markpose: the only enemies with marks (tests)
+static int32_t  s_poseCount;
+static int32_t  s_poseShotMs;  // sv_markpose: a screenshot then (once the posed one is drawn)
 static int32_t  s_contactSince[SV_MAX_HUMANS];  // an enemy near or in front without a break since (-1: none now)
 
 static void Sv_ClearMarks(int32_t const playerNum)
@@ -5935,6 +5983,7 @@ static void Sv_UpdatePlayers(void)
         if (s_wasAlive[p] && !alive)
         {
             s_deathTic[p] = s_tic;
+            ++s_playerDeaths[p];
             s_damageRemainder[p] = 0;
             if (s_protectUntil[p])
                 SVLOG(1, "player %d protection ends (died)\n", p + 1);
@@ -7126,19 +7175,23 @@ static int32_t Sv_PlayerOf(int32_t const spriteNum)
 
 static int32_t s_botDamage = 100;  // sv_botdamage: the percent of it the bots of -dmbotplay take (pacing runs)
 
-int32_t Survival_ScalePlayerDamage(int32_t const playerNum, int32_t const attackerSprite, int32_t const damage)
+int32_t Survival_ScalePlayerDamage(int32_t const playerNum, int32_t const attackerSprite, int32_t const damage, int32_t const hitPicnum)
 {
     if (!g_survivalMode || damage <= 0 || (unsigned)playerNum >= MAXPLAYERS || (unsigned)attackerSprite >= MAXSPRITES)
         return damage;
 
-    // Damage from enemies, and from team mates (a stray rocket): falls, lava and your own rockets
-    // stay as they are. One or two players take a little less than a bigger team.
+    // Damage from enemies, and from team mates (a stray rocket), at the difficulty's share; one or
+    // two players take a little less than a bigger team. Your own blasts (a rocket, a pipe bomb, a
+    // trip bomb, an explosive shell: the hits A_RadiusDamage gives) at that share too, but never
+    // less than half: they did full damage while the enemies' were cut, and often killed outright.
+    // Falls, lava, crushers and anything else of your own stay as they are.
     int32_t const attacker = Sv_PlayerOf(attackerSprite);
     int32_t const fromEnemy = A_CheckEnemySprite(&sprite[attackerSprite]);
-    if (!fromEnemy && (attacker < 0 || attacker == playerNum))
+    int32_t const ownBlast = !fromEnemy && attacker == playerNum && (hitPicnum == RPG || hitPicnum == RADIUSEXPLOSION);
+    if (!fromEnemy && !ownBlast && (attacker < 0 || attacker == playerNum))
         return damage;
 
-    if (s_protectUntil[playerNum] && s_tic < s_protectUntil[playerNum])
+    if (!ownBlast && s_protectUntil[playerNum] && s_tic < s_protectUntil[playerNum])
         return 0;
 
     if (fromEnemy)
@@ -7152,6 +7205,8 @@ int32_t Survival_ScalePlayerDamage(int32_t const playerNum, int32_t const attack
     int32_t percent = s_damagePercent[s_difficulty];
     if (Sv_ActiveHumanCount() <= 2)
         percent = percent * s_smallTeamDamage / 100;
+    if (ownBlast)
+        percent = max<int32_t>(percent, 50);
     if (s_botDamage != 100 && DukeMatch_BotControlsPlayer(playerNum))
         percent = percent * s_botDamage / 100;  // (test bots don't dodge: a careful player's share)
 
@@ -7531,6 +7586,8 @@ static void Sv_ClearPlayerSlot(int32_t const playerNum)
     s_autoRespawn[playerNum] = 0;
     s_deathPos[playerNum] = { 0, 0, 0 };
     s_playerKills[playerNum] = 0;
+    s_playerDeaths[playerNum] = 0;
+    s_playerLivesFound[playerNum] = 0;
     s_spawnAng[playerNum] = -1;
     s_enemyNearTic[playerNum] = s_tic;
     if (playerNum < SV_MAX_HUMANS)
@@ -7591,6 +7648,8 @@ void Survival_BeforePlayerDisconnect(int32_t const playerNum, int32_t const last
         s_autoRespawn[playerNum] = s_autoRespawn[lastPlayer];
         s_deathPos[playerNum] = s_deathPos[lastPlayer];
         s_playerKills[playerNum] = s_playerKills[lastPlayer];
+        s_playerDeaths[playerNum] = s_playerDeaths[lastPlayer];
+        s_playerLivesFound[playerNum] = s_playerLivesFound[lastPlayer];
         s_spawnAng[playerNum] = s_spawnAng[lastPlayer];
         s_enemyNearTic[playerNum] = s_enemyNearTic[lastPlayer];
         Sv_ClearAllMarks();
@@ -7766,14 +7825,25 @@ int32_t Survival_HudMarkers(int32_t const playerNum, SurvivalMarker_t *const mar
         m.height = dz < -3 * SV_METER * 16 ? 1 : dz > 3 * SV_METER * 16 ? -1 : 0;
         m.here = straight < 3 * SV_METER && m.height == 0;
         m.sprite = s_extraLifeSprite;
-        m.halfH = 0;
+        // Up to the top of the "+1" over it (the lifebuoy without one).
+        m.halfH = (SV_LIFE_LABEL ? (SV_LABEL_LIFT + 2 + 7) * SV_LABEL_REPEAT * 4 : 10152) / 2;
+        m.gapZ = 1024;
     }
 
-    if (s_state != SV_STATE_WAVE || n >= maxMarkers || (unsigned)playerNum >= SV_MAX_HUMANS || !s_marksOn[playerNum])
+    if (s_state != SV_STATE_WAVE || n >= maxMarkers || (unsigned)playerNum >= SV_MAX_HUMANS || (!s_marksOn[playerNum] && !s_poseCount))
         return n;
 
-    for (SvMark_t const &mark : s_marks[playerNum])
+    SvMark_t posed[ARRAY_SIZE(s_poseSprite)];
+    for (int32_t k = 0; k < (int32_t)ARRAY_SIZE(posed); ++k)
     {
+        posed[k].sprite = k < s_poseCount ? s_poseSprite[k] : -1;
+        posed[k].height = 0;
+        posed[k].dist = k < s_poseCount ? FindDistance2D(sprite[s_poseSprite[k]].x - ps->pos.x, sprite[s_poseSprite[k]].y - ps->pos.y) : 0;
+    }
+    SvMark_t const *const list = s_poseCount ? posed : s_marks[playerNum];
+    for (int32_t k = 0; k < SV_MAX_MARKS; ++k)
+    {
+        SvMark_t const &mark = list[k];
         if (n >= maxMarkers || mark.sprite < 0 || s_enemySlot[mark.sprite] < 0 || sprite[mark.sprite].extra <= 0)
             continue;
         spritetype const *const s = &sprite[mark.sprite];
@@ -7786,7 +7856,19 @@ int32_t Survival_HudMarkers(int32_t const playerNum, SurvivalMarker_t *const mar
         m.height = mark.height;
         m.here = 0;
         m.sprite = mark.sprite;
-        m.halfH = s_classInfo[s_enemy[s_enemySlot[mark.sprite]].cls].halfH;
+        // Its own height (a trooper is shorter than the tallest of its class; a shrunk one, smaller).
+        // The pointer used to go 3200 over the tallest of its class: now half as far over its own
+        // top, no more than about a third of its height (a shrunk one) or 4300.
+        // Eased: when it changes action (stops to spit, ducks) the pointer glides down, never jumps.
+        int32_t const target = Sv_DrawnHalfHeight(mark.sprite);
+        int32_t &shown = s_markHalfH[mark.sprite];
+        if (shown <= 0 || klabs(target - shown) < 64)
+            shown = target;
+        else
+            shown += (target - shown) / 8;
+        m.halfH = shown;
+        int32_t const ownH = 2 * m.halfH, classH = 2 * s_classInfo[s_enemy[s_enemySlot[mark.sprite]].cls].halfH;
+        m.gapZ = min(min((max(classH - ownH, 0) + 3200) / 2, ownH * 35 / 100), 4300);
         vec3_t const shift = Sv_DiverShift(playerNum, s->sectnum);
         m.shiftX = shift.x, m.shiftY = shift.y, m.shiftZ = shift.z;
     }
@@ -8252,6 +8334,16 @@ int32_t Survival_ResultPlayerKills(int32_t const playerNum)
     return (unsigned)playerNum < MAXPLAYERS ? s_playerKills[playerNum] : 0;
 }
 
+int32_t Survival_ResultPlayerDeaths(int32_t const playerNum)
+{
+    return (unsigned)playerNum < MAXPLAYERS ? s_playerDeaths[playerNum] : 0;
+}
+
+int32_t Survival_ResultPlayerLivesFound(int32_t const playerNum)
+{
+    return (unsigned)playerNum < MAXPLAYERS ? s_playerLivesFound[playerNum] : 0;
+}
+
 //////////////////////////////////////////////////////////////////////////////
 // Command line, console, test harness
 //////////////////////////////////////////////////////////////////////////////
@@ -8520,6 +8612,23 @@ void Survival_MainLoopUpdate(void)
         break;
     }
 
+    if (s_poseShotMs && nowMs >= s_poseShotMs)
+    {
+        s_poseShotMs = 0;
+        videoCaptureScreen("survival0000.png", 0);
+        OSD_Printf("SV: screenshot of the mark pose\n");
+        for (int32_t k = 0; k < s_poseCount; ++k)
+        {
+            int32_t const i = s_poseSprite[k];
+            int32_t const action = AC_ACTION_ID(actor[i].t_data);
+            int32_t const valid = action > 0 && action + ACTION_PARAM_COUNT <= g_scriptSize;
+            OSD_Printf("SV: posed sprite %d: tile %d, action %d (start %d, frames %d, views %d), frame %d, mark half height %d (target %d)\n",
+                       i, (int32_t)sprite[i].picnum, action, valid ? (int32_t)apScript[action + ACTION_STARTFRAME] : 0,
+                       valid ? (int32_t)apScript[action + ACTION_NUMFRAMES] : 0, valid ? (int32_t)apScript[action + ACTION_VIEWTYPE] : 0,
+                       (int32_t)AC_CURFRAME(actor[i].t_data), s_markHalfH[i], Sv_DrawnHalfHeight(i));
+        }
+    }
+
     if (inGame && s_cmdShotEvery > 0 && seconds >= s_cmdShotNext)
     {
         s_cmdShotNext = seconds + s_cmdShotEvery;
@@ -8547,18 +8656,33 @@ void Survival_MainLoopUpdate(void)
 }
 
 // Called by the results screen's own loop (the game does not run there). With -svquit, a test
-// run takes a screenshot of the results and quits instead of waiting for a button.
+// run takes a screenshot of the results and quits instead of waiting for a button. The campaign's
+// end-of-level screen calls it too, so a test run can show it next to Survival's.
 void Survival_ResultsScreenUpdate(void)
 {
-    if (!g_survivalMode || s_cmdQuitSeconds <= 0)
+    if (s_cmdQuitSeconds <= 0)
         return;
 
     int32_t const now = (int32_t)timerGetTicks();
     if (!s_resultsStartMs)
     {
         s_resultsStartMs = now;
-        OSD_Printf("SV: results screen: %s, waves %d, kills %d, lives %d, time %d s\n", Survival_ResultTitle(), Survival_ResultWaves(),
-                   Survival_ResultKills(), Survival_ResultLives(), Survival_ResultSeconds());
+        if (!g_survivalMode)
+            OSD_Printf("SV: end-of-level screen\n");
+        else
+        {
+            char players[160] = "";
+            for (int32_t p = 0; p < g_fakeMultiMode && p < SV_MAX_HUMANS; ++p)
+            {
+                char part[40];
+                Bsnprintf(part, sizeof(part), ", P%d kills %d deaths %d lives found %d", p + 1, s_playerKills[p], s_playerDeaths[p],
+                          s_playerLivesFound[p]);
+                Bstrncat(players, part, sizeof(players) - Bstrlen(players) - 1);
+            }
+            OSD_Printf("SV: results screen: %s, waves %d, kills %d (by enemies %d), lives %d, found %d, time %d s%s\n",
+                       Survival_ResultTitle(), Survival_ResultWaves(), Survival_ResultKills(), Survival_ResultOtherKills(),
+                       Survival_ResultLives(), Survival_ResultExtraLives(), Survival_ResultSeconds(), players);
+        }
     }
 
     if (s_resultsStartMs > 0 && now - s_resultsStartMs >= 4000)
@@ -8837,6 +8961,225 @@ static int osdcmd_sv_nukebutton(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
+// sv_spit [player]: an Enforcer's spit, fired at that player from a metre in front of them at the
+// height an Enforcer aims (its owner: a live enemy, an Enforcer if there is one), to see the green
+// and the slime on their view. Prints each player's spit count (test aid, any game mode).
+static int osdcmd_sv_spit(osdcmdptr_t parm)
+{
+    int32_t const playerNum = parm->numparms >= 1 ? Batol(parm->parms[0]) - 1 : 0;
+    if ((unsigned)playerNum < MAXPLAYERS && g_player[playerNum].ps != nullptr && parm->numparms >= 1)
+    {
+        DukePlayer_t *const ps = g_player[playerNum].ps;
+        int32_t owner = -1;
+        for (int32_t i = headspritestat[STAT_ACTOR]; i >= 0; i = nextspritestat[i])
+            if (A_CheckEnemySprite(&sprite[i]) && sprite[i].extra > 0 && (owner < 0 || sprite[i].picnum == LIZMAN))
+                owner = i;
+        if (owner < 0)
+        {
+            OSD_Printf("SV: no enemy to fire the spit\n");
+            return OSDCMD_OK;
+        }
+        int32_t const ang = fix16_to_int(ps->q16ang) & 2047;
+        int32_t const dist = SV_METER;
+        vec3_t const from = { ps->pos.x + mulscale14(sintable[(ang + 512) & 2047], dist),
+                              ps->pos.y + mulscale14(sintable[ang], dist), ps->opos.z + (3 << 8) };
+        int16_t sect = ps->cursectnum;
+        updatesector(from.x, from.y, &sect);
+        if (sect < 0)
+        {
+            OSD_Printf("SV: no room for the spit in front of player %d\n", playerNum + 1);
+            return OSDCMD_OK;
+        }
+        int32_t const spit = A_InsertSprite(sect, from.x, from.y, from.z, SPIT, -127, 18, 18, (ang + 1024) & 2047, 292,
+                                            0, owner, 4);
+        OSD_Printf("SV: spit %d fired at player %d by sprite %d (tile %d)\n", spit, playerNum + 1, owner, (int32_t)sprite[owner].picnum);
+    }
+    for (int32_t i = 0; i < g_mostConcurrentPlayers; ++i)
+        if (g_player[i].ps != nullptr)
+            OSD_Printf("SV: player %d: spit %d, globs %d\n", i + 1, g_player[i].ps->loogcnt, g_player[i].ps->numloogs);
+    return OSDCMD_OK;
+}
+
+// sv_items [tile...]: every weapon and ammo pickup on the map (or those of the tiles given): where it
+// is, inside the arena or not, and whether it is there or taken (waiting to come back) (test aid).
+static int osdcmd_sv_items(osdcmdptr_t parm)
+{
+    static int32_t const pickups[] = { FIRSTGUNSPRITE, CHAINGUNSPRITE, RPGSPRITE, FREEZESPRITE, SHRINKERSPRITE, HEAVYHBOMB,
+                                       TRIPBOMBSPRITE, SHOTGUNSPRITE, DEVISTATORSPRITE, FREEZEAMMO, AMMO, BATTERYAMMO,
+                                       DEVISTATORAMMO, RPGAMMO, GROWAMMO, CRYSTALAMMO, HBOMBAMMO, AMMOLOTS, SHOTGUNAMMO };
+    int32_t shown = 0, taken = 0;
+    for (int32_t i = 0; i < MAXSPRITES; ++i)
+    {
+        spritetype const &s = sprite[i];
+        if (s.statnum == MAXSTATUS || s.xrepeat == 0)
+            continue;
+        int32_t wanted = 0;
+        for (int32_t const tile : pickups)
+            wanted |= s.picnum == tile;
+        if (parm->numparms > 0)
+        {
+            wanted = 0;
+            for (int32_t k = 0; k < parm->numparms; ++k)
+                wanted |= s.picnum == Batol(parm->parms[k]);
+        }
+        if (!wanted)
+            continue;
+        int32_t const isTaken = (s.cstat & 32768) != 0;
+        shown += !isTaken;
+        taken += isTaken;
+        OSD_Printf("SV: item %d tile %d in sect %d at %d,%d,%d%s: %s\n", i, (int32_t)s.picnum, (int32_t)s.sectnum, (int32_t)s.x,
+                   (int32_t)s.y, (int32_t)s.z, Arena_SectorAllowed(s.sectnum) ? "" : " (outside the arena)", isTaken ? "taken" : "there");
+    }
+    OSD_Printf("SV: %d items there, %d taken\n", shown, taken);
+    return OSDCMD_OK;
+}
+
+// sv_tilesizes <first tile> [count]: the tiles' sizes and offsets (test aid).
+static int osdcmd_sv_tilesizes(osdcmdptr_t parm)
+{
+    if (parm->numparms < 1)
+        return OSDCMD_SHOWHELP;
+    int32_t const first = Batol(parm->parms[0]);
+    int32_t const count = parm->numparms >= 2 ? Batol(parm->parms[1]) : 1;
+    for (int32_t t = max(first, 0); t < first + count && t < MAXTILES; ++t)
+        OSD_Printf("SV: tile %d: %d x %d, offset %d,%d\n", t, tilesiz[t].x, tilesiz[t].y, picanm[t].xofs, picanm[t].yofs);
+    return OSDCMD_OK;
+}
+
+// sv_blasttest <player> <metres> [enemy]: a rocket's blast, as one hitting a wall deals it, that
+// many metres in front of the player at chest height: theirs, or a live enemy's with "enemy". Prints
+// their health and the damage the blast gave before Survival's share (arena_where a moment later
+// shows what they lost) (test aid).
+static int osdcmd_sv_blasttest(osdcmdptr_t parm)
+{
+    if (!g_survivalMode || parm->numparms < 2)
+        return OSDCMD_SHOWHELP;
+    int32_t const playerNum = Batol(parm->parms[0]) - 1;
+    if ((unsigned)playerNum >= SV_MAX_HUMANS || !Sv_PlayerAlive(playerNum))
+        return OSDCMD_OK;
+    int32_t const metres = Batol(parm->parms[1]);
+    DukePlayer_t const *const ps = g_player[playerNum].ps;
+    int32_t owner = ps->i;
+    if (parm->numparms >= 3)
+    {
+        owner = -1;
+        for (int32_t i = 0; i < s_enemyCount && owner < 0; ++i)
+            if (sprite[s_enemy[i].sprite].extra > 0)
+                owner = s_enemy[i].sprite;
+        if (owner < 0)
+        {
+            OSD_Printf("SV: blast test: no live enemy\n");
+            return OSDCMD_OK;
+        }
+    }
+    int32_t const ang = fix16_to_int(ps->q16ang) & 2047;
+    int32_t const x = ps->pos.x + mulscale14(sintable[(ang + 512) & 2047], metres * SV_METER);
+    int32_t const y = ps->pos.y + mulscale14(sintable[ang], metres * SV_METER);
+    int16_t sect = ps->cursectnum;
+    updatesector(x, y, &sect);
+    if (sect < 0)
+        return OSDCMD_OK;
+    int32_t const rocket = A_InsertSprite(sect, x, y, ps->pos.z + (16 << 8), RPG, -127, 0, 0, ang, 0, 0, owner, STAT_MISC);
+    if ((unsigned)rocket >= MAXSPRITES)
+        return OSDCMD_OK;
+    int32_t const strength = G_DefaultActorHealth(RPG);
+    sprite[rocket].extra = strength;
+    int32_t const healthBefore = sprite[ps->i].extra;
+    A_RadiusDamage(rocket, g_rpgRadius, strength >> 2, strength >> 1, strength - (strength >> 2), strength);
+    OSD_Printf("SV: blast test: %s rocket blast (strength %d, radius %d) %d m from player %d (health %d): %d damage before the share\n",
+               owner == ps->i ? "their own" : "an enemy's", strength, g_rpgRadius, metres, playerNum + 1, healthBefore,
+               actor[ps->i].owner == owner ? (int32_t)actor[ps->i].extra : -1);
+    A_DeleteSprite(rocket);
+    return OSDCMD_OK;
+}
+
+// sv_markpose <player> <kind 0-12 | life> [metres] [bearing]: for screenshots of the marks. An enemy
+// of that kind (SvKind_t) comes that many metres from the player (5 by default) at that bearing from
+// where they look (build angle units: 0 ahead, 512 right, 1024 behind), facing them, and from then
+// on only the enemies posed this way get marks; a screenshot follows. "life": the extra life goes
+// there instead (placed first if need be). "sv_markpose off": the marks of a game again (test aid).
+static int osdcmd_sv_markpose(osdcmdptr_t parm)
+{
+    if (!g_survivalMode || parm->numparms < 1)
+        return OSDCMD_SHOWHELP;
+    if (!Bstrcasecmp(parm->parms[0], "off"))
+    {
+        // The enemies posed go to the spawn spot farthest from player 1, out of the next shots.
+        int32_t farCand = -1, farDist = -1;
+        for (int32_t c = 0; c < s_candCount && Sv_PlayerAlive(0); ++c)
+        {
+            int32_t const d = FindDistance2D(s_cand[c].x - g_player[0].ps->pos.x, s_cand[c].y - g_player[0].ps->pos.y);
+            if (d > farDist)
+                farCand = c, farDist = d;
+        }
+        for (int32_t k = 0; k < s_poseCount && farCand >= 0; ++k)
+            if (s_enemySlot[s_poseSprite[k]] >= 0 && sprite[s_poseSprite[k]].extra > 0)
+                Sv_MoveSpriteTo(s_poseSprite[k], s_cand[farCand].x, s_cand[farCand].y, getflorzofslope(s_cand[farCand].sect, s_cand[farCand].x, s_cand[farCand].y),
+                                s_cand[farCand].sect);
+        s_poseCount = 0;
+        OSD_Printf("SV: mark pose off\n");
+        return OSDCMD_OK;
+    }
+    if (parm->numparms < 2)
+        return OSDCMD_SHOWHELP;
+    int32_t const playerNum = Batol(parm->parms[0]) - 1;
+    if ((unsigned)playerNum >= SV_MAX_HUMANS || !Sv_PlayerAlive(playerNum))
+        return OSDCMD_OK;
+    int32_t const life = !Bstrcasecmp(parm->parms[1], "life");
+    int32_t const kind = life ? -1 : clamp<int32_t>(Batol(parm->parms[1]), 0, SVK_COUNT - 1);
+    int32_t const metres = parm->numparms >= 3 ? Batol(parm->parms[2]) : 5;
+    int32_t const bearing = parm->numparms >= 4 ? Batol(parm->parms[3]) : 0;
+
+    DukePlayer_t const *const ps = g_player[playerNum].ps;
+    int32_t const ang = (fix16_to_int(ps->q16ang) + bearing) & 2047;
+    int32_t const x = ps->pos.x + mulscale14(sintable[(ang + 512) & 2047], metres * SV_METER);
+    int32_t const y = ps->pos.y + mulscale14(sintable[ang], metres * SV_METER);
+    int16_t sect = ps->cursectnum;
+    updatesector(x, y, &sect);
+    if (sect < 0)
+    {
+        OSD_Printf("SV: mark pose: no floor %d m away at bearing %d\n", metres, bearing);
+        return OSDCMD_OK;
+    }
+    int32_t const floorZ = getflorzofslope(sect, x, y);
+
+    if (life)
+    {
+        if (!Sv_ExtraLifePresent())
+            Sv_PlaceExtraLife();
+        if (!Sv_ExtraLifePresent())
+            return OSDCMD_OK;
+        Sv_MoveLifeSymbol({ x, y, floorZ });
+        s_poseShotMs = (int32_t)timerGetTicks() + 150;
+        OSD_Printf("SV: mark pose: the extra life %d m from player %d at bearing %d (sector %d)\n", metres, playerNum + 1, bearing, (int32_t)sect);
+        return OSDCMD_OK;
+    }
+
+    int32_t spriteNum = -1;
+    for (int32_t c = 0; c < s_candCount && spriteNum < 0; ++c)
+        spriteNum = Sv_SpawnEnemy(kind, c, 0, 0);
+    if (spriteNum < 0)
+    {
+        OSD_Printf("SV: mark pose: no %s could come\n", s_kinds[kind].name);
+        return OSDCMD_OK;
+    }
+    spritetype *const s = &sprite[spriteNum];
+    int32_t const slot = s_enemySlot[spriteNum];
+    int32_t z = floorZ;
+    if (slot >= 0 && s_enemy[slot].cls == SV_CLASS_FLY)
+        z = max<int32_t>(getceilzofslope(sect, x, y) + s_classInfo[SV_CLASS_FLY].halfH * 2 + 1024, floorZ - (40 << 8));
+    Sv_MoveSpriteTo(spriteNum, x, y, z, sect);
+    s->ang = getangle(ps->pos.x - x, ps->pos.y - y);
+    if (s_poseCount >= (int32_t)ARRAY_SIZE(s_poseSprite))
+        s_poseCount = 0;
+    s_poseSprite[s_poseCount++] = spriteNum;
+    s_poseShotMs = (int32_t)timerGetTicks() + 150;
+    OSD_Printf("SV: mark pose: %s (sprite %d, tile %d, repeat %d) %d m from player %d at bearing %d: drawn %d z high (class %d)\n",
+               s_kinds[slot >= 0 ? s_enemy[slot].kind : kind].name, spriteNum, (int32_t)s->picnum, (int32_t)s->yrepeat, metres,
+               playerNum + 1, bearing, 2 * Sv_DrawnHalfHeight(spriteNum), slot >= 0 ? 2 * s_classInfo[s_enemy[slot].cls].halfH : 0);
+    return OSDCMD_OK;
+}
+
 // sv_extralife [here]: places the extra life now (here: on player 1, to test taking it).
 static int osdcmd_sv_extralife(osdcmdptr_t parm)
 {
@@ -9106,6 +9449,11 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_killplayer", "sv_killplayer <1-4>: kills that player (test aid)", osdcmd_sv_killplayer);
     OSD_RegisterFunction("sv_key", "sv_key <scan code>: as if that key was pressed (test aid)", osdcmd_sv_key);
     OSD_RegisterFunction("sv_open", "sv_open <1-4>: as if that player pressed Open (test aid)", osdcmd_sv_open);
+    OSD_RegisterFunction("sv_tilesizes", "sv_tilesizes <first tile> [count]: prints the tiles' sizes (test aid)", osdcmd_sv_tilesizes);
+    OSD_RegisterFunction("sv_blasttest", "sv_blasttest <player> <metres> [enemy]: a rocket's blast in front of a player, theirs or an enemy's; prints the damage (test aid)", osdcmd_sv_blasttest);
+    OSD_RegisterFunction("sv_markpose", "sv_markpose <player> <kind 0-12 | life> [metres] [bearing] | off: an enemy (or the extra life) put where the player looks, for screenshots of the marks (test aid)", osdcmd_sv_markpose);
+    OSD_RegisterFunction("sv_items", "sv_items [tile...]: lists the weapon and ammo pickups, there or taken (test aid)", osdcmd_sv_items);
+    OSD_RegisterFunction("sv_spit", "sv_spit [player]: an Enforcer's spit fired at that player from in front of them; prints the players' spit (test aid)", osdcmd_sv_spit);
     OSD_RegisterFunction("sv_nukebutton", "sv_nukebutton [player [use|break]]: puts that player in front of a nuke button, or presses their Open; prints its state (test aid)", osdcmd_sv_nukebutton);
     OSD_RegisterFunction("sv_extralife", "sv_extralife [here]: places the extra life now (test aid)", osdcmd_sv_extralife);
     OSD_RegisterFunction("sv_lives", "sv_lives <n>: sets the shared lives (test aid)", osdcmd_sv_lives);
