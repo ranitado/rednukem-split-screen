@@ -1,13 +1,14 @@
 # Rednukem Split-Screen
 
-Rednukem Split-Screen is a source fork of Rednukem/NBlood adding experimental local split-screen support for Duke Nukem 64, on PC and on Xbox Series X|S (Developer Mode).
+Rednukem Split-Screen is a source fork of Rednukem/NBlood adding local split-screen support for Duke Nukem 64, on PC and on Xbox Series X|S (Developer Mode).
 
 Current release: `v0.12`
 
 ## Features
 
 * Single player and local split-screen co-op modes.
-* Experimental 2, 3, and 4 player split-screen rendering.
+* 2, 3, and 4 player split-screen rendering.
+* Local Duke Match with the original Duke Match map list and basic Duke Bots (the bots are still experimental).
 * Gamepad player assignment and basic join/disconnect support.
 * Per-player simplified in-game setup menus for extra players.
 * Duke Match for 1 to 4 players with up to 10 Duke Bots, and Time Limit, Kill Count and Survivor matches.
@@ -89,7 +90,7 @@ Do not redistribute the Duke Nukem 64 ROM or any commercial game data with this 
 
 ## Notes
 
-This is an early experimental release. Split-screen support is actively changing and may still have visual, input, audio, or gameplay bugs.
+Split-screen support is still being developed and may have visual, input, audio, or gameplay bugs. The Duke Match bots are still experimental.
 
 The Xbox version is a homebrew build for consoles in Developer Mode, not a Microsoft Store app.
 How it is built is described in [platform/UWP/README.md](platform/UWP/README.md).
