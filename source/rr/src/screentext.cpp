@@ -1070,9 +1070,10 @@ void G_PrintGameQuotes(int32_t snum)
     const DukePlayer_t *const ps = g_player[snum].ps;
     const int32_t reserved_quote = (ps->ftq >= QUOTE_RESERVED && ps->ftq <= QUOTE_RESERVED3);
     const int32_t redSplitQuoteText = (g_fakeMultiMode >= 2 && g_redSplitHudDrawingView >= 0);
-    const int32_t redSplitQuoteQuarterView = redSplitQuoteText
+    // A tall view (2P Split Vertical) shows them as a quarter view does: centred at its top.
+    const int32_t redSplitQuoteQuarterView = (redSplitQuoteText
         && (g_redSplitHudX2 - g_redSplitHudX1 + 1) < scale(xdim, 75, 100)
-        && (g_redSplitHudY2 - g_redSplitHudY1 + 1) < scale(ydim, 75, 100);
+        && (g_redSplitHudY2 - g_redSplitHudY1 + 1) < scale(ydim, 75, 100)) || RedSplit_HudIsTall();
     // NOTE: QUOTE_RESERVED4 is not included.
 
     int32_t const ybase = (fragbarheight()<<16) + text_ypos() + (REALITY ? (4<<16) : 0);

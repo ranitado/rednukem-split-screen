@@ -84,6 +84,20 @@ extern int32_t g_redSplitHudX1;
 extern int32_t g_redSplitHudY1;
 extern int32_t g_redSplitHudX2;
 extern int32_t g_redSplitHudY2;
+extern int32_t g_redSplitTwoPlayerLayout;
+extern int32_t g_redSplitTwoPlayerLayoutOverride;
+extern int32_t g_redSplitTwoPlayerFovRule;
+extern int32_t g_redSplitTwoPlayerWeaponScale;
+extern int32_t g_redSplitTwoPlayerWeaponY;
+int32_t RedSplit_TwoPlayerVertical(void);
+// A view at least 3/4 of the screen high and less than 3/4 wide: only a vertical 2-player split
+// makes one (every other split view is half the screen high).
+static inline int32_t RedSplit_IsTallRect(int32_t const w, int32_t const h)
+{
+    return w < scale(xdim, 75, 100) && h >= scale(ydim, 75, 100);
+}
+// The HUD rect being drawn (g_redSplitHud*) is a tall split view.
+int32_t RedSplit_HudIsTall(void);
 extern int32_t g_redSplitQuoteTextDrawing;
 extern int32_t g_redSplitDukeMatchMode;
 extern int32_t g_redSplitDukeMatchHumanPlayers;
