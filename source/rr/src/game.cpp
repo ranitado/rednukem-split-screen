@@ -45,6 +45,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "playmve.h"
 #include "n64/reality_render.h"
 #include "n64/reality_sbar.h"
+#include "pngwrite.h"  // RS test harness
 
 #ifdef __ANDROID__
 #include "android.h"
@@ -4759,6 +4760,535 @@ static void RedSplit_DrawLevelTitleOnce(void)
         menutext_(160 << 16, (90 + 16 + 8) << 16, -g_levelTextTime + 22, fn, o, TEXT_XCENTER);
 }
 
+// ---- RS test harness begin ----------------------------------------------------------------
+// Deterministic frames for pixel comparisons. It changes nothing unless an -rs
+// switch or an rs_ command is used. Tics count from the level start (30 a second).
+//   -rsdet                    weapon flashes take draw random numbers in every mode, so the game
+//                             state does not depend on the frame rate
+//   -rscmd <tic>,<command>    runs a console command just before that tic is simulated
+//   -rssnap <tic>,<label>     after that tic, draws a frozen frame and saves it as
+//                             screenshots/rs_<label>.png ("RS: snap <label> -> <file>")
+//   -rscoop h,ep,lvl,skill    starts a co-op game for h players (episode, level and skill from 1)
+// A snap frame is drawn paused (smooth ratio 65536), with totalclock pinned to the game clock and
+// the draw random numbers reseeded. rs_layers and rs_blankview change snap frames only.
+// ---------------------------------------------------------------------------------------------
+int32_t g_rsDet;
+extern uint32_t g_rtDrawSeed;
+void RS_StartCoopGame(int32_t humans, int32_t episode, int32_t level, int32_t skill);
+
+struct rsTicEntry_t
+{
+    int32_t tic;
+    char    text[192];
+};
+
+static rsTicEntry_t s_rsCmds[256];
+static int32_t      s_rsCmdCount;
+static rsTicEntry_t s_rsSnaps[256];
+static int32_t      s_rsSnapCount;
+static int32_t      s_rsLayers = 7;   // 1 world, 2 first-person weapon layer, 4 everything else
+static int32_t      s_rsBlankView[MAXPLAYERS];
+static int32_t      s_rsFreeze;
+static int32_t      s_rsSnapTic = -1;  // a snap is due after this tic: no tic runs until it is drawn
+static int32_t      s_rsSnapDrawing;
+static char         s_rsShotLabel[64];
+static int32_t      s_rsCoop[4];
+static int32_t      s_rsCoopPending;
+
+static ClockTicks s_rsSavedTotalclock, s_rsSavedOtotalclock;
+static int32_t    s_rsSavedPauseOn;
+static uint32_t   s_rsSavedWrandomseed, s_rsSavedDrawSeed;
+
+static inline int32_t RS_Tic(void) { return (int32_t)lockclock / TICSPERFRAME; }
+
+int32_t RS_ParseCommandLineArg(char const *const arg, int32_t const argc, char const *const *const argv, int32_t *const index)
+{
+    auto nextValue = [&](void) -> char const * {
+        if (*index + 1 < argc && argv[*index + 1][0] != '-')
+            return argv[++*index];
+        return nullptr;
+    };
+
+    auto addEntry = [&](rsTicEntry_t *list, int32_t *count, int32_t maxCount) {
+        char const *const value = nextValue();
+        char const *const comma = value ? Bstrchr(value, ',') : nullptr;
+        if (comma && *count < maxCount)
+        {
+            list[*count].tic = Batol(value);
+            Bstrncpyz(list[*count].text, comma + 1, sizeof(list[0].text));
+            ++*count;
+        }
+        ++*index;
+        return 1;
+    };
+
+    if (!Bstrcasecmp(arg, "rsdet"))
+    {
+        g_rsDet = 1;
+        ++*index;
+        return 1;
+    }
+
+    if (!Bstrcasecmp(arg, "rscmd"))
+        return addEntry(s_rsCmds, &s_rsCmdCount, (int32_t)ARRAY_SIZE(s_rsCmds));
+
+    if (!Bstrcasecmp(arg, "rssnap"))
+        return addEntry(s_rsSnaps, &s_rsSnapCount, (int32_t)ARRAY_SIZE(s_rsSnaps));
+
+    if (!Bstrcasecmp(arg, "rscoop"))
+    {
+        s_rsCoop[0] = 2, s_rsCoop[1] = 1, s_rsCoop[2] = 1, s_rsCoop[3] = 2;
+        if (char const *const spec = nextValue())
+        {
+            char const *p = spec;
+            for (int32_t i = 0; i < 4 && *p; ++i)
+            {
+                s_rsCoop[i] = Batol(p);
+                while (*p && *p != ',') ++p;
+                if (*p == ',') ++p;
+            }
+        }
+        s_rsCoopPending = 1;
+        ++*index;
+        return 1;
+    }
+
+    return 0;
+}
+
+int32_t RS_ConsumeCommandLineStart(void)
+{
+    if (!s_rsCoopPending)
+        return 0;
+
+    s_rsCoopPending = 0;
+    RS_StartCoopGame(s_rsCoop[0], s_rsCoop[1], s_rsCoop[2], s_rsCoop[3]);
+    return 1;
+}
+
+// No tic may run: a snap is waiting to be drawn, or rs_freeze is on.
+int32_t RS_HoldTics(void) { return s_rsSnapTic >= 0 || s_rsFreeze; }
+
+void RS_BeforeTic(void)
+{
+    if (s_rsCmdCount == 0)
+        return;
+
+    int32_t const tic = RS_Tic() + 1;
+    for (int32_t i = 0; i < s_rsCmdCount; ++i)
+    {
+        if (s_rsCmds[i].tic != tic)
+            continue;
+
+        OSD_Printf("RS: tic %d: %s\n", tic, s_rsCmds[i].text);
+        OSD_Dispatch(s_rsCmds[i].text);
+    }
+}
+
+void RS_AfterTic(void)
+{
+    int32_t const tic = RS_Tic();
+    for (int32_t i = 0; i < s_rsSnapCount; ++i)
+        if (s_rsSnaps[i].tic == tic)
+            s_rsSnapTic = tic;
+}
+
+// A snap frame pins ud.pause_on, which would make G_DisplayRest's extra-menu poll close every
+// player's extra menu: the poll waits for the next frame.
+int32_t RS_SnapDrawing(void)
+{
+    return s_rsSnapDrawing;
+}
+
+void RS_SnapFrameBegin(void)
+{
+    if (s_rsSnapTic < 0)
+        return;
+
+    s_rsSnapDrawing      = 1;
+    s_rsSavedTotalclock  = totalclock;
+    s_rsSavedOtotalclock = ototalclock;
+    s_rsSavedPauseOn     = ud.pause_on;
+    s_rsSavedWrandomseed = wrandomseed;
+    s_rsSavedDrawSeed    = g_rtDrawSeed;
+
+    totalclock  = lockclock;
+    ototalclock = lockclock;
+    ud.pause_on = 2;
+    wrandomseed = 1;
+    g_rtDrawSeed = 17;
+}
+
+static void RS_WriteFrame(char const *const label)
+{
+#ifdef USE_OPENGL
+    if (videoGetRenderMode() < REND_POLYMOST)
+        return;
+
+    char fn[BMAX_PATH];
+    Bsnprintf(fn, sizeof(fn), "screenshots/rs_%s.png", label);
+    buildvfs_mkdir("screenshots", S_IRWXU);
+    buildvfs_FILE fp = buildvfs_fopen_write(fn);
+    if (fp == nullptr)
+    {
+        OSD_Printf("RS: snap %s -> failed to open %s\n", label, fn);
+        return;
+    }
+
+    int32_t const rowBytes = xdim * 3;
+    uint8_t *const img = (uint8_t *)Xmalloc(rowBytes * ydim);
+    uint8_t *const row = (uint8_t *)Xmalloc(rowBytes);
+
+    videoBeginDrawing();
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, xdim, ydim, GL_RGB, GL_UNSIGNED_BYTE, img);
+    videoEndDrawing();
+
+    for (int32_t i = 0, n = ydim >> 1; i < n; ++i)
+    {
+        Bmemcpy(row, img + i * rowBytes, rowBytes);
+        Bmemcpy(img + i * rowBytes, img + (ydim - 1 - i) * rowBytes, rowBytes);
+        Bmemcpy(img + (ydim - 1 - i) * rowBytes, row, rowBytes);
+    }
+
+    png_write(fp, xdim, ydim, PNG_TRUECOLOR, img);
+    buildvfs_fclose(fp);
+    Xfree(row);
+    Xfree(img);
+    OSD_Printf("RS: snap %s -> %s (tic %d, %dx%d)\n", label, fn, RS_Tic(), xdim, ydim);
+#else
+    UNREFERENCED_PARAMETER(label);
+#endif
+}
+
+void RS_SnapFrameEnd(void)
+{
+    if (s_rsShotLabel[0] && !s_rsSnapDrawing)
+    {
+        RS_WriteFrame(s_rsShotLabel);
+        s_rsShotLabel[0] = 0;
+    }
+
+    if (!s_rsSnapDrawing)
+        return;
+
+    for (int32_t i = 0; i < s_rsSnapCount; ++i)
+        if (s_rsSnaps[i].tic == s_rsSnapTic)
+            RS_WriteFrame(s_rsSnaps[i].text);
+
+    totalclock   = s_rsSavedTotalclock;
+    ototalclock  = s_rsSavedOtotalclock;
+    ud.pause_on  = s_rsSavedPauseOn;
+    wrandomseed  = s_rsSavedWrandomseed;
+    g_rtDrawSeed = s_rsSavedDrawSeed;
+    s_rsSnapDrawing = 0;
+    s_rsSnapTic = -1;
+}
+
+int32_t RS_DrawWorld(void) { return !s_rsSnapDrawing || (s_rsLayers & 1); }
+int32_t RS_DrawWeaponLayer(void) { return !s_rsSnapDrawing || (s_rsLayers & 2); }
+int32_t RS_DrawHudLayer(void) { return !s_rsSnapDrawing || (s_rsLayers & 4); }
+int32_t RS_ViewBlanked(int32_t const viewIndex) { return s_rsSnapDrawing && (unsigned)viewIndex < MAXPLAYERS && s_rsBlankView[viewIndex]; }
+
+// Colour-clears a screen rect to black (the world draw clears depth only).
+void RS_ClearRect(int32_t const x1, int32_t const y1, int32_t const x2, int32_t const y2)
+{
+#ifdef USE_OPENGL
+    if (videoGetRenderMode() < REND_POLYMOST)
+        return;
+
+    buildgl_setEnabled(GL_SCISSOR_TEST);
+    glScissor(x1, ydim - (y2 + 1), x2 - x1 + 1, y2 - y1 + 1);
+    glClearColor(0.f, 0.f, 0.f, 1.f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+#else
+    UNREFERENCED_PARAMETER(x1); UNREFERENCED_PARAMETER(y1); UNREFERENCED_PARAMETER(x2); UNREFERENCED_PARAMETER(y2);
+#endif
+}
+
+static int32_t RS_Refused(char const *const name)
+{
+    if (numplayers > 1)
+    {
+        OSD_Printf("%s: not in a network game\n", name);
+        return 1;
+    }
+    return 0;
+}
+
+static int32_t RS_PlayerArg(char const *const s, int32_t *const first, int32_t *const last)
+{
+    int32_t const count = g_fakeMultiMode > 1 ? clamp<int32_t>(g_fakeMultiMode, 2, 4) : 1;
+    if (!Bstrcasecmp(s, "all"))
+    {
+        *first = 0, *last = count - 1;
+        return 1;
+    }
+    int32_t const p = Batol(s) - 1;
+    if ((unsigned)p >= MAXPLAYERS || g_player[p].ps == nullptr)
+        return 0;
+    *first = *last = p;
+    return 1;
+}
+
+// rs_weapon <p|all> <slot 1-10> [alt]: gives and selects that weapon at once, with ammo.
+static int osdcmd_rs_weapon(osdcmdptr_t parm)
+{
+    if (RS_Refused("rs_weapon") || parm->numparms < 2)
+        return OSDCMD_SHOWHELP;
+
+    int32_t first, last;
+    if (!RS_PlayerArg(parm->parms[0], &first, &last))
+        return OSDCMD_SHOWHELP;
+
+    int32_t const slot = clamp<int32_t>(Batol(parm->parms[1]), 1, 10);
+    int32_t baseWeapon = slot - 1;
+    if (baseWeapon >= 7)
+        ++baseWeapon;
+
+    int32_t weaponNum = baseWeapon;
+    if (parm->numparms >= 3 && !Bstrcasecmp(parm->parms[2], "alt"))
+    {
+        if (baseWeapon == PISTOL_WEAPON) weaponNum = BOWLINGBALL_WEAPON;
+        else if (baseWeapon == SHOTGUN_WEAPON) weaponNum = MOTORCYCLE_WEAPON;
+        else if (baseWeapon == RPG_WEAPON) weaponNum = BOAT_WEAPON;
+        else if (baseWeapon == SHRINKER_WEAPON) weaponNum = GROW_WEAPON;
+    }
+
+    for (int32_t i = first; i <= last; ++i)
+    {
+        DukePlayer_t *const p = g_player[i].ps;
+        if (p == nullptr)
+            continue;
+
+        p->gotweapon |= (1 << baseWeapon) | (1 << weaponNum);
+        p->curr_weapon = weaponNum;
+        p->last_weapon = -1;
+        p->wantweaponfire = -1;
+        p->dn64_372 = weaponNum;
+        p->kickback_pic = 0;
+        p->weapon_pos = 0;
+        p->holster_weapon = 0;
+        p->random_club_frame = 0;
+        p->hbomb_hold_delay = 0;
+
+        for (int32_t w : { baseWeapon, weaponNum })
+            if (w != KNEE_WEAPON)
+                p->ammo_amount[w] = max<int16_t>(p->ammo_amount[w], p->max_ammo_amount[w] > 0 ? p->max_ammo_amount[w] : 50);
+    }
+    return OSDCMD_OK;
+}
+
+// rs_hurt <p|all> <hp>
+static int osdcmd_rs_hurt(osdcmdptr_t parm)
+{
+    int32_t first, last;
+    if (RS_Refused("rs_hurt") || parm->numparms < 2 || !RS_PlayerArg(parm->parms[0], &first, &last))
+        return OSDCMD_SHOWHELP;
+
+    int32_t const hp = Batol(parm->parms[1]);
+    for (int32_t i = first; i <= last; ++i)
+        if (g_player[i].ps != nullptr && g_player[i].ps->i >= 0)
+            sprite[g_player[i].ps->i].extra = g_player[i].ps->last_extra = hp;
+    return OSDCMD_OK;
+}
+
+// rs_give <p|all> keys|inv|all
+static int osdcmd_rs_give(osdcmdptr_t parm)
+{
+    int32_t first, last;
+    if (RS_Refused("rs_give") || parm->numparms < 2 || !RS_PlayerArg(parm->parms[0], &first, &last))
+        return OSDCMD_SHOWHELP;
+
+    int32_t const all = !Bstrcasecmp(parm->parms[1], "all");
+    int32_t const keys = all || !Bstrcasecmp(parm->parms[1], "keys");
+    int32_t const inv = all || !Bstrcasecmp(parm->parms[1], "inv");
+
+    for (int32_t i = first; i <= last; ++i)
+    {
+        DukePlayer_t *const p = g_player[i].ps;
+        if (p == nullptr)
+            continue;
+
+        if (keys)
+            p->got_access = 7;
+
+        if (inv)
+        {
+            p->inv_amount[GET_STEROIDS] = 400;
+            p->inv_amount[GET_SHIELD]   = 100;
+            p->inv_amount[GET_SCUBA]    = 6400;
+            p->inv_amount[GET_HOLODUKE] = 2400;
+            p->inv_amount[GET_JETPACK]  = 1600;
+            p->inv_amount[GET_HEATS]    = 1200;
+            p->inv_amount[GET_FIRSTAID] = 100;
+            p->inv_amount[GET_BOOTS]    = 200;
+            if (p->inven_icon == 0)
+                P_SelectNextInvItem(p);
+        }
+
+        if (all)
+            for (int32_t w = PISTOL_WEAPON; w < MAX_WEAPONS; ++w)
+            {
+                p->gotweapon |= 1 << w;
+                if (p->max_ammo_amount[w] > 0)
+                    p->ammo_amount[w] = p->max_ammo_amount[w];
+            }
+    }
+    return OSDCMD_OK;
+}
+
+// rs_quote <p|all> <quote>
+static int osdcmd_rs_quote(osdcmdptr_t parm)
+{
+    int32_t first, last;
+    if (RS_Refused("rs_quote") || parm->numparms < 2 || !RS_PlayerArg(parm->parms[0], &first, &last))
+        return OSDCMD_SHOWHELP;
+
+    int32_t const q = Batol(parm->parms[1]);
+    for (int32_t i = first; i <= last; ++i)
+        if (g_player[i].ps != nullptr)
+            P_DoQuote(q, g_player[i].ps);
+    return OSDCMD_OK;
+}
+
+// rs_extramenu <p> [page 0-2] [row]
+static int osdcmd_rs_extramenu(osdcmdptr_t parm)
+{
+    int32_t first, last;
+    if (RS_Refused("rs_extramenu") || parm->numparms < 1 || !RS_PlayerArg(parm->parms[0], &first, &last))
+        return OSDCMD_SHOWHELP;
+
+    int32_t const page = parm->numparms >= 2 ? clamp<int32_t>(Batol(parm->parms[1]), 0, 2) : 0;
+    int32_t const row = parm->numparms >= 3 ? max<int32_t>(Batol(parm->parms[2]), 0) : 0;
+    for (int32_t i = first; i <= last; ++i)
+    {
+        RedSplit_OpenExtraMenu(i);
+        g_redSplitExtraMenuPages[i] = page;
+        g_redSplitExtraMenuSelections[i] = row;
+        if (g_redSplitExtraMenuPlayer == i)
+        {
+            g_redSplitExtraMenuPage = page;
+            g_redSplitExtraMenuSelection = row;
+        }
+    }
+    return OSDCMD_OK;
+}
+
+// rs_layers <mask>: what a snap frame draws (1 world, 2 first-person weapon layer, 4 the rest).
+static int osdcmd_rs_layers(osdcmdptr_t parm)
+{
+    if (parm->numparms < 1)
+        return OSDCMD_SHOWHELP;
+    s_rsLayers = Batol(parm->parms[0]) & 7;
+    return OSDCMD_OK;
+}
+
+// rs_blankview <p> <0|1>: a snap frame leaves that view black.
+static int osdcmd_rs_blankview(osdcmdptr_t parm)
+{
+    if (parm->numparms < 2)
+        return OSDCMD_SHOWHELP;
+    int32_t const p = Batol(parm->parms[0]) - 1;
+    if ((unsigned)p >= MAXPLAYERS)
+        return OSDCMD_SHOWHELP;
+    s_rsBlankView[p] = Batol(parm->parms[1]) != 0;
+    return OSDCMD_OK;
+}
+
+// rs_freeze <0|1>: no tic runs while it is on (frames go on).
+static int osdcmd_rs_freeze(osdcmdptr_t parm)
+{
+    if (parm->numparms < 1)
+        return OSDCMD_SHOWHELP;
+    s_rsFreeze = Batol(parm->parms[0]) != 0;
+    return OSDCMD_OK;
+}
+
+// rs_shot <label>: saves the next frame as it is (not frozen; for menus and visual checks).
+static int osdcmd_rs_shot(osdcmdptr_t parm)
+{
+    if (parm->numparms < 1)
+        return OSDCMD_SHOWHELP;
+    Bstrncpyz(s_rsShotLabel, parm->parms[0], sizeof(s_rsShotLabel));
+    return OSDCMD_OK;
+}
+
+// rs_camera <p|all> [n]: puts the player on the n-th security camera (from 0), as if they had used
+// its monitor (tour aid for the camera overlay).
+static int osdcmd_rs_camera(osdcmdptr_t parm)
+{
+    int32_t first, last;
+    if (RS_Refused("rs_camera") || parm->numparms < 1 || !RS_PlayerArg(parm->parms[0], &first, &last))
+        return OSDCMD_SHOWHELP;
+
+    int32_t skip = parm->numparms > 1 ? Batol(parm->parms[1]) : 0;
+    for (int32_t screenNum = 0; screenNum < MAXSPRITES; ++screenNum)
+    {
+        if (sprite[screenNum].statnum == MAXSTATUS || (PN(screenNum) != VIEWSCREEN && PN(screenNum) != VIEWSCREEN2))
+            continue;
+        for (int32_t cameraNum = headspritestat[STAT_ACTOR]; cameraNum >= 0; cameraNum = nextspritestat[cameraNum])
+        {
+            if (PN(cameraNum) != CAMERA1 || sprite[screenNum].hitag != SLT(cameraNum) || skip-- > 0)
+                continue;
+            sprite[screenNum].owner = cameraNum;
+            sprite[screenNum].yvel = 1;
+            g_curViewscreen = screenNum;
+            for (int32_t i = first; i <= last; ++i)
+                if (g_player[i].ps != nullptr)
+                    g_player[i].ps->newowner = cameraNum;
+            OSD_Printf("RS: camera %d (monitor %d at %d,%d,%d)\n", cameraNum, screenNum, sprite[screenNum].x, sprite[screenNum].y, sprite[screenNum].z);
+            return OSDCMD_OK;
+        }
+    }
+    OSD_Printf("RS: no camera\n");
+    return OSDCMD_OK;
+}
+
+// rs_scuba <p|all> <0|1>: sets the scuba mask flag (the next tic clears it out of water; use with
+// rs_freeze and rs_shot; tour aid for the mask).
+static int osdcmd_rs_scuba(osdcmdptr_t parm)
+{
+    int32_t first, last;
+    if (RS_Refused("rs_scuba") || parm->numparms < 2 || !RS_PlayerArg(parm->parms[0], &first, &last))
+        return OSDCMD_SHOWHELP;
+
+    for (int32_t i = first; i <= last; ++i)
+        if (g_player[i].ps != nullptr)
+            g_player[i].ps->scuba_on = Batol(parm->parms[1]) != 0;
+    return OSDCMD_OK;
+}
+
+static int osdcmd_rs_disconnect(osdcmdptr_t parm)
+{
+    if (RS_Refused("rs_disconnect") || parm->numparms != 1)
+        return OSDCMD_SHOWHELP;
+
+    int32_t const playerNum = Batol(parm->parms[0]) - 1;
+    int32_t const *const s = g_redSplitSavedPlayerInput;
+    OSD_Printf("RS: disconnect %d: saved inputs before %d %d %d %d\n", playerNum + 1, s[0], s[1], s[2], s[3]);
+    RedSplit_DisconnectPlayer(playerNum);
+    OSD_Printf("RS: disconnect %d: saved inputs after %d %d %d %d\n", playerNum + 1, s[0], s[1], s[2], s[3]);
+    return OSDCMD_OK;
+}
+
+void RS_RegisterOsdCommands(void)
+{
+    OSD_RegisterFunction("rs_disconnect", "rs_disconnect <p>: the extra menu's Disconnect Player for that player (test aid)", osdcmd_rs_disconnect);
+    OSD_RegisterFunction("rs_camera", "rs_camera <p|all> [n]: puts the player on a security camera (test aid)", osdcmd_rs_camera);
+    OSD_RegisterFunction("rs_scuba", "rs_scuba <p|all> <0|1>: sets the scuba mask flag (test aid)", osdcmd_rs_scuba);
+    OSD_RegisterFunction("rs_weapon", "rs_weapon <p|all> <slot 1-10> [alt]: gives and selects a weapon (test aid)", osdcmd_rs_weapon);
+    OSD_RegisterFunction("rs_hurt", "rs_hurt <p|all> <hp>: sets health (test aid)", osdcmd_rs_hurt);
+    OSD_RegisterFunction("rs_give", "rs_give <p|all> keys|inv|all (test aid)", osdcmd_rs_give);
+    OSD_RegisterFunction("rs_quote", "rs_quote <p|all> <quote>: shows a quote (test aid)", osdcmd_rs_quote);
+    OSD_RegisterFunction("rs_extramenu", "rs_extramenu <p> [page 0-2] [row]: opens the extra menu (test aid)", osdcmd_rs_extramenu);
+    OSD_RegisterFunction("rs_layers", "rs_layers <mask>: snap frames draw 1 world, 2 weapon, 4 the rest (test aid)", osdcmd_rs_layers);
+    OSD_RegisterFunction("rs_blankview", "rs_blankview <p> <0|1>: snap frames leave that view black (test aid)", osdcmd_rs_blankview);
+    OSD_RegisterFunction("rs_freeze", "rs_freeze <0|1>: stops the game tics (test aid)", osdcmd_rs_freeze);
+    OSD_RegisterFunction("rs_shot", "rs_shot <label>: saves the next frame (test aid)", osdcmd_rs_shot);
+}
+// ---- RS test harness end ------------------------------------------------------------------
+
 static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
 {
     if (g_fakeMultiMode < 2 || ud.multimode < 2)
@@ -4778,11 +5308,14 @@ static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
     RedSplitViewport_t views[4];
     for (int32_t viewIndex = 0; viewIndex < playerCount; ++viewIndex)
         RedSplit_GetViewport(viewIndex, playerCount, &views[viewIndex]);
+    for (int32_t viewIndex = 0; viewIndex < playerCount; ++viewIndex)  // RS test harness
+        if (RS_ViewBlanked(viewIndex)) { RedSplitViewport_t v; RedSplit_GetViewport(viewIndex, playerCount, &v); RS_ClearRect(v.x1, v.y1, v.x2, v.y2); }  // RS test harness
 
     for (int32_t viewIndex = 0; viewIndex < playerCount; ++viewIndex)
     {
         int32_t const playerNum = viewIndex;
         RedSplitViewport_t const &view = views[viewIndex];
+        if (RS_ViewBlanked(viewIndex)) continue;  // RS test harness
 
         screenpeek = playerNum;
         g_redSplitDrawingView = playerNum;
@@ -4794,6 +5327,7 @@ static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
         // Survival: a player waiting to enter sees a black view (the world is not drawn under
         // it); a dead one watches a team mate.
         int32_t const watched = Survival_WatchedPlayer(playerNum);
+        if (!RS_DrawWorld()) RS_ClearRect(view.x1, view.y1, view.x2, view.y2); else  // RS test harness
         if (watched >= 0)
         {
             screenpeek = watched;
@@ -4820,6 +5354,7 @@ static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
     {
         int32_t const playerNum = viewIndex;
         RedSplitViewport_t const &view = views[viewIndex];
+        if (RS_ViewBlanked(viewIndex) || !RS_DrawHudLayer()) continue;  // RS test harness
 
         screenpeek = playerNum;
         g_redSplitDrawingView = playerNum;
@@ -4873,6 +5408,7 @@ static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
         buildgl_setDisabled(GL_SCISSOR_TEST);
     }
 #endif
+    if (!RS_DrawHudLayer()) return true;  // RS test harness
     if (playerCount == 2 && RedSplit_TwoPlayerVertical())
     {
         // 2P Split Vertical: a black divider between the views (drawn here, after the scissor
@@ -12097,7 +12633,7 @@ MAIN_LOOP_RESTART:
         G_SetCrosshairColor(CrosshairColors.r, CrosshairColors.g, CrosshairColors.b);
     }
 
-    int32_t const dukeMatchStarted = DukeMatch_ConsumeCommandLineStart() || Survival_ConsumeCommandLineStart();
+    int32_t const dukeMatchStarted = DukeMatch_ConsumeCommandLineStart() || Survival_ConsumeCommandLineStart() || RS_ConsumeCommandLineStart();  // RS test harness: was int32_t const dukeMatchStarted = DukeMatch_ConsumeCommandLineStart() || Survival_ConsumeCommandLineStart();
 
     if (!dukeMatchStarted && ud.warp_on == 1)
     {
@@ -12235,6 +12771,7 @@ MAIN_LOOP_RESTART:
             {
                 if (!frameJustDrawn)
                     break;
+                if (RS_HoldTics()) break;  // RS test harness
 
                 frameJustDrawn = false;
 
@@ -12253,6 +12790,7 @@ MAIN_LOOP_RESTART:
                 do
                 {
                     if (ready2send == 0) break;
+                    if (RS_HoldTics()) break;  // RS test harness
                     Net_GetInput();
 
                     ototalclock += TICSPERFRAME;
@@ -12309,6 +12847,7 @@ MAIN_LOOP_RESTART:
         }
         else */if (engineFPSLimit() || g_saveRequested)
         {
+            RS_SnapFrameBegin();  // RS test harness
             int const smoothRatio = calc_smoothratio(totalclock, ototalclock);
 
             RedSplit_HandleHudTuningInput();
@@ -12317,13 +12856,17 @@ MAIN_LOOP_RESTART:
             bool const splitScreenRendered = G_DrawMvpLocalSplitScreen(smoothRatio);
             if (!splitScreenRendered)
             {
+                if (!RS_DrawWorld()) RS_ClearRect(0, 0, xdim - 1, ydim - 1); else  // RS test harness
                 G_DrawRooms(screenpeek, smoothRatio);
                 if (videoGetRenderMode() >= REND_POLYMOST)
                     G_DrawBackground();
                 G_DisplayRest(smoothRatio);
+                if (RS_DrawHudLayer())  // RS test harness
                 RedSplit_DrawHudTuningPanel();
+                if (RS_DrawHudLayer())  // RS test harness
                 RedSplit_DrawWeaponTuningPanel();
             }
+            RS_SnapFrameEnd();  // RS test harness
             videoNextPage();
 
             if (gameUpdate)
@@ -12378,8 +12921,11 @@ GAME_STATIC GAME_INLINE int32_t G_MoveLoop()
             if (movefifoplc == g_player[i].movefifoend) break;
         }
         if (i >= 0) break;
+        if (RS_HoldTics()) break;  // RS test harness
         uint64_t const ticStart = g_survivalMode ? timerGetPerformanceCounter() : 0;
+        RS_BeforeTic();  // RS test harness
         if (G_DoMoveThings()) return 1;
+        RS_AfterTic();  // RS test harness
         if (g_survivalMode)
             Survival_TicTimed(timerGetPerformanceCounter() - ticStart);
 

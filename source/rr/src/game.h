@@ -173,6 +173,23 @@ extern int32_t g_redSplitWeaponKickArmedOffsetX;
 extern int32_t g_redSplitWeaponKickUnarmedOffsetX;
 extern int32_t g_redSplitWeaponAnchor;
 void RedSplit_SetPlayerCount(int32_t playerCount);
+// ---- RS test harness begin (game.cpp) ----
+extern int32_t g_rsDet;
+int32_t RS_ParseCommandLineArg(char const *arg, int32_t argc, char const * const *argv, int32_t *index);
+int32_t RS_ConsumeCommandLineStart(void);
+void RS_RegisterOsdCommands(void);
+int32_t RS_HoldTics(void);
+void RS_BeforeTic(void);
+void RS_AfterTic(void);
+void RS_SnapFrameBegin(void);
+int32_t RS_SnapDrawing(void);
+void RS_SnapFrameEnd(void);
+int32_t RS_DrawWorld(void);
+int32_t RS_DrawWeaponLayer(void);
+int32_t RS_DrawHudLayer(void);
+int32_t RS_ViewBlanked(int32_t viewIndex);
+void RS_ClearRect(int32_t x1, int32_t y1, int32_t x2, int32_t y2);
+// ---- RS test harness end ----
 void RedSplit_AssignInputsForPlayerCount(int32_t playerCount);
 void RedSplit_SuppressGameplayFireBriefly(void);
 void RedSplit_DisconnectPlayer(int32_t playerNum);

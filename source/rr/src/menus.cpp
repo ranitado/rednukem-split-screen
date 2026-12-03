@@ -12671,3 +12671,16 @@ void M_DisplayMenus(void)
         CAMERADIST = 65536;
     }
 }
+
+// ---- RS test harness begin ----
+// -rscoop: a co-op game like New Game > Co-op from the menu (episode, level and skill from 1).
+void RS_StartCoopGame(int32_t const humans, int32_t const episode, int32_t const level, int32_t const skill)
+{
+    g_redSplitPendingNewGameMode = humans > 1;
+    g_redSplitPendingNewGamePlayerCount = clamp<int32_t>(humans, 1, 4);
+    ud.m_volume_number = max<int32_t>(episode - 1, 0);
+    ud.m_level_number = max<int32_t>(level - 1, 0);
+    M_SKILL.currentEntry = clamp<int32_t>(skill - 1, 0, 3);
+    Menu_StartGameWithoutSkill();
+}
+// ---- RS test harness end ----

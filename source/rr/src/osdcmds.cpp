@@ -1631,6 +1631,7 @@ int32_t registerosdcommands(void)
     DukeMatch_RegisterOsdCommands();
     Survival_RegisterOsdCommands();
     Arena_RegisterOsdCommands();
+    RS_RegisterOsdCommands();  // RS test harness
 
     OSD_RegisterFunction("spawn","spawn <picnum> [palnum] [cstat] [ang] [x y z]: spawns a sprite with the given properties",osdcmd_spawn);
 

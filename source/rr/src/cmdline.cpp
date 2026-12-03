@@ -305,6 +305,7 @@ void G_CheckCommandLine(int32_t argc, char const * const * argv)
                 {
                     int32_t dukeMatchArg = i;
                     if (DukeMatch_ParseCommandLineArg(c+1, argc, argv, &dukeMatchArg)
+                        || RS_ParseCommandLineArg(c+1, argc, argv, &dukeMatchArg)  // RS test harness
                         || Survival_ParseCommandLineArg(c+1, argc, argv, &dukeMatchArg))
                     {
                         i = (int16_t)dukeMatchArg;

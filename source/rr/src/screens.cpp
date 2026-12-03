@@ -1207,6 +1207,7 @@ void G_DisplayRest(int32_t smoothratio)
                 G_DrawCameraText(pp->newowner);
             else
             {
+                if (RS_DrawWeaponLayer()) {  // RS test harness
                 P_DisplayWeapon();
 #ifdef SPLITSCREEN_MOD_HACKS
                 if (pp2)  // HACK
@@ -1234,7 +1235,9 @@ void G_DisplayRest(int32_t smoothratio)
                     screenpeek = oscreenpeek;
                 }
 #endif
+                }  // RS test harness
             }
+            if (!RS_DrawHudLayer()) return;  // RS test harness
             if (!RR)
                 G_MoveClouds();
         }
@@ -1363,7 +1366,7 @@ void G_DisplayRest(int32_t smoothratio)
         }
     }
 
-    int32_t const redSplitHandledMenuInput = RedSplit_PollExtraMenuInputs();
+    int32_t const redSplitHandledMenuInput = RS_SnapDrawing() ? 0 : RedSplit_PollExtraMenuInputs();  // RS test harness: was int32_t const redSplitHandledMenuInput = RedSplit_PollExtraMenuInputs();
 
     int32_t const redSplitMenuActive = (g_player[myconnectindex].ps->gm & MODE_MENU) == MODE_MENU;
 

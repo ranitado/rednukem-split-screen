@@ -196,14 +196,16 @@ int RNCDecompress(const char *inbuf, char *outbuf)
     return -1;
 }
 
+uint32_t g_rtDrawSeed = 17;  // RS test harness
+extern int32_t g_rsDet;  // RS test harness
 int RT_FakeKRand(void)
 {
     // Survival: the weapon's flash is drawn once a frame, so drawing it must not move the game's
     // random numbers (the enemies' and the bots' choices), or a run turns out differently at
     // another frame rate.
-    if (g_survivalMode)
+    if (g_survivalMode || g_rsDet)  // RS test harness: was if (g_survivalMode)
     {
-        static uint32_t drawSeed = 17;
+        uint32_t &drawSeed = g_rtDrawSeed;  // RS test harness: was static uint32_t drawSeed = 17;
         drawSeed = drawSeed * 27584621u + 1u;
         return (int)(drawSeed >> 16);
     }
