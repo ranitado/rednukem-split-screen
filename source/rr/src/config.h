@@ -32,6 +32,29 @@ void CONFIG_GetSetupFilename( void );
 void CONFIG_WriteSetup(uint32_t flags);
 void CONFIG_WriteRedSplitPlayerInput(void);
 void CONFIG_WriteTwoPlayerLayout(void);
+
+// Split-screen options each player sets in Player Setup, Controller Setup or the in-game player menu,
+// saved by player number (1-4) in [Split Screen], independent of the pad and of the player count.
+enum
+{
+    RN_PLAYER_OPTION_COLOR,
+    RN_PLAYER_OPTION_TEAM,
+    RN_PLAYER_OPTION_EQUIP_PICKUPS,
+    RN_PLAYER_OPTION_AUTO_RUN,
+    RN_PLAYER_OPTION_LOOK_SENS_X,
+    RN_PLAYER_OPTION_LOOK_SENS_Y,
+    RN_PLAYER_OPTION_INVERT_AIM,
+    RN_PLAYER_OPTION_VIEW_CENTERING,
+    RN_PLAYER_OPTION_NAME,
+    RN_PLAYER_OPTION_COUNT
+};
+#define RN_PLAYER_OPTION_BIT(option) (1u << (option))
+#define RN_SAVED_OPTION_PLAYERS 4
+
+void CONFIG_WriteRedSplitPlayerOptions(int32_t playerNum, uint32_t optionBits);
+void CONFIG_WriteKeyboardAutoRun(void);
+void CONFIG_ApplyRedSplitPlayerOptions(void);
+int32_t CONFIG_GetSavedRedSplitPlayerOption(int32_t playerNum, int32_t option);
 void CONFIG_SetupMouse( void );
 void CONFIG_SetupJoystick( void );
 void CONFIG_SetDefaultKeys(const char (*keyptr)[MAXGAMEFUNCLEN], bool lazy=false);

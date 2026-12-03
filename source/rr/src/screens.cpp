@@ -1424,6 +1424,15 @@ void G_DisplayRest(int32_t smoothratio)
             if (RR)
                 crosshair_scale >>= 1;
 
+            // 2P Split Vertical: rotatesprite scales the crosshair with the view's width; a tall view
+            // draws it at the size single player and the horizontal split do.
+            if (g_fakeMultiMode >= 2 && g_redSplitDrawingView >= 0)
+            {
+                int32_t const viewW = windowxy2.x - windowxy1.x + 1;
+                if (viewW > 0 && RedSplit_IsTallRect(viewW, windowxy2.y - windowxy1.y + 1))
+                    crosshair_scale = scale(crosshair_scale, xdim, viewW);
+            }
+
             rotatesprite_win(crosshairpos.x, crosshairpos.y, crosshair_scale, 0, a, 0, crosshair_pal, crosshair_o);
         }
     }

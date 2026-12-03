@@ -2430,6 +2430,9 @@ void RedSplit_ChangeExtraMenuOption(int32_t const playerNum, int32_t const direc
     g_redSplitExtraMenuPage = page;
     g_redSplitExtraMenuSelection = selection;
 
+    // What changed is saved right away as this player number's default (CONFIG_WriteRedSplitPlayerOptions).
+    uint32_t changedOptions = 0;
+
     switch (page)
     {
     case REDSPLIT_EXTRA_MENU_PLAYER:
@@ -2439,10 +2442,12 @@ void RedSplit_ChangeExtraMenuOption(int32_t const playerNum, int32_t const direc
         {
             int32_t const colorIndex = (RedSplit_CurrentColorIndex(playerNum) + direction + ARRAY_SIZE(RedSplitColorValues)) % ARRAY_SIZE(RedSplitColorValues);
             RedSplit_SetPlayerColor(playerNum, colorIndex);
+            changedOptions = RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_COLOR);
             break;
         }
         case 1:
             RedSplit_SetAutoRun(playerNum, !RedSplit_GetAutoRun(playerNum));
+            changedOptions = RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_AUTO_RUN);
             break;
         case 2:
             g_player[playerNum].ps->weaponswitch ^= 1;
@@ -2450,6 +2455,7 @@ void RedSplit_ChangeExtraMenuOption(int32_t const playerNum, int32_t const direc
                 ud.weaponswitch = (ud.weaponswitch & ~(1 | 4)) | (g_player[0].ps->weaponswitch & 1);
             else
                 g_redSplitWeaponSwitchSet[playerNum] = 1;
+            changedOptions = RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_EQUIP_PICKUPS);
             break;
         }
         break;
@@ -2458,20 +2464,25 @@ void RedSplit_ChangeExtraMenuOption(int32_t const playerNum, int32_t const direc
         {
         case 0:
             g_redSplitLookSensitivityX[playerNum] = clamp(g_redSplitLookSensitivityX[playerNum] + direction, 1, 10);
+            changedOptions = RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_LOOK_SENS_X);
             break;
         case 1:
             g_redSplitLookSensitivityY[playerNum] = clamp(g_redSplitLookSensitivityY[playerNum] + direction, 1, 10);
+            changedOptions = RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_LOOK_SENS_Y);
             break;
         case 2:
             g_redSplitInvertAim[playerNum] = !g_redSplitInvertAim[playerNum];
+            changedOptions = RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_INVERT_AIM);
             break;
         case 3:
             g_redSplitViewCentering[playerNum] = (g_redSplitViewCentering[playerNum] + direction + 4) % 4;
+            changedOptions = RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_VIEW_CENTERING);
             break;
         }
         break;
     }
 
+    CONFIG_WriteRedSplitPlayerOptions(playerNum, changedOptions);
     S_MenuSound();
 }
 
@@ -3663,10 +3674,12 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
     float gunY = textView.y1 + 46.f * textH / 100.f;
     if (tallArrowView)
     {
-        // Where a tall view draws the gun: N64 x 150..290, from y 116 down.
+        // Where a tall view draws the gun: N64 x 150..290, from y 116 down, moved in as the view
+        // moves a right-hand weapon.
         float unused;
-        RT_RedSplitTallPoint(arrowView.x1, arrowView.y1, arrowView.x2, arrowView.y2, 150.f, 116.f, &gunX1, &gunY);
-        RT_RedSplitTallPoint(arrowView.x1, arrowView.y1, arrowView.x2, arrowView.y2, 290.f, 116.f, &gunX2, &unused);
+        float const pullIn = RT_RedSplitTallPullIn(arrowView.x1, arrowView.y1, arrowView.x2, arrowView.y2);
+        RT_RedSplitTallPoint(arrowView.x1, arrowView.y1, arrowView.x2, arrowView.y2, 150.f - pullIn, 116.f, &gunX1, &gunY);
+        RT_RedSplitTallPoint(arrowView.x1, arrowView.y1, arrowView.x2, arrowView.y2, 290.f - pullIn, 116.f, &gunX2, &unused);
     }
     auto clear = [&](float const x, float const y, float const hw, float const hh, int32_t const gun) {
         if (x - hw < arrowView.x1 + 1.f || x + hw > arrowView.x2 - 1.f || y - hh < arrowView.y1 + 1.f || y + hh > arrowView.y2 - 1.f)
@@ -4679,11 +4692,12 @@ static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
         RedSplitViewport_t const bandMiddle = { view.x1, ydim / 4, view.x2, ydim / 4 + bandH - 1 };
         RedSplitViewport_t const bandBottom = { view.x1, ydim - bandH, view.x2, ydim - 1 };
         RedSplitViewport_t const &hudView = tall ? bandBottom : view;
+        // (The weapon wheel takes the whole tall view: it is drawn at single player's size.)
         g_redSplitHudDrawingView = playerNum;
-        g_redSplitHudX1 = hudView.x1;
-        g_redSplitHudY1 = hudView.y1;
-        g_redSplitHudX2 = hudView.x2;
-        g_redSplitHudY2 = hudView.y2;
+        g_redSplitHudX1 = view.x1;
+        g_redSplitHudY1 = view.y1;
+        g_redSplitHudX2 = view.x2;
+        g_redSplitHudY2 = view.y2;
         RT_DrawWeaponWheelForPlayer(playerNum, false);
         g_redSplitHudDrawingView = -1;
         RedSplit_DrawMinimalHudForPlayer(playerNum, hudView);
@@ -10165,6 +10179,7 @@ FAKE_F3:
     {
         CONTROL_ClearButton(gamefunc_AutoRun);
         ud.auto_run = 1-ud.auto_run;
+        CONFIG_WriteKeyboardAutoRun();
 
         // The key belongs to the keyboard/mouse player, who may not be player 1 in split-screen.
         int32_t quotePlayer = myconnectindex;
@@ -11921,10 +11936,15 @@ int app_main(int argc, char const * const * argv)
     if (DEER)
         ghtrophy_loadbestscores();
 
-    // DN64 starts without auto run. Done once here, not at every MAIN_LOOP_RESTART, so a
-    // value chosen in Player Setup on the title screen survives starting a game.
+    // DN64 starts with each player's saved options (config.cpp), and without keyboard/mouse auto run
+    // unless one is saved (the cl_autorun of settings.cfg is not used). After settings.cfg, as the saved
+    // player 1 options replace its values. Done once here, not at every MAIN_LOOP_RESTART, so a value
+    // chosen in Player Setup on the title screen survives starting a game.
     if (REALITY)
+    {
         ud.auto_run = 0;
+        CONFIG_ApplyRedSplitPlayerOptions();
+    }
 
     //    getpackets();
 

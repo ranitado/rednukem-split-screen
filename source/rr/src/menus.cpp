@@ -914,7 +914,7 @@ static MenuEntry_t *MEL_COOPPLAYERS[] = {
 };
 
 static char const *MEOSN_DUKEMATCH_PLAYERS[] = { "1 Player", "2 Players", "3 Players", "4 Players" };
-static char const *MEOSN_DUKEMATCH_BOTS[] = { "No Duke Bots", "1 Duke Bot", "2 Duke Bots", "3 Duke Bots", "4 Duke Bots", "5 Duke Bots", "6 Duke Bots", "7 Duke Bots", "8 Duke Bots", "9 Duke Bots", "10 Duke Bots", "11 Duke Bots" };
+static char const *MEOSN_DUKEMATCH_BOTS[] = { "No Duke Bots", "1 Duke Bot", "2 Duke Bots", "3 Duke Bots", "4 Duke Bots", "5 Duke Bots", "6 Duke Bots", "7 Duke Bots", "8 Duke Bots", "9 Duke Bots", "10 Duke Bots" };
 static char const *MEOSN_DUKEMATCH_TIMELIMIT[] = { "5 Minutes", "10 Minutes", "15 Minutes", "20 Minutes", "30 Minutes" };
 static int32_t MEOSV_DUKEMATCH_TIMELIMIT[] = { 5, 10, 15, 20, 30 };
 static char const *MEOSN_DUKEMATCH_FRAGLIMIT[] = { "10 Frags", "20 Frags", "30 Frags", "50 Frags", "100 Frags" };
@@ -6541,14 +6541,34 @@ void RedSplit_SetPlayerCount(int32_t const playerCount)
     {
         G_MaybeAllocPlayer(playerNum);
         g_player[playerNum].playerquitflag = 1;
-        // Extra players default to equipping new weapons, unless they chose otherwise.
-        if (g_player[playerNum].ps != nullptr && !g_redSplitWeaponSwitchSet[playerNum])
-            g_player[playerNum].ps->weaponswitch |= 1;
+        // Extra players take their saved Equip pickups, else equip new weapons, unless they chose
+        // otherwise in this game.
+        DukePlayer_t *const ps = g_player[playerNum].ps;
+        if (ps != nullptr && !g_redSplitWeaponSwitchSet[playerNum])
+        {
+            int32_t const savedEquipPickups = CONFIG_GetSavedRedSplitPlayerOption(playerNum, RN_PLAYER_OPTION_EQUIP_PICKUPS);
+            if (savedEquipPickups >= 0)
+            {
+                ps->weaponswitch = (ps->weaponswitch & ~(1 | 4)) | savedEquipPickups;
+                g_redSplitWeaponSwitchSet[playerNum] = 1;
+            }
+            else
+                ps->weaponswitch |= 1;
+        }
     }
 
-    // A slot that is no longer used forgets its player's own Equip pickups choice.
+    // A slot that is no longer used forgets its player's own Equip pickups choice (back to the saved one).
     for (int32_t playerNum = clampedPlayerCount; playerNum < MAXPLAYERS; ++playerNum)
         g_redSplitWeaponSwitchSet[playerNum] = 0;
+
+    // From the menus (a new game, a loaded one from the title, back to the title), players 1-4 get their
+    // saved options back: a Disconnect swap or Duke Bots in their slots last one game only.
+    if (!inGame)
+    {
+        CONFIG_ApplyRedSplitPlayerOptions();
+        if (g_currentMenu == MENU_PLAYER)
+            RedSplit_SyncPlayerSetupMenuData();
+    }
 
     RedSplit_RebuildConnectChain(clampedPlayerCount);
     RedSplit_ReconcileRuntimeInputsWithSaved(clampedPlayerCount);
@@ -7322,7 +7342,18 @@ static void Menu_EntryOptionDidModify(MenuEntry_t *entry)
     else if (entry == &ME_PLAYER_WEAPSWITCH_PICKUP ||
              entry == &ME_PLAYER_COLOR ||
              entry == &ME_PLAYER_TEAM)
+    {
         RedSplit_ApplyPlayerSetupMenuData();
+        // Saved right away as the selected player's default (CONFIG_WriteRedSplitPlayerOptions).
+        int32_t const option = entry == &ME_PLAYER_COLOR ? RN_PLAYER_OPTION_COLOR
+                             : entry == &ME_PLAYER_TEAM  ? RN_PLAYER_OPTION_TEAM
+                                                         : RN_PLAYER_OPTION_EQUIP_PICKUPS;
+        CONFIG_WriteRedSplitPlayerOptions(RedSplit_PlayerSetupPlayer(), RN_PLAYER_OPTION_BIT(option));
+    }
+    else if (entry == &ME_PLAYER_AUTORUN)
+        CONFIG_WriteRedSplitPlayerOptions(RedSplit_PlayerSetupPlayer(), RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_AUTO_RUN));
+    else if (entry == &ME_JOYSTICK_LOOKINVERT && REALITY)
+        CONFIG_WriteRedSplitPlayerOptions(RedSplit_ControllerSetupPlayer(), RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_INVERT_AIM));
     else if (entry == &ME_GAMESETUP_AIM_AUTO ||
         entry == &ME_GAMESETUP_AIM_AUTO_DN64 ||
         entry == &ME_GAMESETUP_WEAPSWITCH_PICKUP ||
@@ -8658,6 +8689,9 @@ static void Menu_Verify(int32_t input)
                 g_redSplitInvertAim[playerNum] = 0;
                 g_redSplitViewCentering[playerNum] = 0;
                 RedSplit_SyncControllerSetupMenuData();
+                CONFIG_WriteRedSplitPlayerOptions(playerNum, RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_LOOK_SENS_X)
+                    | RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_LOOK_SENS_Y) | RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_INVERT_AIM)
+                    | RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_VIEW_CENTERING));
             }
             else
                 CONFIG_SetGameControllerDefaults();
@@ -11456,10 +11490,32 @@ static void Menu_RunInput_EntryCustom2Col_Activate(MenuEntry_t *entry)
     object->screenOpen = 1;
 }
 
+static void Menu_EntryRangeInt32DidModify(MenuEntry_t *entry)
+{
+    if (!REALITY)
+        return;
+
+    uint32_t option = 0;
+    if (entry == &ME_JOYSTICK_LOOKXSCALE)
+        option = RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_LOOK_SENS_X);
+    else if (entry == &ME_JOYSTICK_LOOKYSCALE)
+        option = RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_LOOK_SENS_Y);
+    else if (entry == &ME_JOYSTICK_VIEW_CENTERING)
+        option = RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_VIEW_CENTERING);
+
+    CONFIG_WriteRedSplitPlayerOptions(RedSplit_ControllerSetupPlayer(), option);
+}
+
 static void Menu_RunInput_EntryRangeInt32_MovementVerify(MenuEntry_t *entry, MenuRangeInt32_t *object, int32_t newValue)
 {
     if (!Menu_EntryRangeInt32Modify(entry, newValue))
+    {
+        // A mouse drag repeats the same value every frame: save only real changes.
+        int32_t const oldValue = *object->variable;
         *object->variable = newValue;
+        if (newValue != oldValue)
+            Menu_EntryRangeInt32DidModify(entry);
+    }
 }
 
 static void Menu_RunInput_EntryRangeInt32_MovementArbitrary(MenuEntry_t *entry, MenuRangeInt32_t *object, int32_t newValue)
@@ -11675,7 +11731,10 @@ static void Menu_RunInput_EntryString_Submit(/*MenuEntry_t *entry, */MenuString_
     }
 
     if (object == &MEO_PLAYER_NAME)
+    {
         RedSplit_ApplyPlayerSetupMenuData();
+        CONFIG_WriteRedSplitPlayerOptions(RedSplit_PlayerSetupPlayer(), RN_PLAYER_OPTION_BIT(RN_PLAYER_OPTION_NAME));
+    }
 
     object->editfield = NULL;
     Menu_StopTextInput();

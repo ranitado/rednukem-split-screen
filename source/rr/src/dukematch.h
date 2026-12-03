@@ -32,7 +32,8 @@ enum DukeMatchType_t
     DM_TYPE_SURVIVOR  = 3,
 };
 
-#define DUKEMATCH_MAX_BOTS 11
+// The DukeMatch menu offers 0-10 bots; the command line and dm_start are capped the same way.
+#define DUKEMATCH_MAX_BOTS 10
 
 extern int32_t g_redSplitDukeMatchLimit;     // minutes (time limit), frags (kill count) or lives (survivor)
 extern int32_t g_redSplitDukeMatchBotSkill;  // 0..3

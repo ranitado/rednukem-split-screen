@@ -90,6 +90,8 @@ void RT_RedSplitWeaponGroupBegin(float x, float y, int weaponID);
 void RT_RedSplitWeaponGroupEnd(void);
 void RT_RedSplitTallPoint(int32_t viewX1, int32_t viewY1, int32_t viewX2, int32_t viewY2, float n64x, float n64y,
                           float *screenX, float *screenY);
+float RT_RedSplitTallPullIn(int32_t viewX1, int32_t viewY1, int32_t viewX2, int32_t viewY2);
+void RT_RedSplitTallWheel(bool on);
 void RT_RotateSprite(float x, float y, float sx, float sy, int tilenum, int orientation, bool screenCorrection = true);
 void RT_RotateSpriteText(float x, float y, float sx, float sy, int tilenum, int orientation, bool buildcoords = false);
 void RT_DrawTileFlash(int x, int y, int picnum, float sx, float sy, int orientation, int color, int weaponID = -1);

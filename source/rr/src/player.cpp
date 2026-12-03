@@ -9906,7 +9906,12 @@ HORIZONLY:;
         {
             pPlayer->knee_incs      = 0;
             pPlayer->holster_weapon = 0;
-            pPlayer->weapon_pos     = klabs(pPlayer->weapon_pos);
+            // DN64: a weapon change that started during the stomp (the weapon in hand running out, a
+            // pick made during a shot, a new weapon picked up) keeps going down. Sending it back up
+            // from halfway skipped WEAPON_POS_LOWER, the only place that clears last_weapon, so the
+            // old weapon stayed on screen and would not fire until the next change.
+            if (!REALITY || pPlayer->last_weapon < 0)
+                pPlayer->weapon_pos = klabs(pPlayer->weapon_pos);
 
             if (pPlayer->actorsqu >= 0 && sprite[pPlayer->actorsqu].statnum != MAXSTATUS &&
                 dist(&sprite[pPlayer->i], &sprite[pPlayer->actorsqu]) < 1400)
@@ -9975,7 +9980,13 @@ HORIZONLY:;
             else if (pPlayer->holster_weapon == 0)
                 pPlayer->weapon_pos = WEAPON_POS_RAISE;
             break;
-        case 0: break;
+        case 0:
+            // DN64: a weapon all the way up has no change left to finish (last_weapon is only set
+            // with weapon_pos -1). Anything that brings a weapon up from the middle of a change,
+            // such as the end of a keycard use, would otherwise leave fire blocked.
+            if (REALITY)
+                pPlayer->last_weapon = -1;
+            break;
         default:
         {
             int32_t const weaponStep = 1;

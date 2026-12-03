@@ -135,18 +135,14 @@ static int RT_NormalizeWeaponWheelWeapon(int weaponNum)
     return weaponNum;
 }
 
+// The wheel shows each weapon's pickup sprite (the other ammo types show their weapon's).
 static int RT_WeaponWheelIconTile(int weaponNum)
 {
-    static int const weaponWheelIcon[MAX_WEAPONS] = {
-        BOOTS, AMMO, SHOTGUNAMMO, BATTERYAMMO, RPGAMMO, HBOMBAMMO, CRYSTALAMMO, GROWAMMO,
-        DEVISTATORAMMO, TRIPBOMBSPRITE, FREEZEAMMO, HBOMBAMMO, 34, 50, 43
-    };
-
     weaponNum = RT_NormalizeWeaponWheelWeapon(weaponNum);
     if ((unsigned)weaponNum >= MAX_WEAPONS)
         return -1;
 
-    int const tile = weaponWheelIcon[weaponNum];
+    int const tile = WeaponPickupSprites[weaponNum];
     return RT_InvTileScale(16, tile) > 0 ? tile : -1;
 }
 
@@ -360,6 +356,17 @@ void RT_DisplayWeaponIcon(float x, float y, int offset, int tile)
     float const drawX = RT_SBarScale(x + (float)((ox * 60) >> 14) - (borderx1+borderx2)/2.f)+(borderx1+borderx2)/2.f;
     float const drawY = RT_SBarScale(y - bordery2) + bordery2;
 
+    // 2P Split Vertical: a tall view draws the wheel as single player does, on its own map
+    // (RT_RedSplitTallRect).
+    if (g_redSplitHudDrawingView >= 0 && RedSplit_HudIsTall())
+    {
+        RT_RotateSpriteSetColor(shade, shade, shade, alpha);
+        RT_RedSplitTallWheel(true);
+        RT_RotateSprite(drawX, drawY, RT_SBarScale(iconScale), RT_SBarScale(iconScale), tile, RTRS_SCALED);
+        RT_RedSplitTallWheel(false);
+        return;
+    }
+
     if (g_redSplitHudDrawingView >= 0)
     {
         int32_t const viewW = g_redSplitHudX2 - g_redSplitHudX1 + 1;
@@ -378,7 +385,9 @@ void RT_DisplayWeaponIcon(float x, float y, int offset, int tile)
         int32_t const virtualX = (quarterView ? Blrintf(drawX) : scale(screenX, 320, xdim)) << 16;
         int32_t const virtualY = (quarterView ? Blrintf(drawY * (200.f / 240.f)) : scale(screenY, 200, ydim)) << 16;
         int32_t const buildShade = clamp(32 - (shade >> 3), -32, 32);
-        int32_t orientation = quarterView ? (2 | 16 | 32 | ROTATESPRITE_FULL16) : (2 | 8 | 16 | 32);
+        // Centred on the icon's place, as single player draws it (not from its top-left corner,
+        // which pushed the wide weapon pictures off to the right).
+        int32_t orientation = quarterView ? (2 | 32 | ROTATESPRITE_FULL16) : (2 | 8 | 32);
 
         if (alpha < 220)
             orientation |= 1;
@@ -426,7 +435,13 @@ void RT_DrawWeaponWheelForPlayer(int snum, bool drawhud)
     int32_t const savedUniqueHudId = guniqhudid;
     guniqhudid = 0;
     RT_RotateSpriteClearFxColor();
+    // (A tall view draws it with the N64 renderer, as single player does.)
+    bool const tall = RedSplit_HudIsTall();
+    if (tall)
+        RT_DisablePolymost(0);
     RT_DrawWeaponWheel(g_player[snum].ps, drawhud);
+    if (tall)
+        RT_EnablePolymost();
     guniqhudid = savedUniqueHudId;
 }
 
