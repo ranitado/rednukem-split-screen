@@ -7065,6 +7065,13 @@ static void Sv_UpdateKillAll(void)
         s_killAllUntil = 0;
 }
 
+// Test aids that measure how the enemies get to players on ledges, roofs and in narrow spots
+// (survival_reach.inc, included at the end of this file).
+#define SV_REACH_TEST 1
+static void Sv_ReachTick(void);
+static void Sv_ReachNoteHit(int32_t playerNum, int32_t attackerSprite, int32_t damage);
+static void Sv_ReachRegisterOsd(void);
+
 void Survival_Tick(void)
 {
     if (!g_survivalMode || ud.pause_on || s_state == SV_STATE_OFF)
@@ -7080,6 +7087,7 @@ void Survival_Tick(void)
     Sv_UpdateFlowFields();
     Sv_UpdateKillAll();
     Sv_UpdateEnemies();
+    Sv_ReachTick();
     Sv_UpdateExtraLife();
     Sv_UpdateEnemyNear();
     Sv_UpdateBanner();
@@ -7203,6 +7211,8 @@ int32_t Survival_ScalePlayerDamage(int32_t const playerNum, int32_t const attack
 
     if (fromEnemy)
         s_aim.damageAll += damage;
+    if (fromEnemy)
+        Sv_ReachNoteHit(playerNum, attackerSprite, damage);
     if (fromEnemy && playerNum < SV_MAX_HUMANS && Sv_AlivePlayers() >= 2)
     {
         ++s_aim.hits[playerNum];
@@ -9467,6 +9477,7 @@ static int osdcmd_sv_dumpnav(osdcmdptr_t parm)
 
 void Survival_RegisterOsdCommands(void)
 {
+    Sv_ReachRegisterOsd();
     OSD_RegisterFunction("sv_dumpnav", "sv_dumpnav [file]: writes the enemy navigation data (debugging)", osdcmd_sv_dumpnav);
     OSD_RegisterFunction("sv_status", "sv_status: prints the Survival wave and enemy states", osdcmd_sv_status);
     OSD_RegisterFunction("sv_start", "sv_start [humans] [level] [difficulty 0-3] [wave]: starts a Survival game", osdcmd_sv_start);
@@ -9499,3 +9510,5 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_testkill", "sv_testkill [distance] [metres in sight]: enemies that get this close to a player (or this close in sight, 20 m by default; any distance after 30 s standing in sight) die (soak tests)", osdcmd_sv_testkill);
     OSD_RegisterFunction("sv_log", "sv_log [level]: Survival log level", osdcmd_sv_log);
 }
+
+#include "survival_reach.inc"
