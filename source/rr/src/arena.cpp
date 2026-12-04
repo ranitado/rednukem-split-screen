@@ -33,7 +33,10 @@ as published by the Free Software Foundation.
 #include "osd.h"
 #include "arena.h"
 
-struct ArenaSector { int16_t sect, expectLotag, lotag; uint8_t close; };  // close: ceiling down to the floor
+enum : uint8_t { AC_NONE, AC_CLOSE, AC_HOLD_OPEN };
+// AC_CLOSE: the ceiling comes down to the floor (shown closed); AC_HOLD_OPEN: a swinging door, opened
+// at the level start and never closed again (Survival holds every swinging door open anyway).
+struct ArenaSector { int16_t sect, expectLotag, lotag; uint8_t close; };
 enum : uint8_t { AW_BLOCK, AW_PICNUM, AW_LOTAG };
 struct ArenaWall { int16_t wall, expectNext; uint8_t op; int16_t expectValue, value; };  // AW_BLOCK: wall and nextwall
 enum : uint8_t { AS_DELETE, AS_HITAG, AS_LOTAG, AS_PAL0, AS_MOVE, AS_START, AS_ITEM };
@@ -45,15 +48,26 @@ struct ArenaSprite { int16_t sprite, expectPic; uint8_t op; int16_t sect; int32_
 // Hollywood Holocaust (board 0): 391 sectors, 2469 walls, 711 sprites in the ROM; with the front
 // door's sector added, 392 sectors and 2473 walls.
 // Playable: the street, the alley, the secret rooms above them, and in the cinema the entrance
-// lobby (through the front doors; the box office behind the crack) and the hall with the screen
-// and the seats (through the back door from the alley, the hallway and the stairs behind it).
+// lobby (through the front doors; the box office behind the crack), the drinks lobby behind it
+// (its door to the entrance lobby stands open; its counter can be climbed, not crossed), and the
+// hall with the screen and the seats (through the back door from the alley, the hallway and the
+// stairs behind it, or from the drinks lobby down the corridor to the hall's back corners).
+// Every other door of the drinks lobby is locked, its lifts do not move, the corridor to the
+// restrooms is walled up, and the secrets that open with a switch or by pressing on a wall are
+// dead: nobody gets into one to hide.
 static ArenaSector const Arena0Sectors[] = {
-    { 115, 23, 0, 0 },  // door from the entrance lobby to the drinks lobby: never opens
-    { 116, 23, 0, 0 },  // its other leaf
-    { 278, 20, 0, 0 },  // west complex door stays shut
-    { 113, 0, 0, 1 },  // vent above the alley: shown closed (ceiling down to the floor)
-    { 83, 0, 0, 1 },  // cinema hall, back left doorway: the way on to the lobby corridor shown closed
-    { 84, 0, 0, 1 },  // cinema hall, back right doorway: the same
+    { 115, 23, 23, AC_HOLD_OPEN },  // door between the entrance lobby and the drinks lobby: open the whole game
+    { 116, 23, 23, AC_HOLD_OPEN },  // its other leaf
+    { 278, 20, 0, AC_NONE },  // west complex door stays shut
+    { 113, 0, 0, AC_CLOSE },  // vent above the alley: shown closed (ceiling down to the floor)
+    { 309, 0, 0, AC_CLOSE },  // drinks lobby: the corridor to the restrooms, walled up
+    { 46, 23, 0, AC_NONE },  // drinks lobby: the doors to the east stairs and the projection booth, locked
+    { 47, 23, 0, AC_NONE },  // their other leaf
+    { 275, 23, 0, AC_NONE },  // drinks lobby: the door behind the counter, locked
+    { 236, 17, 0, AC_NONE },  // drinks lobby: the lift in the north-west corner (up to a secret hatch) does not move
+    { 48, 17, 0, AC_NONE },  // drinks lobby: the lift in the south-west alcove (up to the projection floor) does not move
+    { 222, 20, 0, AC_NONE },  // drinks lobby: secret door high in the west wall (into 223), locked
+    { 258, 20, 0, AC_NONE },  // west building: secret door into the closet 257, locked
 };
 static ArenaWall const Arena0Walls[] = {
     { 585, 113, AW_BLOCK, 0, 0 },  // vent mouth above the alley (and wall 509)
@@ -62,7 +76,17 @@ static ArenaWall const Arena0Walls[] = {
     { 1321, 8, AW_BLOCK, 0, 0 },  // projection booth window high in the cinema hall's back wall (and wall 42)
     { 1316, 57, AW_BLOCK, 0, 0 },  // hidden way through the cinema hall's west wall (and wall 250)
     { 1317, 58, AW_BLOCK, 0, 0 },  // its other half (and wall 262)
-    { 1392, 245, AW_BLOCK, 0, 0 },  // past the drinks lobby door's leaves (and wall 1386)
+    { 1188, 247, AW_BLOCK, 0, 0 },  // drinks lobby: the doorway to the locked doors 46/47 (and wall 1410)
+    { 1291, 233, AW_BLOCK, 0, 0 },  // drinks lobby: the counter's back edge, so nobody hides behind it (and wall 1245)
+    { 1271, 184, AW_BLOCK, 0, 0 },  // drinks lobby: the secret hatch above the lift 236 (and wall 946)
+    { 1267, 184, AW_BLOCK, 0, 0 },  // the same hatch from 235 (and wall 947)
+    { 1247, 222, AW_BLOCK, 0, 0 },  // drinks lobby: the secret door 222 (and wall 1168)
+    { 1248, 222, AW_BLOCK, 0, 0 },  // the same (and wall 1167)
+    { 397, 48, AW_BLOCK, 0, 0 },  // drinks lobby: the foot of the lift 48 (and wall 198)
+    { 1191, 102, AW_BLOCK, 0, 0 },  // drinks lobby: a wall only a matching C-9 blows open (there is none) (and wall 440)
+    { 1197, 103, AW_BLOCK, 0, 0 },  // the same (and wall 443)
+    { 333, 102, AW_BLOCK, 0, 0 },  // the same from the corridor (and wall 439)
+    { 334, 103, AW_BLOCK, 0, 0 },  // the same (and wall 446)
 };
 static ArenaSprite const Arena0Sprites[] = {
     { 318, 1, AS_HITAG, 58, 0, 0, 0, 0, 30190 },  // SE13 in the cinema hall's west wall: the C-9s behind it no longer open it (sector 58, lotag 13, hitag 190)
@@ -70,6 +94,8 @@ static ArenaSprite const Arena0Sprites[] = {
     { 290, 546, AS_HITAG, 353, 0, 0, 0, 0, 0 },  // crack in the cinema screen can no longer be blown open (sector 353, lotag 0, hitag 223)
     { 288, 1, AS_HITAG, 117, 0, 0, 0, 0, 30223 },  // its SE13 (backup) (sector 117, lotag 13, hitag 223)
     { 289, 1, AS_HITAG, 118, 0, 0, 0, 0, 30223 },  // its SE13 (backup) (sector 118, lotag 13, hitag 223)
+    { 185, 2, AS_LOTAG, 184, 0, 0, 0, 0, 0 },  // drinks lobby: activator of the secret hatch above the lift (switch behind the counter) (sector 184, lotag 307)
+    { 439, 2, AS_LOTAG, 108, 0, 0, 0, 0, 0 },  // drinks lobby: activator of the secret panel at the counter's west end (switch in the hatch's room) (sector 108, lotag 217)
     { 520, 1, AS_HITAG, 170, 0, 0, 0, 0, 30297 },  // SE13 opening 172 into 175 (sector 170, lotag 13, hitag 297, pal 0)
     { 521, 1, AS_HITAG, 169, 0, 0, 0, 0, 30297 },  // SE13 opening 172 into 175 (sector 169, lotag 13, hitag 297, pal 0)
     { 575, 1, AS_DELETE, 198, 0, 0, 0, 0, 0 },  // transporter to the rooftop (sector 198, lotag 7, hitag 252, pal 0)
@@ -109,13 +135,15 @@ static ArenaSprite const Arena0Sprites[] = {
     { -1, 45, AS_ITEM, 162, -21100, -22050, 8192, 0, 0 },  // expander ammo, beside it
     { -1, 27, AS_ITEM, 282, -34976, -26144, 1024, 0, 0 },  // laser tripbombs, on the taxi's roof in the north-west corner
 };
-// Cinema: entrance lobby 201 with the vestibule 246 of the drinks lobby door, the box office
-// 203/202/158 and its crack 131/132, and the front door's sector (added, not listed); the back door
-// 71/72 in 250, the hallway 4/100/101/253-255, the stairs 5-7/97-99 with the hidden hole 196, the
-// hall's doors 81/82, the hall 239 with its seat rows 17/18/85-88, the alcoves 230/231 at its
-// back (the doorways 83/84 behind them are shown closed), and the stage 354.
-static int16_t const Arena0List[] = { 0, 2, 3, 4, 5, 6, 7, 17, 18, 71, 72, 81, 82, 85, 86, 87, 88, 92, 93, 94, 95, 97, 98, 99, 100, 101, 114, 122, 125, 126, 127, 128, 129, 131, 132, 139, 140, 141, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 161, 162, 163, 164, 165, 171, 172, 173, 187, 188, 189, 190, 191, 192, 193, 194, 196, 197, 198, 199, 200, 201, 202, 203, 228, 230, 231, 239, 240, 241, 246, 249, 250, 253, 254, 255, 256, 257, 258, 266, 267, 268, 269, 273, 274, 279, 280, 281, 282, 283, 352, 354, 355, 356, 357 };
-static int16_t const Arena0Ground[] = { 0, 4, 5, 6, 7, 97, 98, 99, 100, 101, 122, 139, 158, 162, 163, 164, 165, 198, 201, 203, 230, 231, 239, 240, 241, 246, 250, 253, 254, 255, 352, 354, 355, 356 };
+// Cinema: entrance lobby 201 with the vestibule 246, the box office 203/202/158 and its crack
+// 131/132, and the front door's sector (added, not listed); the drinks lobby 245/234/235/237/111
+// with the lift nooks 236 and 96/91, the counter 238/61, and the east end 226/227/65/64; the
+// corridor from there to the hall's back corners: 76, the ramp 77, 1/13, 10/11/12 and 83/84; the
+// back door 71/72 in 250, the hallway 4/100/101/253-255, the stairs 5-7/97-99 with the hidden hole
+// 196, the hall's doors 81/82, the hall 239 with its seat rows 17/18/85-88, the alcoves 230/231 at
+// its back, and the stage 354.
+static int16_t const Arena0List[] = { 0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 17, 18, 61, 64, 65, 71, 72, 76, 77, 81, 82, 83, 84, 85, 86, 87, 88, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 111, 114, 122, 125, 126, 127, 128, 129, 131, 132, 139, 140, 141, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 161, 162, 163, 164, 165, 171, 172, 173, 187, 188, 189, 190, 191, 192, 193, 194, 196, 197, 198, 199, 200, 201, 202, 203, 226, 227, 228, 230, 231, 234, 235, 236, 237, 238, 239, 240, 241, 245, 246, 249, 250, 253, 254, 255, 266, 267, 268, 269, 273, 274, 279, 280, 281, 282, 283, 352, 354, 355, 356, 357 };
+static int16_t const Arena0Ground[] = { 0, 1, 4, 5, 6, 7, 10, 11, 12, 13, 64, 65, 76, 77, 83, 84, 91, 96, 97, 98, 99, 100, 101, 111, 122, 139, 158, 162, 163, 164, 165, 198, 201, 203, 226, 227, 230, 231, 234, 235, 237, 239, 240, 241, 245, 246, 250, 253, 254, 255, 352, 354, 355, 356 };
 
 // The cinema's front doors: the street (162) and the entrance lobby (201) each have a solid wall
 // painted with them, 128 apart. A ceiling door sector goes in between.
@@ -218,9 +246,10 @@ static ArenaPatch const s_arenaPatches[] = {
       Arena1List, ARENA_COUNT(Arena1List), Arena1Ground, ARENA_COUNT(Arena1Ground), nullptr, 0 },
 };
 
-enum { ARENA_ALLOWED = 1, ARENA_GROUND = 2 };
+enum { ARENA_ALLOWED = 1, ARENA_GROUND = 2, ARENA_HOLD_OPEN = 4 };
 static uint8_t s_arenaMask[MAXSECTORS];
 static int32_t s_arenaActive;
+static int32_t s_arenaDoorsOpened;  // the AC_HOLD_OPEN doors were opened (first game tic)
 
 int32_t Arena_Active(void) { return s_arenaActive; }
 
@@ -582,7 +611,9 @@ void Arena_ApplyBoardPatch(void)
             continue;
         }
         sec->lotag = e.lotag;
-        if (e.close)
+        if (e.close == AC_HOLD_OPEN)
+            s_arenaMask[e.sect] |= ARENA_HOLD_OPEN;
+        else if (e.close == AC_CLOSE)
         {
             sec->ceilingz = sec->floorz;
             sec->ceilingstat &= ~2;  // flat, so it meets the (flat) floor everywhere
@@ -654,6 +685,7 @@ void Arena_ApplyBoardPatch(void)
         s_arenaMask[p->ground[k]] |= ARENA_GROUND;
 
     s_arenaActive = 1;
+    s_arenaDoorsOpened = 0;
     s_arenaTic = 0;
     OSD_Printf("arena patch: level %d, %d edits, %d skipped\n", p->level, done, skipped);
 }
@@ -674,8 +706,27 @@ static void Arena_ReportLeak(int32_t const spriteNum, int32_t const sectNum)
                (int32_t)s->y, (int32_t)s->z);
 }
 
+// G_OperateSectors: a door the patch holds open stays open (once it has been opened).
+int32_t Arena_KeepDoorOpen(int32_t const sectNum)
+{
+    return s_arenaActive && s_arenaDoorsOpened && (unsigned)sectNum < (unsigned)numsectors && (s_arenaMask[sectNum] & ARENA_HOLD_OPEN)
+           && (sector[sectNum].lotag & 0x8000);
+}
+
+// First game tic: the doors held open are opened (operating one leaf turns its whole door).
+static void Arena_OpenHeldDoors(void)
+{
+    int32_t const spriteNum = g_player[0].ps ? g_player[0].ps->i : -1;
+    for (int32_t i = 0; i < numsectors; ++i)
+        if ((s_arenaMask[i] & ARENA_HOLD_OPEN) && sector[i].lotag == ST_23_SWINGING_DOOR)
+            G_OperateSectors(i, spriteNum);
+    s_arenaDoorsOpened = 1;
+}
+
 void Arena_Tick(void)
 {
+    if (s_arenaActive && !s_arenaDoorsOpened)
+        Arena_OpenHeldDoors();
     if (!s_arenaActive || !(g_dukeMatchLog || g_survivalLog))
         return;
     if (++s_arenaTic % GAMETICSPERSEC)

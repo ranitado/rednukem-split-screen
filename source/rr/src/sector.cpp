@@ -677,7 +677,7 @@ void G_OperateSectors(int sectNum, int spriteNum)
     int32_t i;
     sectortype *const pSector = &sector[sectNum];
 
-    if (Survival_KeepDoorOpen(sectNum))
+    if (Survival_KeepDoorOpen(sectNum) || Arena_KeepDoorOpen(sectNum))
         return;
 
     switch (pSector->lotag & (uint16_t)~49152u)
