@@ -291,6 +291,8 @@ static int32_t s_shotVolleys[SVK_COUNT];  // enemy shots this wave, by kind (log
 static int32_t s_sightTics[SVK_COUNT];    // ... and the tics they saw a player
 static int32_t s_shotTic[MAXSPRITES];     // the tic an enemy last shot (pellets of one volley count once)
 static int32_t s_noSteer;                 // sv_nosteer (tests): the game's own steering only
+static int32_t s_noSight;                 // sv_nosight (tests): no places in sight (Sv_SightWaypoint)
+static int32_t s_sightUses;               // ... and how often an enemy was sent to one (reach report)
 static int32_t s_wave;             // 1..10 (0 before the first)
 static int32_t s_startWave = 1;
 static int32_t s_difficulty = 1;
@@ -3960,6 +3962,189 @@ static int32_t Sv_RoutePoint(int32_t const cls, int32_t const sectNum, vec2_t co
     return 1;
 }
 
+// Where enemies that can't walk straight at a player in their own sector go: places in that
+// sector from which the player is in sight. Without them a horde coming for a player in an
+// alcove all queued for the one way round its pillar, the ones behind waiting out of sight,
+// pressed against it (Stadium's east concourse); now they spread out where they see the
+// player, and the game's own AI takes over from there. Sampled round the player once a second,
+// per class (their room and ways differ). Each enemy takes the one nearest by the way, 2 m
+// farther for each enemy already standing there.
+#define SV_SIGHT_POINTS 64
+struct SvSightPoints_t
+{
+    int32_t tic;
+    int32_t routeTic;  // the route cache they were joined to (Sv_SectorRoutes)
+    int16_t sect;
+    uint8_t count;
+    vec2_t point[SV_SIGHT_POINTS];
+    uint8_t crowd[SV_SIGHT_POINTS];      // enemies standing within 2 m
+    uint64_t nodeSees[SV_SIGHT_POINTS];  // bit j: a straight walk from route node j
+};
+static SvSightPoints_t s_sightPoints[SV_MAX_HUMANS][SV_CLASSES];
+
+static void Sv_ResetSightPoints(void)
+{
+    for (auto &perPlayer : s_sightPoints)
+        for (SvSightPoints_t &sp : perPlayer)
+            sp.sect = -1;
+}
+
+static SvSightPoints_t const &Sv_SightPoints(int32_t const playerNum, int32_t const cls, SvRouteCache_t const *const rc)
+{
+    SvSightPoints_t &sp = s_sightPoints[playerNum][cls];
+    DukePlayer_t const *const ps = g_player[playerNum].ps;
+    int32_t const sect = ps->cursectnum;
+    if (sp.sect == sect && sp.sect >= 0 && s_tic - sp.tic < SV_TICS && sp.routeTic == rc->builtTic)
+        return sp;
+
+    sp.tic = s_tic;
+    sp.routeTic = rc->builtTic;
+    sp.sect = (int16_t)sect;
+    sp.count = 0;
+    if ((unsigned)sect >= (unsigned)numsectors || rc->sect != sect)
+        return sp;
+
+    // Rings round the player, 3 to 23 m out, 12 points each (staggered from ring to ring).
+    static int32_t const ringMeters[] = { 3, 5, 8, 11, 15, 19, 23 };
+    int32_t const halfH = s_classInfo[cls].halfH;
+    for (int32_t ring = 0; ring < (int32_t)ARRAY_SIZE(ringMeters) && sp.count < SV_SIGHT_POINTS; ++ring)
+    {
+        int32_t const d = ringMeters[ring] * SV_METER;
+        for (int32_t k = 0; k < 12 && sp.count < SV_SIGHT_POINTS; ++k)
+        {
+            int32_t const ang = (k * 2048 / 12 + ring * 85) & 2047;
+            vec2_t const p = { ps->pos.x + mulscale14(d, sintable[(ang + 512) & 2047]), ps->pos.y + mulscale14(d, sintable[ang]) };
+            if (inside(p.x, p.y, sect) != 1 || !Sv_RoomAt(cls, sect, p))
+                continue;
+            int32_t const eyeZ = getflorzofslope(sect, p.x, p.y) - halfH;
+            if (!cansee(p.x, p.y, eyeZ, sect, ps->pos.x, ps->pos.y, ps->pos.z + (8 << 8), ps->cursectnum))
+                continue;
+            uint64_t sees = 0;
+            for (int32_t j = 0; j < rc->count; ++j)
+                if (Sv_WalkClear(cls, sect, rc->node[j], p, -1))
+                    sees |= (uint64_t)1 << j;
+            sp.point[sp.count] = p;
+            sp.crowd[sp.count] = 0;
+            sp.nodeSees[sp.count] = sees;
+            ++sp.count;
+        }
+    }
+
+    for (int32_t i = 0; i < s_enemyCount; ++i)
+    {
+        SvEnemy_t const &e = s_enemy[i];
+        if (!Sv_EnemyAlive(e) || sprite[e.sprite].sectnum != sect)
+            continue;
+        spritetype const *const s = &sprite[e.sprite];
+        for (int32_t k = 0; k < sp.count; ++k)
+            if (klabs(s->x - sp.point[k].x) < 2 * SV_METER && klabs(s->y - sp.point[k].y) < 2 * SV_METER && sp.crowd[k] < UINT8_MAX)
+                ++sp.crowd[k];
+    }
+    return sp;
+}
+
+// The way to the nearest place in this sector that sees the player (Sv_SightPoints): 1 and the
+// place when it is in a straight walk from here, 2 and the first corner on the way to it, 0 when
+// there is none (or this enemy stands on it and still doesn't see them).
+static int32_t Sv_SightWaypoint(SvEnemy_t const &e, int32_t const playerNum, int32_t const sectNum, vec2_t const here, vec2_t const *const avoid,
+                                vec2_t *const pOut)
+{
+    // Not the full size bosses (they keep to their own rules for tight places). One that sees
+    // the player already but follows its way goes round to them.
+    int32_t const cls = e.cls;
+    if (s_noSight || cls == SV_CLASS_BIG || e.direct || g_player[playerNum].ps->cursectnum != sectNum)
+        return 0;
+    SvRouteCache_t const *const rc = Sv_SectorRoutes(cls, sectNum);
+    SvSightPoints_t const &sp = Sv_SightPoints(playerNum, cls, rc);
+    if (sp.sect != sectNum || sp.count == 0)
+        return 0;
+
+    // The shortest ways from here to the route nodes (as in Sv_RoutePoint, to all of them).
+    int32_t const radius = s_classInfo[cls].radius;
+    int32_t const n = rc->count;
+    int32_t dist[SV_ROUTE_NODES], from[SV_ROUTE_NODES];
+    uint8_t done[SV_ROUTE_NODES];
+    for (int32_t i = 0; i < n; ++i)
+    {
+        vec2_t const p = rc->node[i];
+        int32_t const d = FindDistance2D(p.x - here.x, p.y - here.y);
+        from[i] = -1;
+        dist[i] = INT32_MAX;
+        done[i] = avoid && FindDistance2D(p.x - avoid->x, p.y - avoid->y) < radius + 256;
+        if (!done[i] && d > radius && Sv_WalkClear(cls, sectNum, here, p, -1))
+            dist[i] = d;
+    }
+    for (int32_t iter = 0; iter < n; ++iter)
+    {
+        int32_t u = -1;
+        for (int32_t i = 0; i < n; ++i)
+            if (!done[i] && dist[i] < INT32_MAX && (u < 0 || dist[i] < dist[u]))
+                u = i;
+        if (u < 0)
+            break;
+        done[u] = 1;
+        for (int32_t v = 0; v < n; ++v)
+        {
+            if (done[v] || !((rc->sees[u] >> v) & 1))
+                continue;
+            int32_t const d = dist[u] + FindDistance2D(rc->node[v].x - rc->node[u].x, rc->node[v].y - rc->node[u].y);
+            if (d < dist[v])
+            {
+                dist[v] = d;
+                from[v] = u;
+            }
+        }
+    }
+
+    int32_t best = INT32_MAX, bestPoint = -1, bestVia = -1;
+    for (int32_t k = 0; k < sp.count; ++k)
+    {
+        vec2_t const p = sp.point[k];
+        int32_t const straight = FindDistance2D(p.x - here.x, p.y - here.y);
+        if (straight < radius + 128)
+            continue;  // standing on it (and not seeing the player from there after all)
+        if (avoid && FindDistance2D(p.x - avoid->x, p.y - avoid->y) < radius + 256)
+            continue;
+        // Others standing there (not counting itself).
+        int32_t const crowd = sp.crowd[k] - (klabs(here.x - p.x) < 2 * SV_METER && klabs(here.y - p.y) < 2 * SV_METER);
+        int32_t const extra = max(crowd, 0) * 2 * SV_METER;
+        if (straight + extra >= best)
+            continue;
+        int32_t way = INT32_MAX, via = -1;
+        if (Sv_WalkClear(cls, sectNum, here, p, -1))
+            way = straight;
+        else
+            for (int32_t u = 0; u < n; ++u)
+                if (dist[u] < INT32_MAX && ((sp.nodeSees[k] >> u) & 1))
+                {
+                    int32_t const w = dist[u] + FindDistance2D(p.x - rc->node[u].x, p.y - rc->node[u].y);
+                    if (w < way)
+                    {
+                        way = w;
+                        via = u;
+                    }
+                }
+        if (way == INT32_MAX || way + extra >= best)
+            continue;
+        best = way + extra;
+        bestPoint = k;
+        bestVia = via;
+    }
+
+    if (bestPoint < 0)
+        return 0;
+    if (bestVia < 0)
+    {
+        *pOut = sp.point[bestPoint];
+        return 1;
+    }
+    int32_t first = bestVia;
+    while (from[first] >= 0)
+        first = from[first];
+    *pOut = rc->node[first];
+    return 2;
+}
+
 // The greedy corner search, a few per tic.
 static int32_t Sv_GreedyCorner(int32_t const cls, int32_t const sectNum, int32_t const playerNum, vec2_t const here, vec2_t const goal,
                                vec2_t *const pOut, vec2_t const *const avoid);
@@ -4094,11 +4279,22 @@ static int32_t Sv_Waypoint(SvEnemy_t &e, int32_t const playerNum, vec2_t *const 
             e.wpTic = s_tic;
             e.wpCorner = 0;
             vec2_t cornerPoint;
-            if (!Sv_WalkClear(cls, sectNum, here, goal, playerNum)
-                && (Sv_RoutePoint(cls, sectNum, here, goal, avoid, &cornerPoint) || Sv_GreedyCorner(cls, sectNum, playerNum, here, goal, &cornerPoint, avoid)))
+            if (!Sv_WalkClear(cls, sectNum, here, goal, playerNum))
             {
-                e.wp = Sv_OwnLine(e, sectNum, here, cornerPoint);
-                e.wpCorner = 1;
+                // Out of a straight walk: to the nearest place that sees them, else round to them.
+                int32_t const sight = Sv_SightWaypoint(e, playerNum, sectNum, here, avoid, &cornerPoint);
+                if (sight)
+                {
+                    ++s_sightUses;
+                    e.wp = sight == 2 ? Sv_OwnLine(e, sectNum, here, cornerPoint) : cornerPoint;
+                    e.wpCorner = 1;
+                }
+                else if (Sv_RoutePoint(cls, sectNum, here, goal, avoid, &cornerPoint)
+                         || Sv_GreedyCorner(cls, sectNum, playerNum, here, goal, &cornerPoint, avoid))
+                {
+                    e.wp = Sv_OwnLine(e, sectNum, here, cornerPoint);
+                    e.wpCorner = 1;
+                }
             }
         }
 
@@ -7359,6 +7555,8 @@ static void Sv_ResetState(void)
     s_bigBossesSmall = 0;
     s_nextBigSmall = 0;
     Sv_ResetRoutes();
+    Sv_ResetSightPoints();
+    s_sightUses = 0;
     for (int32_t i = 0; i < MAXSPRITES; ++i)
         s_enemySlot[i] = -1;
     // Every slot, the first one included: nothing (protection, god block, watched view) carries
@@ -10059,6 +10257,13 @@ static int osdcmd_sv_nosteer(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
+static int osdcmd_sv_nosight(osdcmdptr_t parm)
+{
+    s_noSight = parm->numparms >= 1 ? Batol(parm->parms[0]) != 0 : !s_noSight;
+    OSD_Printf("SV: places in sight of the player %s\n", s_noSight ? "off (round to the player only)" : "on");
+    return OSDCMD_OK;
+}
+
 // sv_squishtest <sector> [n]: the n-th tracked enemy (0: the first) is put in the middle of that
 // sector, and an open door there closes on it.
 static int osdcmd_sv_squishtest(osdcmdptr_t parm)
@@ -11516,6 +11721,7 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_status", "sv_status: prints the Survival wave and enemy states", osdcmd_sv_status);
     OSD_RegisterFunction("sv_start", "sv_start [humans] [level] [difficulty 0-3] [wave]: starts a Survival game", osdcmd_sv_start);
     OSD_RegisterFunction("sv_killall", "sv_killall [n]: kills every Survival enemy but the n farthest (test aid)", osdcmd_sv_killall);
+    OSD_RegisterFunction("sv_nosight", "sv_nosight [0/1]: enemies in the player's sector go round to them, not to places in sight (test aid)", osdcmd_sv_nosight);
     OSD_RegisterFunction("sv_nosteer", "sv_nosteer [0/1]: the game's own enemy steering only (test aid)", osdcmd_sv_nosteer);
     OSD_RegisterFunction("sv_squishtest", "sv_squishtest <sector> [n]: puts an enemy in that sector (test aid)", osdcmd_sv_squishtest);
     OSD_RegisterFunction("sv_traptest", "sv_traptest [n]: moves every Survival enemy (or the n-th) as if it were trapped, when nobody sees it (test aid)", osdcmd_sv_traptest);
