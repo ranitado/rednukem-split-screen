@@ -3900,7 +3900,7 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
         else if (life && m.here)
             Bstrncpyz(text, "LIFE HERE", sizeof(text));
         else
-            Bsnprintf(text, sizeof(text), "%s%d M%s", life ? "LIFE " : "", m.dist, m.height > 0 ? " UP" : m.height < 0 ? " DOWN" : "");
+            Bsnprintf(text, sizeof(text), "%s%d M", life ? "LIFE " : "", m.dist);  // (the arrow shows up or down)
         float const textUnit = (float)min(RedSplit_ViewWidth(textView), RedSplit_ViewHeight(textView));
         // (A short "P2" has no narrow space in it: a little more room, so it never touches a label beside it.)
         float const halfTextW = ((float)strlen(text) + (ally ? 0.5f : 0.f)) * 0.02f * textUnit, halfTextH = 0.025f * textUnit;

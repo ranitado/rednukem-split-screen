@@ -36,6 +36,7 @@ int rt_romcountry; // 0 - USA, 1 - EU
 int rt_romoffset = 0;
 
 int rt_levelnum;
+int rt_captainCloak[2] = { -1, -1 };  // script index of each Assault Captain cloak "ifspritepal 21" operand
 // int rt_level7unlock, rt_level18unlock, rt_level28unlock, rt_level29unlock, rt_level33unlock;
 
 struct {
@@ -509,6 +510,19 @@ int RT_PrepareScript(void)
         }
     }
     Xfree(rt_script);
+
+    // Survival: the Assault Captain (a pal 21 trooper) never cloaks. The two "ifspritepal 21" that
+    // lead to the "ai" of its cloak (a transporter star, unseen, out again in another star a few
+    // metres from the player, behind their back) don't match there (RT_CON_IFSPRITEPAL), so it does
+    // what a trooper does. The campaign and Duke Match keep the cloak. Checked against the script:
+    // another one is left as it is.
+    static int const rt_captainCloakAt[2][2] = { { 7201, 7210 }, { 7299, 7306 } };  // ifspritepal 21, ai 7038
+    for (int i = 0; i < 2; i++)
+    {
+        auto const &c = rt_captainCloakAt[i];
+        bool const found = apScript[c[0]] == RT_CON_IFSPRITEPAL && apScript[c[0] + 1] == 21 && apScript[c[1]] == RT_CON_AI && apScript[c[1] + 1] == 7038;
+        rt_captainCloak[i] = found ? c[0] + 1 : -1;
+    }
 
     for (int i = 0; i < 6144; i++)
     {

@@ -546,6 +546,11 @@ void RT_P_DisplayWeapon(void)
             if (!(duke3d_globalflags & DUKE3D_NO_WIDESCREEN_PINNING))
                 weaponBits |= 512;
 
+            // 2P Split Vertical: the view's right edge pulls the launcher in close to the
+            // crosshair; it sits a little further right (about 27 pixels at 1080p), past the edge.
+            if (RedSplit_HudIsTall())
+                weaponX += 7;
+
             int const rpgGroupX = weaponX + 249;
             int const rpgGroupY = (weaponY << 1) + 189 - weaponYOffset;
             int const missileTweaks = RT_RedSplitWeaponTweaksActive();
