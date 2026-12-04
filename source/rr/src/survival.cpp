@@ -5268,9 +5268,6 @@ static int32_t Sv_ScriptMoves(int32_t const spriteNum)
 #define SV_FIRE_HELP 1
 
 #if SV_FIRE_HELP
-// Standing (to shoot) in sight of its target, it turns to face them even while it follows its way.
-static int32_t Sv_FacesToShoot(int32_t const kind) { return kind == SVK_TROOPER || kind == SVK_PIGCOP; }
-
 static void Sv_HelpFire(SvEnemy_t &e, spritetype const *const s, actor_t *const a)
 {
     if (!e.direct || s->extra <= 0 || !Sv_PlayerAlive(e.target))
@@ -5299,7 +5296,6 @@ static void Sv_HelpFire(SvEnemy_t &e, spritetype const *const s, actor_t *const 
     }
 }
 #else
-static int32_t Sv_FacesToShoot(int32_t const kind) { (void)kind; return 0; }
 static void Sv_HelpFire(SvEnemy_t &e, spritetype const *const s, actor_t *const a)
 {
     (void)e, (void)s, (void)a;
@@ -5507,9 +5503,9 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
         }
     }
 
-    // Seeing the player its script goes for: the game's own AI steers (some kinds also while
-    // they stand to shoot: see Sv_FacesToShoot).
-    if (e.direct && target == playerNum && (s_tic >= e.pathUntil || (Sv_FacesToShoot(e.kind) && !Sv_ScriptMoves(spriteNum))))
+    // Seeing the player its script goes for: the game's own AI steers (also while it stands to
+    // shoot, flyers aside).
+    if (e.direct && target == playerNum && (s_tic >= e.pathUntil || (e.cls != SV_CLASS_FLY && !Sv_ScriptMoves(spriteNum))))
         return;
 
     if (!Sv_Waypoint(e, target, &point))
@@ -5556,8 +5552,8 @@ int32_t Survival_SteeringOwnsAngle(int32_t const spriteNum)
         return 0;
     if (e.target < 0)
         return Sv_WaitWall(e, &sprite[spriteNum]) >= 0;  // on its way to where it waits
-    if (Sv_FacesToShoot(e.kind) && e.direct && s_tic >= e.unstickUntil && !Sv_ScriptMoves(spriteNum))
-        return 0;  // standing (to shoot) in sight of its target: it faces them (see Sv_FacesToShoot)
+    if (e.cls != SV_CLASS_FLY && e.direct && s_tic >= e.unstickUntil && !Sv_ScriptMoves(spriteNum))
+        return 0;  // standing (to shoot) in sight of its target: it faces them
     return s_tic < e.unstickUntil || !e.direct || s_tic < e.pathUntil;
 }
 
@@ -6391,7 +6387,7 @@ static void Sv_UpdateEnemies(void)
         if (e.direct && s->extra > 0)
             ++s_sightTics[e.kind];
 
-        Sv_HelpFire(e, s, a);  // the enemy fire rate block (Sv_FacesToShoot)
+        Sv_HelpFire(e, s, a);  // the enemy fire rate block
 
         // Caught by a closing door out of everyone's sight (Survival_EnemySquished): out of it.
         if (e.squishPending)
