@@ -6539,12 +6539,11 @@ static void Sv_UpdateEnemies(void)
             if ((e.stuck % 2) == 0)
             {
                 // Every 2 seconds stuck: a step aside, the door ahead, and (every 4) the opening
-                // it can't get through costs more for its kind (not when it only waits its turn
-                // behind others that get on).
+                // it can't get through costs more for its kind.
                 ++s_stuckEvents;
                 if (e.direct && e.pathCost >= 6 * SV_METER)
                     e.pathUntil = s_tic + 4 * SV_TICS;  // sees the player but can't walk there
-                if ((e.stuck % 4) == 0 && !e.queued)
+                if ((e.stuck % 4) == 0)
                     Sv_HeldAtOpening(e, s);
                 if (e.wpCorner)
                 {
