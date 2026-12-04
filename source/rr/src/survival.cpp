@@ -5106,8 +5106,8 @@ static int32_t Sv_ChooseTarget(SvEnemy_t const &e, int32_t const sectNum, vec2_t
 }
 
 // The player an enemy chases: the nearest one by the way (for its class, see Sv_ChooseTarget),
-// decided again every second, or at once when that player is gone. A player who hurts it is the
-// one it goes for, for a while (Survival_AfterEnemyDamage). The way's length is kept in e.pathCost.
+// decided again every second, or at once when that player is gone. The way's length is kept in
+// e.pathCost.
 static int32_t Sv_RefreshTarget(SvEnemy_t &e, int32_t const force)
 {
     if (!force && e.target >= 0 && Sv_PlayerAlive(e.target) && s_tic - e.targetTic < SV_TICS)
@@ -5115,16 +5115,13 @@ static int32_t Sv_RefreshTarget(SvEnemy_t &e, int32_t const force)
 
     spritetype const *const s = &sprite[e.sprite];
 
-    // It sees the player it chases and can reach them: it keeps chasing them.
+    // It sees the player it chases: it keeps fighting them (from where it is, when there is no way
+    // to them).
     if (!force && e.direct && e.target >= 0 && Sv_PlayerAlive(e.target))
     {
-        int32_t const cost = Sv_FlowCost(e.target, e.cls, s->sectnum);
-        if (cost < SV_UNREACHABLE)
-        {
-            e.pathCost = cost;
-            e.targetTic = s_tic;
-            return e.target;
-        }
+        e.pathCost = Sv_FlowCost(e.target, e.cls, s->sectnum);
+        e.targetTic = s_tic;
+        return e.target;
     }
 
     vec2_t const here = { s->x, s->y };
@@ -6457,18 +6454,16 @@ static void Sv_UpdateEnemies(void)
             int32_t sees = e.target >= 0 && Sv_PlayerAlive(e.target) && seesPlayer(e.target);
             if (sees)
                 e.targetSeenTic = s_tic;
-            // Another player in sight that it can reach: it goes for that one (the script and the
-            // way agree on who it chases), the nearest one by the way when it sees several. Not
-            // while it lost sight of the one it chases only a moment ago (two players moving about
-            // would make it flip back and forth).
+            // Another player in sight: it goes for that one (the script and the way agree on who
+            // it chases), even up where walkers can't get, the nearest one by the way when it sees
+            // several. Not while it lost sight of the one it chases only a moment ago (two players
+            // moving about would make it flip back and forth).
             int32_t const keep = e.target >= 0 && Sv_PlayerAlive(e.target) && s_tic - e.targetSeenTic < SV_TICS * 3 / 2;
             int32_t seen = -1, seenCost = INT32_MAX;
             vec2_t const here = { s->x, s->y };
             for (int32_t p = 0; p < SV_MAX_HUMANS && !sees && !keep; ++p)
             {
                 if (!Sv_PlayerAlive(p) || p == e.target)
-                    continue;
-                if (e.target >= 0 && Sv_FlowCost(p, e.cls, s->sectnum) >= SV_UNREACHABLE)
                     continue;
                 int32_t const cost = Sv_PlayerPathCost(p, e.cls, s->sectnum, here);
                 if (cost >= seenCost || !seesPlayer(p))
@@ -6537,9 +6532,10 @@ static void Sv_UpdateEnemies(void)
               e.target, e.direct, e.stuck, e.noProgress, max<int32_t>(0, e.unstickUntil - s_tic), moved, (int32_t)s->hitag, moveId, (int32_t)s->xvel,
               (int32_t)s->z, (int32_t)s->zvel);
 
-        // (Fighting right next to the player it sees is not being stuck.)
+        // (Fighting right next to the player it sees is not being stuck, nor fighting one it has
+        // no way to.)
         int32_t const closeFight = e.direct && fightDist < 5 * SV_METER;
-        if (wantsToMove && moved < 192 && e.target >= 0 && !closeFight)
+        if (wantsToMove && moved < 192 && e.target >= 0 && !closeFight && e.pathCost < SV_UNREACHABLE)
         {
             ++e.stuck;
             if ((e.stuck % 2) == 0)
