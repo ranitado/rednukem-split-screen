@@ -782,6 +782,34 @@ static int32_t Sv_JumpLanding(int32_t const wallNum, int32_t const fromSect, int
     return sect == toSect || floorZ >= toFloor - max(1024, ci.stepH - 1280);
 }
 
+// A ledge the class jumps onto (Enforcers, Protector Drones) through this red wall of fromSect:
+// too high to walk up, no higher than their jump, room to stand on it, and somewhere to land
+// (Sv_JumpLanding). Their jump can't take their feet within 66<<8 of the ceiling while they rise
+// (VM_Move): room for that above the jump and over the ledge. Not a door, nor the way in of a
+// crawlspace (no room to stand). Sv_EdgePassable's tests.
+static int32_t Sv_JumpLink(int32_t const cls, int32_t const fromSect, int32_t const wallNum)
+{
+    SvClassInfo_t const &ci = s_classInfo[cls];
+    int32_t const toSect = wall[wallNum].nextsector;
+    if (ci.fly || ci.jumpH <= 0 || (unsigned)toSect >= (unsigned)numsectors || Sv_IsDoorLotag(sector[toSect].lotag))
+        return 0;
+
+    vec2_t const mid = Sv_WallMid(wallNum);
+    int32_t const fromFloor = getflorzofslope(fromSect, mid.x, mid.y);
+    int32_t const fromCeil  = getceilzofslope(fromSect, mid.x, mid.y);
+    int32_t const toFloor   = getflorzofslope(toSect, mid.x, mid.y);
+    int32_t const toCeil    = getceilzofslope(toSect, mid.x, mid.y);
+    int32_t const margin    = 256;
+    int32_t const midZ      = fromFloor - ci.halfH;
+    int32_t const toGap     = toFloor - toCeil;
+    int32_t const jumpRoom  = (66 << 8) + 512;
+
+    int32_t const tooHigh = toFloor < fromFloor - ci.stepH + 1024 + margin;
+    int32_t const noRoom  = (toCeil > midZ - 1024 - margin) || (toGap < ci.halfH + 1024 + margin);
+    return tooHigh && !noRoom && fromFloor - toFloor <= ci.jumpH && toGap >= jumpRoom && fromCeil + jumpRoom <= toFloor
+           && Sv_JumpLanding(wallNum, fromSect, fromFloor, toSect, toFloor, ci);
+}
+
 // Can an enemy of this class go from fromSect through its red wall wallNum? Adds the cost of
 // the step (doors, hazards, learned penalties) to *pPenalty.
 static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_t const wallNum, int32_t *const pPenalty)
@@ -858,21 +886,17 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
 
         if (tooHigh || noRoom)
         {
-            // A ledge the class jumps onto (Enforcers, Protector Drones). Their jump can't take
-            // their feet within 66<<8 of the ceiling while they rise (VM_Move): room for that
-            // above the jump and over the ledge.
-            int32_t const jumpRoom = (66 << 8) + 512;
             // A closed door: the floor of a ceiling door is low enough to walk on once it opens.
             if (toDoor && Sv_DoorEnemyOpenable(toSect) && !tooHigh)
                 *pPenalty += 768;
             else if (toSect == s_lowRootSect)
                 *pPenalty += 512;  // (the way in of the crawlspace the player is in: they stop there)
-            else if (tooHigh && !noRoom && !toDoor && fromFloor - toFloor <= ci.jumpH && toGap >= jumpRoom
-                     && fromCeil + jumpRoom <= toFloor && Sv_JumpLanding(wallNum, fromSect, fromFloor, toSect, toFloor, ci))
+            else if (Sv_JumpLink(cls, fromSect, wallNum))
                 *pPenalty += 384;
             // A step only some of them get up (Castle 64, 1.1 m): the way when there's no
             // other, rather than none at all. Those that can't climb it wait at its foot and fight
-            // from there, and some get up on the others' heads.
+            // from there, and some get up on the others' heads. While they wait it costs more
+            // (Sv_HeldAtOpening), so a way round, if any, takes over.
             else if (tooHigh && !noRoom && !toDoor && toFloor >= fromFloor - ci.climbH + 1024 + margin)
                 *pPenalty += SV_HARDSTEP_COST;
             else
@@ -2465,6 +2489,7 @@ struct SvEnemy_t
     int32_t stuckSect;       // the sector it got stuck in, and until when moves avoid it
     int32_t stuckSectUntil;
     int32_t unstickTries;    // steps aside tried since it last got going (Sv_StartUnstick)
+    int32_t held;            // seconds held at the foot of a step, fighting close below the player
     int32_t hiddenRun;       // checks in a row at which nobody could see any of it (Sv_EnemyHiddenWell)
     int32_t trapped;         // 'D' cut off, 'E' can't move, 'F' going round in circles; 0: not trapped (Sv_UpdateTrapped)
     int32_t hopFailTic;      // trapped, it first found no spot to go to then (0: it did, or never looked)
@@ -4935,7 +4960,9 @@ static void Sv_JumpUpLedge(SvEnemy_t &e, spritetype *const s, int32_t const move
     if ((unsigned)toSect >= (unsigned)numsectors || !ai || AC_AI_ID(a->t_data) == ai || s->xrepeat < 32 || sector[sectNum].lotag == ST_1_ABOVE_WATER)
         return;
 
-    // A ledge too high to walk up, and it stands on the floor close to it, facing it.
+    // A ledge too high to walk up, and it stands on the floor close to it, facing it. Only a ledge
+    // they can jump onto (Sv_JumpLink): not a step only some of them climb with no room to jump
+    // under the ceiling (they would hop in place), nor the way into a crawlspace (they wait there).
     SvClassInfo_t const &ci = s_classInfo[e.cls];
     vec2_t const mid = Sv_WallMid(wallNum);
     int32_t const fromFloor = getflorzofslope(sectNum, mid.x, mid.y);
@@ -4943,7 +4970,7 @@ static void Sv_JumpUpLedge(SvEnemy_t &e, spritetype *const s, int32_t const move
     if (toFloor >= fromFloor - ci.stepH + 1024 + 256 || getflorzofslope(sectNum, s->x, s->y) - s->z > (8 << 8))
         return;
     if (FindDistance2D(e.wp.x - s->x, e.wp.y - s->y) > ci.radius + s_jumpDist
-        || klabs(G_GetAngleDelta(s->ang, getangle(e.wp.x - s->x, e.wp.y - s->y))) >= 96)
+        || klabs(G_GetAngleDelta(s->ang, getangle(e.wp.x - s->x, e.wp.y - s->y))) >= 96 || !Sv_JumpLink(e.cls, sectNum, wallNum))
         return;
 
     // Back at the foot of the opening it jumped at a moment ago: that jump fell short. Each time,
@@ -5782,6 +5809,19 @@ static void Sv_UpdateTrapped(SvEnemy_t &e, spritetype const *const s, int32_t co
     e.trapped = trapped;
 }
 
+// An enemy held up at the opening it goes for: that opening costs its kind more (halved every
+// 10 s). Only an opening of the sector it is in: being held up on the way to it, by posts or
+// crates in front of it, counts too. Held up elsewhere says nothing.
+static void Sv_HeldAtOpening(SvEnemy_t const &e, spritetype const *const s)
+{
+    if (e.lastWall < sector[s->sectnum].wallptr || e.lastWall >= sector[s->sectnum].wallptr + sector[s->sectnum].wallnum)
+        return;
+    int16_t &pen = s_wallPenalty[e.cls][e.lastWall];
+    pen = (int16_t)min<int32_t>(pen + 6000, 30000);
+    ++s_penaltyEpoch;
+    s_sectPenaltyTic[s->sectnum] = s_tic;
+}
+
 // Once per tic for every tracked enemy: stay awake, scale health, sight checks, progress checks.
 static void Sv_UpdateEnemies(void)
 {
@@ -5793,10 +5833,14 @@ static void Sv_UpdateEnemies(void)
             s_classUsed[Sv_KindClass(s_battalion[b].kinds[i])] = 1;
     for (int32_t r = 0; r < s_reserveCount; ++r)
         s_classUsed[Sv_KindClass(s_reserve[r])] = 1;
-    if (s_classUsed[SV_CLASS_BIG])
+    // The walkers' ways stay up to date while there are any enemies, whatever their kinds: the
+    // markers measure how far enemies are as a player walks (Sv_MarkDist), bots go that way to the
+    // nearest enemy (Survival_BotTarget), the crawlspace hint and the minute's wait for a player in
+    // one read it, and a big boss with no room comes as its small self. Also the way to the extra
+    // life. (Left alone, a wave of Enforcers and flyers kept the field of the sector a player took
+    // the last life in.)
+    if (s_enemyCount > 0 || s_battalionCount > 0 || s_reserveCount > 0 || Sv_ExtraLifePresent())
         s_classUsed[SV_CLASS_WALK] = 1;
-    if (Sv_ExtraLifePresent())
-        s_classUsed[SV_CLASS_WALK] = 1;  // the way to the extra life
 
     for (int32_t i = 0; i < s_enemyCount; ++i)
     {
@@ -5976,11 +6020,18 @@ static void Sv_UpdateEnemies(void)
         e.checkPos.y = s->y;
         // How far it is from the player it chases, for the close fight rules: the way's cost is
         // that of its sector, 0 anywhere in the player's own sector however far (a column jammed
-        // 60 m away across Noctis' canyon floor): there, how far it really is.
-        int32_t const fightDist = e.target >= 0 && Sv_PlayerAlive(e.target) && s->sectnum == s_flowRoot[e.target][e.cls]
-                                  ? FindDistance3D(g_player[e.target].ps->pos.x - s->x, g_player[e.target].ps->pos.y - s->y,
-                                                   g_player[e.target].ps->pos.z - (s->z - halfH))  // (it scales the height itself)
-                                  : e.pathCost;
+        // 60 m away across Noctis' canyon floor): there, how far it really is. Seeing them, the
+        // way's length when that is less: a step only some of the class climb costs 12 m more
+        // (Sv_EdgePassable), and those below it fight from its foot (Castle 64).
+        int32_t fightDist = e.pathCost;
+        if (e.target >= 0 && Sv_PlayerAlive(e.target))
+        {
+            if (s->sectnum == s_flowRoot[e.target][e.cls])
+                fightDist = FindDistance3D(g_player[e.target].ps->pos.x - s->x, g_player[e.target].ps->pos.y - s->y,
+                                           g_player[e.target].ps->pos.z - (s->z - halfH));  // (it scales the height itself)
+            else if (e.direct)
+                fightDist = min(fightDist, Sv_WalkLength(e.target, e.cls, s->sectnum, { s->x, s->y }));
+        }
 
         SVLOG(3, "trace %d: sect %d pos %d,%d ang %d lastv %d,%d wp %d,%d wall %d target %d direct %d stuck %d noprog %d unstick %d moved %d flags %d move %d xvel %d z %d zvel %d\n",
               e.sprite, (int32_t)s->sectnum, (int32_t)s->x, (int32_t)s->y, (int32_t)s->ang, a->lastv.x, a->lastv.y, e.wp.x, e.wp.y, e.lastWall,
@@ -5988,7 +6039,8 @@ static void Sv_UpdateEnemies(void)
               (int32_t)s->z, (int32_t)s->zvel);
 
         // (Fighting right next to the player it sees is not being stuck.)
-        if (wantsToMove && moved < 192 && e.target >= 0 && !(e.direct && fightDist < 5 * SV_METER))
+        int32_t const closeFight = e.direct && fightDist < 5 * SV_METER;
+        if (wantsToMove && moved < 192 && e.target >= 0 && !closeFight)
         {
             ++e.stuck;
             if ((e.stuck % 2) == 0)
@@ -5998,16 +6050,8 @@ static void Sv_UpdateEnemies(void)
                 ++s_stuckEvents;
                 if (e.direct && e.pathCost >= 6 * SV_METER)
                     e.pathUntil = s_tic + 4 * SV_TICS;  // sees the player but can't walk there
-                // (Only an opening of the sector it is in: being held up on the way to it, by
-                // posts or crates in front of it, counts too. Held up elsewhere says nothing.)
-                if ((e.stuck % 4) == 0 && e.lastWall >= sector[s->sectnum].wallptr
-                    && e.lastWall < sector[s->sectnum].wallptr + sector[s->sectnum].wallnum)
-                {
-                    int16_t &pen = s_wallPenalty[e.cls][e.lastWall];
-                    pen = (int16_t)min<int32_t>(pen + 6000, 30000);
-                    ++s_penaltyEpoch;
-                    s_sectPenaltyTic[s->sectnum] = s_tic;
-                }
+                if ((e.stuck % 4) == 0)
+                    Sv_HeldAtOpening(e, s);
                 if (e.wpCorner)
                 {
                     e.badCorner = e.wp;
@@ -6020,6 +6064,18 @@ static void Sv_UpdateEnemies(void)
         }
         else if (moved > 512)
             e.stuck = 0;
+
+        // Held at the foot of a step only some of its kind climb, fighting close below the player
+        // (its way costs much more than its length: Sv_EdgePassable): not stuck, it stays and
+        // fights from there. But every 4 s the step costs its kind more, as when stuck, so that
+        // the way goes round by the stairs when there are any (Castle 64).
+        if (wantsToMove && moved < 192 && e.target >= 0 && closeFight && e.pathCost >= fightDist + SV_HARDSTEP_COST / 2)
+        {
+            if ((++e.held % 4) == 0)
+                Sv_HeldAtOpening(e, s);
+        }
+        else if (moved > 512)
+            e.held = 0;
 
         if (e.target < 0 && Sv_AlivePlayers() > 0)
             ++e.unreachable;
@@ -7108,13 +7164,13 @@ static void Sv_StartWave(int32_t const wave)
     s_bossBackCount = 0;
     s_battalionCount = 0;
 
-    // Paths for every kind of enemy in this wave, before choosing where they come in.
+    // Paths for every kind of enemy in this wave, before choosing where they come in. The walkers'
+    // always (Sv_UpdateEnemies; a big boss with no room comes as its small self).
     for (int32_t c = 0; c < SV_CLASSES; ++c)
         s_classUsed[c] = 0;
     for (int32_t k = 0; k < count; ++k)
         s_classUsed[Sv_KindClass(kinds[k])] = 1;
-    if (s_classUsed[SV_CLASS_BIG])
-        s_classUsed[SV_CLASS_WALK] = 1;  // a big boss with no room comes as its small self
+    s_classUsed[SV_CLASS_WALK] = 1;
     for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
         for (int32_t c = 0; c < SV_CLASSES; ++c)
             if (s_classUsed[c] && Sv_PlayerAlive(p))
