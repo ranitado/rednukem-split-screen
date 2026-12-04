@@ -6567,7 +6567,8 @@ static void Sv_UpdateEnemies(void)
                     e.wpTic = s_tic - 8;
                 }
                 Sv_MaybeOpenDoor(e, e.lastWall >= 0 ? getangle(e.wp.x - s->x, e.wp.y - s->y) : s->ang);
-                Sv_StartUnstick(e);
+                if (!e.direct)  // (one that sees its target is left to fight it)
+                    Sv_StartUnstick(e);
             }
         }
         else if (moved > 512)
