@@ -321,7 +321,6 @@ static int32_t s_lastKillTic;
 static int32_t s_lastSeenTic;      // the last tic a player had an enemy in view
 static int32_t s_waveHealthBonus;  // percent: 3-4 players get fewer, tougher enemies in big waves
 static int32_t s_recycled;         // enemies taken off the map and sent back this wave (hopelessly stuck)
-static int32_t s_cutOffRecycled;   // ... of which cut off from every player (not counted in s_recycled)
 static int32_t s_spawnFailures;    // spawns the engine refused this wave (out of sprites)
 static int32_t s_reserveNotBefore; // reinforcements wait after a refused spawn
 static int32_t s_killAllUntil;     // sv_killall: enemies are hit until this tic, then taken off
@@ -603,6 +602,13 @@ static uint8_t s_flowLowRoot[SV_MAX_HUMANS][SV_CLASSES];  // that player is in a
 static int32_t s_dryTic[SV_MAX_HUMANS];     // last tic each player was out of the water and out of a crawlspace
 static uint8_t s_outOfReach[SV_MAX_HUMANS]; // in there for a minute while another player is out: walkers stop waiting (Sv_UpdateFlowFields)
 static int32_t s_classUsed[SV_CLASSES];  // enemies of this class alive or coming
+// Where an enemy cut off from every player waits (Sv_BuildWaitField): for each sector, the way
+// through its own part of the map to where it gets nearest a player.
+static int32_t s_waitCost[SV_CLASSES][MAXSECTORS];
+static int16_t s_waitNext[SV_CLASSES][MAXSECTORS];  // wall to go through; -1: it waits in this sector
+static int32_t s_waitTic[SV_CLASSES];
+static uint8_t s_waitValid[SV_CLASSES];
+static uint8_t s_waitUsed[SV_CLASSES];  // an enemy of this class has no way to any player
 static int32_t s_flowSearches;
 
 static vec2_t s_searchEntry[MAXSECTORS];
@@ -992,6 +998,7 @@ static void Sv_BuildNavData(void)
     Bmemset(s_sectPenaltyTic, 0, sizeof(s_sectPenaltyTic));
     Bmemset(s_flowValid, 0, sizeof(s_flowValid));
     Bmemset(s_flowTic, 0, sizeof(s_flowTic));
+    Bmemset(s_waitValid, 0, sizeof(s_waitValid));
 
     for (int32_t i = 0; i < numsectors; ++i)
         s_hazard[i] = Sv_SectorIsHazard(i);
@@ -1080,22 +1087,11 @@ static void Sv_BuildNavData(void)
               (tilesiz[tile].y + picanm[tile].yofs) * 40 * 4);
 }
 
-// Reverse search from a point: for each sector, the cost and the way to that point.
-static int32_t Sv_FlowSearch(int32_t const rootSect, vec2_t const rootPos, int32_t const cls, int32_t *const cost, int16_t *const next)
+// The search itself, from the sectors already in the heap (with their cost and s_searchEntry): for
+// each sector, the cost and the way to the nearest of them. Through transporters too (walkers
+// only) if teleports.
+static void Sv_FlowRelax(int32_t const cls, int32_t *const cost, int16_t *const next, int32_t const teleports)
 {
-
-    for (int32_t i = 0; i < numsectors; ++i)
-    {
-        cost[i] = SV_UNREACHABLE;
-        next[i] = -1;
-        s_searchClosed[i] = 0;
-    }
-
-    s_heapSize = 0;
-    cost[rootSect] = 0;
-    s_searchEntry[rootSect] = rootPos;
-    SvHeap_Push(0, rootSect);
-
     while (s_heapSize > 0)
     {
         SvHeapNode_t const node = SvHeap_Pop();
@@ -1134,7 +1130,7 @@ static int32_t Sv_FlowSearch(int32_t const rootSect, vec2_t const rootPos, int32
         }
 
         // Transporters that lead here (walkers only: G_MoveTransports leaves flyers alone).
-        if (cls != SV_CLASS_FLY)
+        if (teleports && cls != SV_CLASS_FLY)
         {
             for (int32_t src = 0; src < numsectors; ++src)
             {
@@ -1159,6 +1155,24 @@ static int32_t Sv_FlowSearch(int32_t const rootSect, vec2_t const rootPos, int32
             }
         }
     }
+}
+
+// Reverse search from a point: for each sector, the cost and the way to that point.
+static int32_t Sv_FlowSearch(int32_t const rootSect, vec2_t const rootPos, int32_t const cls, int32_t *const cost, int16_t *const next)
+{
+
+    for (int32_t i = 0; i < numsectors; ++i)
+    {
+        cost[i] = SV_UNREACHABLE;
+        next[i] = -1;
+        s_searchClosed[i] = 0;
+    }
+
+    s_heapSize = 0;
+    cost[rootSect] = 0;
+    s_searchEntry[rootSect] = rootPos;
+    SvHeap_Push(0, rootSect);
+    Sv_FlowRelax(cls, cost, next, 1);
 
     return 1;
 }
@@ -1272,8 +1286,9 @@ static int32_t Sv_NearestPathCost(int32_t const cls, int32_t const sectNum, vec2
 // A player who has stayed in the water, or in a crawlspace walkers can't get into, for a minute
 // while another player is out on foot: the walkers have waited for them on the shore or at the
 // way in long enough. Their fields lose that last step, so the enemies go for the players they
-// can get to (cut off from all of them: Sv_UpdateTrapped's rule D). Flyers still go over the
-// water. Alone, or with every other player in there too, the walkers wait as long as it takes.
+// can get to (those cut off from all of them wait as near as they get: Sv_WaitWaypoint). Flyers
+// still go over the water. Alone, or with every other player in there too, the walkers wait as
+// long as it takes.
 static void Sv_UpdateFlowFields(void)
 {
     int32_t budget = 3;
@@ -1385,6 +1400,88 @@ static int32_t Sv_PointSegmentDist(int32_t const px, int32_t const py, int32_t c
     int32_t const cx = ax + (int32_t)(dx * t / 1024);
     int32_t const cy = ay + (int32_t)(dy * t / 1024);
     return FindDistance2D(px - cx, py - cy);
+}
+
+// Each sector's distance from the nearest living player in a straight line, over the floor plan
+// (0: a player is in it, or above or below it), and the middle of its wall nearest them (once a tic).
+static int32_t s_sectPlayerDist[MAXSECTORS];
+static vec2_t  s_sectPlayerPoint[MAXSECTORS];
+static int32_t s_sectPlayerDistTic = -1;
+static void Sv_UpdateSectPlayerDist(void)
+{
+    if (s_sectPlayerDistTic == s_tic)
+        return;
+    s_sectPlayerDistTic = s_tic;
+    for (int32_t i = 0; i < numsectors; ++i)
+    {
+        int32_t best = INT32_MAX;
+        vec2_t point = { 0, 0 };
+        for (int32_t p = 0; p < SV_MAX_HUMANS && best > 0; ++p)
+        {
+            if (!Sv_PlayerAlive(p))
+                continue;
+            DukePlayer_t const *const ps = g_player[p].ps;
+            if (inside(ps->pos.x, ps->pos.y, i) == 1)
+            {
+                best = 0;
+                point = { ps->pos.x, ps->pos.y };
+                break;
+            }
+            for (int32_t w = sector[i].wallptr, end = w + sector[i].wallnum; w < end; ++w)
+            {
+                int32_t const d = Sv_PointSegmentDist(ps->pos.x, ps->pos.y, wall[w].x, wall[w].y, wall[wall[w].point2].x, wall[wall[w].point2].y);
+                if (d < best)
+                {
+                    best = d;
+                    point = Sv_WallMid(w);
+                }
+            }
+        }
+        s_sectPlayerDist[i] = best;
+        s_sectPlayerPoint[i] = point;
+    }
+}
+
+// Where an enemy of this class with no way to any player waits (Sv_WaitWaypoint): for each sector,
+// the way through its own part of the map (no transporters) to the place nearest a player in a
+// straight line, the foot of their ledge or the shore. Every sector starts at 4 times its distance
+// from them, so it walks up to 4 m round to get a metre nearer.
+static void Sv_BuildWaitField(int32_t const cls)
+{
+    Sv_UpdateSectPlayerDist();
+    int32_t *const cost = s_waitCost[cls];
+    int16_t *const next = s_waitNext[cls];
+    s_heapSize = 0;
+    for (int32_t i = 0; i < numsectors; ++i)
+    {
+        int32_t const d = s_sectPlayerDist[i];
+        cost[i] = d < SV_UNREACHABLE / 4 ? 4 * d : SV_UNREACHABLE;
+        next[i] = -1;
+        s_searchClosed[i] = 0;
+        s_searchEntry[i] = s_sectPlayerPoint[i];
+        if (cost[i] < SV_UNREACHABLE)
+            SvHeap_Push(cost[i], i);
+    }
+    Sv_FlowRelax(cls, cost, next, 0);
+    s_waitTic[cls] = s_tic;
+    s_waitValid[cls] = 1;
+}
+
+// The wait fields of the classes with an enemy cut off from every player (Sv_UpdateEnemies): each
+// once a second, one a tic.
+static void Sv_UpdateWaitFields(void)
+{
+    int32_t built = 0;
+    for (int32_t c = 0; c < SV_CLASSES; ++c)
+    {
+        if (!s_waitUsed[c])
+            s_waitValid[c] = 0;
+        else if (!built && (!s_waitValid[c] || (uint32_t)(s_tic - s_waitTic[c]) >= (uint32_t)SV_TICS))
+        {
+            Sv_BuildWaitField(c);
+            built = 1;
+        }
+    }
 }
 
 // cansee never counts a sight line's crossing at its very end, so a point lying on a line of its
@@ -2447,8 +2544,7 @@ static inline int32_t Sv_RelaxMinDist(int32_t const relax)
 // with less choice, 2 unseen 10 m away in a straight line (behind a wall), 3 the same at spots
 // enemies got stuck at, 4 unreachable 20 m away, 5 unreachable 10 m away. Never in sight (but the
 // Cycloid Emperor on its field), never closer than 10 m, and never under 20 m by the way at any
-// level. Ordinary battalions stop at relax 2, or go on to 4 (skipping 3) when nobody can be
-// reached (Sv_PickBattalionSpot).
+// level. Battalions stop at relax 2 (bosses 3): with nobody to reach, they wait (Sv_PickBattalionSpot).
 static int32_t Sv_PickCandidate(SvPick_t &o)
 {
     SvPickBest_t best = { -1, INT32_MIN, -1, 0 };
@@ -2523,7 +2619,7 @@ struct SvEnemy_t
     int32_t unstickTries;    // steps aside tried since it last got going (Sv_StartUnstick)
     int32_t held;            // seconds held at the foot of a step, fighting close below the player
     int32_t hiddenRun;       // checks in a row at which nobody could see any of it (Sv_EnemyHiddenWell)
-    int32_t trapped;         // 'D' cut off, 'E' can't move, 'F' going round in circles, 'G' watching unseen; 0: not trapped (Sv_UpdateTrapped)
+    int32_t trapped;         // 'D' too big to get through, 'E' can't move, 'F' going round in circles, 'G' watching unseen; 0: not trapped (Sv_UpdateTrapped)
     int32_t hopFailTic;      // trapped, it first found no spot to go to then (0: it did, or never looked)
     vec2_t  loopAnchor;      // where its last 30 s began, for "going round in circles"
     int32_t loopTic;
@@ -3030,16 +3126,6 @@ static void Sv_PlayersMiddle(int32_t *const pX, int32_t *const pY)
     *pY = alive ? (int32_t)(sumY / alive) : 0;
 }
 
-// Nobody alive can be reached by this class from any spawn point, open ground too (everyone up on a
-// ledge, say): only then do enemies come in where they can't reach the players yet (relax 4, the
-// 30 s step, a boss after 90 s). The same test as for an enemy cut off (Sv_ClassReachable): one that
-// came in with no way while some spot has one would only be sent round, again and again.
-static int32_t Sv_ClassReachable(int32_t cls);
-static int32_t Sv_PlayersOutOfReach(int32_t const cls)
-{
-    return !Sv_ClassReachable(cls);
-}
-
 // A battalion takes this spot. Each member checks again as it comes in that the spot is still out
 // of sight, minDist or more away in a straight line and minWay or more by the way (Sv_UpdateBattalions).
 static void Sv_TakeSpot(SvBattalion_t &b, int32_t const cand, int32_t const minDist, int32_t const minWay, int32_t const relax,
@@ -3112,13 +3198,12 @@ static int32_t Sv_PickBattalionSpot(SvBattalion_t &b, int32_t const avoidX, int3
         // a closet behind a transporter whose way out nobody sees (one at a time), else small at a
         // spot retired because enemies got stuck there. Nothing like that: it comes a little
         // later. Only a wave that has gone on for a minute bends that (out of sight, 10 m away in a
-        // straight line, still 20 m by the way), and one that has gone on for 90 s takes a spot
-        // with no way to the players yet (still out of sight, 20 m away) if no walker can reach
-        // them anyway.
-        static int32_t const steps[6][4] = { { SV_CLASS_BIG, 2, 0, 1 }, { SV_CLASS_WALK, 2, 0, 1 }, { SV_CLASS_WALK, 2, 1, 1 },
-                                             { SV_CLASS_WALK, 3, 0, 1 }, { SV_CLASS_WALK, 2, 0, 0 }, { SV_CLASS_WALK, 4, 0, 0 } };
+        // straight line, still 20 m by the way). Never a spot with no way to the players: while
+        // nobody can be reached, it waits.
+        static int32_t const steps[5][4] = { { SV_CLASS_BIG, 2, 0, 1 }, { SV_CLASS_WALK, 2, 0, 1 }, { SV_CLASS_WALK, 2, 1, 1 },
+                                             { SV_CLASS_WALK, 3, 0, 1 }, { SV_CLASS_WALK, 2, 0, 0 } };
         int32_t const waveTics = s_state == SV_STATE_WAVE ? s_stateTics : 0;
-        int32_t const lastStep = waveTics >= 90 * SV_TICS && Sv_PlayersOutOfReach(SV_CLASS_WALK) ? 6 : waveTics >= 60 * SV_TICS ? 5 : 4;
+        int32_t const lastStep = waveTics >= 60 * SV_TICS ? 5 : 4;
         for (int32_t k = 0; k < lastStep && cand < 0; ++k)
         {
             o.cls = steps[k][0];
@@ -3143,10 +3228,10 @@ static int32_t Sv_PickBattalionSpot(SvBattalion_t &b, int32_t const avoidX, int3
     if (cand < 0 && b.cls != SV_CLASS_BIG)
     {
         // Ordinary enemies (and small bosses): 20 m or more by the way always, 10 m or more in a
-        // straight line at worst, and the map's own spots 20 m or more; a spot with no way to the
-        // players (20 m away) only when nobody can be reached anyway; never a spot enemies got
-        // stuck at (relax 3) or one with no way 10 m away (relax 5).
-        o.maxRelax = o.openGround && !o.escalate ? 1 : Sv_PlayersOutOfReach(b.cls) ? 4 : 2;  // (open ground: 20 m)
+        // straight line at worst, and the map's own spots 20 m or more; never a spot enemies got
+        // stuck at (relax 3) nor one with no way to the players (relax 4 and 5): while nobody can
+        // be reached (everyone up on a ledge, say), the squads wait.
+        o.maxRelax = o.openGround && !o.escalate ? 1 : 2;  // (open ground: 20 m)
         o.squadRules = 1;
         cand = Sv_PickCandidate(o);
         if (cand < 0 && avoidX != INT32_MIN)
@@ -3187,16 +3272,13 @@ static int32_t Sv_ChainStart(SvBattalion_t const &b, int32_t const base)
 // The last step for a squad that has waited 30 s (Sv_PickSquadSpot): of the free spawn points
 // nobody sees (open ground too, never one of the map's own spots dropped at load), the farthest from
 // every player in a straight line, 10 m or more away straight and by the way. Never one with no way
-// to the players while the class (each class of a mixed squad) can reach one from anywhere: it would
-// be cut off and sent round again. A full size boss never comes with no way (its small self may).
-// First those with a way; then, while someone is down, those 8 m or more from the good starts (where
-// they come back); then those 20 m or more away by the way; then those no enemy was seen at as it
-// came in; then those enemies never got stuck at.
+// to the players (for each class of a mixed squad): while nobody can be reached, the squad waits.
+// First, while someone is down, those 8 m or more from the good starts (where they come back); then
+// those 20 m or more away by the way; then those no enemy was seen at as it came in; then those
+// enemies never got stuck at.
 static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32_t const boss)
 {
     SvClassInfo_t const &ci = s_classInfo[cls];
-    int32_t const needWay = cls == SV_CLASS_BIG || !Sv_PlayersOutOfReach(cls);
-    int32_t const alsoNeedWay = alsoCls >= 0 && !Sv_PlayersOutOfReach(alsoCls);
     int32_t const someoneDown = Sv_SomeoneDown();
     int32_t best = -1, bestTier = -1, bestDist = -1;
     for (int32_t i = 0; i < s_candCount; ++i)
@@ -3210,13 +3292,12 @@ static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32
         int32_t const dist = Sv_NearestPlayerDist(c.x, c.y, Sv_CandidateEyeZ(c));
         int32_t target;
         int32_t way = Sv_NearestPathCost(cls, c.sect, pos, &target);
-        int32_t const reach = way < SV_UNREACHABLE;
-        if (!reach && needWay)
+        if (way >= SV_UNREACHABLE)
             continue;
         if (alsoCls >= 0)
         {
             int32_t const alsoWay = Sv_NearestPathCost(alsoCls, c.sect, pos, nullptr);
-            if (alsoWay >= SV_UNREACHABLE && alsoNeedWay)
+            if (alsoWay >= SV_UNREACHABLE)
                 continue;
             way = min(way, alsoWay);
         }
@@ -3224,7 +3305,7 @@ static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32
             continue;
         if (!Sv_SpotFree(c.sect, pos, ci.radius) || Sv_SpotBusy(c.x, c.y))
             continue;
-        if (reach && Sv_LowFlowSpot(target, cls, c.sect) && (boss || Sv_BattalionsNear(c.x, c.y, 1) > 0))
+        if (Sv_LowFlowSpot(target, cls, c.sect) && (boss || Sv_BattalionsNear(c.x, c.y, 1) > 0))
             continue;  // (a closet behind a transporter: one battalion at a time, never a boss)
         int32_t bigStuck = 0;
         for (int32_t k = 0; cls == SV_CLASS_BIG && k < s_bigStuckCount && !bigStuck; ++k)
@@ -3235,7 +3316,7 @@ static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32
             continue;
         int32_t const wayFar = way >= SV_MIN_SPAWN_DIST;
         int32_t const nearStart = someoneDown && Sv_NearGoodStart(c.x, c.y, c.z);
-        int32_t const tier = reach * 16 + !nearStart * 8 + wayFar * 4 + !c.leaky * 2 + !c.stucky;
+        int32_t const tier = !nearStart * 8 + wayFar * 4 + !c.leaky * 2 + !c.stucky;
         if (tier > bestTier || (tier == bestTier && dist > bestDist))
             best = i, bestTier = tier, bestDist = dist;
     }
@@ -3252,14 +3333,16 @@ static char const *Sv_SpotKindName(SvCandidate_t const &c)
 // (right after the other); an automatic spot 10 m or more from the others; any automatic spot.
 // Never in sight, never in open ground (Sv_PickBattalionSpot). A boss (alone) takes its own steps.
 //
-// A wave must always finish. Squads of a class that has found no spot that way for a while bend the
-// rules one step at a time, the longer they have waited, each step only when the ones before find
-// nothing now:
+// Squads always get in while the players can be reached. Squads of a class that has found no spot
+// that way for a while bend the rules one step at a time, the longer they have waited, each step only
+// when the ones before find nothing now:
 //   5 s:  an automatic spot in open ground, 20 m or more away, straight and by the way;
 //   12 s: any spot, open ground too, 10 m or more away, straight and by the way (not a boss);
 //   30 s: the free spot farthest from every player that nobody sees, 10 m or more away, straight
 //         and by the way (Sv_FarthestHidden).
-// Never in sight (whoever is looking where), never under 10 m by the way. The clocks are per class
+// Never in sight (whoever is looking where), never under 10 m by the way, never with no way to the
+// players: while everyone is out of a class's reach (up on a ledge), its squads wait (the corner says
+// ENEMIES ON THEIR WAY), however long it takes. The clocks are per class
 // (walkers with their jumpers, jumpers alone, flyers, bosses). The 5 s one runs while the class's
 // squads find no spot by the usual rules; the 12 s and 30 s one while none of them comes in at all
 // (squads still coming in by the 5 s step keep it at 0, an escalated one does not: the rest of the
@@ -5297,6 +5380,60 @@ static void Sv_JumpUpLedge(SvEnemy_t &e, spritetype *const s, int32_t const move
           (fromFloor - toFloor) / (16.0 * SV_METER), sectNum, toSect);
 }
 
+// Cut off from every player (no way to any of them, Sv_RefreshTarget): it goes through its own part
+// of the map to where it gets nearest a player in a straight line (Sv_BuildWaitField: the foot of
+// their ledge or crate, the shore) and waits there for as long as it takes. It is never moved nor
+// sent round for that, so the wave waits too. Once there, or seeing a player, its script has it: it
+// walks at the nearest player as far as it gets and fights. The opening it goes for (-1: none).
+static int32_t Sv_WaitWall(SvEnemy_t const &e, spritetype const *const s)
+{
+    if (e.direct || !s_waitValid[e.cls] || (unsigned)s->sectnum >= (unsigned)numsectors)
+        return -1;
+    return s_waitNext[e.cls][s->sectnum];
+}
+
+static int32_t Sv_WaitWaypoint(SvEnemy_t &e, vec2_t *const pOut)
+{
+    spritetype const *const s = &sprite[e.sprite];
+    int32_t const next = Sv_WaitWall(e, s);
+    if (next < 0)
+    {
+        e.lastWall = -1;
+        return 0;
+    }
+
+    int32_t const cls = e.cls;
+    int32_t const sectNum = s->sectnum;
+    int32_t const radius = s_classInfo[cls].radius;
+    vec2_t const here = { s->x, s->y };
+    // (As on the way to a player: the crossing point is kept for a few tics.)
+    if (e.wpWall != next || e.wpSect != sectNum || s_tic - e.wpTic >= 8)
+    {
+        int32_t const toSect = wall[next].nextsector;
+        int32_t const after = (unsigned)toSect < (unsigned)numsectors ? s_waitNext[cls][toSect] : -1;
+        e.wp = Sv_CrossingPoint(cls, sectNum, next, -1, here, Sv_WallMid(after >= 0 ? after : next), &e.wpCorner, nullptr);
+        if (e.wpCorner)
+            e.wp = Sv_OwnLine(e, sectNum, here, e.wp);
+        e.wpWall = next;
+        e.wpSect = sectNum;
+        e.wpTic = s_tic;
+    }
+
+    e.lastWall = next;
+    vec2_t point = e.wp;
+    if (e.wpCorner && FindDistance2D(point.x - here.x, point.y - here.y) < radius + 64)
+        e.wpTic = s_tic - 8;
+    else if (!e.wpCorner && FindDistance2D(point.x - here.x, point.y - here.y) < radius + 256)
+    {
+        int32_t pastSect;
+        point = Sv_PastOpening(next, point, radius + 384, radius + 32, &pastSect);
+    }
+    *pOut = point;
+    return 1;
+}
+
+static void Sv_SteerToward(SvEnemy_t &e, spritetype *const s, int32_t const slot, int32_t const moveFlags, vec2_t const point);
+
 void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32_t const moveFlags)
 {
     if (!g_survivalMode || (unsigned)spriteNum >= MAXSPRITES)
@@ -5323,8 +5460,13 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
         return;
 
     int32_t const target = Sv_RefreshTarget(e, 0);
+    vec2_t point;
     if (target < 0)
+    {
+        if (Sv_WaitWaypoint(e, &point))
+            Sv_SteerToward(e, s, slot, moveFlags, point);
         return;
+    }
 
     if (s_tic < e.unstickUntil)
     {
@@ -5362,11 +5504,15 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
     if (e.direct && target == playerNum && (s_tic >= e.pathUntil || (Sv_FacesToShoot(e.kind) && !Sv_ScriptMoves(spriteNum))))
         return;
 
-    vec2_t point;
     if (!Sv_Waypoint(e, target, &point))
         return;
+    Sv_SteerToward(e, s, slot, moveFlags, point);
+}
 
-    actor[spriteNum].lastv = point;
+// Turns an enemy toward the next point of its way (Survival_SteerActor).
+static void Sv_SteerToward(SvEnemy_t &e, spritetype *const s, int32_t const slot, int32_t const moveFlags, vec2_t const point)
+{
+    actor[e.sprite].lastv = point;
 
     int32_t const goalAng = getangle(point.x - s->x, point.y - s->y);
     int32_t const delta = G_GetAngleDelta(s->ang, goalAng);
@@ -5398,8 +5544,10 @@ int32_t Survival_SteeringOwnsAngle(int32_t const spriteNum)
     if (slot < 0)
         return 0;
     SvEnemy_t const &e = s_enemy[slot];
-    if (e.kind == SVK_EMPEROR || e.target < 0 || sprite[spriteNum].extra <= 0 || s_noSteer)
+    if (e.kind == SVK_EMPEROR || sprite[spriteNum].extra <= 0 || s_noSteer)
         return 0;
+    if (e.target < 0)
+        return Sv_WaitWall(e, &sprite[spriteNum]) >= 0;  // on its way to where it waits
     if (Sv_FacesToShoot(e.kind) && e.direct && s_tic >= e.unstickUntil && !Sv_ScriptMoves(spriteNum))
         return 0;  // standing (to shoot) in sight of its target: it faces them (see Sv_FacesToShoot)
     return s_tic < e.unstickUntil || !e.direct || s_tic < e.pathUntil;
@@ -5507,40 +5655,21 @@ static void Sv_RelocationFailed(SvEnemy_t &e, char const *const reason, char con
 
 // A trapped enemy that was moved three times in a minute, or found nowhere to go for 30 s, leaves
 // the map (nobody sees it: see Sv_UpdateEnemies) and comes again later with the reinforcements, from
-// a spawn point (a dozen times a wave at most: after that it is simply taken off; never a boss). One
-// cut off from every player (they went where it has no way) doesn't count toward the dozen if it
-// had a way since it came in: it comes back through the spawn code, which looks for a spot with a
-// way first. That code may still take a spot with none when nothing else is left (the 30 s step,
-// the last relax while players are out of reach), so one that came in cut off and never had a way
-// counts, and so does every cut-off one past three dozen in a wave: a wave ends even while the
-// players stay where nobody gets to them. The reserve waits 5 s after each cut-off one, 30 s once a
-// dozen were sent back this wave, so none comes and goes every few seconds. A boss comes back with
-// the health it had, and a small stand-in small (Sv_ReserveBack). 2: it is gone from s_enemy.
+// a spawn point (a dozen times a wave at most: after that it is simply taken off; never a boss).
+// Trapped is stuck in the map (Sv_UpdateTrapped), never cut off from the players: one with no way to
+// any of them waits as near them as it gets (Sv_WaitWaypoint), so hiding never takes enemies off or
+// ends a wave. A boss comes back with the health it had, and a small stand-in small (Sv_ReserveBack).
+// 2: it is gone from s_enemy.
 static int32_t Sv_Recycle(int32_t const index, char const *const reason)
 {
     SvEnemy_t const e = s_enemy[index];
     int32_t const kind = e.standIn ? (e.kind == SVK_MINILORD ? SVK_BATTLELORD : SVK_OVERLORD) : e.kind;
-    int32_t const cutOff = !Bstrcmp(reason, "cut off");
-    int32_t const cameCutOff = cutOff && e.spawnCost == 0;
-    int32_t const counted = !cutOff || cameCutOff || s_cutOffRecycled >= 36;
 
-    if (!s_kinds[e.kind].boss && counted && ++s_recycled > 12)
+    if (!s_kinds[e.kind].boss && ++s_recycled > 12)
     {
-        OSD_Printf("SV: %s (sprite %d) stays stuck (%s%s): taken off the map (not a kill)\n", s_kinds[e.kind].name, e.sprite, reason,
-                   !cutOff ? "" : cameCutOff ? ", since it came in" : ", past three dozen this wave");
+        OSD_Printf("SV: %s (sprite %d) stays stuck (%s): taken off the map (not a kill)\n", s_kinds[e.kind].name, e.sprite, reason);
         ++s_removed;
         s_lastKillTic = s_tic;
-    }
-    else if (cutOff)
-    {
-        ++s_cutOffRecycled;
-        s_reserveNotBefore = max(s_reserveNotBefore, s_tic + (s_cutOffRecycled > 12 ? 30 : 5) * SV_TICS);
-        char counts[64] = "";
-        if (counted && !s_kinds[e.kind].boss)
-            Bsnprintf(counts, sizeof(counts), "; %s: %d of the dozen", cameCutOff ? "cut off since it came in" : "past three dozen", s_recycled);
-        SVLOG(1, "%s (sprite %d) has no way to any player (cut off): it leaves and comes again later (%d this wave%s)\n",
-              s_kinds[e.kind].name, e.sprite, s_cutOffRecycled, counts);
-        Sv_ReserveBack(e, kind);
     }
     else
     {
@@ -5810,6 +5939,7 @@ static void Sv_JetpackOff(SvEnemy_t &e, char const *const why)
 // or no spot for 30 s: it leaves the map and comes again later (Sv_Recycle). A full size boss
 // with nowhere to go comes back as its small self. avoid: the start a player comes back at (20 m
 // or more from it too). 1: moved, 0: not (yet), 2: gone from s_enemy (index now holds another enemy).
+static int32_t Sv_ClassReachable(int32_t cls);
 static int32_t Sv_Relocate(int32_t const index, char const *const reason, vec3_t const *const avoid = nullptr)
 {
     SvEnemy_t &e = s_enemy[index];
@@ -5850,11 +5980,14 @@ static int32_t Sv_Relocate(int32_t const index, char const *const reason, vec3_t
         }
         return Sv_ShrinkBoss(index, reason);
     }
+    // No spot for 30 s: sent round, which counts toward the dozen. Not while no spot of its class
+    // has a way to any player (everyone up where enemies on foot can't get): then there is no spot
+    // because the players are out of reach, not because it is stuck, and it stays (the wave waits).
     if (cand < 0)
     {
         if (!e.hopFailTic)
             e.hopFailTic = s_tic;
-        else if (counted && s_tic - e.hopFailTic >= 30 * SV_TICS)
+        else if (counted && s_tic - e.hopFailTic >= 30 * SV_TICS && Sv_ClassReachable(e.cls))
             return Sv_Recycle(index, reason);
         Sv_RelocationFailed(e, reason, s_hopWhy);
         return 0;
@@ -5978,8 +6111,8 @@ int32_t Survival_EnemySquished(int32_t const spriteNum)
 
 // Trapped enemies. Survival moves an enemy only when it is trapped, and only once nobody has seen
 // any of it for 3 checks in a row (Sv_EnemyHiddenWell); under water it is moved at once. Trapped:
-// D cut off: no way to any player for 10 checks, while some spawn point of its class has one (the
-//   players are not simply out of every enemy's reach, up on a ledge);
+// D too big to get through: a full size boss with no way to any player for 10 checks, while its
+//   small self would have one from where it stands (it is moved, or comes as its small self);
 // E can't move: stuck for 10 checks (under half a metre a second while it wants to walk to the
 //   player it chases), 3 steps aside tried, no enemy right in front of it (a queue), no fight (it
 //   sees its target within 8 m);
@@ -5987,7 +6120,9 @@ int32_t Survival_EnemySquished(int32_t const spriteNum)
 //   sectors at most, with a player to go to it did not see; or no closer by the way for 30 checks
 //   while the player it chases kept within 8 m of one place for 15 s. Never in a queue.
 // Never trapped: far away, out of sight for long, the players running away, waiting at the water's
-// edge or at a crawlspace for a player it can't follow, one of the last few.
+// edge or at a crawlspace for a player it can't follow, one of the last few, cut off from every
+// player (no way to any of them, but for a full size boss's size: it waits as near them as it gets,
+// Sv_WaitWaypoint, and is never moved or sent round for it).
 
 static vec2_t  s_stillPos[SV_MAX_HUMANS];  // where each player has kept within 8 m of since s_stillTic
 static int32_t s_stillTic[SV_MAX_HUMANS];
@@ -6094,7 +6229,7 @@ static int32_t Sv_WaitingAtEdge(SvEnemy_t const &e, spritetype const *const s)
 
 static char const *Sv_TrappedName(int32_t const trapped)
 {
-    return trapped == 'D' ? "cut off" : trapped == 'E' ? "can't move" : trapped == 'F' ? "going round in circles" : trapped == 'G' ? "watching unseen" : "not trapped";
+    return trapped == 'D' ? "too big to get through" : trapped == 'E' ? "can't move" : trapped == 'F' ? "going round in circles" : trapped == 'G' ? "watching unseen" : "not trapped";
 }
 
 // Once a second, after the counters: is it hidden well, is it trapped (e.hiddenRun, e.trapped)?
@@ -6143,7 +6278,7 @@ static void Sv_UpdateTrapped(SvEnemy_t &e, spritetype const *const s, int32_t co
         e.looping = 0;  // it got out of there
 
     int32_t trapped = 0;
-    if (e.unreachable >= 10 && Sv_ClassReachable(e.cls))
+    if (e.unreachable >= 10 && e.cls == SV_CLASS_BIG && Sv_NearestPathCost(SV_CLASS_WALK, s->sectnum, here, nullptr) < SV_UNREACHABLE)
         trapped = 'D';
     else if (e.target >= 0 && !(e.direct && fightDist < 8 * SV_METER) && !Sv_WaitingAtEdge(e, s))
     {
@@ -6185,7 +6320,7 @@ static void Sv_UpdateEnemies(void)
 {
     Sv_RefreshBlockers(0);
     for (int32_t c = 0; c < SV_CLASSES; ++c)
-        s_classUsed[c] = 0;
+        s_classUsed[c] = s_waitUsed[c] = 0;
     for (int32_t b = 0; b < s_battalionCount; ++b)
         for (int32_t i = 0; i < s_battalion[b].count; ++i)
             s_classUsed[Sv_KindClass(s_battalion[b].kinds[i])] = 1;
@@ -6241,6 +6376,8 @@ static void Sv_UpdateEnemies(void)
         spritetype *const s = &sprite[e.sprite];
         actor_t *const a = &actor[e.sprite];
         s_classUsed[e.cls] = 1;
+        if (e.target < 0 && s->extra > 0)
+            s_waitUsed[e.cls] = 1;
         e.lastPos = s->xyz;
         e.lastSect = s->sectnum;
         if (e.direct && s->extra > 0)
@@ -6441,6 +6578,12 @@ static void Sv_UpdateEnemies(void)
             ++e.unreachable;
         else
             e.unreachable = 0;
+        if (e.unreachable == 10)
+        {
+            int32_t const d = Sv_NearestPlayerDist(s->x, s->y, s->z);
+            SVLOG(1, "%s (sprite %d) has no way to any player (cut off) in sect %d, %d m from the nearest one: it waits as near as it gets\n",
+                  s_kinds[e.kind].name, e.sprite, (int32_t)s->sectnum, d < INT32_MAX ? d / SV_METER : -1);
+        }
         if (e.spawnCost == 0 && e.pathCost < SV_UNREACHABLE)
             e.spawnCost = max<int32_t>(1, e.pathCost);
 
@@ -6585,7 +6728,7 @@ static void Sv_UpdateEnemies(void)
         // tall sector, above every way out of it, Piracy's quay), an Assault Trooper turns it off,
         // drops to the ground and walks its way, in sight or not: no move. Trapped on it again
         // within 2 minutes of that (or of a move that turned it off), it is sent round once nobody
-        // sees it, and comes again later on foot: a wave always ends.
+        // sees it, and comes again later on foot.
         int32_t jetAgain = 0;
         if ((e.trapped == 'E' || e.trapped == 'F' || e.trapped == 'G') && Sv_OnJetpack(e))
         {
@@ -6622,7 +6765,8 @@ static void Sv_UpdateEnemies(void)
                   s_kinds[e.kind].name, e.sprite);
         }
 
-        // Moved only when trapped (Sv_UpdateTrapped: cut off, can't move, going round in circles),
+        // Moved only when trapped (Sv_UpdateTrapped: too big to get through, can't move, going round
+        // in circles, watching unseen; never for being cut off from the players),
         // in the water, or going back and forth through a transporter, and only once nobody has
         // seen any of it for 3 checks in a row. Under water (a walker that fell in, a flyer carried
         // down): out at once. Never closer to the players (Sv_Relocate). Far away, out of sight for
@@ -7493,7 +7637,6 @@ static void Sv_StartWave(int32_t const wave)
     s_announcedLastEnemies = 0;
     s_noneAliveTics = 0;
     s_recycled = 0;
-    s_cutOffRecycled = 0;
     s_spawnFailures = 0;
     s_reserveNotBefore = 0;
     Bmemset(s_noSpotSince, 0, sizeof(s_noSpotSince));
@@ -7946,7 +8089,7 @@ struct SvPartTimer
 
 static void Sv_LogStatus(void)
 {
-    int32_t direct = 0, stuck = 0, nearCount = 0;
+    int32_t direct = 0, stuck = 0, nearCount = 0, cutOff = 0;
     int64_t distSum = 0;
     int32_t distCount = 0;
 
@@ -7956,6 +8099,7 @@ static void Sv_LogStatus(void)
         spritetype const *const s = &sprite[e.sprite];
         direct += e.direct;
         stuck += e.stuck >= 2;
+        cutOff += e.target < 0 && s->extra > 0;
         int32_t const d = Sv_NearestPlayerDist(s->x, s->y, s->z);
         if (d < INT32_MAX)
         {
@@ -7967,11 +8111,12 @@ static void Sv_LogStatus(void)
 
     double const freq = (double)timerGetPerformanceFrequency();
     OSD_Printf("SV: status t=%ds fps=%.0f tic=%.2f/%.2fms state=%d wave=%d alive=%d pending=%d lives=%d kills=%d sprites=%d "
-               "seeing=%d stuck=%d near10m=%d avgdist=%dm reloc=%d searches=%d removed=%d routes=%d/%d charge=%d\n",
+               "seeing=%d stuck=%d near10m=%d avgdist=%dm reloc=%d searches=%d removed=%d routes=%d/%d charge=%d cutoff=%d unreachable=%d\n",
                s_tic / SV_TICS, (double)g_frameRate, s_ticTimeCount ? 1000.0 * (double)s_ticTimeSum / s_ticTimeCount / freq : 0.0,
                1000.0 * (double)s_ticTimeMax / freq, s_state, s_wave, s_enemyCount, Sv_PendingEnemies(), s_lives, s_kills, Numsprites,
                direct, stuck, nearCount, distCount ? (int32_t)(distSum / distCount / SV_METER) : -1, s_relocations, s_flowSearches, s_removed,
-               s_routeBuilds, s_routeQueries, REALITY ? (int32_t)g_sounds[265].num : 0);  // charge: plasma cannon charge sounds playing
+               s_routeBuilds, s_routeQueries, REALITY ? (int32_t)g_sounds[265].num : 0,  // charge: plasma cannon charge sounds playing
+               cutOff, !Sv_ClassReachable(SV_CLASS_WALK));  // cutoff: alive, no way to any player; unreachable: no walker spot has one
     s_flowSearches = 0;
     s_routeBuilds = 0;
     s_routeQueries = 0;
@@ -8993,6 +9138,7 @@ void Survival_Tick(void)
         Sv_AdoptStrays();
     Sv_UpdatePlayers();
     Sv_UpdateFlowFields();
+    Sv_UpdateWaitFields();
     Sv_UpdateKillAll();
     Sv_UpdateEnemies();
     Sv_ReachTick();
@@ -10087,8 +10233,24 @@ static void Sv_NextShortLine(char *const out, int32_t const size)
         Bsnprintf(out, size, "NEXT: %s", s_waves[wave - 1].name);
 }
 
-// A player who has stayed in the water (or in a crawlspace) for 20 s with nothing hurt on either
-// side (the enemies wait on the shore, at the way in): a hint in the corner.
+// No spawn point has a way for walkers to this player (up on a ledge or a crate): nobody on foot
+// gets to them (looked at once a second).
+static int32_t Sv_WalkersCantReach(int32_t const playerNum)
+{
+    static int32_t stamp[SV_MAX_HUMANS];
+    static uint8_t out[SV_MAX_HUMANS];
+    if (stamp[playerNum] != 0 && (uint32_t)(s_tic - stamp[playerNum]) < (uint32_t)SV_TICS)
+        return out[playerNum];
+    stamp[playerNum] = s_tic;
+    out[playerNum] = Sv_PlayerAlive(playerNum) && s_flowValid[playerNum][SV_CLASS_WALK];
+    for (int32_t i = 0; i < s_candCount && out[playerNum]; ++i)
+        out[playerNum] = !Sv_CandidateFits(s_cand[i], SV_CLASS_WALK) || Sv_FlowCost(playerNum, SV_CLASS_WALK, s_cand[i].sect) >= SV_UNREACHABLE;
+    return out[playerNum];
+}
+
+// A player who has stayed in the water, in a crawlspace or where no walker gets to them for 20 s
+// with nothing hurt on either side (the enemies wait on the shore, at the way in, below them): a
+// hint in the corner.
 static int32_t s_waterSince[MAXPLAYERS], s_waterHealth[MAXPLAYERS];
 static char const *Sv_WaterHint(int32_t const playerNum)
 {
@@ -10096,7 +10258,7 @@ static char const *Sv_WaterHint(int32_t const playerNum)
         return nullptr;
     int32_t const health = Sv_PlayerAlive(playerNum) ? sprite[g_player[playerNum].ps->i].extra : -1;
     int32_t const water = Sv_PlayerInWater(playerNum);
-    int32_t const crawl = !water && health > 0 && s_flowLowRoot[playerNum][SV_CLASS_WALK];
+    int32_t const crawl = !water && health > 0 && (s_flowLowRoot[playerNum][SV_CLASS_WALK] || Sv_WalkersCantReach(playerNum));
     if (s_state != SV_STATE_WAVE || (!water && !crawl) || health != s_waterHealth[playerNum] || s_lastKillTic > s_waterSince[playerNum]
         || s_tic < s_waterSince[playerNum])
     {
@@ -10937,30 +11099,24 @@ static int osdcmd_sv_traptest(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
-// sv_recycletest [boss | all | n] [cut | cutin]: sends every boss (all: every enemy; n: the n-th)
-// round through the reserve as if it kept getting trapped (cut: cut off; cutin: cut off since it
-// came in), and prints what the corner reads.
+// sv_recycletest [boss | all | n]: sends every boss (all: every enemy; n: the n-th) round through
+// the reserve as if it kept getting trapped, and prints what the corner reads.
 static int osdcmd_sv_recycletest(osdcmdptr_t parm)
 {
     if (!g_survivalMode || s_state != SV_STATE_WAVE)
         return OSDCMD_OK;
     char const *const which = parm->numparms >= 1 ? parm->parms[0] : "boss";
-    char const *const how = parm->numparms >= 2 ? parm->parms[1] : "";
     int32_t const bosses = !Bstrcasecmp(which, "boss");
     int32_t const only = bosses || !Bstrcasecmp(which, "all") ? -1 : Batol(which);
-    int32_t const cutIn = !Bstrcasecmp(how, "cutin");
-    int32_t const cut = cutIn || !Bstrcasecmp(how, "cut");
     int32_t sent = 0;
     for (int32_t i = s_enemyCount - 1; i >= 0; --i)  // (Sv_Recycle moves the last one into i)
     {
         SvEnemy_t &e = s_enemy[i];
         if ((only >= 0 && i != only) || (bosses && !s_kinds[e.kind].boss))
             continue;
-        if (cutIn)
-            e.spawnCost = 0;
         OSD_Printf("SV: recycle test: %s (sprite %d, health %d%s)\n", s_kinds[e.kind].name, e.sprite, (int32_t)sprite[e.sprite].extra,
                    e.standIn ? ", a small stand-in" : "");
-        Sv_Recycle(i, cut ? "cut off" : "recycle test");
+        Sv_Recycle(i, "recycle test");
         ++sent;
     }
     char line[32] = "";
@@ -12360,7 +12516,7 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_nosteer", "sv_nosteer [0/1]: the game's own enemy steering only (test aid)", osdcmd_sv_nosteer);
     OSD_RegisterFunction("sv_squishtest", "sv_squishtest <sector> [n]: puts an enemy in that sector (test aid)", osdcmd_sv_squishtest);
     OSD_RegisterFunction("sv_trapinfo", "sv_trapinfo: every player and Survival enemy, with what the trapped rules see (test aid)", osdcmd_sv_trapinfo);
-    OSD_RegisterFunction("sv_recycletest", "sv_recycletest [boss | all | n] [cut | cutin]: sends every boss (or every enemy, or the n-th) round through the reserve as if trapped (cut: cut off; cutin: cut off since it came in) (test aid)", osdcmd_sv_recycletest);
+    OSD_RegisterFunction("sv_recycletest", "sv_recycletest [boss | all | n]: sends every boss (or every enemy, or the n-th) round through the reserve as if trapped (test aid)", osdcmd_sv_recycletest);
     OSD_RegisterFunction("sv_traptest", "sv_traptest [n]: moves every Survival enemy (or the n-th) as if it were trapped, when nobody sees it (test aid)", osdcmd_sv_traptest);
     OSD_RegisterFunction("sv_wave", "sv_wave <1-10>: jumps to that wave (test aid)", osdcmd_sv_wave);
     OSD_RegisterFunction("sv_killplayer", "sv_killplayer <1-4>: kills that player (test aid)", osdcmd_sv_killplayer);
