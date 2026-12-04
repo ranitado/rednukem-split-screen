@@ -29,6 +29,15 @@ static int32_t s_reachWatch = -1;
 static int32_t s_reachSince;     // tic the watch (or the last report) started
 static int32_t s_reachHintTic;   // first tic the corner said "THEY CAN'T REACH YOU HERE" (or the water hint), -1: never
 
+// (The class of the jumpers, before them the unused wide one; the jump parts only with jumps.)
+#ifdef SV_JUMP_RISE
+#define SV_REACH_JUMPERS SV_CLASS_JUMP
+#define SV_REACH_JUMPTIC(e) ((e).jumpTic)
+#else
+#define SV_REACH_JUMPERS SV_CLASS_WIDE
+#define SV_REACH_JUMPTIC(e) 0
+#endif
+
 struct SvReachRec_t
 {
     int16_t sprite;
@@ -49,12 +58,15 @@ struct SvReachRec_t
     int32_t startZ;
     int32_t volleys, hits, damage;
     int32_t lastShotTic;
+    int32_t jumps;       // jumps up a ledge on its way (Sv_JumpUpLedge)
+    int32_t lastJumpTic;
 };
 
 #define SV_REACH_MAX_RECS 2048
 static SvReachRec_t s_reachRec[SV_REACH_MAX_RECS];
 static int32_t      s_reachRecCount;
 static int16_t      s_reachRecOf[MAXSPRITES];
+static int32_t      s_reachFirstHit = -1;  // the first hit on the watched player since the last report
 
 static inline int32_t Sv_ReachIsLift(int32_t const lotag)
 {
@@ -256,6 +268,28 @@ static vec2_t Sv_ReachRoomyPoint(int32_t const sectNum, int32_t *const pClear)
     return best;
 }
 
+// The highest point of a sloped floor (the top row of a stand) with room for a player.
+static vec2_t Sv_ReachTopPoint(int32_t const sectNum, int32_t *const pClear)
+{
+    int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+    for (int32_t w = sector[sectNum].wallptr, end = w + sector[sectNum].wallnum; w < end; ++w)
+        x0 = min<int32_t>(x0, wall[w].x), y0 = min<int32_t>(y0, wall[w].y), x1 = max<int32_t>(x1, wall[w].x), y1 = max<int32_t>(y1, wall[w].y);
+    vec2_t best = Sv_ReachRoomyPoint(sectNum, pClear);
+    int32_t bestZ = INT32_MAX;
+    for (int32_t i = 0; i < 32; ++i)
+        for (int32_t j = 0; j < 32; ++j)
+        {
+            int32_t const x = x0 + (x1 - x0) * (2 * i + 1) / 64, y = y0 + (y1 - y0) * (2 * j + 1) / 64;
+            if (inside(x, y, sectNum) != 1)
+                continue;
+            int32_t const c = Sv_Clearance(sectNum, x, y);
+            int32_t const z = getflorzofslope(sectNum, x, y);
+            if (c >= 256 && z < bestZ)
+                bestZ = z, best = { x, y }, *pClear = c;
+        }
+    return best;
+}
+
 // A walker of the class as set now (sv_reachmap sets a trooper's size) that can also jump: which
 // sectors does it get to? An opening counts when only its step stops the walker, the step is no
 // higher than the jump, and there is room for the body above the top on both sides.
@@ -418,12 +452,12 @@ static int osdcmd_sv_reachmap(osdcmdptr_t parm)
         for (int32_t c = 0; c < SV_CLASSES; ++c)
             counts[c] += s_reachClass[c][s];
     }
-    OSD_Printf("SVR: a player gets to %d sectors (walk %d, bot jump %d, jump %d, jetpack %d); walkers %d, wide %d, flyers %d, big %d of them\n", playerSects,
+    OSD_Printf("SVR: a player gets to %d sectors (walk %d, bot jump %d, jump %d, jetpack %d); walkers %d, jumpers %d, flyers %d, big %d of them\n", playerSects,
                [&] { int n = 0; for (int s = 0; s < numsectors; ++s) n += s_reachPlayer[s] == 0; return n; }(),
                [&] { int n = 0; for (int s = 0; s < numsectors; ++s) n += s_reachPlayer[s] == 1; return n; }(),
                [&] { int n = 0; for (int s = 0; s < numsectors; ++s) n += s_reachPlayer[s] == 2; return n; }(),
                [&] { int n = 0; for (int s = 0; s < numsectors; ++s) n += s_reachPlayer[s] == 3; return n; }(),
-               counts[SV_CLASS_WALK], counts[SV_CLASS_WIDE], counts[SV_CLASS_FLY], counts[SV_CLASS_BIG]);
+               counts[SV_CLASS_WALK], counts[SV_REACH_JUMPERS], counts[SV_CLASS_FLY], counts[SV_CLASS_BIG]);
 
     // Regions walkers can't get to by Survival's way; then those a trooper's body can't climb to
     // (it steps 0.91 m, the walkers' way plans steps up to the tallest walker's).
@@ -469,10 +503,10 @@ static int osdcmd_sv_reachmap(osdcmdptr_t parm)
     FILE *const fp = fopen(fileName, "w");
     if (fp)
     {
-        fprintf(fp, "# sector floorz ceilz area player_level walk wide fly big region troop troop_region\n");
+        fprintf(fp, "# sector floorz ceilz area player_level walk jump fly big region troop troop_region\n");
         for (int32_t s = 0; s < numsectors; ++s)
             fprintf(fp, "%d %d %d %d %d %d %d %d %d %d %d %d\n", s, (int32_t)sector[s].floorz, (int32_t)sector[s].ceilingz, Sv_ReachSectorArea(s),
-                    (int32_t)s_reachPlayer[s], s_reachClass[SV_CLASS_WALK][s], s_reachClass[SV_CLASS_WIDE][s], s_reachClass[SV_CLASS_FLY][s],
+                    (int32_t)s_reachPlayer[s], s_reachClass[SV_CLASS_WALK][s], s_reachClass[SV_REACH_JUMPERS][s], s_reachClass[SV_CLASS_FLY][s],
                     s_reachClass[SV_CLASS_BIG][s], (int32_t)region[s], s_reachTroop[s], (int32_t)regionTroop[s]);
         fclose(fp);
     }
@@ -508,7 +542,9 @@ static int osdcmd_sv_reachpark(osdcmdptr_t parm)
         return OSDCMD_OK;
     int32_t clear = -1;
     vec2_t pos = here ? vec2_t{ g_player[p].ps->pos.x, g_player[p].ps->pos.y }
-               : parm->numparms >= 4 ? vec2_t{ Batol(parm->parms[2]), Batol(parm->parms[3]) } : Sv_ReachRoomyPoint(sect, &clear);
+               : parm->numparms >= 4 ? vec2_t{ Batol(parm->parms[2]), Batol(parm->parms[3]) }
+               : (parm->numparms >= 3 && !Bstrcasecmp(parm->parms[2], "top")) ? Sv_ReachTopPoint(sect, &clear)
+               : Sv_ReachRoomyPoint(sect, &clear);
     s_reachParkPlayer = p;
     s_reachParkSect = sect;
     s_reachParkPos = { pos.x, pos.y, getflorzofslope(sect, pos.x, pos.y) - PHEIGHT_DUKE };
@@ -516,7 +552,7 @@ static int osdcmd_sv_reachpark(osdcmdptr_t parm)
     s_reachParkAng = fix16_to_int(g_player[p].ps->q16ang);
     s_reachKnocked = 0;
     Sv_ReachPutBack();
-    OSD_Printf("SVR: player %d parked in sector %d at %d %d (floor %d, room %d)\n", p + 1, sect, pos.x, pos.y, (int32_t)sector[sect].floorz, clear);
+    OSD_Printf("SVR: player %d parked in sector %d at %d %d (floor %d there, room %d)\n", p + 1, sect, pos.x, pos.y, s_reachParkPos.z + PHEIGHT_DUKE, clear);
     return OSDCMD_OK;
 }
 
@@ -527,6 +563,7 @@ static int osdcmd_sv_reachwatch(osdcmdptr_t parm)
     s_reachWatch = Batol(parm->parms[0]) - 1;
     s_reachSince = s_tic;
     s_reachHintTic = -1;
+    s_reachFirstHit = -1;
     s_reachRecCount = 0;
     for (int32_t i = 0; i < MAXSPRITES; ++i)
         s_reachRecOf[i] = -1;
@@ -543,11 +580,18 @@ static void Sv_ReachReport(char const *const label)
                s_reachHintTic >= 0 ? "" : "never\n");
     if (s_reachHintTic >= 0)
         OSD_Printf("after %.1f s\n", (s_reachHintTic - s_reachSince) / (double)SV_TICS);
+    if (s_reachFirstHit >= 0)
+        OSD_Printf("SVR: first hit after %.1f s\n", (s_reachFirstHit - s_reachSince) / (double)SV_TICS);
+    else
+        OSD_Printf("SVR: first hit never\n");
+#ifdef SV_JUMP_RISE
+    OSD_Printf("SVR: jumps so far %d, fell short %d\n", s_jumpCount, s_jumpMisses);
+#endif
     for (int32_t kind = 0; kind < SVK_COUNT; ++kind)
     {
         int32_t n = 0, reached = 0, times[SV_REACH_MAX_RECS], tn = 0, d2[SV_REACH_MAX_RECS], d3[SV_REACH_MAX_RECS], onTimes[SV_REACH_MAX_RECS], on = 0;
         int64_t alive = 0, sight = 0, below = 0, noPath = 0, air = 0;
-        int32_t relocs = 0, volleys = 0, hits = 0, damage = 0, rise = 0;
+        int32_t relocs = 0, volleys = 0, hits = 0, damage = 0, rise = 0, jumps = 0;
         for (int32_t i = 0; i < s_reachRecCount; ++i)
         {
             SvReachRec_t const &r = s_reachRec[i];
@@ -561,7 +605,7 @@ static void Sv_ReachReport(char const *const label)
             if (r.onTic >= 0)
                 onTimes[on++] = r.onTic - r.firstTic;
             alive += r.aliveTics, sight += r.sightTics, below += r.belowTics, noPath += r.noPathTics, air += r.airTics;
-            relocs += r.relocs, volleys += r.volleys, hits += r.hits, damage += r.damage;
+            relocs += r.relocs, volleys += r.volleys, hits += r.hits, damage += r.damage, jumps += r.jumps;
             rise = max(rise, r.maxRise);
         }
         if (!n)
@@ -572,9 +616,9 @@ static void Sv_ReachReport(char const *const label)
         qsort(d3, n, sizeof(int32_t), Sv_ReachCmp);
         auto pct = [&](int64_t const v) { return alive ? (int32_t)(100 * v / alive) : 0; };
         OSD_Printf("SVR:   %-17s %2d: reached %2d (median %5.1f s), on top %2d (median %5.1f s), closest 3D %4.1f m (median %4.1f), sideways %4.1f m; in sight %2d%%, below %2d%%, no way %2d%%, airborne %2d%%, rose %.1f m; "
-                   "volleys %d, hits %d, damage %d, relocations %d\n",
+                   "volleys %d, hits %d, damage %d, relocations %d, jumps %d\n",
                    s_kinds[kind].name, n, reached, tn ? (times[tn / 2] / (double)SV_TICS) : -1.0, on, on ? (onTimes[on / 2] / (double)SV_TICS) : -1.0, d3[0] / (double)SV_METER, d3[n / 2] / (double)SV_METER,
-                   d2[0] / (double)SV_METER, pct(sight), pct(below), pct(noPath), pct(air), rise / (16.0 * SV_METER), volleys, hits, damage, relocs);
+                   d2[0] / (double)SV_METER, pct(sight), pct(below), pct(noPath), pct(air), rise / (16.0 * SV_METER), volleys, hits, damage, relocs, jumps);
     }
 }
 
@@ -585,6 +629,7 @@ static int osdcmd_sv_reachreport(osdcmdptr_t parm)
     Sv_ReachReport(parm->numparms >= 1 ? parm->parms[0] : "-");
     s_reachSince = s_tic;
     s_reachHintTic = -1;
+    s_reachFirstHit = -1;
     s_reachRecCount = 0;
     for (int32_t i = 0; i < MAXSPRITES; ++i)
         s_reachRecOf[i] = -1;
@@ -598,6 +643,8 @@ static void Sv_ReachNoteHit(int32_t const playerNum, int32_t const attackerSprit
     SvReachRec_t &r = s_reachRec[s_reachRecOf[attackerSprite]];
     ++r.hits;
     r.damage += damage;
+    if (s_reachFirstHit < 0)
+        s_reachFirstHit = s_tic;
 }
 
 static void Sv_ReachTick(void)
@@ -641,6 +688,7 @@ static void Sv_ReachTick(void)
             n = {};
             n.sprite = e.sprite, n.kind = e.kind, n.cls = e.cls, n.spawnTic = e.spawnTic, n.firstTic = s_tic, n.lastPlace = e.placeTic;
             n.reachTic = n.onTic = -1, n.minD2 = n.minD3 = INT32_MAX, n.startZ = s->z, n.lastShotTic = s_shotTic[e.sprite];
+            n.lastJumpTic = SV_REACH_JUMPTIC(e);
         }
         SvReachRec_t &r = s_reachRec[ri];
         ++r.aliveTics;
@@ -649,6 +697,11 @@ static void Sv_ReachTick(void)
             ++r.relocs;
             r.lastPlace = e.placeTic;
             r.startZ = s->z;
+        }
+        if (SV_REACH_JUMPTIC(e) != r.lastJumpTic)
+        {
+            r.lastJumpTic = SV_REACH_JUMPTIC(e);
+            ++r.jumps;
         }
         if (s_shotTic[e.sprite] != r.lastShotTic)
         {
@@ -681,13 +734,47 @@ static void Sv_ReachTick(void)
     }
 }
 
+// The sectors whose floor slopes more than a metre (stands, ramps): their top, for sv_reachpark ... top.
+static int osdcmd_sv_reachslopes(osdcmdptr_t parm)
+{
+    (void)parm;
+    for (int32_t s = 0; s < numsectors; ++s)
+    {
+        if (!(sector[s].floorstat & 2))
+            continue;
+        int32_t low = INT32_MIN, clear = -1;
+        for (int32_t w = sector[s].wallptr, end = w + sector[s].wallnum; w < end; ++w)
+            low = max(low, getflorzofslope(s, wall[w].x, wall[w].y));
+        vec2_t const top = Sv_ReachTopPoint(s, &clear);
+        int32_t const topZ = getflorzofslope(s, top.x, top.y);
+        if (low - topZ > SV_METER * 16)
+            OSD_Printf("SVR: slope sector %d: top %d %d at %.1f m above its lowest point (floor %d there, room %d)\n", s, top.x, top.y,
+                       (low - topZ) / (16.0 * SV_METER), topZ, clear);
+    }
+    return OSDCMD_OK;
+}
+
+#ifdef SV_JUMP_RISE
+static int osdcmd_sv_jumpdist(osdcmdptr_t parm)
+{
+    if (parm->numparms >= 1)
+        s_jumpDist = clamp<int32_t>(Batol(parm->parms[0]), 0, 4096);
+    OSD_Printf("sv_jumpdist %d (jumps made: %d, fell short: %d)\n", s_jumpDist, s_jumpCount, s_jumpMisses);
+    return OSDCMD_OK;
+}
+#endif
+
 static void Sv_ReachRegisterOsd(void)
 {
     for (int32_t i = 0; i < MAXSPRITES; ++i)
         s_reachRecOf[i] = -1;
     OSD_RegisterFunction("sv_reachmap", "sv_reachmap [file]: the places a player can get to and Survival's walkers can't (test aid)", osdcmd_sv_reachmap);
-    OSD_RegisterFunction("sv_reachpark", "sv_reachpark <player> <sector | -1: here> [x y] | off: puts that player there and holds them, 1000 health every tic (test aid)", osdcmd_sv_reachpark);
+    OSD_RegisterFunction("sv_reachpark", "sv_reachpark <player> <sector | -1: here> [x y | top] | off: puts that player there and holds them, 1000 health every tic (test aid)", osdcmd_sv_reachpark);
     OSD_RegisterFunction("sv_reachwatch", "sv_reachwatch <player>: records what every enemy does about that player (test aid)", osdcmd_sv_reachwatch);
+    OSD_RegisterFunction("sv_reachslopes", "sv_reachslopes: the sectors whose floor slopes more than a metre, and their top (test aid)", osdcmd_sv_reachslopes);
+#ifdef SV_JUMP_RISE
+    OSD_RegisterFunction("sv_jumpdist", "sv_jumpdist [units]: how far past their radius from a ledge Enforcers and Protector Drones jump up it (test aid)", osdcmd_sv_jumpdist);
+#endif
     OSD_RegisterFunction("sv_reachreport", "sv_reachreport [label]: prints the record by kind of enemy and starts over (test aid)", osdcmd_sv_reachreport);
 }
 
