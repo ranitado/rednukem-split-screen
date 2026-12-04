@@ -3530,6 +3530,15 @@ ACTOR_STATIC void G_MoveTransports(void)
         int const sectLotag  = sector[sectNum].lotag;
         int const onFloor    = T5(spriteNum);  // ONFLOORZ
 
+        // Survival: teleporter pads (on the floor of a lotag 0 sector) do nothing, for players,
+        // enemies and shots alike. Water (lotags 1 and 2) and the seamless links between stacked
+        // rooms (not on the floor) still work. DukeMatch and the campaign keep them.
+        if (g_survivalMode && sectLotag == 0 && onFloor)
+        {
+            spriteNum = nextSprite;
+            continue;
+        }
+
         if (T1(spriteNum) > 0)
             T1(spriteNum)--;
 

@@ -395,6 +395,8 @@ static void Nav_BuildLevelData(void)
             action = NAV_ACT_SURFACE;
         else if (lotag != 0)
             continue;
+        else if (g_survivalMode && actor[spriteNum].t_data[4])
+            continue;  // (Survival: teleporter pads do nothing, G_MoveTransports)
         else if (!actor[spriteNum].t_data[4])
         {
             // Not on the floor: it takes players whose eyes are near its height. Usable only if
