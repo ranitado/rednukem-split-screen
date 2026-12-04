@@ -810,6 +810,29 @@ static int32_t Sv_JumpLink(int32_t const cls, int32_t const fromSect, int32_t co
            && Sv_JumpLanding(wallNum, fromSect, fromFloor, toSect, toFloor, ci);
 }
 
+// A step up through this red wall of fromSect that only some of the class climb (Castle 64, 1.1 m
+// for the walkers): too high for the shortest, not for the tallest, and not a ledge they jump onto.
+// Sv_EdgePassable's tests (it costs SV_HARDSTEP_COST more there).
+static int32_t Sv_HardStep(int32_t const cls, int32_t const fromSect, int32_t const wallNum)
+{
+    SvClassInfo_t const &ci = s_classInfo[cls];
+    int32_t const toSect = wall[wallNum].nextsector;
+    if (ci.fly || (unsigned)toSect >= (unsigned)numsectors || Sv_IsDoorLotag(sector[toSect].lotag))
+        return 0;
+
+    vec2_t const mid = Sv_WallMid(wallNum);
+    int32_t const fromFloor = getflorzofslope(fromSect, mid.x, mid.y);
+    int32_t const toFloor   = getflorzofslope(toSect, mid.x, mid.y);
+    int32_t const toCeil    = getceilzofslope(toSect, mid.x, mid.y);
+    int32_t const margin    = 256;
+    int32_t const midZ      = fromFloor - ci.halfH;
+    int32_t const toGap     = toFloor - toCeil;
+
+    int32_t const tooHigh = toFloor < fromFloor - ci.stepH + 1024 + margin;
+    int32_t const noRoom  = (toCeil > midZ - 1024 - margin) || (toGap < ci.halfH + 1024 + margin);
+    return tooHigh && !noRoom && toFloor >= fromFloor - ci.climbH + 1024 + margin && !Sv_JumpLink(cls, fromSect, wallNum);
+}
+
 // Can an enemy of this class go from fromSect through its red wall wallNum? Adds the cost of
 // the step (doors, hazards, learned penalties) to *pPenalty.
 static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_t const wallNum, int32_t *const pPenalty)
@@ -4403,7 +4426,17 @@ static SvSightPoints_t const &Sv_SightPoints(int32_t const playerNum, int32_t co
 
 // The way to the nearest place in this sector that sees the player (Sv_SightPoints): 1 and the
 // place when it is in a straight walk from here, 2 and the first corner on the way to it, 0 when
-// there is none (or this enemy stands on it and still doesn't see them).
+// there is none.
+//
+// Places within radius + 128 of it are left out, and Sv_Waypoint looks again once it is within
+// radius + 64 of its place: so it never quite gets there, it turns for the next nearest place
+// some 0.7 m short, and may come back to the first one once it is farther. It is handed to the
+// game's AI as soon as the sight check (every 6 tics) finds it sees the player on the way. Tried
+// against that (Stadium 50, seeds 11-13): staying by its place when it sees the player from there,
+// walking right onto it when not, and keeping off for 10 s a place it stood on without seeing
+// them. Each way left enemies longer in the pocket behind the pilaster (220 trace samples ->
+// 302-401) and fewer of them seeing the player; probably they crowd onto the same places instead
+// of moving on along the line of sight.
 static int32_t Sv_SightWaypoint(SvEnemy_t const &e, int32_t const playerNum, int32_t const sectNum, vec2_t const here, vec2_t const *const avoid,
                                 vec2_t *const pOut)
 {
@@ -4460,7 +4493,7 @@ static int32_t Sv_SightWaypoint(SvEnemy_t const &e, int32_t const playerNum, int
         vec2_t const p = sp.point[k];
         int32_t const straight = FindDistance2D(p.x - here.x, p.y - here.y);
         if (straight < radius + 128)
-            continue;  // standing on it (and not seeing the player from there after all)
+            continue;  // (about there already: the next one)
         if (avoid && FindDistance2D(p.x - avoid->x, p.y - avoid->y) < radius + 256)
             continue;
         // Others standing there (not counting itself).
@@ -6391,10 +6424,12 @@ static void Sv_UpdateEnemies(void)
             e.stuck = 0;
 
         // Held at the foot of a step only some of its kind climb, fighting close below the player
-        // (its way costs much more than its length: Sv_EdgePassable): not stuck, it stays and
-        // fights from there. But every 4 s the step costs its kind more, as when stuck, so that
-        // the way goes round by the stairs when there are any (Castle 64).
-        if (wantsToMove && moved < 192 && e.target >= 0 && closeFight && e.pathCost >= fightDist + SV_HARDSTEP_COST / 2)
+        // (Sv_HardStep: the opening it goes for, in its own sector): not stuck, it stays and fights
+        // from there. But every 4 s the step costs its kind more, as when stuck, so that the way
+        // goes round by the stairs when there are any (Castle 64). (Not on a shore above a
+        // swimmer, nor at the way into a crawlspace: there they wait, and nothing costs more.)
+        if (wantsToMove && moved < 192 && e.target >= 0 && closeFight && e.lastWall >= sector[s->sectnum].wallptr
+            && e.lastWall < sector[s->sectnum].wallptr + sector[s->sectnum].wallnum && Sv_HardStep(e.cls, s->sectnum, e.lastWall))
         {
             if ((++e.held % 4) == 0)
                 Sv_HeldAtOpening(e, s);
