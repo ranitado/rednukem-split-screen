@@ -11613,6 +11613,14 @@ static void Menu_RunInput_EntryLink_Activate(MenuEntry_t *entry)
         return;
     }
 
+    // Quit on the title screen asks first too ("Are you sure you want to quit?"): one press of A
+    // or START must not close the game, which on the Xbox closes the app.
+    if (REALITY && entry == &ME_MAIN_QUIT)
+    {
+        Menu_AnimateChange(MENU_QUIT, MA_Advance);
+        return;
+    }
+
     if (entry == &ME_MAIN_QUIT || entry == &ME_MAIN_QUITGAME)
     {
         G_GameQuit();
@@ -12126,10 +12134,31 @@ static void Menu_RunInputFiltered(Menu_t *cm)
 {
     int32_t const escapeTrigger = I_EscapeTrigger();
 
-    if (REALITY && cm->menuID == MENU_MAIN && !(g_player[myconnectindex].ps->gm & MODE_GAME) && escapeTrigger)
+    // The main menu on the DN64 title screen. The Escape key quits at once, as before. START on a
+    // pad works like A: it opens the highlighted item, so Quit asks first. (START used to quit at
+    // once too, which on the Xbox closed the app with one press.)
+    if (REALITY && cm->menuID == MENU_MAIN && cm->type == Menu && !(g_player[myconnectindex].ps->gm & MODE_GAME) && escapeTrigger)
     {
+        int32_t const escapeKey = CONTROL_UserInputFilterAllowsKeyboard() && KB_KeyPressed(sc_Escape);
+
         I_EscapeTriggerClear();
-        G_GameQuit();
+
+        if (escapeKey)
+            G_GameQuit();
+
+        auto * const menu = (MenuMenu_t *)cm->object;
+        MenuEntry_t * const currentry = menu->entrylist[menu->currentEntry];
+
+        if (currentry != nullptr && currentry->type == Link && !(currentry->flags & MEF_Disabled)
+            && Menu_DetermineSpecialState(currentry) == 0)
+        {
+            Menu_RunInput_EntryLink_Activate(currentry);
+
+            if (g_player[myconnectindex].ps->gm & MODE_MENU)
+                S_PlaySound(RR ? 341 : (REALITY ? 0x33 : PISTOL_BODYHIT));
+        }
+
+        return;
     }
 
     if (!escapeTrigger && (I_AdvanceTrigger() || I_ReturnTrigger()
