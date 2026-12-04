@@ -319,6 +319,7 @@ static int32_t s_lastKillTic;
 static int32_t s_lastSeenTic;      // the last tic a player had an enemy in view
 static int32_t s_waveHealthBonus;  // percent: 3-4 players get fewer, tougher enemies in big waves
 static int32_t s_recycled;         // enemies taken off the map and sent back this wave (hopelessly stuck)
+static int32_t s_cutOffRecycled;   // ... of which cut off from every player (not counted in s_recycled)
 static int32_t s_spawnFailures;    // spawns the engine refused this wave (out of sprites)
 static int32_t s_reserveNotBefore; // reinforcements wait after a refused spawn
 static int32_t s_killAllUntil;     // sv_killall: enemies are hit until this tic, then taken off
@@ -4918,18 +4919,31 @@ static void Sv_RelocationFailed(SvEnemy_t &e, char const *const reason, char con
 
 // A trapped enemy that was moved three times in a minute, or found nowhere to go for 30 s, leaves
 // the map (nobody sees it: see Sv_UpdateEnemies) and comes again later with the reinforcements, from
-// a spawn point (a dozen times a wave at most: after that it is simply taken off). 2: it is gone
+// a spawn point (a dozen times a wave at most: after that it is simply taken off). One cut off from
+// every player doesn't count toward the dozen: it comes back through the spawn code, which only
+// uses spots with a way to a player, and it is only cut off while some spot has one (Sv_ClassReachable),
+// so it is never sent round for a player nobody can get to. The reserve waits 5 s after each, 30 s
+// once a dozen were sent back this wave, so none comes and goes every few seconds. 2: it is gone
 // from s_enemy.
 static int32_t Sv_Recycle(int32_t const index, char const *const reason)
 {
     SvEnemy_t const e = s_enemy[index];
     int32_t const kind = (e.healthBase > 0 && !s_kinds[e.kind].big) ? (e.kind == SVK_MINILORD ? SVK_BATTLELORD : SVK_OVERLORD) : e.kind;
+    int32_t const cutOff = !Bstrcmp(reason, "cut off");
 
-    if (!s_kinds[e.kind].boss && ++s_recycled > 12)
+    if (!s_kinds[e.kind].boss && !cutOff && ++s_recycled > 12)
     {
         OSD_Printf("SV: %s (sprite %d) stays stuck (%s): taken off the map (not a kill)\n", s_kinds[e.kind].name, e.sprite, reason);
         ++s_removed;
         s_lastKillTic = s_tic;
+    }
+    else if (cutOff)
+    {
+        ++s_cutOffRecycled;
+        s_reserveNotBefore = max(s_reserveNotBefore, s_tic + (s_cutOffRecycled > 12 ? 30 : 5) * SV_TICS);
+        SVLOG(1, "%s (sprite %d) has no way to any player (cut off): it leaves and comes again later from a spot with a way (%d this wave)\n",
+              s_kinds[e.kind].name, e.sprite, s_cutOffRecycled);
+        Sv_ReserveKind(kind);
     }
     else
     {
@@ -6758,6 +6772,7 @@ static void Sv_StartWave(int32_t const wave)
     s_announcedLastEnemies = 0;
     s_noneAliveTics = 0;
     s_recycled = 0;
+    s_cutOffRecycled = 0;
     s_spawnFailures = 0;
     s_reserveNotBefore = 0;
     s_lastKillTic = s_tic;
