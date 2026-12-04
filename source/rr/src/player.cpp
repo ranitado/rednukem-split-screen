@@ -260,6 +260,22 @@ static void P_IncurDamage(DukePlayer_t * const pPlayer)
     sprite[pPlayer->i].extra = pPlayer->last_extra + playerDamage;
 }
 
+// A sprite that another player's stomp is already coming down on. Two players could start a
+// stomp on the same shrunk enemy: the first one deleted it, and the second then squished
+// whatever took its sprite slot next, such as a new enemy at full size.
+int P_StompTargetTaken(int const spriteNum)
+{
+    for (int TRAVERSE_CONNECT(playerNum))
+    {
+        DukePlayer_t const *const ps = g_player[playerNum].ps;
+
+        if (ps != nullptr && ps->knee_incs > 0 && ps->actorsqu == spriteNum && sprite[ps->i].extra > 0)
+            return 1;
+    }
+
+    return 0;
+}
+
 void P_QuickKill(DukePlayer_t * const pPlayer)
 {
     P_PalFrom(pPlayer, 48, 48,48,48);

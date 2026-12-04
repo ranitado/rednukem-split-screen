@@ -262,18 +262,22 @@ static uint8_t s_arenaMask[MAXSECTORS];
 static int32_t s_arenaActive;
 static int32_t s_arenaDoorsOpened;  // the AC_HOLD_OPEN doors were opened (first game tic)
 
-int32_t Arena_Active(void) { return s_arenaActive; }
+// The patch counts only in Duke Match and Survival: a campaign save loaded after an arena game, or
+// any level after those modes ended, never sees a stale arena (Arena_Reset clears it too).
+static int32_t Arena_On(void) { return s_arenaActive && (g_redSplitDukeMatchMode || g_survivalMode); }
+
+int32_t Arena_Active(void) { return Arena_On(); }
 
 int32_t Arena_SectorAllowed(int32_t const sectNum)
 {
-    if (!s_arenaActive)
+    if (!Arena_On())
         return 1;
     return (unsigned)sectNum < (unsigned)numsectors && (s_arenaMask[sectNum] & ARENA_ALLOWED);
 }
 
 int32_t Arena_GroundSpawn(int32_t const sectNum)
 {
-    if (!s_arenaActive)
+    if (!Arena_On())
         return 1;
     return (unsigned)sectNum < (unsigned)numsectors && (s_arenaMask[sectNum] & ARENA_GROUND);
 }
@@ -585,12 +589,18 @@ static int32_t Arena_AddDoor(ArenaDoor const &d, int32_t const level)
     return 1;
 }
 
-void Arena_ApplyBoardPatch(void)
+void Arena_Reset(void)
 {
     s_arenaActive = 0;
+    s_arenaDoorsOpened = 0;
     Bmemset(s_arenaMask, 0, sizeof(s_arenaMask));
     s_leakCount = 0;
     Bmemset(s_testInputCount, 0, sizeof(s_testInputCount));
+}
+
+void Arena_ApplyBoardPatch(void)
+{
+    Arena_Reset();
 
     if (!REALITY || !(g_redSplitDukeMatchMode || g_survivalMode))
         return;
@@ -721,7 +731,7 @@ static void Arena_ReportLeak(int32_t const spriteNum, int32_t const sectNum)
 // G_OperateSectors: a door the patch holds open stays open (once it has been opened).
 int32_t Arena_KeepDoorOpen(int32_t const sectNum)
 {
-    return s_arenaActive && s_arenaDoorsOpened && (unsigned)sectNum < (unsigned)numsectors && (s_arenaMask[sectNum] & ARENA_HOLD_OPEN)
+    return Arena_On() && s_arenaDoorsOpened && (unsigned)sectNum < (unsigned)numsectors && (s_arenaMask[sectNum] & ARENA_HOLD_OPEN)
            && (sector[sectNum].lotag & 0x8000);
 }
 
@@ -737,9 +747,11 @@ static void Arena_OpenHeldDoors(void)
 
 void Arena_Tick(void)
 {
-    if (s_arenaActive && !s_arenaDoorsOpened)
+    if (!Arena_On())
+        return;
+    if (!s_arenaDoorsOpened)
         Arena_OpenHeldDoors();
-    if (!s_arenaActive || !(g_dukeMatchLog || g_survivalLog))
+    if (!(g_dukeMatchLog || g_survivalLog))
         return;
     if (++s_arenaTic % GAMETICSPERSEC)
         return;

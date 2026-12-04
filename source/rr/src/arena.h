@@ -22,6 +22,7 @@ extern "C" {
 #endif
 
 void    Arena_ApplyBoardPatch(void);          // G_EnterLevel: after RT_LoadBoard, before prelevel
+void    Arena_Reset(void);                    // no arena: loading a save, back to the title
 int32_t Arena_Active(void);                   // a patch was applied to the current board
 int32_t Arena_SectorAllowed(int32_t sectNum); // inside the arena (always 1 without a patch)
 int32_t Arena_GroundSpawn(int32_t sectNum);   // ground enemies may spawn here (always 1 without a patch)

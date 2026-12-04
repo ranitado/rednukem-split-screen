@@ -254,6 +254,7 @@ static void Menu_EndGameToTitle(void)
     int32_t const survival = Survival_LevelEnded();
     if (survival)
         RedSplit_ResetCampaignOptions();
+    Arena_Reset();  // no Duke Match or Survival arena behind the title or Survival Options
 
     g_player[myconnectindex].ps->gm = MODE_DEMO;
     if (ud.recstat == 1)
@@ -3713,15 +3714,18 @@ void RedSplit_GetPauseModeLabel(char *const line1, char *const line2, int32_t co
             Bsnprintf(line2, size, "Bot Skill - %s", MEOSN_DUKEMATCH_BOTSKILL[skill]);
         }
     }
-    else if (ud.multimode > 1 && ud.coop != 1)
+    else if (ud.multimode > 1 && ud.coop != 1 && ud.respawn_items)
     {
-        // Several players, not co-op: a Duke Match without the match's own rules (-q#, or a save
-        // with no .progress file to say it was a match), so no match type.
+        // Several players with Duke Match item respawn but no match mode: -q#, or a match save with
+        // no .progress file to say which match it was, so no match type. A campaign never respawns
+        // items, and the flag is saved with the game.
         Bsnprintf(line1, size, "Duke Match");
     }
     else
     {
-        char const * const mode = (ud.coop == 1 && ud.multimode > 1) ? "Cooperative" : "Single Player";
+        // A campaign with several players is co-op, also when it started as single player and the
+        // others joined later (ud.coop is still 0 then; see the friendly-fire check in actors.cpp).
+        char const * const mode = (ud.multimode > 1) ? "Cooperative" : "Single Player";
         int32_t const skill = ud.player_skill - 1;
 
         if ((unsigned)skill < MAXSKILLS && g_skillNames[skill][0])
