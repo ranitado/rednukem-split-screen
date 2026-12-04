@@ -2619,7 +2619,7 @@ struct SvEnemy_t
     int32_t unstickTries;    // steps aside tried since it last got going (Sv_StartUnstick)
     int32_t held;            // seconds held at the foot of a step, fighting close below the player
     int32_t hiddenRun;       // checks in a row at which nobody could see any of it (Sv_EnemyHiddenWell)
-    int32_t trapped;         // 'D' too big to get through, 'E' can't move, 'F' going round in circles, 'G' watching unseen; 0: not trapped (Sv_UpdateTrapped)
+    int32_t trapped;         // 'D' cut off, 'B' too big to get through, 'E' can't move, 'F' going round in circles, 'G' watching unseen; 0: not trapped (Sv_UpdateTrapped)
     int32_t hopFailTic;      // trapped, it first found no spot to go to then (0: it did, or never looked)
     vec2_t  loopAnchor;      // where its last 30 s began, for "going round in circles"
     int32_t loopTic;
@@ -5656,16 +5656,19 @@ static void Sv_RelocationFailed(SvEnemy_t &e, char const *const reason, char con
 // A trapped enemy that was moved three times in a minute, or found nowhere to go for 30 s, leaves
 // the map (nobody sees it: see Sv_UpdateEnemies) and comes again later with the reinforcements, from
 // a spawn point (a dozen times a wave at most: after that it is simply taken off; never a boss).
-// Trapped is stuck in the map (Sv_UpdateTrapped), never cut off from the players: one with no way to
-// any of them waits as near them as it gets (Sv_WaitWaypoint), so hiding never takes enemies off or
-// ends a wave. A boss comes back with the health it had, and a small stand-in small (Sv_ReserveBack).
-// 2: it is gone from s_enemy.
+// Only enemies stuck in the map count toward the dozen. One cut off (rule D: left where it has no way
+// to any player while others of its kind can get to one) leaves and comes again later from a spot
+// with a way, never counted, never taken off; one with no way while every player is out of its
+// kind's reach is never sent round (it waits as near them as it gets, Sv_WaitWaypoint), so hiding
+// never takes enemies off or ends a wave. A boss comes back with the health it had, and a small
+// stand-in small (Sv_ReserveBack). 2: it is gone from s_enemy.
 static int32_t Sv_Recycle(int32_t const index, char const *const reason)
 {
     SvEnemy_t const e = s_enemy[index];
     int32_t const kind = e.standIn ? (e.kind == SVK_MINILORD ? SVK_BATTLELORD : SVK_OVERLORD) : e.kind;
+    int32_t const cutOff = !Bstrcmp(reason, "cut off");
 
-    if (!s_kinds[e.kind].boss && ++s_recycled > 12)
+    if (!cutOff && !s_kinds[e.kind].boss && ++s_recycled > 12)
     {
         OSD_Printf("SV: %s (sprite %d) stays stuck (%s): taken off the map (not a kill)\n", s_kinds[e.kind].name, e.sprite, reason);
         ++s_removed;
@@ -5673,7 +5676,11 @@ static int32_t Sv_Recycle(int32_t const index, char const *const reason)
     }
     else
     {
-        SVLOG(1, "%s (sprite %d) keeps getting trapped (%s): it leaves and comes again later\n", s_kinds[e.kind].name, e.sprite, reason);
+        if (cutOff)
+            SVLOG(1, "%s (sprite %d) has no way to any player and no spot to go to (cut off): it leaves and comes again later where it can get to them\n",
+                  s_kinds[e.kind].name, e.sprite);
+        else
+            SVLOG(1, "%s (sprite %d) keeps getting trapped (%s): it leaves and comes again later\n", s_kinds[e.kind].name, e.sprite, reason);
         Sv_ReserveBack(e, kind);
     }
 
@@ -5980,9 +5987,9 @@ static int32_t Sv_Relocate(int32_t const index, char const *const reason, vec3_t
         }
         return Sv_ShrinkBoss(index, reason);
     }
-    // No spot for 30 s: sent round, which counts toward the dozen. Not while no spot of its class
-    // has a way to any player (everyone up where enemies on foot can't get): then there is no spot
-    // because the players are out of reach, not because it is stuck, and it stays (the wave waits).
+    // No spot for 30 s: sent round (Sv_Recycle: it counts toward the dozen unless cut off). Not while
+    // no spot of its class has a way to any player (everyone up where enemies on foot can't get):
+    // then there is no spot because the players are out of reach, and it stays (the wave waits).
     if (cand < 0)
     {
         if (!e.hopFailTic)
@@ -6111,7 +6118,10 @@ int32_t Survival_EnemySquished(int32_t const spriteNum)
 
 // Trapped enemies. Survival moves an enemy only when it is trapped, and only once nobody has seen
 // any of it for 3 checks in a row (Sv_EnemyHiddenWell); under water it is moved at once. Trapped:
-// D too big to get through: a full size boss with no way to any player for 10 checks, while its
+// D cut off: no way to any player for 10 checks, while some spawn point of its class has one (it was
+//   left behind: it fell into a pit, or the player it chased left by a way it can't take; the
+//   players are not simply out of its kind's reach, up on a ledge);
+// B too big to get through: a full size boss with no way to any player for 10 checks, while its
 //   small self would have one from where it stands (it is moved, or comes as its small self);
 // E can't move: stuck for 10 checks (under half a metre a second while it wants to walk to the
 //   player it chases), 3 steps aside tried, no enemy right in front of it (a queue), no fight (it
@@ -6120,8 +6130,8 @@ int32_t Survival_EnemySquished(int32_t const spriteNum)
 //   sectors at most, with a player to go to it did not see; or no closer by the way for 30 checks
 //   while the player it chases kept within 8 m of one place for 15 s. Never in a queue.
 // Never trapped: far away, out of sight for long, the players running away, waiting at the water's
-// edge or at a crawlspace for a player it can't follow, one of the last few, cut off from every
-// player (no way to any of them, but for a full size boss's size: it waits as near them as it gets,
+// edge or at a crawlspace for a player it can't follow, one of the last few, out of reach of every
+// player because they all are out of its kind's reach (it waits as near them as it gets,
 // Sv_WaitWaypoint, and is never moved or sent round for it).
 
 static vec2_t  s_stillPos[SV_MAX_HUMANS];  // where each player has kept within 8 m of since s_stillTic
@@ -6229,7 +6239,7 @@ static int32_t Sv_WaitingAtEdge(SvEnemy_t const &e, spritetype const *const s)
 
 static char const *Sv_TrappedName(int32_t const trapped)
 {
-    return trapped == 'D' ? "too big to get through" : trapped == 'E' ? "can't move" : trapped == 'F' ? "going round in circles" : trapped == 'G' ? "watching unseen" : "not trapped";
+    return trapped == 'D' ? "cut off" : trapped == 'B' ? "too big to get through" : trapped == 'E' ? "can't move" : trapped == 'F' ? "going round in circles" : trapped == 'G' ? "watching unseen" : "not trapped";
 }
 
 // Once a second, after the counters: is it hidden well, is it trapped (e.hiddenRun, e.trapped)?
@@ -6278,8 +6288,10 @@ static void Sv_UpdateTrapped(SvEnemy_t &e, spritetype const *const s, int32_t co
         e.looping = 0;  // it got out of there
 
     int32_t trapped = 0;
-    if (e.unreachable >= 10 && e.cls == SV_CLASS_BIG && Sv_NearestPathCost(SV_CLASS_WALK, s->sectnum, here, nullptr) < SV_UNREACHABLE)
+    if (e.unreachable >= 10 && Sv_ClassReachable(e.cls))
         trapped = 'D';
+    else if (e.unreachable >= 10 && e.cls == SV_CLASS_BIG && Sv_NearestPathCost(SV_CLASS_WALK, s->sectnum, here, nullptr) < SV_UNREACHABLE)
+        trapped = 'B';
     else if (e.target >= 0 && !(e.direct && fightDist < 8 * SV_METER) && !Sv_WaitingAtEdge(e, s))
     {
         int32_t const targetStill = Sv_PlayerAlive(e.target) && s_tic - s_stillTic[e.target] >= 15 * SV_TICS;
@@ -6578,10 +6590,10 @@ static void Sv_UpdateEnemies(void)
             ++e.unreachable;
         else
             e.unreachable = 0;
-        if (e.unreachable == 10)
+        if (e.unreachable == 10 && !Sv_ClassReachable(e.cls))
         {
             int32_t const d = Sv_NearestPlayerDist(s->x, s->y, s->z);
-            SVLOG(1, "%s (sprite %d) has no way to any player (cut off) in sect %d, %d m from the nearest one: it waits as near as it gets\n",
+            SVLOG(1, "%s (sprite %d) has no way to any player (all out of its kind's reach) in sect %d, %d m from the nearest one: it waits as near as it gets\n",
                   s_kinds[e.kind].name, e.sprite, (int32_t)s->sectnum, d < INT32_MAX ? d / SV_METER : -1);
         }
         if (e.spawnCost == 0 && e.pathCost < SV_UNREACHABLE)
@@ -6765,8 +6777,9 @@ static void Sv_UpdateEnemies(void)
                   s_kinds[e.kind].name, e.sprite);
         }
 
-        // Moved only when trapped (Sv_UpdateTrapped: too big to get through, can't move, going round
-        // in circles, watching unseen; never for being cut off from the players),
+        // Moved only when trapped (Sv_UpdateTrapped: cut off while others of its kind can get to a
+        // player, too big to get through, can't move, going round in circles, watching unseen; never
+        // while every player is out of its kind's reach),
         // in the water, or going back and forth through a transporter, and only once nobody has
         // seen any of it for 3 checks in a row. Under water (a walker that fell in, a flyer carried
         // down): out at once. Never closer to the players (Sv_Relocate). Far away, out of sight for
