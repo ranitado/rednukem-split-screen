@@ -587,6 +587,7 @@ static void Sv_ReachReport(char const *const label)
 #ifdef SV_JUMP_RISE
     OSD_Printf("SVR: jumps so far %d, fell short %d\n", s_jumpCount, s_jumpMisses);
 #endif
+    OSD_Printf("SVR: sent to a place in sight %d times so far\n", s_sightUses);
     for (int32_t kind = 0; kind < SVK_COUNT; ++kind)
     {
         int32_t n = 0, reached = 0, times[SV_REACH_MAX_RECS], tn = 0, d2[SV_REACH_MAX_RECS], d3[SV_REACH_MAX_RECS], onTimes[SV_REACH_MAX_RECS], on = 0;
