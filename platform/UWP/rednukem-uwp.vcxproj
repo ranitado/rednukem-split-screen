@@ -959,6 +959,14 @@ echo )shader^&quot;; &gt;&gt; $(IntermediateOutputPath)%(Filename)%(Extension).c
       <DeploymentContent>true</DeploymentContent>
       <Link>levelthumbs\levelthumb_a3_caribbean_l08.png</Link>
     </None>
+    <None Include="..\..\levelthumbs\levelthumb_dn64_l01.png">
+      <DeploymentContent>true</DeploymentContent>
+      <Link>levelthumbs\levelthumb_dn64_l01.png</Link>
+    </None>
+    <None Include="..\..\levelthumbs\levelthumb_dn64_l27.png">
+      <DeploymentContent>true</DeploymentContent>
+      <Link>levelthumbs\levelthumb_dn64_l27.png</Link>
+    </None>
     <None Include="..\..\levelthumbs\levelthumb_dn64_l30.png">
       <DeploymentContent>true</DeploymentContent>
       <Link>levelthumbs\levelthumb_dn64_l30.png</Link>

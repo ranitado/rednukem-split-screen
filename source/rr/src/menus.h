@@ -523,6 +523,17 @@ void Menu_SurvivalEnded(int32_t level, int32_t difficulty);  // a Survival game 
 int32_t Menu_SurvivalSetupPending(void);   // ... (the title's startup logos are skipped)
 void Menu_OpenSurvivalSetupAfterGame(void);  // MAIN_LOOP_RESTART: Survival Options, set as for that game
 
+// The game being played, shown at the top left while a pause menu is open (the general one, and each
+// player's own menu in split screen): its mode and difficulty on the first line and, in a DukeMatch
+// with bots, the bots' skill on the second (empty otherwise).
+void RedSplit_GetPauseModeLabel(char *line1, char *line2, int32_t size);
+// Where it goes, in the full-screen menu's units: x from the screen's left edge in 1/240 of the
+// screen's height, y and the step to the second line in 1/200 of it; the menu font at this zoom.
+#define REDSPLIT_PAUSE_LABEL_X     (5<<16)
+#define REDSPLIT_PAUSE_LABEL_Y     (4<<16)
+#define REDSPLIT_PAUSE_LABEL_STEP  (15<<15)
+#define REDSPLIT_PAUSE_LABEL_ZOOM  26214
+
 extern MenuFont_t MF_Redfont, MF_Bluefont, MF_Minifont;
 
 #define M_MOUSETIMEOUT 210
