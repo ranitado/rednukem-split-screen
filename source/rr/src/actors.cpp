@@ -560,6 +560,11 @@ void A_DeleteSprite(int spriteNum)
     //    return;
     //}
 
+    // A stomp still coming down on this sprite must not land on whatever takes its slot next.
+    for (int TRAVERSE_CONNECT(playerNum))
+        if (g_player[playerNum].ps != nullptr && g_player[playerNum].ps->actorsqu == spriteNum)
+            g_player[playerNum].ps->actorsqu = -1;
+
     deletesprite(spriteNum);
 }
 
@@ -1277,7 +1282,7 @@ ACTOR_STATIC void G_MovePlayers(void)
                             if (pOtherSprite->picnum != APLAYER || pOtherSprite->statnum == MAXSTATUS || pOtherSprite->extra <= 0 || pOtherPlayer->dead_flag)
                                 continue;
 
-                            if (pOtherSprite->yrepeat >= 32 && pOtherSprite->xrepeat >= 32)
+                            if ((pOtherSprite->yrepeat >= 32 && pOtherSprite->xrepeat >= 32) || P_StompTargetTaken(pOtherPlayer->i))
                                 continue;
 
                             int32_t const otherPlayerDist = klabs(pOtherPlayer->opos.x - pPlayer->pos.x) +
@@ -1304,7 +1309,7 @@ ACTOR_STATIC void G_MovePlayers(void)
                     {
                         if (pSprite->yrepeat > 32 && sprite[g_player[otherp].ps->i].yrepeat < 32)
                         {
-                            if (otherPlayerDist < 1400 && pPlayer->knee_incs == 0)
+                            if (otherPlayerDist < 1400 && pPlayer->knee_incs == 0 && !P_StompTargetTaken(g_player[otherp].ps->i))
                             {
                                 pPlayer->knee_incs = 1;
                                 pPlayer->weapon_pos = -1;

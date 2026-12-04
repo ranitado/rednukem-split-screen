@@ -20,6 +20,8 @@ as published by the Free Software Foundation.
 //     others get a blocking wall (cstat 1) on both sides;
 //   - doors, cracks, switches, transporters and cards that would open a way out are made inert
 //     or removed;
+//   - a door the map only paints on a wall can be made real: a new sector in the gap behind it
+//     (Hollywood Holocaust's cinema front doors);
 //   - player starts and items are moved into the arena;
 //   - Survival only: a few weapons the map does not have are added, in its harder to reach corners.
 // Every edit checks the board size and the sprite's picnum or the wall's neighbour first; an edit
@@ -31,32 +33,70 @@ as published by the Free Software Foundation.
 #include "osd.h"
 #include "arena.h"
 
-struct ArenaSector { int16_t sect, expectLotag, lotag; uint8_t close; };  // close: ceiling down to the floor
+enum : uint8_t { AC_NONE, AC_CLOSE, AC_HOLD_OPEN };
+// AC_CLOSE: the ceiling comes down to the floor (shown closed); AC_HOLD_OPEN: a swinging door, opened
+// at the level start and never closed again (Survival holds every swinging door open anyway).
+struct ArenaSector { int16_t sect, expectLotag, lotag; uint8_t close; };
 enum : uint8_t { AW_BLOCK, AW_PICNUM, AW_LOTAG };
 struct ArenaWall { int16_t wall, expectNext; uint8_t op; int16_t expectValue, value; };  // AW_BLOCK: wall and nextwall
-enum : uint8_t { AS_DELETE, AS_HITAG, AS_LOTAG, AS_PAL0, AS_MOVE, AS_START, AS_ITEM };
+enum : uint8_t { AS_DELETE, AS_HITAG, AS_LOTAG, AS_PAL0, AS_MOVE, AS_START, AS_ITEM, AS_ITEM_ALL };
 // sect: the sector the sprite must be in (AS_DELETE/HITAG/LOTAG/PAL0) or goes to (AS_MOVE/START/ITEM).
 // AS_START: value is the new lotag; sprite -1 inserts a new APLAYER. AS_HITAG/AS_LOTAG: value is the new tag.
 // AS_ITEM (sprite -1, Survival only): a new pickup of tile expectPic there; it falls to the floor.
+// AS_ITEM_ALL: the same in Duke Match too.
 struct ArenaSprite { int16_t sprite, expectPic; uint8_t op; int16_t sect; int32_t x, y, z; int16_t ang; int32_t value; };
 
-// Hollywood Holocaust (board 0): 391 sectors, 2469 walls, 711 sprites in the ROM
+// Hollywood Holocaust (board 0): 391 sectors, 2469 walls, 711 sprites in the ROM; with the front
+// door's sector added, 392 sectors and 2473 walls.
+// Playable: the street, the alley, the secret rooms above them, and in the cinema the entrance
+// lobby (through the front doors; the box office behind the crack), the drinks lobby behind it
+// (its door to the entrance lobby stands open; its counter can be climbed, not crossed), and the
+// hall with the screen and the seats (through the back door from the alley, the hallway and the
+// stairs behind it, or from the drinks lobby down the corridor to the hall's back corners).
+// Every other door of the drinks lobby is locked, its lifts do not move, the corridor to the
+// restrooms is walled up, and the secrets that open with a switch or by pressing on a wall are
+// dead: nobody gets into one to hide.
 static ArenaSector const Arena0Sectors[] = {
-    { 71, 23, 0, 0 },  // back door leaf: never opens
-    { 72, 23, 0, 0 },  // back door leaf: never opens
-    { 278, 20, 0, 0 },  // west complex door stays shut
-    { 113, 0, 0, 1 },  // vent above the alley: shown closed (ceiling down to the floor)
+    { 115, 23, 23, AC_HOLD_OPEN },  // door between the entrance lobby and the drinks lobby: open the whole game
+    { 116, 23, 23, AC_HOLD_OPEN },  // its other leaf
+    { 278, 20, 0, AC_NONE },  // west complex door stays shut
+    { 113, 0, 0, AC_CLOSE },  // vent above the alley: shown closed (ceiling down to the floor)
+    { 309, 0, 0, AC_CLOSE },  // drinks lobby: the corridor to the restrooms, walled up
+    { 46, 23, 0, AC_NONE },  // drinks lobby: the doors to the east stairs and the projection booth, locked
+    { 47, 23, 0, AC_NONE },  // their other leaf
+    { 275, 23, 0, AC_NONE },  // drinks lobby: the door behind the counter, locked
+    { 236, 17, 0, AC_NONE },  // drinks lobby: the lift in the north-west corner (up to a secret hatch) does not move
+    { 48, 17, 0, AC_NONE },  // drinks lobby: the lift in the south-west alcove (up to the projection floor) does not move
+    { 222, 20, 0, AC_NONE },  // drinks lobby: secret door high in the west wall (into 223), locked
+    { 258, 20, 0, AC_NONE },  // west building: secret door into the closet 257, locked
 };
 static ArenaWall const Arena0Walls[] = {
-    { 1426, 250, AW_BLOCK, 0, 0 },  // alley strip to the back door alcove (navigation) (and wall 1430)
     { 585, 113, AW_BLOCK, 0, 0 },  // vent mouth above the alley (and wall 509)
     { 813, 160, AW_BLOCK, 0, 0 },  // ticket window (players do not fit) (and wall 795)
+    { 2089, 353, AW_BLOCK, 0, 0 },  // cinema stage: the curtain line (behind it the screen and backstage) (and wall 2056)
+    { 1321, 8, AW_BLOCK, 0, 0 },  // projection booth window high in the cinema hall's back wall (and wall 42)
+    { 1316, 57, AW_BLOCK, 0, 0 },  // hidden way through the cinema hall's west wall (and wall 250)
+    { 1317, 58, AW_BLOCK, 0, 0 },  // its other half (and wall 262)
+    { 1188, 247, AW_BLOCK, 0, 0 },  // drinks lobby: the doorway to the locked doors 46/47 (and wall 1410)
+    { 1291, 233, AW_BLOCK, 0, 0 },  // drinks lobby: the counter's back edge, so nobody hides behind it (and wall 1245)
+    { 1271, 184, AW_BLOCK, 0, 0 },  // drinks lobby: the secret hatch above the lift 236 (and wall 946)
+    { 1267, 184, AW_BLOCK, 0, 0 },  // the same hatch from 235 (and wall 947)
+    { 1247, 222, AW_BLOCK, 0, 0 },  // drinks lobby: the secret door 222 (and wall 1168)
+    { 1248, 222, AW_BLOCK, 0, 0 },  // the same (and wall 1167)
+    { 397, 48, AW_BLOCK, 0, 0 },  // drinks lobby: the foot of the lift 48 (and wall 198)
+    { 1191, 102, AW_BLOCK, 0, 0 },  // drinks lobby: a wall only a matching C-9 blows open (there is none) (and wall 440)
+    { 1197, 103, AW_BLOCK, 0, 0 },  // the same (and wall 443)
+    { 333, 102, AW_BLOCK, 0, 0 },  // the same from the corridor (and wall 439)
+    { 334, 103, AW_BLOCK, 0, 0 },  // the same (and wall 446)
 };
 static ArenaSprite const Arena0Sprites[] = {
-    { 254, 546, AS_HITAG, 203, 0, 0, 0, 0, 0 },  // crack can no longer be blown open (sector 203, lotag 0, hitag 237, pal 0)
-    { 471, 546, AS_HITAG, 203, 0, 0, 0, 0, 0 },  // crack can no longer be blown open (sector 203, lotag 0, hitag 237, pal 0)
-    { 469, 1, AS_HITAG, 132, 0, 0, 0, 0, 30237 },  // crack SE13 (backup) (sector 132, lotag 13, hitag 237, pal 0)
-    { 470, 1, AS_HITAG, 131, 0, 0, 0, 0, 30237 },  // crack SE13 (backup) (sector 131, lotag 13, hitag 237, pal 0)
+    { 318, 1, AS_HITAG, 58, 0, 0, 0, 0, 30190 },  // SE13 in the cinema hall's west wall: the C-9s behind it no longer open it (sector 58, lotag 13, hitag 190)
+    { 319, 1, AS_HITAG, 57, 0, 0, 0, 0, 30190 },  // the same (sector 57, lotag 13, hitag 190)
+    { 290, 546, AS_HITAG, 353, 0, 0, 0, 0, 0 },  // crack in the cinema screen can no longer be blown open (sector 353, lotag 0, hitag 223)
+    { 288, 1, AS_HITAG, 117, 0, 0, 0, 0, 30223 },  // its SE13 (backup) (sector 117, lotag 13, hitag 223)
+    { 289, 1, AS_HITAG, 118, 0, 0, 0, 0, 30223 },  // its SE13 (backup) (sector 118, lotag 13, hitag 223)
+    { 185, 2, AS_LOTAG, 184, 0, 0, 0, 0, 0 },  // drinks lobby: activator of the secret hatch above the lift (switch behind the counter) (sector 184, lotag 307)
+    { 439, 2, AS_LOTAG, 108, 0, 0, 0, 0, 0 },  // drinks lobby: activator of the secret panel at the counter's west end (switch in the hatch's room) (sector 108, lotag 217)
     { 520, 1, AS_HITAG, 170, 0, 0, 0, 0, 30297 },  // SE13 opening 172 into 175 (sector 170, lotag 13, hitag 297, pal 0)
     { 521, 1, AS_HITAG, 169, 0, 0, 0, 0, 30297 },  // SE13 opening 172 into 175 (sector 169, lotag 13, hitag 297, pal 0)
     { 575, 1, AS_DELETE, 198, 0, 0, 0, 0, 0 },  // transporter to the rooftop (sector 198, lotag 7, hitag 252, pal 0)
@@ -90,14 +130,38 @@ static ArenaSprite const Arena0Sprites[] = {
     { 336, 53, AS_MOVE, 241, -28352, -25984, 8192, 0, 0 },  // from (-6476,-24896,-10240) sector 313, lotag 0 pal 0
     { 606, 52, AS_MOVE, 139, -34060, -21824, 8192, 0, 0 },  // from (-11340,-16448,0) sector 239, lotag 0 pal 0
     { 272, 57, AS_MOVE, 355, -30000, -24500, 9216, 0, 0 },  // from (-10496,-7744,-14336) sector 130, lotag 0 pal 0
-    { -1, 29, AS_ITEM, 352, -29388, -4096, 7168, 0, 0 },  // missile launcher, behind the last pillar of the west arcade
-    { -1, 42, AS_ITEM, 352, -29388, -9088, 7168, 0, 0 },  // missiles, behind its first pillar
-    { -1, 25, AS_ITEM, 162, -21100, -21750, 8192, 0, 0 },  // shrinker, at the back of the covered corner by the crack
-    { -1, 45, AS_ITEM, 162, -21100, -22050, 8192, 0, 0 },  // expander ammo, beside it
-    { -1, 27, AS_ITEM, 282, -34976, -26144, 1024, 0, 0 },  // laser tripbombs, on the taxi's roof in the north-west corner
+    { 183, 54, AS_MOVE, 96, -17196, -18528, 8192, 0, 0 },  // from (-18348,-24384,-38912) sector 186 (secret, now shut), lotag 0 pal 0
+    { 200, 55, AS_MOVE, 236, -17356, -24704, 8192, 0, 0 },  // from (-32972,-16064,-46080) sector 257 (secret, now shut), lotag 0 pal 0
+    // Extra weapons, in both modes, spread over the street, the alley, the cinema hall and the lobbies; no type
+    // only in a corner or only on a perch.
+    { -1, 29, AS_ITEM_ALL, 354, -14156, -9290, -8192, 0, 0 },  // missile launcher, in the middle of the stage in front of the cinema screen
+    { -1, 42, AS_ITEM_ALL, 352, -29388, -9088, 7168, 0, 0 },  // missiles, behind the first pillar of the west arcade
+    { -1, 25, AS_ITEM_ALL, 111, -14156, -23872, 8192, 0, 0 },  // shrinker, in the middle of the drinks lobby, under the skylight
+    { -1, 45, AS_ITEM_ALL, 162, -21100, -22050, 8192, 0, 0 },  // expander ammo, at the back of the covered corner by the box office crack
+    { -1, 27, AS_ITEM_ALL, 282, -34976, -26144, 1024, 0, 0 },  // laser tripbombs, on the taxi's roof in the north-west corner of the street
+    { -1, 27, AS_ITEM_ALL, 4, -19900, -10300, 8192, 0, 0 },  // laser tripbombs, in the hallway behind the alley's back door, at the foot of the stairs
+    { -1, 28, AS_ITEM_ALL, 239, -14156, -13180, 0, 0, 0 },  // shotgun, in the cinema hall between the second and third seat rows
+    { -1, 23, AS_ITEM_ALL, 201, -19400, -21700, 8192, 0, 0 },  // grenade launcher, in the middle of the entrance lobby
+    { -1, 22, AS_ITEM_ALL, 238, -12800, -25920, 2048, 0, 0 },  // SMG, on top of the drinks counter, at its east end
+    { -1, 47, AS_ITEM_ALL, 10, -14156, -17150, -6144, 0, 0 },  // pipebombs, in the corridor behind the hall, between its two curtained exits
 };
-static int16_t const Arena0List[] = { 0, 2, 3, 92, 93, 94, 95, 114, 122, 125, 126, 127, 128, 129, 139, 140, 141, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 159, 161, 162, 163, 164, 165, 171, 172, 173, 187, 188, 189, 190, 191, 192, 193, 194, 197, 198, 199, 200, 228, 240, 241, 249, 256, 257, 258, 266, 267, 268, 269, 273, 274, 279, 280, 281, 282, 283, 352, 355, 356, 357 };
-static int16_t const Arena0Ground[] = { 0, 122, 139, 162, 163, 164, 165, 198, 240, 241, 352, 355, 356 };
+// Cinema: entrance lobby 201 with the vestibule 246, the box office 203/202/158 and its crack
+// 131/132, and the front door's sector (added, not listed); the leaves 115/116 of the open door to
+// the drinks lobby (a player clipping a leaf's edge is inside it); the drinks lobby 245/234/235/237/111
+// with the lift nooks 236 and 96/91, the counter 238/61, and the east end 226/227/65/64; the
+// corridor from there to the hall's back corners: 76, the ramp 77, 1/13, 10/11/12 and 83/84; the
+// back door 71/72 in 250, the hallway 4/100/101/253-255, the stairs 5-7/97-99 with the hidden hole
+// 196, the hall's doors 81/82, the hall 239 with its seat rows 17/18/85-88, the alcoves 230/231 at
+// its back, and the stage 354.
+static int16_t const Arena0List[] = { 0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 17, 18, 61, 64, 65, 71, 72, 76, 77, 81, 82, 83, 84, 85, 86, 87, 88, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 111, 114, 115, 116, 122, 125, 126, 127, 128, 129, 131, 132, 139, 140, 141, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 161, 162, 163, 164, 165, 171, 172, 173, 187, 188, 189, 190, 191, 192, 193, 194, 196, 197, 198, 199, 200, 201, 202, 203, 226, 227, 228, 230, 231, 234, 235, 236, 237, 238, 239, 240, 241, 245, 246, 249, 250, 253, 254, 255, 266, 267, 268, 269, 273, 274, 279, 280, 281, 282, 283, 352, 354, 355, 356, 357 };
+static int16_t const Arena0Ground[] = { 0, 1, 4, 5, 6, 7, 10, 11, 12, 13, 64, 65, 76, 77, 83, 84, 91, 96, 97, 98, 99, 100, 101, 111, 122, 139, 158, 162, 163, 164, 165, 198, 201, 203, 226, 227, 230, 231, 234, 235, 237, 239, 240, 241, 245, 246, 250, 253, 254, 255, 352, 354, 355, 356 };
+
+// The cinema's front doors: the street (162) and the entrance lobby (201) each have a solid wall
+// painted with them, 128 apart. A ceiling door sector goes in between.
+struct ArenaDoor { int16_t wallA, sectA, wallB, sectB; int32_t ax1, ay1, ax2, ay2; int16_t jambPic, closeTics, sound; };
+static ArenaDoor const Arena0Doors[] = {
+    { 804, 162, 1041, 201, -20812, -22336, -20812, -20288, 827, 192, 129 },  // closes by itself after 192 tics, as the cinema's other doors; sound as the map's ceiling doors
+};
 
 // Gun Crazy (board 1): 432 sectors, 2782 walls, 928 sprites in the ROM
 static ArenaSector const Arena1Sectors[] = {
@@ -179,6 +243,7 @@ struct ArenaPatch
     ArenaSprite const *sprites; int16_t spriteCount;
     int16_t const *arena; int16_t arenaCount;
     int16_t const *ground; int16_t groundCount;
+    ArenaDoor const *doors; int16_t doorCount;
 };
 
 #define ARENA_COUNT(a) ((int16_t)ARRAY_SIZE(a))
@@ -186,28 +251,33 @@ struct ArenaPatch
 static ArenaPatch const s_arenaPatches[] = {
     { 0, 391, 2469, 711, 355, -24200, -9264, 1429,
       Arena0Sectors, ARENA_COUNT(Arena0Sectors), Arena0Walls, ARENA_COUNT(Arena0Walls), Arena0Sprites, ARENA_COUNT(Arena0Sprites),
-      Arena0List, ARENA_COUNT(Arena0List), Arena0Ground, ARENA_COUNT(Arena0Ground) },
+      Arena0List, ARENA_COUNT(Arena0List), Arena0Ground, ARENA_COUNT(Arena0Ground), Arena0Doors, ARENA_COUNT(Arena0Doors) },
     { 1, 432, 2782, 928, 259, -2048, 17408, 0,  // facing east, down the street
       Arena1Sectors, ARENA_COUNT(Arena1Sectors), Arena1Walls, ARENA_COUNT(Arena1Walls), Arena1Sprites, ARENA_COUNT(Arena1Sprites),
-      Arena1List, ARENA_COUNT(Arena1List), Arena1Ground, ARENA_COUNT(Arena1Ground) },
+      Arena1List, ARENA_COUNT(Arena1List), Arena1Ground, ARENA_COUNT(Arena1Ground), nullptr, 0 },
 };
 
-enum { ARENA_ALLOWED = 1, ARENA_GROUND = 2 };
+enum { ARENA_ALLOWED = 1, ARENA_GROUND = 2, ARENA_HOLD_OPEN = 4 };
 static uint8_t s_arenaMask[MAXSECTORS];
 static int32_t s_arenaActive;
+static int32_t s_arenaDoorsOpened;  // the AC_HOLD_OPEN doors were opened (first game tic)
 
-int32_t Arena_Active(void) { return s_arenaActive; }
+// The patch counts only in Duke Match and Survival: a campaign save loaded after an arena game, or
+// any level after those modes ended, never sees a stale arena (Arena_Reset clears it too).
+static int32_t Arena_On(void) { return s_arenaActive && (g_redSplitDukeMatchMode || g_survivalMode); }
+
+int32_t Arena_Active(void) { return Arena_On(); }
 
 int32_t Arena_SectorAllowed(int32_t const sectNum)
 {
-    if (!s_arenaActive)
+    if (!Arena_On())
         return 1;
     return (unsigned)sectNum < (unsigned)numsectors && (s_arenaMask[sectNum] & ARENA_ALLOWED);
 }
 
 int32_t Arena_GroundSpawn(int32_t const sectNum)
 {
-    if (!s_arenaActive)
+    if (!Arena_On())
         return 1;
     return (unsigned)sectNum < (unsigned)numsectors && (s_arenaMask[sectNum] & ARENA_GROUND);
 }
@@ -234,10 +304,11 @@ static int32_t Arena_BoardSprites(void)
 
 static int32_t Arena_ApplySprite(ArenaSprite const &e, int32_t const level)
 {
-    if (e.sprite < 0)  // a new player start or (AS_ITEM) pickup
+    if (e.sprite < 0)  // a new player start or (AS_ITEM, AS_ITEM_ALL) pickup
     {
         if ((unsigned)e.sect >= (unsigned)numsectors)
             return 0;
+        int32_t const item = e.op == AS_ITEM || e.op == AS_ITEM_ALL;
         int32_t const i = insertsprite(e.sect, 0);
         if (i < 0)
             return 0;
@@ -246,14 +317,14 @@ static int32_t Arena_ApplySprite(ArenaSprite const &e, int32_t const level)
         Bmemset(s, 0, sizeof(spritetype));
         s->sectnum = sect;
         s->statnum = stat;
-        s->picnum = e.op == AS_ITEM ? e.expectPic : APLAYER;
+        s->picnum = item ? e.expectPic : APLAYER;
         s->x = e.x;
         s->y = e.y;
         s->z = e.z;
         s->ang = e.ang;
-        s->lotag = e.op == AS_ITEM ? 0 : e.value;
+        s->lotag = item ? 0 : e.value;
         s->owner = -1;
-        s->xrepeat = s->yrepeat = e.op == AS_ITEM ? 32 : 42;
+        s->xrepeat = s->yrepeat = item ? 32 : 42;
         return 1;
     }
 
@@ -311,12 +382,225 @@ static int32_t Arena_ApplySprite(ArenaSprite const &e, int32_t const level)
     return 0;
 }
 
-void Arena_ApplyBoardPatch(void)
+// The N64 renderer draws a sector's floor and ceiling from its own triangles (rt_sector,
+// rt_sectvtx); the new door sector gets two of each, textured as a neighbour's: u and v follow
+// the neighbour's triangle nearest to the door, the winding matches it (back faces are culled).
+struct ArenaTri { rt_vertex_t const *v; int32_t sign; };
+
+static ArenaTri Arena_NearestTri(int32_t const sectNum, int32_t const ceiling, int32_t const cx, int32_t const cy)
+{
+    ArenaTri best = { nullptr, 0 };
+    rt_sectortype const &rs = rt_sector[sectNum];
+    int32_t const count = ceiling ? rs.ceilingvertexnum : rs.floorvertexnum;
+    int32_t const ptr = ceiling ? rs.ceilingvertexptr : rs.floorvertexptr;
+    int64_t bestDist = INT64_MAX;
+    for (int32_t t = 0; t < count; ++t)
+    {
+        rt_vertex_t const *const v = &rt_sectvtx[ptr + 3 * t];
+        int64_t const area = (int64_t)(v[1].x - v[0].x) * (v[2].y - v[0].y) - (int64_t)(v[1].y - v[0].y) * (v[2].x - v[0].x);
+        if (area == 0)
+            continue;
+        int64_t const dx = (v[0].x + v[1].x + v[2].x) / 3 - cx, dy = (v[0].y + v[1].y + v[2].y) / 3 - cy;
+        if (dx * dx + dy * dy < bestDist)
+        {
+            bestDist = dx * dx + dy * dy;
+            best.v = v;
+            best.sign = area > 0 ? 1 : -1;
+        }
+    }
+    return best;
+}
+
+// Two triangles over the quad q[0..3] (half-scale x, y), into out[6]. 0 if u or v do not fit.
+static int32_t Arena_QuadTris(ArenaTri const &ref, int32_t const (*q)[2], rt_vertex_t *out)
+{
+    rt_vertex_t const *const r = ref.v;
+    double const det = (double)(r[1].x - r[0].x) * (r[2].y - r[0].y) - (double)(r[1].y - r[0].y) * (r[2].x - r[0].x);
+    double const ua = ((r[1].u - r[0].u) * (double)(r[2].y - r[0].y) - (r[2].u - r[0].u) * (double)(r[1].y - r[0].y)) / det;
+    double const ub = ((r[2].u - r[0].u) * (double)(r[1].x - r[0].x) - (r[1].u - r[0].u) * (double)(r[2].x - r[0].x)) / det;
+    double const va = ((r[1].v - r[0].v) * (double)(r[2].y - r[0].y) - (r[2].v - r[0].v) * (double)(r[1].y - r[0].y)) / det;
+    double const vb = ((r[2].v - r[0].v) * (double)(r[1].x - r[0].x) - (r[1].v - r[0].v) * (double)(r[2].x - r[0].x)) / det;
+
+    double u[4], v[4], uMid = 0, vMid = 0;
+    for (int32_t k = 0; k < 4; ++k)
+    {
+        u[k] = r[0].u + ua * (q[k][0] - r[0].x) + ub * (q[k][1] - r[0].y);
+        v[k] = r[0].v + va * (q[k][0] - r[0].x) + vb * (q[k][1] - r[0].y);
+        uMid += u[k] * 0.25;
+        vMid += v[k] * 0.25;
+    }
+    // Whole texture repeats (4096, as RT_AdjustFloorPanning wraps) bring them near zero.
+    double const uShift = 4096.0 * floor(uMid / 4096.0 + 0.5), vShift = 4096.0 * floor(vMid / 4096.0 + 0.5);
+
+    int32_t const quadSign = ((int64_t)(q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (int64_t)(q[1][1] - q[0][1]) * (q[2][0] - q[0][0])) > 0 ? 1 : -1;
+    int32_t const order[2][6] = { { 0, 1, 2, 0, 2, 3 }, { 0, 2, 1, 0, 3, 2 } };
+    int32_t const *const o = order[quadSign != ref.sign];
+    for (int32_t k = 0; k < 6; ++k)
+    {
+        double const uu = u[o[k]] - uShift, vv = v[o[k]] - vShift;
+        if (uu < -32760.0 || uu > 32760.0 || vv < -32760.0 || vv > 32760.0)
+            return 0;
+        out[k].x = q[o[k]][0];
+        out[k].y = q[o[k]][1];
+        out[k].z = r[0].z;
+        out[k].u = (int16_t)Blrintf((float)uu);
+        out[k].v = (int16_t)Blrintf((float)vv);
+    }
+    return 1;
+}
+
+// A door sector in the gap between two solid walls that face each other: wallA (in sectA, from
+// (ax1,ay1) to (ax2,ay2)) and wallB (in sectB, the same length the other way). Its loop is
+// A2 -> A1 (onto sectA), A1 -> B2 (jamb), B2 -> B1 (onto sectB), B1 -> A2 (jamb).
+// DukeMatch: a ceiling door (lotag 20), closed, that closes again by itself (SE10) with a sound.
+// Survival: always open (lotag 0, the ceiling where the door would open to).
+static int32_t Arena_AddDoor(ArenaDoor const &d, int32_t const level)
+{
+    sectortype const &sa = sector[d.sectA], &sb = sector[d.sectB];
+    walltype *const wa = &wall[d.wallA], *const wb = &wall[d.wallB];
+    int32_t const bx1 = wb->x, by1 = wb->y, bx2 = wall[wb->point2].x, by2 = wall[wb->point2].y;
+    int32_t const ns = numsectors, nw = numwalls;
+
+    if (d.wallA < sa.wallptr || d.wallA >= sa.wallptr + sa.wallnum || d.wallB < sb.wallptr || d.wallB >= sb.wallptr + sb.wallnum
+        || wa->nextwall >= 0 || wb->nextwall >= 0 || wa->x != d.ax1 || wa->y != d.ay1 || wall[wa->point2].x != d.ax2
+        || wall[wa->point2].y != d.ay2 || bx2 - bx1 != d.ax1 - d.ax2 || by2 - by1 != d.ay1 - d.ay2 || sa.floorz != sb.floorz
+        || ((sa.floorstat | sb.floorstat) & 2) || ns + 1 > MAXSECTORS || nw + 4 > MAXWALLS || rt_vtxnum + 12 > INT16_MAX)
+    {
+        OSD_Printf("arena patch: level %d door between walls %d and %d does not fit\n", level, d.wallA, d.wallB);
+        return 0;
+    }
+
+    // Floor as sectA's (the street), ceiling as sectB's (the lobby), unless that is sky.
+    int32_t const q[4][2] = { { d.ax2 >> 1, d.ay2 >> 1 }, { d.ax1 >> 1, d.ay1 >> 1 }, { bx2 >> 1, by2 >> 1 }, { bx1 >> 1, by1 >> 1 } };
+    int32_t const cx = (q[0][0] + q[2][0]) / 2, cy = (q[0][1] + q[2][1]) / 2;
+    int32_t const ceilSect = (sb.ceilingstat & 1) ? d.sectA : d.sectB;
+    ArenaTri const floorRef = Arena_NearestTri(d.sectA, 0, cx, cy);
+    ArenaTri const ceilRef = Arena_NearestTri(ceilSect, 1, cx, cy);
+    rt_vertex_t tris[12];
+    if (floorRef.v == nullptr || ceilRef.v == nullptr || (sector[ceilSect].ceilingstat & 1) || !Arena_QuadTris(floorRef, q, tris)
+        || !Arena_QuadTris(ceilRef, q, tris + 6))
+    {
+        OSD_Printf("arena patch: level %d door between walls %d and %d: no floor or ceiling to copy\n", level, d.wallA, d.wallB);
+        return 0;
+    }
+
+    rt_sector = (rt_sectortype *)Xrealloc(rt_sector, sizeof(rt_sectortype) * (ns + 1));
+    rt_wall = (rt_walltype *)Xrealloc(rt_wall, sizeof(rt_walltype) * (nw + 4));
+    rt_sectvtx = (rt_vertex_t *)Xrealloc(rt_sectvtx, sizeof(rt_vertex_t) * (rt_vtxnum + 12));
+
+    rt_sectortype &rs = rt_sector[ns];
+    Bmemset(&rs, 0, sizeof(rs));
+    rs.floorvertexptr = rt_vtxnum;
+    rs.floorvertexnum = 2;
+    rs.ceilingvertexptr = rt_vtxnum + 6;
+    rs.ceilingvertexnum = 2;
+    Bmemcpy(&rt_sectvtx[rt_vtxnum], tris, sizeof(tris));
+    rt_vtxnum += 12;
+
+    sectortype &s = sector[ns];
+    Bmemset(&s, 0, sizeof(s));
+    s.wallptr = nw;
+    s.wallnum = 4;
+    s.floorz = sa.floorz;
+    s.floorstat = sa.floorstat;
+    s.floorpicnum = sa.floorpicnum;
+    s.floorshade = sa.floorshade;
+    s.floorpal = sa.floorpal;
+    s.floorxpanning = sa.floorxpanning;
+    s.floorypanning = sa.floorypanning;
+    s.ceilingpicnum = sector[ceilSect].ceilingpicnum;
+    s.ceilingshade = sector[ceilSect].ceilingshade;
+    s.ceilingpal = sector[ceilSect].ceilingpal;
+    s.visibility = sb.visibility;
+
+    // Walls: the two door faces copy the painted door, the jambs are a thin door track.
+    int32_t const corner[4][2] = { { d.ax2, d.ay2 }, { d.ax1, d.ay1 }, { bx2, by2 }, { bx1, by1 } };
+    int16_t const face[4] = { d.wallA, -1, d.wallB, -1 };
+    for (int32_t k = 0; k < 4; ++k)
+    {
+        walltype &w = wall[nw + k];
+        Bmemset(&w, 0, sizeof(w));
+        Bmemset(&rt_wall[nw + k], 0, sizeof(rt_walltype));
+        rt_wall[nw + k].sectnum = ns;
+        w.x = corner[k][0];
+        w.y = corner[k][1];
+        w.point2 = nw + ((k + 1) & 3);
+        w.nextwall = w.nextsector = -1;
+        if (face[k] >= 0)
+        {
+            walltype &f = wall[face[k]];
+            f.cstat &= ~(1 | 4 | 16 | 32 | 64);  // passable; the door's texture rides on its ceiling
+            f.nextwall = nw + k;
+            f.nextsector = ns;
+            w.nextwall = face[k];
+            w.nextsector = face[k] == d.wallA ? d.sectA : d.sectB;
+            w.picnum = f.picnum;
+            w.shade = f.shade;
+            w.pal = f.pal;
+            w.cstat = f.cstat & (8 | 256);
+            w.xrepeat = f.xrepeat;
+            w.yrepeat = f.yrepeat;
+            w.xpanning = f.xpanning;
+            w.ypanning = f.ypanning;
+        }
+        else
+        {
+            w.picnum = d.jambPic;
+            w.shade = wa->shade;
+            w.xrepeat = 1;
+            w.yrepeat = 8;
+        }
+    }
+    numsectors = ns + 1;
+    numwalls = nw + 4;
+
+    if (g_survivalMode)
+    {
+        int32_t const up = nextsectorneighborz(ns, s.floorz, -1, -1);
+        s.ceilingz = up >= 0 ? sector[up].ceilingz : sa.ceilingz;
+    }
+    else
+    {
+        s.ceilingz = s.floorz;
+        s.lotag = ST_20_CEILING_DOOR;
+        int32_t const tags[2][2] = { { SECTOREFFECTOR, SE_10_DOOR_AUTO_CLOSE }, { MUSICANDSFX, d.sound } };
+        for (auto const &t : tags)
+        {
+            int32_t const i = insertsprite(ns, 0);
+            if (i < 0)
+                continue;
+            spritetype *const sp = &sprite[i];
+            int16_t const sect = sp->sectnum, stat = sp->statnum;
+            Bmemset(sp, 0, sizeof(spritetype));
+            sp->sectnum = sect;
+            sp->statnum = stat;
+            sp->picnum = t[0];
+            sp->lotag = t[1];
+            sp->hitag = t[0] == SECTOREFFECTOR ? d.closeTics : 0;
+            sp->x = (d.ax1 + bx1) / 2;
+            sp->y = (d.ay1 + by1) / 2;
+            sp->z = s.floorz;
+            sp->owner = -1;
+            sp->xrepeat = sp->yrepeat = 64;
+        }
+    }
+    s_arenaMask[ns] |= ARENA_ALLOWED;
+    OSD_Printf("arena patch: level %d door sector %d between sectors %d and %d (%d floor vertices)\n", level, ns, d.sectA, d.sectB, rt_vtxnum);
+    return 1;
+}
+
+void Arena_Reset(void)
 {
     s_arenaActive = 0;
+    s_arenaDoorsOpened = 0;
     Bmemset(s_arenaMask, 0, sizeof(s_arenaMask));
     s_leakCount = 0;
     Bmemset(s_testInputCount, 0, sizeof(s_testInputCount));
+}
+
+void Arena_ApplyBoardPatch(void)
+{
+    Arena_Reset();
 
     if (!REALITY || !(g_redSplitDukeMatchMode || g_survivalMode))
         return;
@@ -349,7 +633,9 @@ void Arena_ApplyBoardPatch(void)
             continue;
         }
         sec->lotag = e.lotag;
-        if (e.close)
+        if (e.close == AC_HOLD_OPEN)
+            s_arenaMask[e.sect] |= ARENA_HOLD_OPEN;
+        else if (e.close == AC_CLOSE)
         {
             sec->ceilingz = sec->floorz;
             sec->ceilingstat &= ~2;  // flat, so it meets the (flat) floor everywhere
@@ -382,6 +668,17 @@ void Arena_ApplyBoardPatch(void)
         ++done;
     }
 
+    // New sectors last among the board edits: the edits above use the ROM's numbering.
+    for (int32_t k = 0; k < p->doorCount; ++k)
+    {
+        if (Arena_AddDoor(p->doors[k], p->level))
+            ++done;
+        else
+            ++skipped;
+    }
+    if (p->doorCount)
+        calc_sector_reachability();
+
     // Tags, palettes, moves and starts first, deletions last.
     for (int32_t pass = 0; pass < 2; ++pass)
         for (int32_t k = 0; k < p->spriteCount; ++k)
@@ -410,6 +707,7 @@ void Arena_ApplyBoardPatch(void)
         s_arenaMask[p->ground[k]] |= ARENA_GROUND;
 
     s_arenaActive = 1;
+    s_arenaDoorsOpened = 0;
     s_arenaTic = 0;
     OSD_Printf("arena patch: level %d, %d edits, %d skipped\n", p->level, done, skipped);
 }
@@ -430,9 +728,30 @@ static void Arena_ReportLeak(int32_t const spriteNum, int32_t const sectNum)
                (int32_t)s->y, (int32_t)s->z);
 }
 
+// G_OperateSectors: a door the patch holds open stays open (once it has been opened).
+int32_t Arena_KeepDoorOpen(int32_t const sectNum)
+{
+    return Arena_On() && s_arenaDoorsOpened && (unsigned)sectNum < (unsigned)numsectors && (s_arenaMask[sectNum] & ARENA_HOLD_OPEN)
+           && (sector[sectNum].lotag & 0x8000);
+}
+
+// First game tic: the doors held open are opened (operating one leaf turns its whole door).
+static void Arena_OpenHeldDoors(void)
+{
+    int32_t const spriteNum = g_player[0].ps ? g_player[0].ps->i : -1;
+    for (int32_t i = 0; i < numsectors; ++i)
+        if ((s_arenaMask[i] & ARENA_HOLD_OPEN) && sector[i].lotag == ST_23_SWINGING_DOOR)
+            G_OperateSectors(i, spriteNum);
+    s_arenaDoorsOpened = 1;
+}
+
 void Arena_Tick(void)
 {
-    if (!s_arenaActive || !(g_dukeMatchLog || g_survivalLog))
+    if (!Arena_On())
+        return;
+    if (!s_arenaDoorsOpened)
+        Arena_OpenHeldDoors();
+    if (!(g_dukeMatchLog || g_survivalLog))
         return;
     if (++s_arenaTic % GAMETICSPERSEC)
         return;

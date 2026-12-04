@@ -422,6 +422,7 @@ int32_t G_LoadPlayer(savebrief_t & sv)
     // some setup first
     DukeMatch_EndForLoad();
     Survival_EndForLoad();
+    Arena_Reset();
     G_ApplyLocalSavePlayerCount(h.numplayers);
     RedSplit_AssignInputsForPlayerCount(h.numplayers);
 
