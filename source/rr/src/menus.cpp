@@ -706,14 +706,26 @@ static MenuFont_t MF_LoadSavefont =   { { 5<<16, 7<<16 },   { 0, 0 },           
                                         0,                  0,                  16 };
 static MenuFont_t MF_ReplayRedfont;
 static MenuFont_t MF_ReplayBluefont;
-// The option rows of DukeMatch and Survival Options: the Levels screen's text, a little smaller so
-// that "Friendly Fire Off" fits beside the map's picture, with a cursor that shows on its left.
+// The option rows of DukeMatch and Survival Options, with a cursor that shows on their left. On DN64
+// they use the white menu font (the small font's letters are blue there), small enough that
+// "Friendly Fire Off" fits beside the map's picture; elsewhere the Levels screen's text, a little
+// smaller.
 static MenuFont_t MF_LevelSetupRow;
 
 static void Menu_UpdateReplayLevelFonts(void)
 {
-    MF_LevelSetupRow = MF_Bluefont;
-    MF_LevelSetupRow.zoom = 58982;
+    if (REALITY)
+    {
+        MF_LevelSetupRow = MF_Redfont;
+        MF_LevelSetupRow.zoom = 32768;
+        MF_LevelSetupRow.pal = MF_LevelSetupRow.pal_selected = MF_LevelSetupRow.pal_deselected = 0;
+        MF_LevelSetupRow.pal_selected_right = MF_LevelSetupRow.pal_deselected_right = 0;
+    }
+    else
+    {
+        MF_LevelSetupRow = MF_Bluefont;
+        MF_LevelSetupRow.zoom = 58982;
+    }
     MF_LevelSetupRow.cursorLeftPosition = 10<<16;
     MF_LevelSetupRow.cursorScale2 = 49152;
 
@@ -3683,6 +3695,57 @@ static void Menu_DrawVerifyPrompt(int32_t x, int32_t y, const char * text, int n
 #endif
 }
 
+void RedSplit_GetPauseModeLabel(char *const line1, char *const line2, int32_t const size)
+{
+    line1[0] = line2[0] = '\0';
+
+    // The names the New Game, DukeMatch Options and Survival Options menus use.
+    if (Survival_Active())
+        Bsnprintf(line1, size, "Survival - %s", Survival_ResultDifficulty());
+    else if (g_redSplitDukeMatchMode)
+    {
+        int32_t const type = clamp<int32_t>(g_redSplitDukeMatchType, 0, ARRAY_SIZE(MEOSN_DUKEMATCH_TYPE) - 1);
+        Bsnprintf(line1, size, "Duke Match - %s", MEOSN_DUKEMATCH_TYPE[type]);
+
+        if (DukeMatch_BotsActive())
+        {
+            int32_t const skill = clamp<int32_t>(g_redSplitDukeMatchBotSkill, 0, ARRAY_SIZE(MEOSN_DUKEMATCH_BOTSKILL) - 1);
+            Bsnprintf(line2, size, "Bot Skill - %s", MEOSN_DUKEMATCH_BOTSKILL[skill]);
+        }
+    }
+    else if (ud.multimode > 1 && ud.coop != 1)
+    {
+        // Several players, not co-op: a Duke Match without the match's own rules (-q#, or a save
+        // with no .progress file to say it was a match), so no match type.
+        Bsnprintf(line1, size, "Duke Match");
+    }
+    else
+    {
+        char const * const mode = (ud.coop == 1 && ud.multimode > 1) ? "Cooperative" : "Single Player";
+        int32_t const skill = ud.player_skill - 1;
+
+        if ((unsigned)skill < MAXSKILLS && g_skillNames[skill][0])
+            Bsnprintf(line1, size, "%s - %s", mode, g_skillNames[skill]);
+        else
+            Bsnprintf(line1, size, "%s", mode);
+    }
+
+    line1[size - 1] = line2[size - 1] = '\0';
+}
+
+// The general pause menu's label: the menu font, small, at the screen's top left.
+static void Menu_DrawPauseModeLabel(void)
+{
+    char lines[2][64];
+    RedSplit_GetPauseModeLabel(lines[0], lines[1], sizeof(lines[0]));
+
+    for (int32_t i = 0; i < 2 && lines[i][0]; ++i)
+        G_ScreenText(MF_Redfont.tilenum, REDSPLIT_PAUSE_LABEL_X, REDSPLIT_PAUSE_LABEL_Y + i * REDSPLIT_PAUSE_LABEL_STEP,
+                     REDSPLIT_PAUSE_LABEL_ZOOM, 0, 0, lines[i], 0, 0, 2|8|16|256|ROTATESPRITE_FULL16, 0,
+                     MF_Redfont.emptychar.x, MF_Redfont.emptychar.y, MF_Redfont.between.x, MF_Redfont.between.y,
+                     MF_Redfont.textflags | TEXT_RRMENUTEXTHACK, 0, 0, xdim-1, ydim-1);
+}
+
 static void Menu_PreDraw(MenuID_t cm, MenuEntry_t *entry, const vec2_t origin)
 {
     int32_t i, l = 0;
@@ -3713,7 +3776,10 @@ static void Menu_PreDraw(MenuID_t cm, MenuEntry_t *entry, const vec2_t origin)
         else if (REALITY)
         {
             if (cm != MENU_MAIN)
+            {
+                Menu_DrawPauseModeLabel();
                 break;
+            }
             int logotics = (int)(totalclock - m_menustarttics);
             int logozoom1, logozoom2;
             logozoom2 = 0;
@@ -8298,6 +8364,16 @@ static int32_t Menu_GetRealityLevelThumbnailTile(int32_t const levelIndex)
     return -1;
 }
 
+// A map's own in-game DN64 picture (splitscreen_levelthumbs.def: tile 20300 + its level number), or
+// -1 if that map has none.
+static int32_t Menu_GetDN64LevelThumbnailTile(int32_t const levelIndex)
+{
+    int32_t const tile = 20300 + levelIndex;
+    if ((unsigned)levelIndex >= MAXLEVELS || (unsigned)tile >= MAXTILES || tilesiz[tile].x <= 0 || tilesiz[tile].y <= 0)
+        return -1;
+    return tile;
+}
+
 static int32_t Menu_GetReplayLevelThumbnailTile(int32_t const entryIndex)
 {
     if ((unsigned)entryIndex >= (unsigned)g_replayLevelCount)
@@ -8306,7 +8382,11 @@ static int32_t Menu_GetReplayLevelThumbnailTile(int32_t const entryIndex)
     int32_t const levelIndex = g_replayLevelIndices[entryIndex];
 
     if (REALITY)
-        return Menu_GetRealityLevelThumbnailTile(levelIndex);
+    {
+        // The map's own DN64 picture, where it has one, shows it better than the older one.
+        int32_t const dn64Tile = Menu_GetDN64LevelThumbnailTile(levelIndex);
+        return dn64Tile >= 0 ? dn64Tile : Menu_GetRealityLevelThumbnailTile(levelIndex);
+    }
 
     return 20000 + (g_replayLevelVolumes[entryIndex] * 16) + levelIndex;
 }
@@ -8485,8 +8565,6 @@ enum
     LEVELSETUP_ROWS_X = 192,    // left edge of the other rows, the value only
     LEVELSETUP_ROW_STEP = 14,   // from one option row to the next; the rows are centred in the band
     LEVELSETUP_START_Y = 176,   // centre of Start
-    // A map's own DN64 picture (splitscreen_levelthumbs.def): this tile + its level number.
-    LEVELSETUP_DN64_THUMB_TILE = 20300,
 };
 
 // Puts the rows where the layout above wants them. The rows beside the picture change with the
@@ -8546,8 +8624,9 @@ static int32_t Menu_GetLevelSetupThumbnailTile(int32_t const levelNum)
     if ((unsigned)levelNum >= MAXLEVELS)
         return -1;
 
-    if (Menu_LevelSetupTileExists(LEVELSETUP_DN64_THUMB_TILE + levelNum))
-        return LEVELSETUP_DN64_THUMB_TILE + levelNum;
+    int32_t const dn64Tile = Menu_GetDN64LevelThumbnailTile(levelNum);
+    if (dn64Tile >= 0)
+        return dn64Tile;
 
     // The Levels tiles for 30-33 (DukeMatch maps, not in the campaign) show other maps.
     int32_t const tile = levelNum < 30 ? Menu_GetRealityLevelThumbnailTile(levelNum) : -1;

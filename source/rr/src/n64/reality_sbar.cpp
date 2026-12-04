@@ -135,6 +135,24 @@ static int RT_NormalizeWeaponWheelWeapon(int weaponNum)
     return weaponNum;
 }
 
+// The other ammo types (Dum Dums, explosive shells, heat-seeking missiles, the expander's crystals)
+// belong to a weapon with a standard ammo: their icon is drawn at that standard icon's size.
+int RT_StandardAmmoWeapon(int weaponNum)
+{
+    if (weaponNum == BOWLINGBALL_WEAPON)
+        return PISTOL_WEAPON;
+    if (weaponNum == MOTORCYCLE_WEAPON)
+        return SHOTGUN_WEAPON;
+    if (weaponNum == BOAT_WEAPON)
+        return RPG_WEAPON;
+    if (weaponNum == GROW_WEAPON)
+        return SHRINKER_WEAPON;
+    if (weaponNum == HANDREMOTE_WEAPON)
+        return HANDBOMB_WEAPON;
+
+    return weaponNum;
+}
+
 // The wheel shows each weapon's pickup sprite (the other ammo types show their weapon's).
 static int RT_WeaponWheelIconTile(int weaponNum)
 {
@@ -190,7 +208,11 @@ void RT_DrawBar(DukePlayer_t *const pPlayer, bool drawhud)
         if (numplayers < 3)
         {
             int tile = ammo_icon[pPlayer->dn64_372];
-            int s = RT_InvTileScale(16, tile);
+            int const standardTile = ammo_icon[RT_StandardAmmoWeapon(pPlayer->dn64_372)];
+            int s = RT_InvTileScale(16, standardTile);
+            // (Scaled by the two pictures' heights, so they match even if their sizes differ.)
+            if (tile != standardTile && tilesiz[tile].y > 0)
+                s = s * tilesiz[standardTile].y / tilesiz[tile].y;
             float x;
             if (numplayers < 3)
                 x = 54.f;
@@ -343,16 +365,34 @@ void RT_DrawBar(DukePlayer_t *const pPlayer, bool drawhud)
     }
 }
 
+// The wheel turns like the N64's (offset: the icon's place on it, 60 = one weapon, 6 units = 1/2048
+// of a turn), but shows only its front half: the current weapon and the ones before and after it.
+// The N64 also drew the two behind those, dark and faint at +-48 N64 units from the middle, almost
+// under the side icons at +-54: with the weapons' pictures they read as extra, overlapping icons.
+// An icon fades out as it turns from the side place (60) to the side of the wheel (a quarter turn).
+static float RT_WeaponWheelFrontFade(int const offset)
+{
+    float const quarterTurn = 2048.f / 4.f / 6.f;
+    float const side = 60.f;
+    float const fromFront = fabsf((float)offset);
+
+    return clamp((quarterTurn - fromFront) / (quarterTurn - side), 0.f, 1.f);
+}
+
 void RT_DisplayWeaponIcon(float x, float y, int offset, int tile)
 {
     int const iconScale = RT_InvTileScale(16, tile);
     if (iconScale <= 0)
         return;
 
+    float const fade = RT_WeaponWheelFrontFade(offset);
+    if (fade <= 0.f)
+        return;
+
     int ox = sintable[(offset * 6) & 2047];
     float oy = sintable[(offset * 6 + 512) & 2047] / 65536.f + 0.75f;
     int shade = (int)((oy * 5.f - 4.f) * 255.f);
-    int alpha = (int)((oy * 2.f - 1.f) * 256.f);
+    int alpha = (int)((oy * 2.f - 1.f) * 256.f * fade);
     float const drawX = RT_SBarScale(x + (float)((ox * 60) >> 14) - (borderx1+borderx2)/2.f)+(borderx1+borderx2)/2.f;
     float const drawY = RT_SBarScale(y - bordery2) + bordery2;
 
@@ -392,8 +432,11 @@ void RT_DisplayWeaponIcon(float x, float y, int offset, int tile)
         if (alpha < 220)
             orientation |= 1;
 
+        // (Build's translucency has two levels; the fade to the back of the wheel goes on top.)
+        uint8_t const fadeAlpha = (uint8_t)clamp((int)((1.f - fade) * 255.f), 0, 255);
+
         rotatesprite_(virtualX, virtualY, zoom, 0, tile, buildShade, 0, orientation,
-                      0, 0, g_redSplitHudX1, g_redSplitHudY1, g_redSplitHudX2, g_redSplitHudY2);
+                      fadeAlpha, 0, g_redSplitHudX1, g_redSplitHudY1, g_redSplitHudX2, g_redSplitHudY2);
         return;
     }
 

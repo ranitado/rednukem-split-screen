@@ -198,6 +198,12 @@ tilefromtexture 20106 {
 tilefromtexture 20200 {
     file "levelthumbs/level_arrow.png"
 }
+tilefromtexture 20301 {
+    file "levelthumbs/levelthumb_dn64_l01.png"
+}
+tilefromtexture 20327 {
+    file "levelthumbs/levelthumb_dn64_l27.png"
+}
 tilefromtexture 20330 {
     file "levelthumbs/levelthumb_dn64_l30.png"
 }

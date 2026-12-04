@@ -910,7 +910,7 @@ GAMEEXEC_STATIC void VM_Move(void)
 
     if (vm.pSprite->xvel || vm.pSprite->zvel)
     {
-        int spriteXvel = vm.pSprite->xvel;
+        int spriteXvel = g_survivalMode ? Survival_EnemySpeed(vm.spriteNum, vm.pSprite->xvel) : vm.pSprite->xvel;
         int angDiff    = vm.pSprite->ang;
 
         if (badguyp && (vm.pSprite->picnum != ROTATEGUN || RR))
@@ -1069,7 +1069,8 @@ GAMEEXEC_STATIC void VM_Move(void)
         }
 
         vec3_t const vect
-        = { (spriteXvel * (sintable[(angDiff + 512) & 2047])) >> 14, (spriteXvel * (sintable[angDiff & 2047])) >> 14, vm.pSprite->zvel };
+        = { (spriteXvel * (sintable[(angDiff + 512) & 2047])) >> 14, (spriteXvel * (sintable[angDiff & 2047])) >> 14,
+            g_survivalMode ? Survival_EnemyFlySpeed(vm.spriteNum, vm.pSprite->zvel) : vm.pSprite->zvel };
 
         vm.pActor->movflag = A_MoveSprite(vm.spriteNum, &vect, CLIPMASK0);
         if (DEER && vm.pSprite->picnum != DOGRUN)

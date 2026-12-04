@@ -847,8 +847,13 @@ void G_DrawStatusBar(int32_t snum)
 
                 if (ammo_sprites[p->curr_weapon] >= 0)
                 {
-                    i = (tilesiz[ammo_sprites[p->curr_weapon]].y >= 50) ? 16384 : 32768;
-                    rotatesprite_althudr(57, hudoffset-15, sbarsc(i), 0, ammo_sprites[p->curr_weapon], 0, 0, 10+512);
+                    // DN64: the other ammo types are drawn at their weapon's standard icon's size.
+                    int32_t const ammoTile = ammo_sprites[p->curr_weapon];
+                    int32_t const standardTile = REALITY ? ammo_sprites[RT_StandardAmmoWeapon(p->curr_weapon)] : ammoTile;
+                    i = (tilesiz[standardTile].y >= 50) ? 16384 : 32768;
+                    if (standardTile != ammoTile && tilesiz[ammoTile].y > 0)
+                        i = scale(i, tilesiz[standardTile].y, tilesiz[ammoTile].y);
+                    rotatesprite_althudr(57, hudoffset-15, sbarsc(i), 0, ammoTile, 0, 0, 10+512);
                 }
 
                 if (p->curr_weapon== HANDREMOTE_WEAPON) i = HANDBOMB_WEAPON;

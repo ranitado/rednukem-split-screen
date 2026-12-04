@@ -1,4 +1,4 @@
-Duke Nukem 64 Split-Screen v0.10 for Xbox Series X|S
+Duke Nukem 64 Split-Screen v0.12 for Xbox Series X|S
 ====================================================
 
 A homebrew app for Xbox consoles in Developer Mode (not the Microsoft Store).
@@ -7,7 +7,7 @@ WHAT YOU NEED
 -------------
 - An Xbox Series X|S in Developer Mode, and a PC on the same network.
   (Tested on Xbox Series S. Series X and Xbox One have not been tested.)
-- The .msix and .appx files in this ZIP: rednukem-split-screen-v0.10.msix and
+- The .msix and .appx files in this ZIP: rednukem-split-screen-v0.12.msix and
   Microsoft.VCLibs.x64.14.00.appx.
 - Your own Duke Nukem 64 ROM (the Nintendo 64 cartridge):
     Region:  USA or Europe. The French version is not supported.
@@ -24,7 +24,7 @@ INSTALL
    https://192.168.1.20:11443
 2. On the PC, open that address in a browser. At the certificate warning choose
    Advanced > Continue (the console uses its own certificate).
-3. In "My games & apps" choose Add. Pick rednukem-split-screen-v0.10.msix and
+3. In "My games & apps" choose Add. Pick rednukem-split-screen-v0.12.msix and
    choose Next. Pick Microsoft.VCLibs.x64.14.00.appx and choose Start. Wait until
    it finishes.
 4. On the Xbox, in Dev Home, highlight "Duke Nukem 64 Split-Screen", press the
