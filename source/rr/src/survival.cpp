@@ -186,25 +186,43 @@ struct SvWaveEntry_t
 struct SvWaveDef_t
 {
     char const   *name;
-    SvWaveEntry_t entries[5];
+    SvWaveEntry_t entries[7];
     uint8_t       extraLife;  // an extra life shows up on the map during the rest after this wave
 };
 
-// Base counts (before the player count factor, see Sv_CountPercent) on "Let's Rock". Wave 6 is
-// the breather: fewer and weaker enemies than wave 5, all rushing in at once.
+// Base counts (before the difficulty and player count factors, see Sv_CountPercent). The waves
+// grow step by step: wave 5 brings the first boss, wave 6 is the rest (about as many enemies as
+// wave 5 but no boss, a little easier), and waves 7 to 10 go past wave 5. Pig Cops and Enforcers
+// carry most waves from wave 4 on; each wave keeps its own kind of enemy at its heart.
 static SvWaveDef_t const s_waves[SURVIVAL_WAVES] = {
     { "RECON SQUAD",   { { SVK_TROOPER, 10 } }, 0 },
     { "PIG PATROL",    { { SVK_PIGCOP, 7 }, { SVK_TROOPER, 6 } }, 0 },
-    { "AIR RAID",      { { SVK_OCTABRAIN, 5 }, { SVK_DRONE, 5 }, { SVK_TROOPER, 4 } }, 1 },
-    { "LIZARD PACK",   { { SVK_ENFORCER, 8 }, { SVK_CAPTAIN, 4 } }, 0 },
-    { "HEAVY METAL",   { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 3 }, { SVK_TROOPER, 5 } }, 0 },
-    { "SWARM",         { { SVK_TROOPER, 8 }, { SVK_CAPTAIN, 2 }, { SVK_DRONE, 2 } }, 1 },
-    { "COMMAND POST",  { { SVK_COMMANDER, 3 }, { SVK_OCTABRAIN, 4 }, { SVK_ENFORCER, 6 } }, 0 },
-    { "PROTECTORS",    { { SVK_PROTECTOR, 5 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 4 } }, 0 },
-    { "OVERLORD",      { { SVK_OVERLORD, 1 }, { SVK_COMMANDER, 2 }, { SVK_TROOPER, 10 } }, 1 },
-    { "FINAL ASSAULT", { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_PIGCOP, 6 }, { SVK_ENFORCER, 6 }, { SVK_TROOPER, 4 } }, 0 },
+    { "AIR RAID",      { { SVK_OCTABRAIN, 5 }, { SVK_DRONE, 5 }, { SVK_TROOPER, 6 } }, 1 },
+    { "LIZARD PACK",   { { SVK_ENFORCER, 11 }, { SVK_CAPTAIN, 4 }, { SVK_PIGCOP, 3 } }, 0 },
+    { "HEAVY METAL",   { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 4 }, { SVK_TROOPER, 7 } }, 0 },
+    { "SWARM",         { { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 6 }, { SVK_CAPTAIN, 3 }, { SVK_TROOPER, 3 }, { SVK_DRONE, 2 } }, 1 },
+    { "COMMAND POST",  { { SVK_COMMANDER, 3 }, { SVK_OCTABRAIN, 5 }, { SVK_ENFORCER, 7 }, { SVK_PIGCOP, 4 }, { SVK_TROOPER, 3 } }, 0 },
+    { "PROTECTORS",    { { SVK_PROTECTOR, 6 }, { SVK_PIGCOP, 9 }, { SVK_ENFORCER, 5 }, { SVK_CAPTAIN, 2 }, { SVK_TROOPER, 3 } }, 0 },
+    { "OVERLORD",      { { SVK_OVERLORD, 1 }, { SVK_COMMANDER, 3 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 5 }, { SVK_TROOPER, 10 } }, 1 },
+    { "FINAL ASSAULT", { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 8 }, { SVK_TROOPER, 6 }, { SVK_CAPTAIN, 3 }, { SVK_OCTABRAIN, 2 } }, 0 },
 };
-#define SV_BREATHER_WAVE 6
+
+// Damn I'm Good: the big aliens come from earlier waves, one at a time (bosses: not multiplied by
+// the player count). "replaces": that wave's own boss comes as this one (HEAVY METAL's Mini
+// Battlelord full size).
+struct SvHardBoss_t
+{
+    uint8_t wave;
+    uint8_t kind;
+    uint8_t replaces;  // SVK_COUNT: none, it comes as well
+};
+
+static SvHardBoss_t const s_hardBosses[] = {
+    { 4, SVK_MINILORD, SVK_COUNT },
+    { 5, SVK_BATTLELORD, SVK_MINILORD },
+    { 7, SVK_MINIOVERLORD, SVK_COUNT },
+    { 9, SVK_BATTLELORD, SVK_COUNT },
+};
 
 // Each map adds a few enemies that suit it (base counts, scaled like the waves').
 struct SvMapExtra_t
@@ -233,11 +251,15 @@ static SvMapExtra_t const s_mapExtras[] = {
     { 33, 10, SVK_DRONE, 3 },       // Noctis Labyrinthus: drones over the canyons
 };
 
-// Difficulty 0..3 (the game's four skills).
-static int32_t const s_countPercent[4]  = { 70, 100, 130, 170 };
-static int32_t const s_healthPercent[4] = { 70, 100, 120, 145 };
-static int32_t const s_damagePercent[4] = { 25, 45, 65, 90 };
-static int32_t const s_aimPercent[4]    = { 200, 150, 115, 100 };  // enemy bullet spread: wider is easier
+// Difficulty 0..3 (the game's four skills), in even steps: each one about 2 to 3 times the one
+// before in enemies x health x damage x hits (Piece Of Cake to Let's Rock 3.1, to Come Get Some
+// 2.6, to Damn I'm Good 1.8 and its early bosses). Come Get Some is what Damn I'm Good was up to
+// 0.12.0.13; Damn I'm Good brings a third more enemies, a little tougher and hitting harder, and
+// the big aliens from wave 4 (s_hardBosses).
+static int32_t const s_countPercent[4]  = { 90, 125, 170, 230 };
+static int32_t const s_healthPercent[4] = { 90, 115, 145, 160 };
+static int32_t const s_damagePercent[4] = { 45, 65, 90, 110 };
+static int32_t const s_aimPercent[4]    = { 150, 115, 100, 100 };  // enemy bullet spread: wider is easier
 static char const   *s_difficultyNames[4] = { "Piece Of Cake", "Let's Rock", "Come Get Some", "Damn I'm Good" };
 static char const   *s_difficultyHud[4] = { "PIECE OF CAKE", "LET'S ROCK", "COME GET SOME", "DAMN I'M GOOD" };
 
@@ -245,6 +267,10 @@ static char const   *s_difficultyHud[4] = { "PIECE OF CAKE", "LET'S ROCK", "COME
 // enemies than a plain "one per player" scale (and take a little less damage, see
 // s_smallTeamDamage); three or four players get fewer each but tougher ones (see Sv_StartWave).
 static int32_t const s_playersCountPercent[SV_MAX_HUMANS] = { 140, 210, 230, 250 };
+#define SV_WAVE_CAP_34 120  // three or four players: at most this many ordinary enemies, the rest as health
+
+// Long waves: the items picked up come back during a wave too (as when it ends), every this many kills.
+#define SV_SUPPLY_KILLS 40
 static int32_t const s_smallTeamDamage = 80;  // percent of the difficulty's damage for 1-2 players
 
 // Sounds (DN64 sound numbers).
@@ -320,6 +346,7 @@ static int32_t s_allDownTic;       // when the last player standing went down (0
 static int32_t s_lastKillTic;
 static int32_t s_lastSeenTic;      // the last tic a player had an enemy in view
 static int32_t s_waveHealthBonus;  // percent: 3-4 players get fewer, tougher enemies in big waves
+static int32_t s_supplyKills;      // s_kills when the items last came back (SV_SUPPLY_KILLS)
 static int32_t s_recycled;         // enemies taken off the map and sent back this wave (hopelessly stuck)
 static int32_t s_spawnFailures;    // spawns the engine refused this wave (out of sprites)
 static int32_t s_reserveNotBefore; // reinforcements wait after a refused spawn
@@ -6878,20 +6905,40 @@ static void Sv_UpdateEnemies(void)
 // Waves
 //////////////////////////////////////////////////////////////////////////////
 
-static void Sv_FreezeItemRespawns(int32_t const release)
+static int32_t Sv_FreezeItemRespawns(int32_t const release)
 {
     // Picked up items wait (hidden, move 910) until their count reaches 768 (25.6 s); during a
     // wave the count is held back, and when the wave ends all of them come back at once.
+    // (Returns how many it brings back.)
+    int32_t released = 0;
     for (int32_t i = headspritestat[STAT_ACTOR]; i >= 0; i = nextspritestat[i])
     {
         actor_t *const a = &actor[i];
         if ((sprite[i].cstat & 32768) == 0 || AC_MOVE_ID(a->t_data) != 910 || A_CheckEnemySprite(&sprite[i]))
             continue;
         if (release)
+        {
+            released += AC_COUNT(a->t_data) < 768;
             AC_COUNT(a->t_data) = max<int32_t>(AC_COUNT(a->t_data), 768);
+        }
         else if (AC_COUNT(a->t_data) > 640)
             AC_COUNT(a->t_data) = 640;
     }
+    return released;
+}
+
+// SV_SUPPLY_KILLS: in a long wave the picked up items come back every that many kills. Released
+// here, after this tic's hold (Sv_FreezeItemRespawns), they show up as the items move this tic.
+static void Sv_UpdateSupply(void)
+{
+    if (s_kills - s_supplyKills < SV_SUPPLY_KILLS)
+        return;
+    s_supplyKills = s_kills;
+    int32_t const released = Sv_FreezeItemRespawns(1);
+    if (released <= 0)
+        return;
+    Sv_Banner("ITEMS ARE BACK", "", 2);
+    SVLOG(1, "the picked up items come back (%d of them, %d kills so far)\n", released, s_kills);
 }
 
 // The extra life's symbol (not an Atomic Health: that looked like an ordinary pickup). Its whole
@@ -7452,6 +7499,20 @@ static int32_t Sv_WaveBosses(int32_t const wave, uint8_t *const bosses, int32_t 
             for (int32_t i = 0; i < extra.count && n < maxBosses; ++i)
                 bosses[n++] = extra.kind;
 
+    if (s_difficulty >= 3)
+        for (SvHardBoss_t const &hard : s_hardBosses)
+        {
+            if (hard.wave != wave)
+                continue;
+            int32_t i = 0;
+            while (i < n && bosses[i] != hard.replaces)
+                ++i;
+            if (i < n)
+                bosses[i] = hard.kind;
+            else if (n < maxBosses)
+                bosses[n++] = hard.kind;
+        }
+
     // The final wave: the Cycloid Emperor in Stadium, more small bosses with more players (and
     // one for a team of one or two elsewhere, so it clearly outclasses wave 9).
     if (wave == SURVIVAL_WAVES)
@@ -7632,14 +7693,9 @@ static int32_t Sv_RealBosses(uint8_t const *const planned, int32_t const count, 
     return n;
 }
 
-static int32_t Sv_CountPercent(int32_t const wave)
+static int32_t Sv_CountPercent(void)
 {
-    int32_t const humans = Sv_ActiveHumanCount();
-    int32_t players = s_playersCountPercent[humans - 1];
-    // The breather wave grows by a quarter per extra player instead.
-    if (wave == SV_BREATHER_WAVE)
-        players = s_playersCountPercent[0] * (100 + 25 * (humans - 1)) / 100;
-    return s_countPercent[s_difficulty] * players / 100;
+    return s_countPercent[s_difficulty] * s_playersCountPercent[Sv_ActiveHumanCount() - 1] / 100;
 }
 
 static void Sv_StartWave(int32_t const wave)
@@ -7666,7 +7722,7 @@ static void Sv_StartWave(int32_t const wave)
 
     SvWaveDef_t const &def = s_waves[s_wave - 1];
     int32_t const humans = Sv_ActiveHumanCount();
-    int32_t const countScale = Sv_CountPercent(s_wave);
+    int32_t const countScale = Sv_CountPercent();
 
     uint8_t kinds[SV_MAX_QUEUE];
 
@@ -7701,14 +7757,16 @@ static void Sv_StartWave(int32_t const wave)
         kinds[j] = t;
     }
 
-    // Three or four players: a big wave stays near the alive limit; the rest becomes health.
+    // Three or four players: a very big wave brings SV_WAVE_CAP_34 ordinary enemies; the rest
+    // becomes health.
     s_waveHealthBonus = 100;
-    int32_t const cap = s_maxAlive + 12;
+    int32_t const cap = SV_WAVE_CAP_34;
     if (humans >= 3 && count - bossCount > cap)
     {
         s_waveHealthBonus = 100 * (count - bossCount) / cap;
         count = bossCount + cap;
     }
+    s_supplyKills = s_kills;
 
     s_reserveCount = 0;
     s_bossBackCount = 0;
@@ -9181,6 +9239,7 @@ void Survival_Tick(void)
         case SV_STATE_WAVE:
         {
             Sv_FreezeItemRespawns(0);
+            Sv_UpdateSupply();
             Sv_UpdateBattalions();
 
             // Enemies still to come but none on the map for a while: their plan got stuck.
