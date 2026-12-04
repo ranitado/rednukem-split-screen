@@ -480,6 +480,7 @@ int32_t G_LoadPlayer(savebrief_t & sv)
     sv_postudload();  // ud.m_XXX = ud.XXX
     kclose(fil);
     M_LoadReplayProgressMetadata(sv.path);
+    Arena_RestoreAfterLoad();  // after the save's game mode is back
     M_RecordReplayCurrentLevelProgress();
 
     return 0;

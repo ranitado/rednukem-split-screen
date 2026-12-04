@@ -598,17 +598,31 @@ void Arena_Reset(void)
     Bmemset(s_testInputCount, 0, sizeof(s_testInputCount));
 }
 
+// The patch for the current level, in Duke Match and Survival only.
+static ArenaPatch const *Arena_LevelPatch(void)
+{
+    if (!REALITY || !(g_redSplitDukeMatchMode || g_survivalMode))
+        return nullptr;
+    for (auto const &patch : s_arenaPatches)
+        if (patch.level == rt_levelnum)
+            return &patch;
+    return nullptr;
+}
+
+// The sectors players and enemies may be in, and those ground enemies may come in.
+static void Arena_MarkLists(ArenaPatch const &p)
+{
+    for (int32_t k = 0; k < p.arenaCount; ++k)
+        s_arenaMask[p.arena[k]] |= ARENA_ALLOWED;
+    for (int32_t k = 0; k < p.groundCount; ++k)
+        s_arenaMask[p.ground[k]] |= ARENA_GROUND;
+}
+
 void Arena_ApplyBoardPatch(void)
 {
     Arena_Reset();
 
-    if (!REALITY || !(g_redSplitDukeMatchMode || g_survivalMode))
-        return;
-
-    ArenaPatch const *p = nullptr;
-    for (auto const &patch : s_arenaPatches)
-        if (patch.level == rt_levelnum)
-            p = &patch;
+    ArenaPatch const *const p = Arena_LevelPatch();
     if (p == nullptr)
         return;
 
@@ -701,15 +715,50 @@ void Arena_ApplyBoardPatch(void)
     ps->cursectnum = p->startSect;
     ++done;
 
-    for (int32_t k = 0; k < p->arenaCount; ++k)
-        s_arenaMask[p->arena[k]] |= ARENA_ALLOWED;
-    for (int32_t k = 0; k < p->groundCount; ++k)
-        s_arenaMask[p->ground[k]] |= ARENA_GROUND;
+    Arena_MarkLists(*p);
 
     s_arenaActive = 1;
     s_arenaDoorsOpened = 0;
     s_arenaTic = 0;
     OSD_Printf("arena patch: level %d, %d edits, %d skipped\n", p->level, done, skipped);
+}
+
+// G_LoadPlayer, once the save's game mode is back: a Duke Match save of an arena map (Survival can't be
+// saved) brings back the patched board, and this brings back the arena's own state (the sector lists,
+// the doors held open) without editing the board again. A campaign save leaves it all off.
+void Arena_RestoreAfterLoad(void)
+{
+    Arena_Reset();
+
+    ArenaPatch const *const p = Arena_LevelPatch();
+    if (p == nullptr)
+        return;
+
+    // Only the patched board: the added door sectors come after the ROM's, the sector tags are the
+    // patched ones (a door's open bit aside) and the walls are blocked.
+    int32_t patched = numsectors >= p->numSectors && numsectors <= p->numSectors + p->doorCount;
+    for (int32_t k = 0; patched && k < p->sectorCount; ++k)
+        patched = (sector[p->sectors[k].sect].lotag & 0x7fff) == p->sectors[k].lotag;
+    for (int32_t k = 0; patched && k < p->wallCount; ++k)
+        patched = p->walls[k].op != AW_BLOCK || (wall[p->walls[k].wall].cstat & 1);
+    if (!patched)
+    {
+        OSD_Printf("arena patch: level %d: the loaded board isn't the patched one, no arena\n", p->level);
+        return;
+    }
+
+    for (int32_t k = 0; k < p->sectorCount; ++k)
+        if (p->sectors[k].close == AC_HOLD_OPEN)
+            s_arenaMask[p->sectors[k].sect] |= ARENA_HOLD_OPEN;
+    for (int32_t i = p->numSectors; i < numsectors; ++i)
+        s_arenaMask[i] |= ARENA_ALLOWED;
+    Arena_MarkLists(*p);
+
+    // Arena_OpenHeldDoors on the next tic opens only a held door that is shut; one standing open stays.
+    s_arenaActive = 1;
+    s_arenaDoorsOpened = 0;
+    s_arenaTic = 0;
+    OSD_Printf("arena patch: level %d: arena back after loading a save\n", p->level);
 }
 
 static void Arena_ReportLeak(int32_t const spriteNum, int32_t const sectNum)
