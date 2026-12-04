@@ -179,6 +179,11 @@ int32_t wm_msgbox(const char *name, const char *fmt, ...)
     auto result = osx_msgbox(name, buf);
     return result;
 #elif defined _WIN32 && !defined EDUKE32_UWP
+    if (engineBackgroundMode())  // (no dialog on the user's screen: the log has it)
+    {
+        LOG_F(WARNING, "%s: %s", name, buf);
+        return 0;
+    }
     MessageBox(win_gethwnd(),buf,name,MB_OK|MB_TASKMODAL);
     return 0;
 #elif defined EDUKE32_TOUCH_DEVICES
@@ -230,6 +235,11 @@ int32_t wm_ynbox(const char *name, const char *fmt, ...)
     auto result = osx_ynbox(name, buf);
     return result;
 #elif defined _WIN32 && !defined EDUKE32_UWP
+    if (engineBackgroundMode())  // (no dialog on the user's screen: the log has it, answered no)
+    {
+        LOG_F(WARNING, "%s: %s (background mode: no)", name, buf);
+        return 0;
+    }
     auto result = MessageBox(win_gethwnd(),buf,name,MB_YESNO|MB_ICONQUESTION|MB_TASKMODAL);
     return result == IDYES;
 #elif defined EDUKE32_TOUCH_DEVICES
@@ -460,6 +470,10 @@ void sdlayer_sethints()
 #if defined SDL_HINT_MOUSE_RELATIVE_SCALING
     SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SCALING, "0");
 #endif
+#if defined _WIN32 && !defined EDUKE32_UWP && defined SDL_HINT_WINDOW_NO_ACTIVATION_WHEN_SHOWN
+    if (engineBackgroundMode())
+        SDL_SetHint(SDL_HINT_WINDOW_NO_ACTIVATION_WHEN_SHOWN, "1");
+#endif
 }
 
 #if defined _WIN32 && !defined EDUKE32_UWP
@@ -570,7 +584,7 @@ int main(int argc, char *argv[])
 #ifdef EDUKE32_OSX
     osx_preopen();
 #endif
-    if (Bstrcasecmp(AppTechnicalName, "rednukem") != 0)
+    if (Bstrcasecmp(AppTechnicalName, "rednukem") != 0 && !engineBackgroundMode())
         startwin_open();
 #ifdef EDUKE32_OSX
     osx_postopen();
@@ -1438,6 +1452,8 @@ static inline char grabmouse_low(char a)
 #if !defined EDUKE32_TOUCH_DEVICES
     /* FIXME: Maybe it's better to make sure that grabmouse_low
        is called only when a window is ready?                */
+    if (engineBackgroundMode())  // (the window never has the focus: the mouse stays the user's)
+        a = 0;
     if (sdl_window)
         SDL_SetWindowGrab(sdl_window, a ? SDL_TRUE : SDL_FALSE);
     return SDL_SetRelativeMouseMode(a ? SDL_TRUE : SDL_FALSE);
@@ -1858,6 +1874,23 @@ int32_t setvideomode_sdlcommon(int32_t *x, int32_t *y, int32_t c, int32_t fs, in
     return 1;
 }
 
+#if defined _WIN32 && !defined EDUKE32_UWP
+// Background mode (engineBackgroundMode): the window's top left corner, right of every screen. (In
+// this process's own coordinates, as SetWindowPos takes them, whatever its DPI awareness.)
+static vec2_t sdlayer_backgroundpos(void)
+{
+    return { GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN) + 256, GetSystemMetrics(SM_YVIRTUALSCREEN) };
+}
+
+static void sdlayer_backgroundplace(void)
+{
+    HWND const hWnd = win_gethwnd();
+    vec2_t const pos = sdlayer_backgroundpos();
+    if (hWnd)
+        SetWindowPos(hWnd, HWND_BOTTOM, pos.x, pos.y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+}
+#endif
+
 int setvideomode_sdlcommonpost(int32_t x, int32_t y, int32_t c, int32_t fs, int32_t regrab)
 {
     wm_setapptitle(apptitle);
@@ -1985,6 +2018,10 @@ int setvideomode_sdlcommonpost(int32_t x, int32_t y, int32_t c, int32_t fs, int3
             LOG_F(ERROR, "Unable to set windowed mode: %s.", SDL_GetError());
             return -1;
         }
+#if defined _WIN32 && !defined EDUKE32_UWP
+        else if (engineBackgroundMode())
+            sdlayer_backgroundplace();  // (borderless, off the screens, behind everything)
+#endif
         else
         {
             SDL_SetWindowBordered(sdl_window, borderless ? SDL_FALSE : SDL_TRUE);
@@ -2028,6 +2065,10 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
         fs = 1;
     }
 #endif
+#if defined _WIN32 && !defined EDUKE32_UWP
+    if (engineBackgroundMode())
+        fs = 0;  // (background mode: never full screen, whatever the cfg, Alt+Enter or the menu ask)
+#endif
 
     ret = setvideomode_sdlcommon(&x, &y, c, fs, &regrab);
 
@@ -2053,6 +2094,21 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
 
     int const matchedResolution = (desktopmode.w == x && desktopmode.h == y);
     int const borderless = (r_borderless == 1 || (r_borderless == 2 && matchedResolution)) ? SDL_WINDOW_BORDERLESS : 0;
+
+    int windowX = g_windowPosValid ? g_windowPos.x : (int)SDL_WINDOWPOS_CENTERED_DISPLAY(display);
+    int windowY = g_windowPosValid ? g_windowPos.y : (int)SDL_WINDOWPOS_CENTERED_DISPLAY(display);
+    uint32_t windowFlags = SDL_WINDOW_RESIZABLE | borderless;
+#if defined _WIN32 && !defined EDUKE32_UWP
+    if (engineBackgroundMode())
+    {
+        // Off the screens (the window's whole picture is still drawn and captured), not in the
+        // taskbar, and borderless at a fixed size, so Windows never trims it to the screen's size.
+        vec2_t const pos = sdlayer_backgroundpos();
+        windowX = pos.x, windowY = pos.y;
+        windowFlags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_SKIP_TASKBAR;
+        LOG_F(INFO, "Background mode (REDNUKEM_BACKGROUND): a %dx%d window at %d,%d, off the screens.", x, y, windowX, windowY);
+    }
+#endif
 
 #ifdef USE_OPENGL
     if (c > 8 || !nogl)
@@ -2096,9 +2152,7 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
             so we have to create a new surface in a different format first
             to force the surface we WANT to be recreated instead of reused. */
 
-        sdl_window = SDL_CreateWindow("", g_windowPosValid ? g_windowPos.x : (int)SDL_WINDOWPOS_CENTERED_DISPLAY(display),
-                                          g_windowPosValid ? g_windowPos.y : (int)SDL_WINDOWPOS_CENTERED_DISPLAY(display), x, y,
-                                        SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | borderless);
+        sdl_window = SDL_CreateWindow("", windowX, windowY, x, y, SDL_WINDOW_OPENGL | windowFlags);
 
         if (sdl_window)
             sdl_context = SDL_GL_CreateContext(sdl_window);
@@ -2136,9 +2190,7 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
 #endif  // defined USE_OPENGL
     {
         // init
-        sdl_window = SDL_CreateWindow("", g_windowPosValid ? g_windowPos.x : (int)SDL_WINDOWPOS_CENTERED_DISPLAY(display),
-                                          g_windowPosValid ? g_windowPos.y : (int)SDL_WINDOWPOS_CENTERED_DISPLAY(display), x, y,
-                                      SDL_WINDOW_RESIZABLE | borderless);
+        sdl_window = SDL_CreateWindow("", windowX, windowY, x, y, windowFlags);
         if (!sdl_window)
             SDL2_VIDEO_ERR("SDL_CreateWindow");
 
@@ -2155,7 +2207,8 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
 #endif
 
 #ifdef _WIN32
-    windowsHandleFocusChange(1);
+    if (!engineBackgroundMode())  // (a test run in the background doesn't get the high priority)
+        windowsHandleFocusChange(1);
 #endif
 
     return 0;
@@ -2992,7 +3045,7 @@ int32_t handleevents_pollsdl(void)
 
                     case SDL_WINDOWEVENT_MOVED:
                     {
-                        if (fullscreen) break;
+                        if (fullscreen || engineBackgroundMode()) break;  // (background mode: never kept)
                         g_windowPos = { ev.window.data1, ev.window.data2 };
                         g_windowPosValid = true;
 
