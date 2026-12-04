@@ -5393,6 +5393,8 @@ ACTOR_STATIC void G_MoveActors(void)
                         else if (pSprite->picnum == UFO5)
                             A_Spawn(spriteNum, BILLYRAY);
                     }
+                    else if (g_survivalMode)
+                        Survival_ReconPilot(spriteNum);
                     else
                         A_Spawn(spriteNum, PIGCOP);
                     P_AddKills(g_player[REALITY ? playerNum : myconnectindex].ps, 1);
@@ -5403,8 +5405,11 @@ ACTOR_STATIC void G_MoveActors(void)
             }
             else
             {
-                if (pSprite->z > actor[spriteNum].floorz-(48<<8))
-                    pSprite->z = actor[spriteNum].floorz-(48<<8);
+                // Survival: it follows the way to the players through doors and corridors (no
+                // locators lay out a route in the open there), so it may fly lower: a door's height.
+                int const floorGap = g_survivalMode ? (16 << 8) : (48 << 8);
+                if (pSprite->z > actor[spriteNum].floorz - floorGap)
+                    pSprite->z = actor[spriteNum].floorz - floorGap;
             }
 
             if (!REALITY)
