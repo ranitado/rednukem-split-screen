@@ -6183,11 +6183,18 @@ static int32_t Sv_ValidLevel(int32_t const levelNum)
 
 static void Sv_ClearPlayerSlot(int32_t playerNum);
 
+// The skip button between waves (Sv_CheckRestSkip): held now, pressed since the last tic, and the
+// break already cut short (its s_tic - s_stateTics: not offered again).
+static uint8_t s_skipHeld[MAXPLAYERS], s_skipPressed[MAXPLAYERS];
+static int32_t s_skippedRest = INT32_MIN;
+
 static void Sv_ResetState(void)
 {
     s_state = SV_STATE_OFF;
     s_stateTics = 0;
     s_tic = 0;
+    s_skippedRest = INT32_MIN;  // (s_tic starts again: a break of this game on the same tic is skippable)
+    Bmemset(s_skipPressed, 0, sizeof(s_skipPressed));
     s_wave = 0;
     s_kills = 0;
     s_departedKills = 0;
@@ -7071,8 +7078,6 @@ static void Sv_UpdateKillAll(void)
 // keyboard: net.cpp), once "WAVE n CLEARED" has been read, and until the last seconds: what is on
 // the screen stays up, then the usual countdown ("WAVE 4 IN 5" with its boss or name) and the
 // usual start. Presses are counted as they come (a quick tap between two tics counts too).
-static uint8_t s_skipHeld[MAXPLAYERS], s_skipPressed[MAXPLAYERS];
-
 void Survival_SkipRestButton(int32_t const playerNum, int32_t const held)
 {
     if ((unsigned)playerNum >= MAXPLAYERS)
@@ -7081,8 +7086,6 @@ void Survival_SkipRestButton(int32_t const playerNum, int32_t const held)
         s_skipPressed[playerNum] = 1;
     s_skipHeld[playerNum] = held != 0;
 }
-
-static int32_t s_skippedRest = INT32_MIN;  // a break already cut short (its s_tic - s_stateTics): not offered again
 
 static int32_t Sv_RestSkippable(void)
 {

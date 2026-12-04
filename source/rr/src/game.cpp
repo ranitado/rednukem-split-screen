@@ -1057,12 +1057,18 @@ struct RedSplitViewCamera_t
     float   m[16];           // world (x/4, y/4, z/64) to clip coordinates
     int32_t x1, y1, x2, y2;  // the view in screen pixels
     int32_t smoothRatio;
+    int32_t drawn;           // the view's 3D picture was drawn with it this frame (no marks without one)
 };
 static RedSplitViewCamera_t g_redSplitViewCamera[MAXPLAYERS];
 
 void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
 {
     DukePlayer_t *const pPlayer = g_player[playerNum].ps;
+
+    // (Set again below once the 3D picture is drawn: not under the full map, for one.)
+    int32_t const cameraViewer = g_redSplitDrawingView >= 0 ? g_redSplitDrawingView : screenpeek;
+    if ((unsigned)cameraViewer < MAXPLAYERS)
+        g_redSplitViewCamera[cameraViewer].drawn = 0;
 
     int viewingRange = viewingrange;
 
@@ -1600,6 +1606,7 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
                 cam.y2 = windowxy2.y;
                 cam.smoothRatio = smoothRatio;
                 cam.valid = 1;
+                cam.drawn = 1;
             }
         }
         else
@@ -3714,8 +3721,8 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
                                     RedSplitViewport_t const &arrowView, RedSplitViewport_t const &textView, int32_t const cornerLeft,
                                     int32_t const cornerBottom, float const (*const avoid)[4], int32_t const avoidCount)
 {
-    if ((unsigned)playerNum >= MAXPLAYERS)
-        return;
+    if ((unsigned)playerNum >= MAXPLAYERS || !g_redSplitViewCamera[playerNum].drawn)
+        return;  // (no 3D picture under them this frame: the full map, a black view)
 
     RedSplitViewCamera_t const &cam = g_redSplitViewCamera[playerNum];
     DukePlayer_t const *const ps = g_player[playerNum].ps;
@@ -4814,6 +4821,8 @@ static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
         }
         else if (!Survival_PlayerParked(playerNum))
             G_DrawRooms(playerNum, smoothRatio);
+        else
+            g_redSplitViewCamera[playerNum].drawn = 0;  // (a black view: no marks)
         RedSplit_SetFullOpenGLViewportWithViewScissor(view);
         g_redSplitHudDrawingView = playerNum;
         g_redSplitHudX1 = view.x1;
