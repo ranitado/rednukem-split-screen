@@ -2458,7 +2458,6 @@ struct SvEnemy_t
     int32_t plainTic[SV_MAX_HUMANS];  // the last check that found it in plain view of that player (markers)
     uint8_t plainRun[SV_MAX_HUMANS];  // ... and how many checks in a row did
     uint8_t shrinkHits;      // shrinker hits taken toward being shrunk (Survival_ShrinkHit)
-    uint8_t shrinkX, shrinkY;  // its size before the first of them
 };
 
 static SvEnemy_t s_enemy[SV_MAX_ENEMIES];
@@ -8463,24 +8462,38 @@ void Survival_AfterEnemyDamage(int32_t const spriteNum, int32_t const attackerSp
 
 // The shrinker against the bigger or higher-ranking enemies: shrinker hits needed to shrink one
 // (A_IncurDamage drops the hits before the last; the script shrinks it at the last, as always).
-// As the expander takes more hits to blow up the tougher ones: one hit per 70 of the health the
-// campaign gives it (rounded, halves up), and at least 2; the same on every difficulty. Assault
-// Troopers and Pig Cops shrink at the first hit, as in the campaign. 0: as before, whatever the
-// script does with the hit (the drones and the bosses do not shrink at all).
+// One hit per 40 of the health the campaign gives it (rounded, halves up), and at least 2; the
+// same on every difficulty and for any number of players. Assault Troopers and Pig Cops shrink at
+// the first hit, as in the campaign. 0: as before, whatever the script does with the hit (the
+// drones and the bosses do not shrink at all).
 static uint8_t const s_shrinkHitsNeeded[SVK_COUNT] = {
     1,  // Assault Trooper (30 health)
     2,  // Assault Captain (60)
     1,  // Pig Cop (100)
-    2,  // Enforcer (100)
-    3,  // Octabrain (175)
+    3,  // Enforcer (100)
+    4,  // Octabrain (175)
     0,  // Sentry Drone (150, does not shrink)
     0,  // Protector Drone (300, does not shrink)
-    5,  // Assault Commander (350)
+    9,  // Assault Commander (350)
     0, 0, 0, 0, 0,  // Mini Battlelord, Battlelord, Mini Overlord, Overlord, Cycloid Emperor
 };
 
+// The sound the enemy's own script plays when it is hit (its pain cry, before the blood): a hit
+// that only adds up plays it, so the player hears the hit land. 0: none.
+static int16_t const s_shrinkHitSound[SVK_COUNT] = {
+    0,
+    84,   // Assault Captain (the Assault Trooper's)
+    0,
+    89,   // Enforcer
+    113,  // Octabrain
+    0, 0,
+    108,  // Assault Commander
+    0, 0, 0, 0, 0,
+};
+
 // A shrinker hit on an enemy (A_IncurDamage). 1: it counts as usual (the script shrinks it);
-// 0: one more toward the hits needed, and the enemy gets a little smaller with each one.
+// 0: one more toward the hits needed. Those hits leave its size and health alone; it only cries
+// out, as when hit by anything else.
 int32_t Survival_ShrinkHit(int32_t const spriteNum)
 {
     if (!g_survivalMode || (unsigned)spriteNum >= MAXSPRITES || s_enemySlot[spriteNum] < 0)
@@ -8492,25 +8505,16 @@ int32_t Survival_ShrinkHit(int32_t const spriteNum)
         SVLOG(1, "%s (sprite %d) shrinker hit: as in the campaign\n", s_kinds[e.kind].name, spriteNum);
         return 1;
     }
-    spritetype *const s = &sprite[spriteNum];
-    if (e.shrinkHits == 0)
-    {
-        e.shrinkX = s->xrepeat;
-        e.shrinkY = s->yrepeat;
-    }
     if (++e.shrinkHits >= need)
     {
         e.shrinkHits = 0;
         SVLOG(1, "%s (sprite %d) shrunk after %d shrinker hits\n", s_kinds[e.kind].name, spriteNum, need);
         return 1;
     }
-    // Up to about a third smaller, never under 30 wide: the shrinker's aim skips anything narrower
-    // as already shrunk (A_FindTargetSprite), and shrinker hits miss anything under 24.
-    int32_t const percent = 100 - 30 * e.shrinkHits / need;
-    s->xrepeat = (uint8_t)max<int32_t>(min<int32_t>(30, e.shrinkX), e.shrinkX * percent / 100);
-    s->yrepeat = (uint8_t)max<int32_t>(min<int32_t>(30, e.shrinkY), e.shrinkY * percent / 100);
-    SVLOG(1, "%s (sprite %d) shrinker hit %d of %d: size %d x %d\n", s_kinds[e.kind].name, spriteNum, e.shrinkHits, need,
-          (int32_t)s->xrepeat, (int32_t)s->yrepeat);
+    int32_t const sound = s_shrinkHitSound[e.kind];
+    if (sound > 0 && !S_CheckSoundPlaying(spriteNum, sound))
+        A_PlaySound(sound, spriteNum);
+    SVLOG(1, "%s (sprite %d) shrinker hit %d of %d\n", s_kinds[e.kind].name, spriteNum, e.shrinkHits, need);
     return 0;
 }
 
