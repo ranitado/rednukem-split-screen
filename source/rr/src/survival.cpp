@@ -5586,10 +5586,13 @@ void Survival_RetargetPlayer(int32_t const spriteNum, int32_t *const pPlayerNum,
     }
 }
 
-// Walkers stay out of water (A_MoveSprite): the game only keeps some kinds out.
+// Walkers stay out of water (A_MoveSprite): the game only keeps some kinds out. A trooper in the
+// air (on its jetpack) may fly over it, as in the campaign.
 int32_t Survival_KeepOutOfWater(int32_t const spriteNum)
 {
     if (!g_survivalMode || (unsigned)spriteNum >= MAXSPRITES)
+        return 0;
+    if (sprite[spriteNum].picnum == LIZTROOP && sprite[spriteNum].zvel != 0)
         return 0;
     int32_t const slot = s_enemySlot[spriteNum];
     return slot >= 0 && s_enemy[slot].cls != SV_CLASS_FLY;
