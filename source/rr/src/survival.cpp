@@ -2647,7 +2647,6 @@ struct SvEnemy_t
     int32_t noProgress;      // seconds without getting closer (by the way, not in a straight line)
     int32_t directBest;      // seeing its target far away: the closest it has got (straight line)
     int32_t spawnCost;       // its way to a player when it came in (or was last moved)
-    int32_t cloakNear;       // seconds a cloaked captain has been right next to a player
     vec2_t  wp;              // where it crosses the next opening (or a corner on the way there)
     int32_t wpWall, wpSect, wpTic, wpCorner;
     vec2_t  badCorner;       // a corner it got stuck at, avoided for a while
@@ -2670,7 +2669,6 @@ struct SvEnemy_t
     int32_t loopSect;
     uint8_t loopVoid;        // ... and it saw its target, or had none, at some check: that time says nothing
     uint8_t looping;         // the last 30 s it went round in circles
-    uint8_t cloaked;         // a captain: cloaked at the last check (logged when that changes)
     uint8_t queued;          // at the last check: held up by others ahead of it that get on (Sv_Queued)
     int32_t jetOffTic;       // when Survival last turned its jetpack off (0: never; Sv_JetpackOff)
     int32_t relocTic[3];     // its last relocations
@@ -6631,13 +6629,6 @@ static void Sv_UpdateEnemies(void)
         if (e.spawnCost == 0 && e.pathCost < SV_UNREACHABLE)
             e.spawnCost = max<int32_t>(1, e.pathCost);
 
-        // A cloaked captain right next to a player stays cloaked (its script only shows it a
-        // few metres away) and can't be hurt: counted here, moved away below.
-        if (e.kind == SVK_CAPTAIN && (s->cstat & 32768) && Sv_NearestPlayerDist(s->x, s->y, s->z) < 1280)
-            ++e.cloakNear;
-        else
-            e.cloakNear = 0;
-
         // Getting closer along its way? (Walking back and forth doesn't count as moving.) Measured
         // on the same paths only: when they change (the player went to another sector) the measure
         // starts again from here. (Not when an opening somewhere got a penalty or one wore off:
@@ -6831,26 +6822,6 @@ static void Sv_UpdateEnemies(void)
         }
         if (!underWater && !waterStuck && !teleLoop && !e.trapped)
             e.hopFailTic = 0;  // nothing to get out of (any more)
-
-        // An Assault Captain's own cloak (its script, from the ROM): logged, to tell it apart from
-        // Survival's moves.
-        if (e.kind == SVK_CAPTAIN && !!(s->cstat & 32768) != e.cloaked)
-        {
-            e.cloaked = !!(s->cstat & 32768);
-            int32_t const d = Sv_NearestPlayerDist(s->x, s->y, s->z);
-            SVLOG(1, "%s (sprite %d) %s, %d m from the nearest player, %s\n", s_kinds[e.kind].name, e.sprite,
-                  e.cloaked ? "cloaks itself" : "shows itself again", d < INT32_MAX ? d / SV_METER : -1, seen ? "in sight" : "out of sight");
-        }
-        if (e.cloakNear >= 3)
-        {
-            SVLOG(1, "%s (sprite %d) cloaked right next to a player: it shows itself\n", s_kinds[e.kind].name, e.sprite);
-            AC_ACTION_ID(actor[e.sprite].t_data) = 6990;
-            AC_ACTION_COUNT(actor[e.sprite].t_data) = 0;
-            AC_CURFRAME(actor[e.sprite].t_data) = 0;
-            sprite[e.sprite].cstat = 257;
-            e.cloakNear = 0;
-            e.cloaked = 0;
-        }
 
         if (!reason)
             continue;
@@ -9101,8 +9072,8 @@ void Survival_OnLevelEntered(void)
     Sv_LogLevelExits();
 }
 
-// sv_killall: every enemy is hit every tic for a second; whatever still stands then (a cloaked
-// captain, a drone that ignores the hit) is taken off and counted as killed.
+// sv_killall: every enemy is hit every tic for a second; whatever still stands then (a drone that
+// ignores the hit) is taken off and counted as killed.
 static void Sv_UpdateKillAll(void)
 {
     if (!s_killAllUntil)
@@ -10747,8 +10718,7 @@ static void Sv_TestKill(void)
             continue;
         if (e.testKilled)
         {
-            // Still standing a second after the hit (a cloaked captain, pending damage): taken
-            // off and counted.
+            // Still standing a second after the hit (pending damage): taken off and counted.
             if (s_tic - e.testKillTic >= SV_TICS)
             {
                 SVLOG(1, "test kill: %s (sprite %d) ignored the hit: taken off\n", s_kinds[e.kind].name, e.sprite);
