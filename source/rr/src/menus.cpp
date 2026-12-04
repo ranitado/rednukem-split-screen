@@ -12746,7 +12746,15 @@ static void Menu_RunInputFiltered(Menu_t *cm)
                     }
                 }
 
-                if (I_ReturnTrigger() || I_EscapeTrigger() || Menu_RunInput_MouseReturn())
+                // The main menu on the DN64 title screen has nothing to go back to: B (or a right
+                // click) does nothing there. It used to close the menu, leaving an empty title
+                // screen until START was pressed. (Escape and START are handled above.)
+                if (REALITY && cm->menuID == MENU_MAIN && !(g_player[myconnectindex].ps->gm & MODE_GAME)
+                    && !I_EscapeTrigger() && I_ReturnTrigger())
+                {
+                    I_ReturnTriggerClear();
+                }
+                else if (I_ReturnTrigger() || I_EscapeTrigger() || Menu_RunInput_MouseReturn())
                 {
                     I_ReturnTriggerClear();
                     I_EscapeTriggerClear();

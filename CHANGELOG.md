@@ -68,6 +68,7 @@
 * When many copies of the same sound play at once, a new one now replaces the oldest copy instead of the newest.
 * Fixes player 1's first death by drowning or a fall reading "Player 1 tried to leave".
 * Fixes START not pausing a 1-player game while a button was held down on another controller that was not playing, for example a second controller left on the sofa after a split-screen game. START now always opens the pause menu.
+* On the title screen, B no longer hides the main menu (it left an empty title screen until START was pressed). In the other menus B still goes back.
 
 * Duke Match can now be played by one player against Duke Bots: the player count starts at 1 Player, and up to 10 Duke Bots can join.
 * Rewrites the Duke Bots: they find their way around the map (doors, lifts, stairs, jumps, water and transporters), pick up weapons, ammo, health and armor, only shoot at players they can see, after a reaction time set by the bot skill, keep a safe distance with rockets, stomp shrunk players and run away when shrunk.
