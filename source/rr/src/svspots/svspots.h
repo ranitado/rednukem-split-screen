@@ -9,9 +9,13 @@
 // At load, a spot is dropped (and the log says why) if it is not inside its sector, lies in
 // water, a hazard, a door or a lift, is outside the arena, has no room for any class it lists,
 // can't walk (or fly) to the players' part of the map, lies within 8 m of a good player start, or
-// its exposure is over the limit for its kind (5 %: door, corridor, room, dead end, secret, nook,
-// edge; 12 %: window, cover, ledge, pad). A map whose board doesn't match the guard (sector and
-// wall counts after the arena patch) uses automatic spots only.
+// its exposure is over the limit for its kind (25 %: door, corridor; 12 %: window, cover, ledge,
+// pad; 5 %: room, dead end, secret, nook, edge). A map whose board doesn't match the guard (sector
+// and wall counts after the arena patch) uses automatic spots only.
+//
+// The automatic spot of a sector in the exposed list is not used, but as the last resort: when no
+// squad has found a spot for 5 s, an automatic spot in open ground, out of sight and 20 m or more
+// from every player (straight and by the way).
 
 #pragma once
 
