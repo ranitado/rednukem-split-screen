@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12 (unreleased)
+## v0.12
 
 * Adds an experimental Survival mode (New Game, Survival) for 1 to 4 split-screen players: ten waves of enemies on a Duke Match map (or on Hollywood Holocaust or Gun Crazy, see below), from Assault Troopers to the bosses, each wave with its own mix. Choose the map, the number of players and the difficulty; more players bring more enemies, and each difficulty is clearly harder than the one before: more enemies, tougher, hitting harder. On Piece Of Cake there are fewer, weaker enemies, and their shots and rockets miss more often.
 * Duke Match Options and Survival Options look like the campaign's Levels screen (experimental): the map's name at the top, with arrows while it is selected (Left/Right changes it), a big picture of the map below it that changes as soon as you pick another map, the other options beside the picture, and Start at the bottom. Everything fits on one screen, from the main menu and from the pause menu.
@@ -32,7 +32,6 @@
 * Survival, Hollywood Holocaust and Gun Crazy: more weapons, in out-of-the-way spots. Hollywood Holocaust: a missile launcher and missiles behind the pillars of the arcade on the west side of the street, the shrinker and expander ammo in front of the cinema doors under the marquee, and laser tripbombs on the taxi's roof. Gun Crazy: the plasma cannon and plasma ammo up on the ledges in the alley beside the gun shop, a missile launcher on the sink in Duke Burger's restroom with missiles beside it, and the shrinker and expander ammo behind the Duke Burger counter. They come back after each wave like the other items. Duke Match on these maps is unchanged.
 * Survival Options no longer shows "Left/Right: Change" under the options.
 * Survival, pause menu: Survival Options shows how many players are playing (it said 1 PLAYER); Game Setup no longer shows the co-op Friendly Fire row (Survival keeps its own); in Player Input, pressing A again on a player's row no longer changes their controller; and in split-screen the wave banner and the markers no longer draw over the menu.
-* Duke Match: up to 10 Duke Bots can join a match (it was 11). Asking for more on the command line or in the console (`-dukematch`, `dm_start`) gives 10.
 * Co-op campaign: starting a campaign after a Duke Match no longer keeps the match's "no exits" rule. Before, the nuke button killed the player who pressed it instead of ending the level.
 * Campaign, Stadium: the Cycloid Emperor's color is now applied to the Emperor itself, instead of to whatever happened to be in its old slot before it appears or after it dies.
 * Display Setup has a new 2P Split option (experimental): with 2 players the screen can be split side by side (Vertical) instead of top and bottom. It changes right away, also from the pause menu, and is remembered. 3 and 4 players are unchanged.
@@ -57,9 +56,7 @@
 * When many copies of the same sound play at once, a new one now replaces the oldest copy instead of the newest.
 * Fixes player 1's first death by drowning or a fall reading "Player 1 tried to leave".
 
-## Unreleased
-
-* Duke Match can now be played by one player against Duke Bots: the player count starts at 1 Player, and up to 11 Duke Bots can join.
+* Duke Match can now be played by one player against Duke Bots: the player count starts at 1 Player, and up to 10 Duke Bots can join.
 * Rewrites the Duke Bots: they find their way around the map (doors, lifts, stairs, jumps, water and transporters), pick up weapons, ammo, health and armor, only shoot at players they can see, after a reaction time set by the bot skill, keep a safe distance with rockets, stomp shrunk players and run away when shrunk.
 * The four Duke Bot skills are now clearly different. Below Damn I'm Good, bots aim less accurately, need a moment to aim when they spot you or you come out of cover, and fire in bursts; Damn I'm Good plays as before.
 * Duke Match types now work: Time Limit (5 to 30 minutes), Kill Count (10 to 100 frags) and Survivor (1 to 10 lives), set in the Duke Match options. The HUD shows the score, place and time or lives left; the end of a match shows the winner and the scores, then the next map starts.
@@ -73,12 +70,6 @@
 * On a controller, D-pad Up now switches the weapon in hand to its other ammo type, and the ammo name is shown: Dum Dums for the pistol, explosive shells for the shotgun, heat-seeking missiles for the missile launcher, and the expander for the shrinker. Before, a controller could only use the other ammo once the normal ammo ran out. The keyboard's Alt Weapon key now also switches between the shrinker and the expander.
 * Fixes the missile launcher with heat-seeking missiles, the pistol with Dum Dums and the shotgun with explosive shells being drawn at the wrong size or position in split-screen and widescreen. They now look the same as with the normal ammo.
 * An empty weapon now switches to another weapon with ammo, not to the boot. Before, the Mighty Foot came out whenever the weapons below the empty one had no ammo, even with ammo left for the weapons above it. The nearest weapon below with ammo comes out first, then the ones above; the grenade launcher, the missile launcher and explosive shells are chosen only when nothing else has ammo, as they can hurt you up close; pipe bombs and trip bombs are never chosen. The boot only comes out when no weapon has ammo left.
-* Fixes shots and other sounds sometimes not playing, more and more the longer the game ran, especially with many players and Duke Bots: a sound cut short never gave back its place in the list of the 256 Duke Nukem 64 sounds that can play at once, and once the list was full new sounds were dropped.
-* Fixes the sound of an item coming back being heard at full volume from anywhere on the map in split-screen. It now comes from the item, as on the Nintendo 64.
-* Fixes every sound being cut when player 1 came up out of water in split-screen.
-* Fixes the plasma cannon's charging sound sometimes not playing, and releasing the charge sometimes cutting another sound.
-* In split-screen, the shrinker charging up, a trip bomb being armed and glass breaking are no longer heard at full volume from anywhere on the map, and no longer shake the screen. They were mistaken for explosions.
-* When many copies of the same sound play at once, a new one now replaces the oldest copy instead of the newest.
 * Saving is not available while Duke Bots play, as it turned the bots into players; loading a saved game ends the match.
 * Adds Duke Match testing options for the command line and console (`-dukematch`, `-dmlog`, `dm_status`, `dm_humans`, and more), described in `source/rr/src/dukematch.cpp`.
 
