@@ -510,6 +510,15 @@ int RT_PrepareScript(void)
     }
     Xfree(rt_script);
 
+    // The Assault Captain (a pal 21 trooper) never cloaks, in any mode: the two "ifspritepal 21"
+    // that lead to the "ai" of its cloak (a transporter star, unseen, out again in another star
+    // a few metres from the player, behind their back) never match, so it does what a trooper
+    // does there. Checked against the script: another one is left as it is.
+    static int const rt_captainCloak[2][2] = { { 7201, 7210 }, { 7299, 7306 } };  // ifspritepal 21, ai 7038
+    for (auto const &c : rt_captainCloak)
+        if (apScript[c[0]] == RT_CON_IFSPRITEPAL && apScript[c[0] + 1] == 21 && apScript[c[1]] == RT_CON_AI && apScript[c[1] + 1] == 7038)
+            apScript[c[0] + 1] = -1;  // no sprite's palette
+
     for (int i = 0; i < 6144; i++)
     {
         int ptr = (uint16_t)B_BIG16(rt_actorscrptr[i]);
