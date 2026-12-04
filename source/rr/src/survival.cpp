@@ -2346,6 +2346,8 @@ struct SvEnemy_t
     int32_t bumpTic;         // the last time Sv_HelpFire nudged it (the enemy fire rate block)
     int32_t plainTic[SV_MAX_HUMANS];  // the last check that found it in plain view of that player (markers)
     uint8_t plainRun[SV_MAX_HUMANS];  // ... and how many checks in a row did
+    uint8_t shrinkHits;      // shrinker hits taken toward being shrunk (Survival_ShrinkHit)
+    uint8_t shrinkX, shrinkY;  // its size before the first of them
 };
 
 static SvEnemy_t s_enemy[SV_MAX_ENEMIES];
@@ -7912,6 +7914,59 @@ void Survival_AfterEnemyDamage(int32_t const spriteNum, int32_t const attackerSp
         sprite[spriteNum].extra = -1;
 }
 
+// The shrinker against the bigger or higher-ranking enemies: shrinker hits needed to shrink one
+// (A_IncurDamage drops the hits before the last; the script shrinks it at the last, as always).
+// As the expander takes more hits to blow up the tougher ones: one hit per 70 of the health the
+// campaign gives it (rounded, halves up), and at least 2; the same on every difficulty. Assault
+// Troopers and Pig Cops shrink at the first hit, as in the campaign. 0: as before, whatever the
+// script does with the hit (the drones and the bosses do not shrink at all).
+static uint8_t const s_shrinkHitsNeeded[SVK_COUNT] = {
+    1,  // Assault Trooper (30 health)
+    2,  // Assault Captain (60)
+    1,  // Pig Cop (100)
+    2,  // Enforcer (100)
+    3,  // Octabrain (175)
+    0,  // Sentry Drone (150, does not shrink)
+    0,  // Protector Drone (300, does not shrink)
+    5,  // Assault Commander (350)
+    0, 0, 0, 0, 0,  // Mini Battlelord, Battlelord, Mini Overlord, Overlord, Cycloid Emperor
+};
+
+// A shrinker hit on an enemy (A_IncurDamage). 1: it counts as usual (the script shrinks it);
+// 0: one more toward the hits needed, and the enemy gets a little smaller with each one.
+int32_t Survival_ShrinkHit(int32_t const spriteNum)
+{
+    if (!g_survivalMode || (unsigned)spriteNum >= MAXSPRITES || s_enemySlot[spriteNum] < 0)
+        return 1;
+    SvEnemy_t &e = s_enemy[s_enemySlot[spriteNum]];
+    int32_t const need = s_shrinkHitsNeeded[e.kind];
+    if (need <= 1)
+    {
+        SVLOG(1, "%s (sprite %d) shrinker hit: as in the campaign\n", s_kinds[e.kind].name, spriteNum);
+        return 1;
+    }
+    spritetype *const s = &sprite[spriteNum];
+    if (e.shrinkHits == 0)
+    {
+        e.shrinkX = s->xrepeat;
+        e.shrinkY = s->yrepeat;
+    }
+    if (++e.shrinkHits >= need)
+    {
+        e.shrinkHits = 0;
+        SVLOG(1, "%s (sprite %d) shrunk after %d shrinker hits\n", s_kinds[e.kind].name, spriteNum, need);
+        return 1;
+    }
+    // Up to about a third smaller, never under 30 wide: the shrinker's aim skips anything narrower
+    // as already shrunk (A_FindTargetSprite), and shrinker hits miss anything under 24.
+    int32_t const percent = 100 - 30 * e.shrinkHits / need;
+    s->xrepeat = (uint8_t)max<int32_t>(min<int32_t>(30, e.shrinkX), e.shrinkX * percent / 100);
+    s->yrepeat = (uint8_t)max<int32_t>(min<int32_t>(30, e.shrinkY), e.shrinkY * percent / 100);
+    SVLOG(1, "%s (sprite %d) shrinker hit %d of %d: size %d x %d\n", s_kinds[e.kind].name, spriteNum, e.shrinkHits, need,
+          (int32_t)s->xrepeat, (int32_t)s->yrepeat);
+    return 0;
+}
+
 // A player stomped a shrunk enemy (P_ProcessInput deletes it with no hit): their kill.
 void Survival_EnemyStomped(int32_t const spriteNum, int32_t const playerNum)
 {
@@ -10020,6 +10075,21 @@ static int osdcmd_sv_testkill(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
+// sv_shrinkinfo: every Survival enemy's health, size and shrinker hits (test aid).
+static int osdcmd_sv_shrinkinfo(osdcmdptr_t parm)
+{
+    UNREFERENCED_CONST_PARAMETER(parm);
+    for (int32_t i = 0; i < s_enemyCount; ++i)
+    {
+        SvEnemy_t const &e = s_enemy[i];
+        spritetype const *const s = &sprite[e.sprite];
+        OSD_Printf("SV: shrink info: %s (sprite %d, tile %d, pal %d) health %d of %d, size %d x %d, shrinker hits %d of %d\n",
+                   s_kinds[e.kind].name, (int32_t)e.sprite, (int32_t)s->picnum, (int32_t)s->pal, (int32_t)s->extra, e.fullHealth,
+                   (int32_t)s->xrepeat, (int32_t)s->yrepeat, (int32_t)e.shrinkHits, (int32_t)s_shrinkHitsNeeded[e.kind]);
+    }
+    return OSDCMD_OK;
+}
+
 static int osdcmd_sv_botdamage(osdcmdptr_t parm)
 {
     if (parm->numparms >= 1)
@@ -10900,4 +10970,5 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_botdamage", "sv_botdamage [percent]: the bots of -dmbotplay take this much of the damage (100; pacing runs)", osdcmd_sv_botdamage);
     OSD_RegisterFunction("sv_testkill", "sv_testkill [distance] [metres in sight]: enemies that get this close to a player (or this close in sight, 20 m by default; any distance after 30 s standing in sight) die (soak tests)", osdcmd_sv_testkill);
     OSD_RegisterFunction("sv_log", "sv_log [level]: Survival log level", osdcmd_sv_log);
+    OSD_RegisterFunction("sv_shrinkinfo", "sv_shrinkinfo: every enemy's health, size and shrinker hits (test aid)", osdcmd_sv_shrinkinfo);
 }
