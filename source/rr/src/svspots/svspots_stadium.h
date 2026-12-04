@@ -59,6 +59,6 @@ static SvSpotDef_t const s_spotsStadium[] = {
 };
 
 // Sectors whose automatic spawn point is never used: open ground much of the map sees.
-static int16_t const s_exposedStadium[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 45, 61, 62, 63, 64, 65, 66, 67, 69, 70, 71 };
+static int16_t const s_exposedStadium[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 45, 46, 61, 62, 63, 64, 65, 66, 67, 69, 70, 71 };
 
 static SvSpotMap_t const s_spotMapStadium = { 27, 77, 619, s_spotsStadium, (int16_t)ARRAY_SIZE(s_spotsStadium), s_exposedStadium, (int16_t)ARRAY_SIZE(s_exposedStadium) };
