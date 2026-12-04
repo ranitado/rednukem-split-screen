@@ -113,8 +113,8 @@ static void Menu_UpdateCurrentReplayLevelProgress(void);
 static int32_t Menu_GetReplayCampaignSecretTotal(void);
 static void Menu_StartReplayLevel(void);
 static void Menu_PlaceLevelSetupRows(MenuMenu_t *menu, MenuEntry_t *mapEntry, MenuEntry_t *startEntry);
-static void Menu_DrawLevelSetup(vec2_t origin, int32_t levelNum, int32_t mapSelected);
-static int32_t Menu_LevelSetupArrowClicked(void);
+static void Menu_DrawLevelSetup(vec2_t origin, int32_t levelNum);
+static void Menu_LevelSetupInput(void);
 static int32_t Menu_SyncEntryOptionCurrentOption(MenuEntry_t *entry, MenuOption_t *object);
 static int32_t Menu_RunInput_EntryOption_Modify(MenuEntry_t *entry, MenuOption_t *object, int32_t newValueIndex);
 
@@ -3891,11 +3891,11 @@ static void Menu_PreDraw(MenuID_t cm, MenuEntry_t *entry, const vec2_t origin)
     }
 
     case MENU_DUKEMATCHSETUP:
-        Menu_DrawLevelSetup(origin, g_redSplitPendingDukeMatchLevel, entry == &ME_DUKEMATCH_LEVEL);
+        Menu_DrawLevelSetup(origin, g_redSplitPendingDukeMatchLevel);
         break;
 
     case MENU_SURVIVALSETUP:
-        Menu_DrawLevelSetup(origin, g_survivalPendingLevel, entry == &ME_SURVIVAL_LEVEL);
+        Menu_DrawLevelSetup(origin, g_survivalPendingLevel);
         break;
 
     case MENU_RESETPLAYER:
@@ -5015,7 +5015,7 @@ static void Menu_PreInput(MenuEntry_t *entry)
 
     case MENU_DUKEMATCHSETUP:
     case MENU_SURVIVALSETUP:
-        Menu_LevelSetupArrowClicked();
+        Menu_LevelSetupInput();
         break;
 
     default:
@@ -6010,6 +6010,7 @@ static int32_t s_redSplitLastMenuPadClock = 0;
 static int32_t s_redSplitLastMenuPadInGame = 0;  // that press was in the pause menu of a running game
 static int32_t s_redSplitLastMenuKbmClock = -1;  // the same for the keyboard and mouse
 static int32_t s_redSplitLastMenuKbmInGame = 0;
+static uint32_t s_redSplitMenuShoulderPressed = 0;  // L or R pressed on a pad this frame (CONTROLLER_BUTTON_ bits)
 
 static inline int32_t RedSplit_MenuInGame(void)
 {
@@ -6121,6 +6122,9 @@ static inline int32_t RedSplit_MenuPressRecent(int32_t const pressClock)
 static void RedSplit_PollGlobalMenuPads(void)
 {
     int32_t const padCount = min<int32_t>(joyGetConnectedGamepadCount(), (int32_t)ARRAY_SIZE(s_redSplitGlobalMenuPadButtons));
+    uint32_t const shoulders = (1u << CONTROLLER_BUTTON_LEFTSHOULDER) | (1u << CONTROLLER_BUTTON_RIGHTSHOULDER);
+
+    s_redSplitMenuShoulderPressed = 0;
 
     for (int32_t padIndex = 0; padIndex < padCount; ++padIndex)
     {
@@ -6133,6 +6137,10 @@ static void RedSplit_PollGlobalMenuPads(void)
 
         uint32_t const pressed = state.buttons & ~s_redSplitGlobalMenuPadButtons[padIndex];
         s_redSplitGlobalMenuPadButtons[padIndex] = state.buttons;
+
+        // Like the D-pad, any pad works the menus, except in the second after a player pauses.
+        if (!CONTROL_UserInputFilterActive())
+            s_redSplitMenuShoulderPressed |= pressed & shoulders;
 
         if (pressed & ((1u << CONTROLLER_BUTTON_A) | (1u << CONTROLLER_BUTTON_START)))
         {
@@ -8637,7 +8645,7 @@ static int32_t Menu_GetLevelSetupThumbnailTile(int32_t const levelNum)
     return Menu_LevelSetupTileExists(tile) ? tile : -1;
 }
 
-static void Menu_DrawLevelSetup(vec2_t const origin, int32_t const levelNum, int32_t const mapSelected)
+static void Menu_DrawLevelSetup(vec2_t const origin, int32_t const levelNum)
 {
     Menu_BlackRectangle(origin.x, origin.y + (LEVELSETUP_BAND_Y<<16), 320<<16, LEVELSETUP_BAND_H<<16, 1|32);
 
@@ -8652,22 +8660,36 @@ static void Menu_DrawLevelSetup(vec2_t const origin, int32_t const levelNum, int
     else
         Menu_BlackRectangle(picX, picY, picW, picH, 1|32);
 
-    // The map row's cursor: the Levels arrows, which the mouse can click.
-    if (mapSelected)
-    {
-        Menu_DrawReplayLevelArrow(origin.x + (29<<16), origin.y + ((LEVELSETUP_MAP_Y - 2)<<16), -1);
-        Menu_DrawReplayLevelArrow(origin.x + (291<<16), origin.y + ((LEVELSETUP_MAP_Y + 12)<<16), 1);
-    }
+    // The Levels arrows, always on the map row so it is clear the map can be changed. They work
+    // from anywhere on the menu: the mouse clicks them, and L and R on a pad do the same.
+    Menu_DrawReplayLevelArrow(origin.x + (29<<16), origin.y + ((LEVELSETUP_MAP_Y - 2)<<16), -1);
+    Menu_DrawReplayLevelArrow(origin.x + (291<<16), origin.y + ((LEVELSETUP_MAP_Y + 12)<<16), 1);
 }
 
-static int32_t Menu_LevelSetupArrowClicked(void)
+// The previous (-1) or next (1) map, round the list like Left and Right on the map row.
+static void Menu_LevelSetupChangeMap(int32_t const direction)
 {
-    int32_t const dukeMatch = g_currentMenu == MENU_DUKEMATCHSETUP;
-    MenuMenu_t const * const menu = dukeMatch ? &M_DUKEMATCHSETUP : &M_SURVIVALSETUP;
-    MenuEntry_t * const mapEntry = dukeMatch ? &ME_DUKEMATCH_LEVEL : &ME_SURVIVAL_LEVEL;
+    MenuEntry_t * const mapEntry = g_currentMenu == MENU_DUKEMATCHSETUP ? &ME_DUKEMATCH_LEVEL : &ME_SURVIVAL_LEVEL;
+    auto * const object = (MenuOption_t *)mapEntry->entry;
+    int32_t const count = object->options->numOptions;
+    if (count <= 0)
+        return;
 
-    if (m_mousecaught || !MOUSEACTIVECONDITIONAL(g_mouseClickState == MOUSE_RELEASED) || menu->entrylist[menu->currentEntry] != mapEntry)
-        return 0;
+    int32_t const current = max<int32_t>(Menu_SyncEntryOptionCurrentOption(mapEntry, object), 0);
+    Menu_RunInput_EntryOption_Modify(mapEntry, object, (current + direction + count) % count);
+    S_PlaySound(KICK_HIT);
+}
+
+static void Menu_LevelSetupInput(void)
+{
+    if (s_redSplitMenuShoulderPressed & (1u << CONTROLLER_BUTTON_LEFTSHOULDER))
+        Menu_LevelSetupChangeMap(-1);
+    else if (s_redSplitMenuShoulderPressed & (1u << CONTROLLER_BUTTON_RIGHTSHOULDER))
+        Menu_LevelSetupChangeMap(1);
+    s_redSplitMenuShoulderPressed = 0;
+
+    if (m_mousecaught || !MOUSEACTIVECONDITIONAL(g_mouseClickState == MOUSE_RELEASED))
+        return;
 
     int32_t direction;
     if (Menu_ReplayLevelArrowMouse(29<<16, (LEVELSETUP_MAP_Y - 2)<<16))
@@ -8675,17 +8697,10 @@ static int32_t Menu_LevelSetupArrowClicked(void)
     else if (Menu_ReplayLevelArrowMouse(291<<16, (LEVELSETUP_MAP_Y + 12)<<16))
         direction = 1;
     else
-        return 0;
-
-    // Round the list, like Left and Right.
-    auto * const object = (MenuOption_t *)mapEntry->entry;
-    int32_t const count = object->options->numOptions;
-    int32_t const current = max<int32_t>(Menu_SyncEntryOptionCurrentOption(mapEntry, object), 0);
+        return;
 
     m_mousecaught = 1;
-    Menu_RunInput_EntryOption_Modify(mapEntry, object, (current + direction + count) % count);
-    S_PlaySound(KICK_HIT);
-    return 1;
+    Menu_LevelSetupChangeMap(direction);
 }
 
 static void Menu_StartReplayLevel(void)
@@ -12746,7 +12761,15 @@ static void Menu_RunInputFiltered(Menu_t *cm)
                     }
                 }
 
-                if (I_ReturnTrigger() || I_EscapeTrigger() || Menu_RunInput_MouseReturn())
+                // The main menu on the DN64 title screen has nothing to go back to: B (or a right
+                // click) does nothing there. It used to close the menu, leaving an empty title
+                // screen until START was pressed. (Escape and START are handled above.)
+                if (REALITY && cm->menuID == MENU_MAIN && !(g_player[myconnectindex].ps->gm & MODE_GAME)
+                    && !I_EscapeTrigger() && I_ReturnTrigger())
+                {
+                    I_ReturnTriggerClear();
+                }
+                else if (I_ReturnTrigger() || I_EscapeTrigger() || Menu_RunInput_MouseReturn())
                 {
                     I_ReturnTriggerClear();
                     I_EscapeTriggerClear();

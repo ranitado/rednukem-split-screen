@@ -2080,7 +2080,9 @@ static int32_t RedSplit_PollUnassignedKbmInput(void)
         return 1;
     }
 
-    return 1;
+    // Keys held on a keyboard nobody plays with do nothing, and must not keep player 1's START
+    // from pausing the game (see RedSplit_PollUnassignedPadJoins).
+    return 0;
 }
 
 static int32_t RedSplit_PollUnassignedPadJoins(void)
@@ -2106,11 +2108,10 @@ static int32_t RedSplit_PollUnassignedPadJoins(void)
         if (assignedPlayer >= 0 && assignedPlayer < playerCount)
             continue;
 
-        if (menuBits == 0)
-            continue;
-
-        handled = 1;
-
+        // Only a press that joins a player or gives one an input is handled (the game's pause check
+        // is skipped for it). A button merely held on a pad nobody plays with, such as a second
+        // controller left on the sofa after a split-screen game, used to count too, every frame:
+        // in a 1-player game player 1's START then did nothing until that button was let go.
         if (menuPressed == 0)
             continue;
 
