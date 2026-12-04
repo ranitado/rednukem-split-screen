@@ -49,7 +49,7 @@ droidinput_t droidinput;
 // Raise by one for every published Windows build, also when only the files of an existing
 // release are replaced, and put the same number in the GitHub release title as "(build N)".
 // The update check offers a release of the same version when its build number is higher.
-#define REDNUKEM_SPLITSCREEN_BUILD 11
+#define REDNUKEM_SPLITSCREEN_BUILD 12
 
 int32_t g_skillSoundVoice = -1;
 
