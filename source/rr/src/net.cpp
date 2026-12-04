@@ -2394,6 +2394,7 @@ static void RedSplit_BuildGamepadInput(int32_t playerNum, int32_t padIndex, inpu
     out->bits |= RedSplit_Button(state, RN_PAD_Y) << SK_QUICK_KICK;
     out->bits |= RedSplit_Button(state, RN_PAD_START) << SK_ESCAPE;
     DukeMatch_SetScoreboardHeld(playerNum, RedSplit_Button(state, RN_PAD_BACK));
+    Survival_SkipRestButton(playerNum, RedSplit_Button(state, RN_PAD_RIGHTSTICK));  // (R3 is free: Survival's "skip the wait")
 
     if (s_redSplitSuppressEscapeTicks > 0)
         out->bits &= ~BIT(SK_ESCAPE);
@@ -2453,6 +2454,7 @@ static void RedSplit_GetInputForPlayer(int32_t playerNum, input_t *out)
 
         *out = localInput;
         DukeMatch_SetScoreboardHeld(playerNum, BUTTON(gamefunc_Show_DukeMatch_Scores));
+        Survival_SkipRestButton(playerNum, KB_KeyPressed(sc_Enter) || KB_KeyPressed(sc_kpad_Enter));
         out->bits |= KB_KeyPressed(sc_F) << SK_INV_LEFT;
         out->bits |= KB_KeyPressed(sc_G) << SK_INV_RIGHT;
         out->bits |= KB_KeyPressed(sc_R) << SK_INVENTORY;

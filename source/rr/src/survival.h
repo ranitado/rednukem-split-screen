@@ -87,6 +87,7 @@ int32_t Survival_HudBanner(int32_t playerNum, char *line1, char *line2, int32_t 
 // a pointer over it (through walls), or a double chevron at the view's edge when it is off the view.
 #define SURVIVAL_MARKER_LIFE  0
 #define SURVIVAL_MARKER_ENEMY 1
+#define SURVIVAL_MARKER_ALLY  2  // a team mate out of plain view (game.cpp; sprite: their player sprite)
 typedef struct
 {
     int32_t x, y, z;
@@ -100,6 +101,8 @@ typedef struct
     int32_t shiftX, shiftY, shiftZ;  // add to where it is: a diver's view is the map's under water copy, far from the surface
 } SurvivalMarker_t;
 int32_t Survival_HudMarkers(int32_t playerNum, SurvivalMarker_t *markers, int32_t maxMarkers);
+int32_t Survival_AllyMarkSpot(int32_t viewer, int32_t ally, vec3_t *shift);  // 1: mark that team mate (*shift: add to where they are)
+void Survival_SkipRestButton(int32_t playerNum, int32_t held);  // net.cpp: the button that ends the break between waves early
 void RedSplit_DrawSurvivalHudFullScreen(void);  // game.cpp
 
 // Results screen (reality_screens.cpp).
