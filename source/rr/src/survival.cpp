@@ -127,6 +127,7 @@ enum SvKind_t
     SVK_MINIOVERLORD,
     SVK_OVERLORD,
     SVK_EMPEROR,
+    SVK_RECON,
     SVK_COUNT
 };
 
@@ -154,6 +155,7 @@ static SvKindInfo_t const s_kinds[SVK_COUNT] = {
     { "Mini Overlord",     SV_CLASS_WALK, 21, 1, 0, 0 },
     { "Overlord",          SV_CLASS_BIG,  0,  1, 1, 4500 },
     { "Cycloid Emperor",   SV_CLASS_BIG,  0,  1, 1, 6000 },
+    { "Recon Patrol Vehicle", SV_CLASS_FLY, 0, 0, 0, 0 },  // flies by its own code (Sv_SteerRecon)
 };
 
 static int32_t Sv_KindTile(int32_t const kind)
@@ -173,6 +175,7 @@ static int32_t Sv_KindTile(int32_t const kind)
         case SVK_MINIOVERLORD:
         case SVK_OVERLORD: return BOSS3;
         case SVK_EMPEROR: return BOSS2;
+        case SVK_RECON: return RECON;
     }
     return LIZTROOP;
 }
@@ -197,11 +200,11 @@ struct SvWaveDef_t
 static SvWaveDef_t const s_waves[SURVIVAL_WAVES] = {
     { "RECON SQUAD",   { { SVK_TROOPER, 10 } }, 0 },
     { "PIG PATROL",    { { SVK_PIGCOP, 7 }, { SVK_TROOPER, 6 } }, 0 },
-    { "AIR RAID",      { { SVK_OCTABRAIN, 5 }, { SVK_DRONE, 5 }, { SVK_TROOPER, 6 } }, 1 },
+    { "AIR RAID",      { { SVK_OCTABRAIN, 5 }, { SVK_DRONE, 4 }, { SVK_RECON, 1 }, { SVK_TROOPER, 6 } }, 1 },
     { "LIZARD PACK",   { { SVK_ENFORCER, 11 }, { SVK_CAPTAIN, 4 }, { SVK_PIGCOP, 3 } }, 0 },
     { "HEAVY METAL",   { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 4 }, { SVK_TROOPER, 7 } }, 0 },
     { "SWARM",         { { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 6 }, { SVK_CAPTAIN, 3 }, { SVK_TROOPER, 3 }, { SVK_DRONE, 2 } }, 1 },
-    { "COMMAND POST",  { { SVK_COMMANDER, 3 }, { SVK_OCTABRAIN, 5 }, { SVK_ENFORCER, 7 }, { SVK_PIGCOP, 4 }, { SVK_TROOPER, 3 } }, 0 },
+    { "COMMAND POST",  { { SVK_COMMANDER, 3 }, { SVK_OCTABRAIN, 4 }, { SVK_ENFORCER, 7 }, { SVK_PIGCOP, 4 }, { SVK_TROOPER, 3 }, { SVK_RECON, 1 } }, 0 },
     { "PROTECTORS",    { { SVK_PROTECTOR, 6 }, { SVK_PIGCOP, 9 }, { SVK_ENFORCER, 5 }, { SVK_CAPTAIN, 2 }, { SVK_TROOPER, 3 } }, 0 },
     { "OVERLORD",      { { SVK_OVERLORD, 1 }, { SVK_COMMANDER, 3 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 5 }, { SVK_TROOPER, 10 } }, 1 },
     { "FINAL ASSAULT", { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 8 }, { SVK_TROOPER, 6 }, { SVK_CAPTAIN, 3 }, { SVK_OCTABRAIN, 2 } }, 0 },
@@ -2672,6 +2675,7 @@ struct SvEnemy_t
     int32_t squishSect;
     uint8_t squishPending;   // caught out of everyone's sight: moved out at its next update
     uint8_t squishFailed;    // ... and no spot was free: the sector may crush it
+    int16_t locator;         // a Recon Patrol Vehicle: the locator it flies to (Sv_SteerRecon); -1: none
     int32_t bumpTic;         // the last time Sv_HelpFire nudged it (the enemy fire rate block)
     int32_t plainTic[SV_MAX_HUMANS];  // the last check that found it in plain view of that player (markers)
     uint8_t plainRun[SV_MAX_HUMANS];  // ... and how many checks in a row did
@@ -2769,6 +2773,10 @@ static int32_t Sv_EnemyAlive(SvEnemy_t const &e)
         return 0;
     if (s->picnum != e.picnum)
         return 0;
+    // A Recon Patrol Vehicle shot down falls, then crashes and its pilot comes out (a Pig Cop that
+    // joins the wave, Survival_ReconPilot): it counts until then, so the wave doesn't end before.
+    if (e.kind == SVK_RECON)
+        return 1;
     // Frozen enemies (pal 1, no health) still count until somebody shatters them.
     return s->extra > 0 || s->pal == 1;
 }
@@ -2786,8 +2794,11 @@ static int32_t Sv_EnemiesLeft(void)
     return s_enemyCount + Sv_PendingEnemies();
 }
 
+static void Sv_DropLocator(SvEnemy_t &e);
+
 static void Sv_RemoveEnemy(int32_t const index)
 {
+    Sv_DropLocator(s_enemy[index]);
     s_enemySlot[s_enemy[index].sprite] = -1;
     s_enemy[index] = s_enemy[--s_enemyCount];
     if (index < s_enemyCount)
@@ -2946,6 +2957,7 @@ static void Sv_TrackEnemy(int32_t const spriteNum, int32_t const kind, int32_t c
     e.stuckSect = -1;
     e.lastPos = s->xyz;
     e.lastSect = s->sectnum;
+    e.locator = -1;
     for (int32_t k = 0; k < 3; ++k)
         e.relocTic[k] = e.teleTic[k] = INT32_MIN / 2;
     s_enemySlot[spriteNum] = s_enemyCount++;
@@ -2953,6 +2965,70 @@ static void Sv_TrackEnemy(int32_t const spriteNum, int32_t const kind, int32_t c
     s_hitBy[spriteNum] = -1;
     s_countedPic[spriteNum] = -1;
     s_zeroPic[spriteNum] = -1;
+}
+
+//////////////////////////////////////////////////////////////////////////////
+// The Recon Patrol Vehicle
+//
+// It flies by its own code (actors.cpp, as in the campaign), from locator to locator: the campaign
+// maps lay out its route with locator sprites, and with none it vanishes on its first tic. That is
+// why it never came in Survival (no Survival map has any). Here each one gets a locator of its own,
+// which Survival moves ahead of it every tic along its way to the player it chases (the other
+// flyers' way), at a height it can fly through. Its code does the rest as in the campaign: once it
+// has flown 4 seconds and a player is within about 17 m, it stops to fire its lasers, or fires on
+// the move; shot down, it falls, crashes and its pilot, a Pig Cop, comes out (Survival_ReconPilot).
+//////////////////////////////////////////////////////////////////////////////
+#define SV_RECON_TAG    16384  // its locator's tag: this plus its sprite number (fits a tag; the maps' own are small)
+#define SV_RECON_REPEAT 40     // its size and clipdist 32: the campaign maps'
+#define SV_RECON_AHEAD  2048   // the locator stays this far ahead of it (its code slows down within 1524)
+
+static void Sv_DropLocator(SvEnemy_t &e)
+{
+    int32_t const l = e.locator;
+    e.locator = -1;
+    if (l >= 0 && sprite[l].statnum == STAT_LOCATOR && sprite[l].picnum == LOCATORS && sprite[l].lotag == SV_RECON_TAG + e.sprite)
+        A_DeleteSprite(l);
+}
+
+// Its size and its own locator, right after A_Spawn (0: no sprite left for the locator).
+static int32_t Sv_ReconSetUp(int32_t const spriteNum)
+{
+    spritetype *const s = &sprite[spriteNum];
+    int32_t const l = A_InsertSprite(s->sectnum, s->x, s->y, s->z, LOCATORS, 0, 0, 0, 0, 0, 0, spriteNum, STAT_LOCATOR);
+    if (l < 0)
+        return 0;
+    sprite[l].cstat = 32768;
+    sprite[l].lotag = (int16_t)(SV_RECON_TAG + spriteNum);
+    s->xrepeat = s->yrepeat = SV_RECON_REPEAT;
+    s->clipdist = 32;
+    s->hitag = sprite[l].lotag;
+    s->owner = l;
+    actor[spriteNum].t_data[5] = sprite[l].lotag;  // (its code goes back to this tag when the next is missing)
+    return 1;
+}
+
+// A Recon Patrol Vehicle crashed (its code): the Pig Cop that flew it comes out, as in the
+// campaign, and joins the wave with its health scaled as any Pig Cop's. (Spawned here: Survival
+// keeps the maps' own enemies out with monsters_off, which would keep it out too.)
+void Survival_ReconPilot(int32_t const reconSprite)
+{
+    if (!g_survivalMode || (unsigned)reconSprite >= MAXSPRITES || s_state != SV_STATE_WAVE)
+        return;
+    int32_t const savedMonstersOff = ud.monsters_off;
+    ud.monsters_off = 0;
+    int32_t const spriteNum = A_Spawn(reconSprite, PIGCOP);
+    ud.monsters_off = savedMonstersOff;
+    // (If it can't be counted here, Sv_AdoptStrays counts it.)
+    if ((unsigned)spriteNum >= MAXSPRITES || s_enemySlot[spriteNum] >= 0 || s_enemyCount >= SV_MAX_ENEMIES)
+        return;
+    spritetype const *const s = &sprite[spriteNum];
+    if (s->picnum != PIGCOP || (s->statnum != STAT_ACTOR && s->statnum != STAT_ZOMBIEACTOR))
+        return;
+    if (s->statnum == STAT_ZOMBIEACTOR)
+        changespritestat(spriteNum, STAT_ACTOR);
+    actor[spriteNum].timetosleep = 0;
+    Sv_TrackEnemy(spriteNum, SVK_PIGCOP, Sv_KindClass(SVK_PIGCOP), 0, -1);
+    SVLOG(1, "the Pig Cop that flew a Recon Patrol Vehicle (now sprite %d, sect %d) joins the wave\n", spriteNum, (int32_t)s->sectnum);
 }
 
 static uint8_t s_announcedBig[SVK_COUNT];  // this wave's big bosses announced full size, not come yet
@@ -3016,6 +3092,11 @@ static int32_t Sv_SpawnEnemy(int32_t kind, int32_t const candIndex, int32_t cons
         int32_t const ceilZ = getceilzofslope(c.sect, pos.x, pos.y);
         s->z = max<int32_t>(ceilZ + s_classInfo[SV_CLASS_FLY].halfH * 2 + 1024, z - (40 << 8));
     }
+    if (kind == SVK_RECON && !Sv_ReconSetUp(spriteNum))
+    {
+        A_DeleteSprite(spriteNum);
+        return -1;
+    }
 
     changespritestat(spriteNum, STAT_ACTOR);
     actor[spriteNum].timetosleep = 0;
@@ -3027,6 +3108,8 @@ static int32_t Sv_SpawnEnemy(int32_t kind, int32_t const candIndex, int32_t cons
 
     Sv_TrackEnemy(spriteNum, kind, cls, healthBase, candIndex);
     s_enemy[s_enemySlot[spriteNum]].standIn = standIn;
+    if (kind == SVK_RECON)
+        s_enemy[s_enemySlot[spriteNum]].locator = s->owner;  // (Sv_ReconSetUp)
 
     SVLOG(2, "spawned %s (sprite %d) at candidate sect %d (%d,%d)\n", s_kinds[kind].name, spriteNum, c.sect, pos.x, pos.y);
     return spriteNum;
@@ -5561,6 +5644,69 @@ static void Sv_SteerToward(SvEnemy_t &e, spritetype *const s, int32_t const slot
     Sv_FlyerHeight(e, s);
 }
 
+// The height it flies at: the eyes of the player it chases (else halfway), within what its code
+// keeps (32 << 8 under the ceiling, 16 << 8 over the floor in Survival), here and through the
+// opening ahead, with room for the 1024 its code goes up and down each tic around the locator.
+static int32_t Sv_ReconHeight(SvEnemy_t const &e, spritetype const *const s, int32_t const target)
+{
+    int32_t const sectNum = s->sectnum;
+    int32_t top = getceilzofslope(sectNum, s->x, s->y) + ZOFFSET5 + 1024;
+    int32_t bottom = getflorzofslope(sectNum, s->x, s->y) - (16 << 8) - 1024;
+    if (e.lastWall >= 0 && (unsigned)wall[e.lastWall].nextsector < (unsigned)numsectors)
+    {
+        int32_t const nextSect = wall[e.lastWall].nextsector;
+        vec2_t const mid = Sv_WallMid(e.lastWall);
+        top = max(top, max(getceilzofslope(nextSect, mid.x, mid.y), getceilzofslope(sectNum, mid.x, mid.y)) + ZOFFSET5 + 1024);
+        bottom = min(bottom, min(getflorzofslope(nextSect, mid.x, mid.y), getflorzofslope(sectNum, mid.x, mid.y)) - (16 << 8) - 1024);
+    }
+    if (top >= bottom)
+        return (top + bottom) / 2;
+    int32_t const want = target >= 0 ? g_player[target].ps->pos.z : (top + bottom) / 2;
+    return clamp(want, top, bottom);
+}
+
+static void Sv_SteerRecon(SvEnemy_t &e)
+{
+    spritetype *const s = &sprite[e.sprite];
+    int32_t const l = e.locator;
+    if (l < 0 || sprite[l].statnum != STAT_LOCATOR || sprite[l].lotag != SV_RECON_TAG + e.sprite)
+        return;
+    s->hitag = sprite[l].lotag;  // (its code counts the tag up at each locator it reaches)
+
+    int32_t const target = Sv_RefreshTarget(e, 0);
+    vec2_t point = { s->x, s->y };
+    if (s_tic < e.unstickUntil)
+    {
+        point = e.unstickPoint;
+        if (FindDistance2D(point.x - s->x, point.y - s->y) < 256)
+            e.unstickUntil = 0;
+    }
+    else if (target >= 0 && (e.direct || !Sv_Waypoint(e, target, &point)))
+        point = { g_player[target].ps->pos.x, g_player[target].ps->pos.y };
+    else if (target < 0)
+        Sv_WaitWaypoint(e, &point);
+
+    // Its code turns it an eighth of the way each tic at full speed: too wide for a corner or a
+    // door, and it would circle a point it can't turn onto. The sharper the turn ahead, the slower
+    // it flies (at a campaign locator it all but stops, then turns). (Not while it stops to fire.)
+    int32_t const turn = klabs(G_GetAngleDelta(s->ang, getangle(point.x - s->x, point.y - s->y)));
+    int32_t const mode = actor[e.sprite].t_data[0];
+    if (turn > 128 && mode != 2 && mode != 3)
+        s->xvel = min<int32_t>(s->xvel, max<int32_t>(0, 256 - turn / 2));
+
+    int32_t const d = FindDistance2D(point.x - s->x, point.y - s->y);
+    if (d < SV_RECON_AHEAD)
+    {
+        if (d > 0)
+            point = { s->x + (point.x - s->x) * SV_RECON_AHEAD / d, s->y + (point.y - s->y) * SV_RECON_AHEAD / d };
+        else
+            point = { s->x + mulscale14(SV_RECON_AHEAD, sintable[(s->ang + 512) & 2047]), s->y + mulscale14(SV_RECON_AHEAD, sintable[s->ang & 2047]) };
+    }
+    sprite[l].x = point.x;
+    sprite[l].y = point.y;
+    sprite[l].z = Sv_ReconHeight(e, s, target);
+}
+
 // While Survival steers an enemy along its way, the script's own turns toward the player
 // (face_player and the like) would pull it off; VM_Move skips them then.
 int32_t Survival_SteeringOwnsAngle(int32_t const spriteNum)
@@ -6467,6 +6613,9 @@ static void Sv_UpdateEnemies(void)
         if (s->extra <= 0)
             continue;
 
+        if (e.kind == SVK_RECON)
+            Sv_SteerRecon(e);  // (it flies by its own code, to the locator moved here)
+
         Sv_ReopenDoorOnEnemy(e);
 
         // On a transporter its way goes through: across.
@@ -6549,7 +6698,8 @@ static void Sv_UpdateEnemies(void)
         }
         int32_t const moved = FindDistance2D(s->x - e.checkPos.x, s->y - e.checkPos.y);
         int32_t const moveId = AC_MOVE_ID(a->t_data);
-        int32_t const wantsToMove = moveId > 0 && moveId < g_scriptSize - 1 && apScript[moveId] > 0;
+        int32_t const wantsToMove = e.kind == SVK_RECON ? a->t_data[0] != 2 && a->t_data[0] != 3  // (not stopped to fire)
+                                                        : moveId > 0 && moveId < g_scriptSize - 1 && apScript[moveId] > 0;
         e.checkPos.x = s->x;
         e.checkPos.y = s->y;
         // How far it is from the player it chases, for the close fight rules: the way's cost is
@@ -9443,6 +9593,7 @@ static uint8_t const s_shrinkHitsNeeded[SVK_COUNT] = {
     0,  // Protector Drone (300, does not shrink)
     9,  // Assault Commander (350)
     0, 0, 0, 0, 0,  // Mini Battlelord, Battlelord, Mini Overlord, Overlord, Cycloid Emperor
+    0,  // Recon Patrol Vehicle (130, its own code: the shrinker does nothing to it)
 };
 
 // The sound the enemy's own script plays when it is hit (its pain cry, before the blood): a hit
