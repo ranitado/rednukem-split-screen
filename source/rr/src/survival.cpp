@@ -2630,7 +2630,6 @@ struct SvEnemy_t
     uint8_t looping;         // the last 30 s it went round in circles
     uint8_t cloaked;         // a captain: cloaked at the last check (logged when that changes)
     uint8_t queued;          // at the last check: held up by others ahead of it that get on (Sv_Queued)
-    int32_t jetOffTic;       // when Survival last turned its jetpack off (0: never; Sv_JetpackOff)
     int32_t relocTic[3];     // its last relocations
     int32_t relocNext;
     int32_t failLogTic;      // the last "relocation failed" line for it
@@ -5935,7 +5934,6 @@ static void Sv_JetpackOff(SvEnemy_t &e, char const *const why)
     AC_ACTION_COUNT(a->t_data) = 0;
     AC_CURFRAME(a->t_data) = 0;
     s->zvel = 0;
-    e.jetOffTic = s_tic;
     int32_t const above = (unsigned)s->sectnum < (unsigned)numsectors ? getflorzofslope(s->sectnum, s->x, s->y) - s->z : 0;
     SVLOG(1, "%s (sprite %d) turns its jetpack off (%s) in sect %d, %.1f m above the floor\n", s_kinds[e.kind].name, e.sprite, why,
           (int32_t)s->sectnum, above / (16.0 * SV_METER));
@@ -6725,23 +6723,6 @@ static void Sv_UpdateEnemies(void)
         int32_t const seen = Sv_EnemyVisibleToPlayers(s, halfH);
         e.unseen = seen ? 0 : e.unseen + 1;
         Sv_UpdateTrapped(e, s, seen, fightDist);
-
-        // Trapped on its jetpack (can't move, going round in circles: up against the ceiling of a
-        // tall sector, above every way out of it, Piracy's quay), an Assault Trooper turns it off,
-        // drops to the ground and walks its way, in sight or not: no move.
-        if ((e.trapped == 'E' || e.trapped == 'F') && Sv_OnJetpack(e))
-        {
-            char why[40];
-            Bsnprintf(why, sizeof(why), "trapped: %s", Sv_TrappedName(e.trapped));
-            Sv_JetpackOff(e, why);
-            e.trapped = 0;
-            e.stuck = e.noProgress = e.unstickTries = 0;
-            e.loopTic = 0;
-            e.looping = 0;
-            e.bestCost = SV_UNREACHABLE;
-            e.flowStamp = -1;
-            e.hopFailTic = 0;
-        }
 
         if (e.kind == SVK_EMPEROR)
             continue;
@@ -11073,7 +11054,7 @@ static int osdcmd_sv_trapinfo(osdcmdptr_t UNUSED(parm))
         int32_t const queued = Sv_Queued(e, s, &nearCount);
         OSD_Printf("SV: trapinfo %s spr=%d sect=%d lotag=%d at %d,%d,%d hp=%d stat=%d target=%d way=%dm straight=%dm pathCost=%dm direct=%d seen=%d "
                    "hidden=%d stuck=%d tries=%d noprog=%d unreach=%d trapped=%c queued=%d/%d edge=%d looping=%d loopFar=%dm loopSects=%d void=%d "
-                   "classReach=%d wantsMove=%d move=%d ai=%d act=%d xvel=%d pathUntil=%d unstickUntil=%d lastWall=%d wp=%d,%d hopFail=%ds jetOff=%ds\n",
+                   "classReach=%d wantsMove=%d move=%d ai=%d act=%d xvel=%d pathUntil=%d unstickUntil=%d lastWall=%d wp=%d,%d hopFail=%ds\n",
                    s_kinds[e.kind].name, e.sprite, (int32_t)s->sectnum, (unsigned)s->sectnum < (unsigned)numsectors ? (int32_t)sector[s->sectnum].lotag : -1,
                    s->x, s->y, s->z, (int32_t)s->extra, (int32_t)s->statnum, e.target, way < SV_UNREACHABLE ? way / SV_METER : -1,
                    straight < INT32_MAX ? straight / SV_METER : -1, e.pathCost < SV_UNREACHABLE ? e.pathCost / SV_METER : -1, e.direct,
@@ -11081,7 +11062,7 @@ static int osdcmd_sv_trapinfo(osdcmdptr_t UNUSED(parm))
                    e.trapped ? e.trapped : '-', queued, nearCount, Sv_WaitingAtEdge(e, s), e.looping, e.loopFar / SV_METER,
                    e.loopSects, e.loopVoid, Sv_ClassReachable(e.cls), wantsToMove, moveId, (int32_t)AC_AI_ID(a->t_data), (int32_t)AC_ACTION_ID(a->t_data),
                    (int32_t)s->xvel, max<int32_t>(0, e.pathUntil - s_tic), max<int32_t>(0, e.unstickUntil - s_tic), e.lastWall, e.wp.x, e.wp.y,
-                   e.hopFailTic ? (s_tic - e.hopFailTic) / SV_TICS : -1, e.jetOffTic ? (s_tic - e.jetOffTic) / SV_TICS : -1);
+                   e.hopFailTic ? (s_tic - e.hopFailTic) / SV_TICS : -1);
     }
     return OSDCMD_OK;
 }
