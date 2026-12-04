@@ -708,8 +708,8 @@ static MenuFont_t MF_LoadSavefont =   { { 5<<16, 7<<16 },   { 0, 0 },           
 static MenuFont_t MF_ReplayRedfont;
 static MenuFont_t MF_ReplayBluefont;
 // The option rows of DukeMatch and Survival Options, with a cursor that shows on their left. On DN64
-// they use the white menu font (the small font's letters are blue there), small enough that
-// "Friendly Fire Off" fits beside the map's picture; elsewhere the Levels screen's text, a little
+// they use the white menu font (the small font's letters are blue there), at 5/8 size: "Friendly
+// Fire Off" still fits beside the map's picture; elsewhere the Levels screen's text, a little
 // smaller.
 static MenuFont_t MF_LevelSetupRow;
 
@@ -718,7 +718,7 @@ static void Menu_UpdateReplayLevelFonts(void)
     if (REALITY)
     {
         MF_LevelSetupRow = MF_Redfont;
-        MF_LevelSetupRow.zoom = 32768;
+        MF_LevelSetupRow.zoom = 40960;
         MF_LevelSetupRow.pal = MF_LevelSetupRow.pal_selected = MF_LevelSetupRow.pal_deselected = 0;
         MF_LevelSetupRow.pal_selected_right = MF_LevelSetupRow.pal_deselected_right = 0;
     }
@@ -727,7 +727,7 @@ static void Menu_UpdateReplayLevelFonts(void)
         MF_LevelSetupRow = MF_Bluefont;
         MF_LevelSetupRow.zoom = 58982;
     }
-    MF_LevelSetupRow.cursorLeftPosition = 10<<16;
+    MF_LevelSetupRow.cursorLeftPosition = 12<<16;
     MF_LevelSetupRow.cursorScale2 = 49152;
 
     MF_ReplayRedfont = MF_Redfont;
@@ -957,6 +957,10 @@ static char const *MEOSN_DUKEMATCH_BOTSKILL[] = { "Piece Of Cake", "Let's Rock",
 static char const *MEOSN_DUKEMATCH_TYPE[] = { "Normal", "Time Limit", "Kill Count", "Survivor" };
 static char const *MEOSN_DUKEMATCH_LEVELS[] = { "Stadium", "Castle Dukenstein", "Piracy", "Shaft", "Noctis Labyrinthus", "Hollywood Holocaust", "Gun Crazy" };
 static int32_t MEOSV_DUKEMATCH_LEVELS[] = { 27, 30, 31, 32, 33, 0, 1 };
+// Survival's maps: Duke Match's without Piracy, too awkward to move about in against waves of
+// enemies. (survival.cpp's s_survivalLevels is the same list.)
+static char const *MEOSN_SURVIVAL_LEVELS[] = { "Stadium", "Castle Dukenstein", "Shaft", "Noctis Labyrinthus", "Hollywood Holocaust", "Gun Crazy" };
+static int32_t MEOSV_SURVIVAL_LEVELS[] = { 27, 30, 32, 33, 0, 1 };
 static MenuOptionSet_t MEOS_DUKEMATCH_PLAYERS = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_PLAYERS, NULL, 0x2 );
 static MenuOption_t MEO_DUKEMATCH_PLAYERS = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_DUKEMATCH_PLAYERS, &g_redSplitPendingDukeMatchHumanPlayers );
 static MenuEntry_t ME_DUKEMATCH_PLAYERS = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_DUKEMATCH_PLAYERS, Option );
@@ -985,7 +989,7 @@ static MenuEntry_t ME_DUKEMATCH_START = MAKE_MENUENTRY( "Start Match", &MF_Repla
 static MenuOptionSet_t MEOS_SURVIVAL_PLAYERS = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_PLAYERS, NULL, 0x2 );
 static MenuOption_t MEO_SURVIVAL_PLAYERS = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_SURVIVAL_PLAYERS, &g_survivalPendingPlayers );
 static MenuEntry_t ME_SURVIVAL_PLAYERS = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_SURVIVAL_PLAYERS, Option );
-static MenuOptionSet_t MEOS_SURVIVAL_LEVEL = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_LEVELS, MEOSV_DUKEMATCH_LEVELS, 0x2 );
+static MenuOptionSet_t MEOS_SURVIVAL_LEVEL = MAKE_MENUOPTIONSET( MEOSN_SURVIVAL_LEVELS, MEOSV_SURVIVAL_LEVELS, 0x2 );
 static MenuOption_t MEO_SURVIVAL_LEVEL = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_SURVIVAL_LEVEL, &g_survivalPendingLevel );
 static MenuEntry_t ME_SURVIVAL_LEVEL = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_LevelSetupMap, &MEO_SURVIVAL_LEVEL, Option );
 static MenuOptionSet_t MEOS_SURVIVAL_DIFFICULTY = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_BOTSKILL, NULL, 0x2 );
@@ -2766,6 +2770,13 @@ void Menu_Init(void)
             char const * const levelName = g_mapInfo[levelNum].name;
             if (levelName != nullptr && levelName[0] != '\0')
                 MEOSN_DUKEMATCH_LEVELS[j] = levelName;
+        }
+        for (j = 0; j < (int32_t)ARRAY_SIZE(MEOSV_SURVIVAL_LEVELS); ++j)
+        {
+            int32_t const levelNum = MEOSV_SURVIVAL_LEVELS[j];
+            char const * const levelName = g_mapInfo[levelNum].name;
+            if (levelName != nullptr && levelName[0] != '\0')
+                MEOSN_SURVIVAL_LEVELS[j] = levelName;
         }
     }
     else
@@ -5974,6 +5985,17 @@ static int32_t Menu_ValidateDukeMatchLevel(int32_t const levelNum)
     return MEOSV_DUKEMATCH_LEVELS[0];
 }
 
+// A Survival map, or Castle Dukenstein (Survival's first choice) for one it does not offer, such as
+// Piracy, which it no longer does.
+static int32_t Menu_ValidateSurvivalLevel(int32_t const levelNum)
+{
+    for (int32_t const level : MEOSV_SURVIVAL_LEVELS)
+        if (level == levelNum)
+            return levelNum;
+
+    return 30;
+}
+
 static void Menu_StartDukeMatchGame(void)
 {
     int32_t const type = clamp<int32_t>(g_redSplitPendingDukeMatchType, 0, 3);
@@ -6160,6 +6182,23 @@ static void RedSplit_PollGlobalMenuPads(void)
         s_redSplitLastMenuKbmClock = (int32_t)totalclock;
         s_redSplitLastMenuKbmInGame = RedSplit_MenuInGame();
     }
+}
+
+// A menu opens: the pad buttons held now are not presses in it. The table above is only kept while
+// a menu runs, so a button held when one opens straight after play (Survival Options after the
+// results screen, the pause menu) used to look newly pressed in its first frame: a held R changed
+// the map on Survival Options.
+static void RedSplit_LatchGlobalMenuPads(void)
+{
+    int32_t const padCount = min<int32_t>(joyGetConnectedGamepadCount(), (int32_t)ARRAY_SIZE(s_redSplitGlobalMenuPadButtons));
+
+    for (int32_t padIndex = 0; padIndex < (int32_t)ARRAY_SIZE(s_redSplitGlobalMenuPadButtons); ++padIndex)
+    {
+        gamepadstate_t state;
+        s_redSplitGlobalMenuPadButtons[padIndex] = (padIndex < padCount && joyGetGamepadState(padIndex, &state) >= 0) ? state.buttons : 0;
+    }
+
+    s_redSplitMenuShoulderPressed = 0;
 }
 
 // The keyboard or mouse was pressed in the menus after the last pad A/START (or with no recent one).
@@ -6958,7 +6997,7 @@ static void Menu_EntryLinkActivate(MenuEntry_t *entry)
         {
             // Players 1-4 start a new game with their saved options, also from the pause menu (in a game).
             CONFIG_ApplyRedSplitPlayerOptions();
-            Survival_StartGame(g_survivalPendingPlayers + 1, Menu_ValidateDukeMatchLevel(g_survivalPendingLevel),
+            Survival_StartGame(g_survivalPendingPlayers + 1, Menu_ValidateSurvivalLevel(g_survivalPendingLevel),
                                g_survivalPendingDifficulty, 1);
         }
         break;
@@ -8574,8 +8613,8 @@ enum
     LEVELSETUP_BAND_H = 104,
     LEVELSETUP_PIC_X = 12,      // the picture, 16:9, centred in the band
     LEVELSETUP_PIC_W = 160,
-    LEVELSETUP_ROWS_X = 192,    // left edge of the other rows, the value only
-    LEVELSETUP_ROW_STEP = 14,   // from one option row to the next; the rows are centred in the band
+    LEVELSETUP_ROWS_X = 196,    // left edge of the other rows, the value only (the cursor between them and the picture)
+    LEVELSETUP_ROW_STEP = 17,   // from one option row to the next; the rows are centred in the band
     LEVELSETUP_START_Y = 176,   // centre of Start
 };
 
@@ -9534,6 +9573,7 @@ static void Menu_AboutToStartDisplaying(Menu_t * m)
         // Opened from a running game (New Game in the pause menu): the players playing now.
         if (REALITY && (g_player[myconnectindex].ps->gm & MODE_GAME))
             g_survivalPendingPlayers = RedSplit_MenuCurrentPlayerCount() - 1;
+        g_survivalPendingLevel = Menu_ValidateSurvivalLevel(g_survivalPendingLevel);
         break;
 
     case MENU_MAIN:
@@ -9959,6 +9999,9 @@ static void Menu_SkipRealityStartupLogo(void)
 void Menu_Open(uint8_t playerID)
 {
     g_player[playerID].ps->gm |= MODE_MENU;
+
+    if (REALITY)
+        RedSplit_LatchGlobalMenuPads();
 
     if (mouseReadAbs(&m_prevmousepos, &g_mouseAbs))
     {

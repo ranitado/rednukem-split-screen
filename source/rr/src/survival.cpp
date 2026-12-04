@@ -77,7 +77,7 @@ int32_t g_survivalFriendlyFire = 0;
 
 static int32_t s_maxAlive = 48;  // sv_maxalive
 
-static int32_t const s_survivalLevels[] = { 27, 30, 31, 32, 33, 0, 1 };
+static int32_t const s_survivalLevels[] = { 27, 30, 32, 33, 0, 1 };  // not Piracy (31): too awkward to move about in
 
 //////////////////////////////////////////////////////////////////////////////
 // Randomness (kept apart from the game's random seed)
