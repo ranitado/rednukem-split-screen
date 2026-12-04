@@ -2619,7 +2619,7 @@ struct SvEnemy_t
     int32_t unstickTries;    // steps aside tried since it last got going (Sv_StartUnstick)
     int32_t held;            // seconds held at the foot of a step, fighting close below the player
     int32_t hiddenRun;       // checks in a row at which nobody could see any of it (Sv_EnemyHiddenWell)
-    int32_t trapped;         // 'D' cut off, 'B' too big to get through, 'E' can't move, 'F' going round in circles, 'G' watching unseen; 0: not trapped (Sv_UpdateTrapped)
+    int32_t trapped;         // 'D' cut off, 'B' too big to get through, 'E' can't move, 'F' going round in circles; 0: not trapped (Sv_UpdateTrapped)
     int32_t hopFailTic;      // trapped, it first found no spot to go to then (0: it did, or never looked)
     vec2_t  loopAnchor;      // where its last 30 s began, for "going round in circles"
     int32_t loopTic;
@@ -2630,7 +2630,6 @@ struct SvEnemy_t
     uint8_t looping;         // the last 30 s it went round in circles
     uint8_t cloaked;         // a captain: cloaked at the last check (logged when that changes)
     uint8_t queued;          // at the last check: held up by others ahead of it that get on (Sv_Queued)
-    int32_t blindSight;      // seconds it has seen its target since a player last saw it or it last hurt one (rule G)
     int32_t jetOffTic;       // when Survival last turned its jetpack off (0: never; Sv_JetpackOff)
     int32_t relocTic[3];     // its last relocations
     int32_t relocNext;
@@ -5827,8 +5826,8 @@ static int32_t Sv_PickHopSpot(SvEnemy_t const &e, int32_t const wayBefore, vec3_
         if (c.sect == s->sectnum || c.sect == stuckSect || c.stucky || c.leaky || !Sv_CandidateFits(c, e.cls))
             continue;
         int32_t const dist = FindDistance2D(c.x - from.x, c.y - from.y);
-        if (dist > 60 * SV_METER || ((e.trapped == 'F' || e.trapped == 'G') && dist < 8 * SV_METER))
-            continue;  // (going round in circles, watching unseen: out of the place it went round in or watched from)
+        if (dist > 60 * SV_METER || (e.trapped == 'F' && dist < 8 * SV_METER))
+            continue;  // (going round in circles: out of the place it went round in)
         ++within;
         if (min(Sv_NearestPlayerDist(c.x, c.y, c.z), Sv_NearestPlayerDist(c.x, c.y, Sv_CandidateEyeZ(c))) < SV_MIN_SPAWN_DIST
             || (avoid && FindDistance2D(c.x - avoid->x, c.y - avoid->y) < SV_MIN_SPAWN_DIST) || (someoneDown && Sv_NearGoodStart(c.x, c.y, c.z)))
@@ -6043,7 +6042,6 @@ static int32_t Sv_Relocate(int32_t const index, char const *const reason, vec3_t
     e.hopFailTic = 0;
     e.loopTic = 0;
     e.looping = 0;
-    e.blindSight = 0;
     e.wpWall = -1;
     e.checkPos.x = pos.x;
     e.checkPos.y = pos.y;
@@ -6251,22 +6249,13 @@ static int32_t Sv_WaitingAtEdge(SvEnemy_t const &e, spritetype const *const s)
 
 static char const *Sv_TrappedName(int32_t const trapped)
 {
-    return trapped == 'D' ? "cut off" : trapped == 'B' ? "too big to get through" : trapped == 'E' ? "can't move" : trapped == 'F' ? "going round in circles" : trapped == 'G' ? "watching unseen" : "not trapped";
+    return trapped == 'D' ? "cut off" : trapped == 'B' ? "too big to get through" : trapped == 'E' ? "can't move" : trapped == 'F' ? "going round in circles" : "not trapped";
 }
 
 // Once a second, after the counters: is it hidden well, is it trapped (e.hiddenRun, e.trapped)?
 static void Sv_UpdateTrapped(SvEnemy_t &e, spritetype const *const s, int32_t const seen, int32_t const fightDist)
 {
     e.hiddenRun = !seen && Sv_PointHiddenWell(s->x, s->y, s->z, s->sectnum, e.cls, 0) ? e.hiddenRun + 1 : 0;
-    // Seeing its target while nobody sees it (a sight that works one way only: over the edge of a
-    // roof, Hollywood's), and hurting nobody (Survival_ScalePlayerDamage puts it back to 0). A
-    // second without sight of its target takes a second off.
-    if (seen)
-        e.blindSight = 0;
-    else if (e.direct)
-        ++e.blindSight;
-    else if (e.blindSight > 0)
-        --e.blindSight;
     if (e.stuck == 0)
         e.unstickTries = 0;  // (it got going again: only then does stuck go back to 0)
     Sv_UpdateStillPlayers();
@@ -6311,18 +6300,16 @@ static void Sv_UpdateTrapped(SvEnemy_t &e, spritetype const *const s, int32_t co
             trapped = 'E';
         else if (!e.direct && (e.looping || (e.noProgress >= 30 && targetStill)))
             trapped = 'F';
-        else if (e.direct && e.blindSight >= 45)
-            trapped = 'G';  // watching unseen: 45 s seeing its target, farther than a fight, unseen, hurting nobody
-        if (trapped && trapped != 'G' && e.queued && e.noProgress < 60)
+        if (trapped && e.queued && e.noProgress < 60)
             trapped = 0;  // (a queue that hasn't moved on for a minute is a jam)
     }
     if ((trapped == 'E' || trapped == 'F') && trapped != e.trapped)
         Sv_BlameSpot(e, trapped == 'E' ? "stuck" : "going round in circles");
     if (trapped && trapped != e.trapped)
         SVLOG(1, "%s (sprite %d) is trapped (%s) in sect %d at %d,%d: stuck %d, no progress %d, no way %d, %d steps aside, %d others within a metre, "
-                 "watching unseen %d s, %s\n",
+                 "%s\n",
               s_kinds[e.kind].name, e.sprite, Sv_TrappedName(trapped), (int32_t)s->sectnum, s->x, s->y, e.stuck, e.noProgress, e.unreachable,
-              e.unstickTries, nearCount, e.blindSight, e.hiddenRun > 0 ? "out of sight" : "in sight");
+              e.unstickTries, nearCount, e.hiddenRun > 0 ? "out of sight" : "in sight");
     e.trapped = trapped;
 }
 
@@ -6753,7 +6740,7 @@ static void Sv_UpdateEnemies(void)
         // Trapped on its jetpack (can't move, going round in circles: up against the ceiling of a
         // tall sector, above every way out of it, Piracy's quay), an Assault Trooper turns it off,
         // drops to the ground and walks its way, in sight or not: no move.
-        if ((e.trapped == 'E' || e.trapped == 'F' || e.trapped == 'G') && Sv_OnJetpack(e))
+        if ((e.trapped == 'E' || e.trapped == 'F') && Sv_OnJetpack(e))
         {
             char why[40];
             Bsnprintf(why, sizeof(why), "trapped: %s", Sv_TrappedName(e.trapped));
@@ -6762,7 +6749,6 @@ static void Sv_UpdateEnemies(void)
             e.stuck = e.noProgress = e.unstickTries = 0;
             e.loopTic = 0;
             e.looping = 0;
-            e.blindSight = 0;
             e.bestCost = SV_UNREACHABLE;
             e.flowStamp = -1;
             e.hopFailTic = 0;
@@ -6784,7 +6770,7 @@ static void Sv_UpdateEnemies(void)
         }
 
         // Moved only when trapped (Sv_UpdateTrapped: cut off while others of its kind can get to a
-        // player, too big to get through, can't move, going round in circles, watching unseen; never
+        // player, too big to get through, can't move, going round in circles; never
         // while every player is out of its kind's reach),
         // in the water, or going back and forth through a transporter, and only once nobody has
         // seen any of it for 3 checks in a row. Under water (a walker that fell in, a flyer carried
@@ -9283,8 +9269,6 @@ int32_t Survival_ScalePlayerDamage(int32_t const playerNum, int32_t const attack
         s_aim.damageAll += damage;
     if (fromEnemy)
         Sv_ReachNoteHit(playerNum, attackerSprite, damage);
-    if (fromEnemy && s_enemySlot[attackerSprite] >= 0)
-        s_enemy[s_enemySlot[attackerSprite]].blindSight = 0;  // (it hurts somebody: not only watching, rule G)
     if (fromEnemy && playerNum < SV_MAX_HUMANS && Sv_AlivePlayers() >= 2)
     {
         ++s_aim.hits[playerNum];
@@ -11100,7 +11084,7 @@ static int osdcmd_sv_trapinfo(osdcmdptr_t UNUSED(parm))
         int32_t const queued = Sv_Queued(e, s, &nearCount);
         OSD_Printf("SV: trapinfo %s spr=%d sect=%d lotag=%d at %d,%d,%d hp=%d stat=%d target=%d way=%dm straight=%dm pathCost=%dm direct=%d seen=%d "
                    "hidden=%d stuck=%d tries=%d noprog=%d unreach=%d trapped=%c queued=%d/%d edge=%d looping=%d loopFar=%dm loopSects=%d void=%d "
-                   "classReach=%d wantsMove=%d move=%d ai=%d act=%d xvel=%d pathUntil=%d unstickUntil=%d lastWall=%d wp=%d,%d hopFail=%ds blind=%d jetOff=%ds\n",
+                   "classReach=%d wantsMove=%d move=%d ai=%d act=%d xvel=%d pathUntil=%d unstickUntil=%d lastWall=%d wp=%d,%d hopFail=%ds jetOff=%ds\n",
                    s_kinds[e.kind].name, e.sprite, (int32_t)s->sectnum, (unsigned)s->sectnum < (unsigned)numsectors ? (int32_t)sector[s->sectnum].lotag : -1,
                    s->x, s->y, s->z, (int32_t)s->extra, (int32_t)s->statnum, e.target, way < SV_UNREACHABLE ? way / SV_METER : -1,
                    straight < INT32_MAX ? straight / SV_METER : -1, e.pathCost < SV_UNREACHABLE ? e.pathCost / SV_METER : -1, e.direct,
@@ -11108,7 +11092,7 @@ static int osdcmd_sv_trapinfo(osdcmdptr_t UNUSED(parm))
                    e.trapped ? e.trapped : '-', queued, nearCount, Sv_WaitingAtEdge(e, s), e.looping, e.loopFar / SV_METER,
                    e.loopSects, e.loopVoid, Sv_ClassReachable(e.cls), wantsToMove, moveId, (int32_t)AC_AI_ID(a->t_data), (int32_t)AC_ACTION_ID(a->t_data),
                    (int32_t)s->xvel, max<int32_t>(0, e.pathUntil - s_tic), max<int32_t>(0, e.unstickUntil - s_tic), e.lastWall, e.wp.x, e.wp.y,
-                   e.hopFailTic ? (s_tic - e.hopFailTic) / SV_TICS : -1, e.blindSight, e.jetOffTic ? (s_tic - e.jetOffTic) / SV_TICS : -1);
+                   e.hopFailTic ? (s_tic - e.hopFailTic) / SV_TICS : -1, e.jetOffTic ? (s_tic - e.jetOffTic) / SV_TICS : -1);
     }
     return OSDCMD_OK;
 }
