@@ -4468,6 +4468,46 @@ static void RedSplit_DrawWeaponTuningPanel(void)
     }
 }
 
+// The game being played (RedSplit_GetPauseModeLabel), at the top left of the player's view: the same
+// size and place on screen as on the general pause menu, whatever the view's size, but 3/4 of it in
+// a quarter view, where a second line would touch the menu's title. Draws with the extra menu's
+// text mode (g_redSplitQuoteTextDrawing 6) in this view.
+static void RedSplit_DrawExtraMenuModeLabel(RedSplitViewport_t const &view)
+{
+    char lines[2][64];
+    RedSplit_GetPauseModeLabel(lines[0], lines[1], sizeof(lines[0]));
+
+    int32_t const width = RedSplit_ViewWidth(view);
+    int32_t const height = RedSplit_ViewHeight(view);
+
+    if (width <= 0 || height <= 0)
+        return;
+
+    // The general menu's units are 1/240 (x) and 1/200 (y) of the screen's height; this mode's are
+    // 1/320 of the view's width (x, and the letters' size) and 1/100 of its height (y), which the
+    // renderer stretches by 1.2 as it does the general menu's.
+    int32_t const screenHeight = RedSplit_IsQuarterViewport(view) ? scale(ydim, 3, 4) : ydim;
+    int32_t const x = scale(REDSPLIT_PAUSE_LABEL_X, screenHeight * 320, 240 * width);
+    int32_t const zoom = scale(REDSPLIT_PAUSE_LABEL_ZOOM, screenHeight * 320, 240 * width);
+    int32_t const savedQuoteTextDrawing = g_redSplitQuoteTextDrawing;
+
+    g_redSplitHudX1 = view.x1;
+    g_redSplitHudY1 = view.y1;
+    g_redSplitHudX2 = view.x2;
+    g_redSplitHudY2 = view.y2;
+    g_redSplitQuoteTextDrawing = 6;
+
+    for (int32_t i = 0; i < 2 && lines[i][0]; ++i)
+    {
+        int32_t const y = scale(REDSPLIT_PAUSE_LABEL_Y + i * REDSPLIT_PAUSE_LABEL_STEP, screenHeight * 5, 12 * height);
+        G_ScreenText(MF_Redfont.tilenum, x, y, zoom, 0, 0, lines[i], 0, 0, RedSplit_HudTextRotateFlags(), 0,
+                     MF_Redfont.emptychar.x, MF_Redfont.emptychar.y, MF_Redfont.between.x, MF_Redfont.between.y,
+                     MF_Redfont.textflags | TEXT_RRMENUTEXTHACK, view.x1, view.y1, view.x2, view.y2);
+    }
+
+    g_redSplitQuoteTextDrawing = savedQuoteTextDrawing;
+}
+
 static void RedSplit_DrawExtraMenuForPlayer(int32_t const playerNum, RedSplitViewport_t const &view,
                                             RedSplitViewport_t const *const textView = nullptr)
 {
@@ -4544,6 +4584,9 @@ static void RedSplit_DrawExtraMenuForPlayer(int32_t const playerNum, RedSplitVie
         int32_t const optionY = quarterView ? 29 + (i * 11) : 29 + (i * 13) - min<int32_t>(i, 2);
         RedSplit_DrawExtraMenuText(menuView, optionY, options[i], i == selection, quarterView ? 216 : 62);
     }
+
+    if (REALITY)
+        RedSplit_DrawExtraMenuModeLabel(view);
 
     g_redSplitHudDrawingView = savedHudDrawingView;
     g_redSplitHudX1 = savedHudX1;
