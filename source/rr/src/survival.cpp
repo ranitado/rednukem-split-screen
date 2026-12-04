@@ -4232,11 +4232,11 @@ int32_t Survival_EnemyClipDist(int32_t const spriteNum, int32_t const clipDist)
     return (g_survivalMode && clipDist > 512) ? 512 : clipDist;
 }
 
-// Survival's enemies move faster than in the campaign, the same everywhere, seen or not:
-// walkers, Octabrains and Assault Commanders by a quarter, Sentry Drones and the full size
-// bosses by a tenth, the Cycloid Emperor as in the campaign. Only forward speed (VM_Move: the
-// step it takes this tic, so nothing adds up from tic to tic); backing away from a player
-// close by stays as it is.
+// Survival's enemies move a quarter faster than in the campaign, every kind (the bosses too),
+// the same everywhere, seen or not. Only forward speed (VM_Move: the step it takes this tic, so
+// nothing adds up from tic to tic); backing away from a player close by stays as it is.
+#define SV_SPEED_PERCENT 125
+
 int32_t Survival_EnemySpeed(int32_t const spriteNum, int32_t const xvel)
 {
     if (!g_survivalMode || xvel <= 0 || (unsigned)spriteNum >= MAXSPRITES)
@@ -4244,16 +4244,19 @@ int32_t Survival_EnemySpeed(int32_t const spriteNum, int32_t const xvel)
     int32_t const slot = s_enemySlot[spriteNum];
     if (slot < 0 || sprite[spriteNum].extra <= 0)
         return xvel;
+    return xvel * SV_SPEED_PERCENT / 100;
+}
 
-    int32_t percent = 125;
-    switch (s_enemy[slot].kind)
-    {
-        case SVK_EMPEROR: return xvel;
-        case SVK_DRONE: percent = 110; break;
-        case SVK_BATTLELORD:
-        case SVK_OVERLORD: percent = sprite[spriteNum].xrepeat > 60 ? 110 : 125; break;  // (one that came small walks like the small bosses)
-    }
-    return xvel * percent / 100;
+// The flyers' (Octabrains, Sentry Drones, Assault Commanders) up and down flight, a quarter
+// faster too (VM_Move). Not falls, nor the jumpers' jumps: only the flyers have no gravity.
+int32_t Survival_EnemyFlySpeed(int32_t const spriteNum, int32_t const zvel)
+{
+    if (!g_survivalMode || zvel == 0 || (unsigned)spriteNum >= MAXSPRITES)
+        return zvel;
+    int32_t const slot = s_enemySlot[spriteNum];
+    if (slot < 0 || sprite[spriteNum].extra <= 0 || s_enemy[slot].cls != SV_CLASS_FLY)
+        return zvel;
+    return zvel * SV_SPEED_PERCENT / 100;
 }
 
 // A sprite at its place: setsprite plus the remembered position used for interpolation.

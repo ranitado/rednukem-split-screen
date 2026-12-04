@@ -1069,7 +1069,8 @@ GAMEEXEC_STATIC void VM_Move(void)
         }
 
         vec3_t const vect
-        = { (spriteXvel * (sintable[(angDiff + 512) & 2047])) >> 14, (spriteXvel * (sintable[angDiff & 2047])) >> 14, vm.pSprite->zvel };
+        = { (spriteXvel * (sintable[(angDiff + 512) & 2047])) >> 14, (spriteXvel * (sintable[angDiff & 2047])) >> 14,
+            g_survivalMode ? Survival_EnemyFlySpeed(vm.spriteNum, vm.pSprite->zvel) : vm.pSprite->zvel };
 
         vm.pActor->movflag = A_MoveSprite(vm.spriteNum, &vect, CLIPMASK0);
         if (DEER && vm.pSprite->picnum != DOGRUN)
