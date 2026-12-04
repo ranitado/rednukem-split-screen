@@ -25,6 +25,7 @@ void    Arena_ApplyBoardPatch(void);          // G_EnterLevel: after RT_LoadBoar
 int32_t Arena_Active(void);                   // a patch was applied to the current board
 int32_t Arena_SectorAllowed(int32_t sectNum); // inside the arena (always 1 without a patch)
 int32_t Arena_GroundSpawn(int32_t sectNum);   // ground enemies may spawn here (always 1 without a patch)
+int32_t Arena_KeepDoorOpen(int32_t sectNum);  // G_OperateSectors: a door the patch holds open
 void    Arena_Tick(void);                     // once per game tic: leak log and test input
 void    Arena_OverrideInput(int32_t playerNum, input_t *in);  // test aid: arena_input
 void    Arena_RegisterOsdCommands(void);

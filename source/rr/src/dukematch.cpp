@@ -475,6 +475,8 @@ static int32_t Nav_EdgePassable(int32_t const fromSect, int32_t const wallNum, u
     {
         if (Nav_IsDoorLotag(toLotag))
             *pAction |= NAV_ACT_OPEN, *pPenalty += 512;
+        else if (Nav_IsDoorLotag(fromLotag) && Arena_Active())
+            ;  // out of a closed door (Hollywood Holocaust's front doors): it is opened on the way in
         else if (Nav_IsLiftLotag(toLotag) || Nav_IsLiftLotag(fromLotag))
             *pAction |= NAV_ACT_LIFT, *pPenalty += 2048;
         else
@@ -2093,10 +2095,13 @@ static void DukeBot_Think(int32_t const botNum, input_t *const out)
 
         if ((b.stepAction & NAV_ACT_OPEN) && toStep < 900)
         {
-            // Face the door to use it, and tap the use button.
+            // Face the door to use it, and tap the use button; not again while it moves (a ceiling
+            // door would close again).
             if (!(targetAlive && b.targetVisible))
                 faceAng = stepPointAng;
-            if (klabs(G_GetAngleDelta(facing, stepPointAng)) < 200 && ++b.openTimer >= 6)
+            sectortype *const door = &sector[b.stepSect];
+            int32_t const moving = GetAnimationGoal(&door->ceilingz) >= 0 || GetAnimationGoal(&door->floorz) >= 0;
+            if (!moving && klabs(G_GetAngleDelta(facing, stepPointAng)) < 200 && ++b.openTimer >= 6)
             {
                 out->bits |= BIT(SK_OPEN);
                 b.openTimer = 0;
