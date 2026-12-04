@@ -689,6 +689,53 @@ static int32_t S_IsSplitPlayerManagedSound(int32_t const soundNum)
     return 0;
 }
 
+// DN64: a shrunk actor's voice is 9 semitones higher. The mixer takes a voice's pitch offset in
+// cents (PITCH_GetScale, 100 a semitone), so 900 plays it exactly 2^(9/12) = 1.68 times as fast as
+// it would have played, on top of the sound's own random pitch. The pitch is chosen when a sound
+// starts: one already playing when its actor shrinks or grows back ends as it began.
+#define SHRUNK_VOICE_CENTS 900
+
+// Duke's own voice and body in DN64: his talk lines (DN64's sound table marks his lines, pain, grunts,
+// gasps and death cry so) and these three; not his weapons, pickups, steps or jetpack.
+static int32_t S_IsDukeVoiceSound(int32_t const soundNum)
+{
+    if (g_sounds[soundNum].m & SF_TALK)
+        return 1;
+
+    switch (soundNum)
+    {
+        case 35:   // DUKE_LAND
+        case 44:   // SQUISHED (stomped)
+        case 196:  // DUKE_SCREAM (falling)
+            return 1;
+    }
+
+    return 0;
+}
+
+// The pitch offset (cents) of a sound that is this sprite's: a shrunk player's Duke voice, or
+// anything a shrunk enemy says (but Duke's talk lines). "Shrunk" is the game's own test: a player
+// under 32 high (P_ProcessInput), an enemy under 24 wide (A_IncurDamage); an enemy also under 24
+// high, so a Captain's cloaking shimmer (narrow, full height) is not taken for it.
+static int32_t S_ShrunkVoiceCents(int32_t const soundNum, int32_t const spriteNum)
+{
+    if (!REALITY || (unsigned)spriteNum >= MAXSPRITES || (unsigned)soundNum > (unsigned)g_highestSoundIdx)
+        return 0;
+
+    spritetype const *const pSprite = &sprite[spriteNum];
+
+    if (pSprite->statnum == MAXSTATUS)
+        return 0;
+
+    if (pSprite->picnum == APLAYER)
+        return (pSprite->yrepeat < 32 && S_IsDukeVoiceSound(soundNum)) ? SHRUNK_VOICE_CENTS : 0;
+
+    if (A_CheckEnemySprite(pSprite) && pSprite->xrepeat < 24 && pSprite->yrepeat < 24 && !(g_sounds[soundNum].m & SF_TALK))
+        return SHRUNK_VOICE_CENTS;
+
+    return 0;
+}
+
 static bool S_CalcDistAndAng(int32_t spriteNum, int32_t soundNum, int32_t sectNum, int32_t angle,
                                 const vec3_t *cam, const vec3_t *pos,
                                 int32_t *distPtr, int32_t *angPtr)
@@ -816,7 +863,7 @@ int S_PlaySound3D(int num, int spriteNum, const vec3_t *pos)
     int const splitPlayerManaged = S_IsSplitPlayerManagedSound(sndNum);
 
     if (S_IsSplitPlayerSprite(spriteNum) && (snd.m & (SF_LOOP|SF_MSFX)) == 0 && !splitPlayerManaged)
-        return S_PlaySound(sndNum);
+        return S_PlaySoundFor(sndNum, spriteNum);
 
     if (g_fakeMultiMode >= 2 && (sndNum == DUKE_GET || (REALITY && sndNum == 167)))
     {
@@ -909,21 +956,23 @@ int S_PlaySound3D(int num, int spriteNum, const vec3_t *pos)
         return -1;
     }
 
+    int const shrunkCents = S_ShrunkVoiceCents(sndNum, spriteNum);
+
     int voice = FX_Ok;
     if (REALITY && (snd.m & SF_REALITY_INTERNAL))
     {
         auto rtsnd = RT_FindSoundSlot(sndNum, (sndNum * MAXSOUNDINSTANCES) + sndSlot);
         if (rtsnd)
         {
-            voice = FX_StartDemandFeedPlayback3D(RT_SoundDecodeEnv, 16, 1, rt_soundrate[sndNum] + pitch, 0, sndang >> 4, sndist >> 6,
-                                                 snd.pr, snd.volume, (sndNum * MAXSOUNDINSTANCES) + sndSlot, rtsnd);
+            voice = FX_StartDemandFeedPlayback3D(RT_SoundDecodeEnv, 16, 1, rt_soundrate[sndNum] + pitch, shrunkCents, sndang >> 4,
+                                                 sndist >> 6, snd.pr, snd.volume, (sndNum * MAXSOUNDINSTANCES) + sndSlot, rtsnd);
             if (voice <= FX_Ok)
                 RT_FreeSoundSlot(rtsnd);
         }
     }
     else
     {
-        voice = FX_Play3D(snd.ptr, snd.siz, repeatp ? FX_LOOP : FX_ONESHOT, pitch, sndang >> 4, sndist >> 6,
+        voice = FX_Play3D(snd.ptr, snd.siz, repeatp ? FX_LOOP : FX_ONESHOT, pitch + shrunkCents, sndang >> 4, sndist >> 6,
                           snd.pr, snd.volume, (sndNum * MAXSOUNDINSTANCES) + sndSlot);
     }
 
@@ -942,7 +991,8 @@ int S_PlaySound3D(int num, int spriteNum, const vec3_t *pos)
     return voice;
 }
 
-int S_PlaySound(int num)
+// A sound heard the same everywhere, pitchCents higher (see SHRUNK_VOICE_CENTS).
+static int S_PlaySoundPitched(int num, int const pitchCents)
 {
     int sndnum;
 
@@ -980,9 +1030,9 @@ int S_PlaySound(int num)
         auto rtsnd = RT_FindSoundSlot(num, (num * MAXSOUNDINSTANCES) + sndnum);
         if (rtsnd)
         {
-            voice = (snd.m & SF_LOOP) ? FX_StartDemandFeedPlayback(RT_SoundDecodeEnv, 16, 1, rt_soundrate[num] + pitch, 0, LOUDESTVOLUME, LOUDESTVOLUME,
+            voice = (snd.m & SF_LOOP) ? FX_StartDemandFeedPlayback(RT_SoundDecodeEnv, 16, 1, rt_soundrate[num] + pitch, pitchCents, LOUDESTVOLUME, LOUDESTVOLUME,
                                                                    LOUDESTVOLUME, snd.pr, snd.volume, (num * MAXSOUNDINSTANCES) + sndnum, rtsnd)
-                                      : FX_StartDemandFeedPlayback3D(RT_SoundDecodeEnv, 16, 1, rt_soundrate[num] + pitch, 0, 0, 255 - LOUDESTVOLUME, snd.pr, snd.volume,
+                                      : FX_StartDemandFeedPlayback3D(RT_SoundDecodeEnv, 16, 1, rt_soundrate[num] + pitch, pitchCents, 0, 255 - LOUDESTVOLUME, snd.pr, snd.volume,
                                                                      (num * MAXSOUNDINSTANCES) + sndnum, rtsnd);
             if (voice <= FX_Ok)
                 RT_FreeSoundSlot(rtsnd);
@@ -990,9 +1040,9 @@ int S_PlaySound(int num)
     }
     else
     {
-        voice = (snd.m & SF_LOOP) ? FX_Play(snd.ptr, snd.siz, 0, -1, pitch, LOUDESTVOLUME, LOUDESTVOLUME,
+        voice = (snd.m & SF_LOOP) ? FX_Play(snd.ptr, snd.siz, 0, -1, pitch + pitchCents, LOUDESTVOLUME, LOUDESTVOLUME,
                                             LOUDESTVOLUME, snd.pr, snd.volume, (num * MAXSOUNDINSTANCES) + sndnum)
-                                  : FX_Play3D(snd.ptr, snd.siz, FX_ONESHOT, pitch, 0, 255 - LOUDESTVOLUME, snd.pr, snd.volume,
+                                  : FX_Play3D(snd.ptr, snd.siz, FX_ONESHOT, pitch + pitchCents, 0, 255 - LOUDESTVOLUME, snd.pr, snd.volume,
                                               (num * MAXSOUNDINSTANCES) + sndnum);
     }
 
@@ -1009,6 +1059,18 @@ int S_PlaySound(int num)
     snd.voices[sndnum].clock = 0;
 
     return voice;
+}
+
+int S_PlaySound(int num)
+{
+    return S_PlaySoundPitched(num, 0);
+}
+
+// The same, for a sound that is that sprite's (split screen plays a player's own sounds this way):
+// a shrunk actor's voice is higher.
+int S_PlaySoundFor(int num, int spriteNum)
+{
+    return S_PlaySoundPitched(num, S_ShrunkVoiceCents(num, spriteNum));
 }
 
 int A_PlaySound(int soundNum, int spriteNum)
@@ -1039,7 +1101,7 @@ int A_PlaySound(int soundNum, int spriteNum)
         }
         else if ((g_sounds[soundNum].m & (SF_MSFX|SF_TALK)) == 0 && !S_IsSplitPlayerManagedSound(soundNum))
         {
-            return S_PlaySound(soundNum);
+            return S_PlaySoundFor(soundNum, spriteNum);
         }
     }
 

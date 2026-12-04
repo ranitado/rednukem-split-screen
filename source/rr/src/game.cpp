@@ -1755,7 +1755,7 @@ int32_t g_redSplitViewCentering[MAXPLAYERS] = {};
 int32_t g_redSplitAutoRun[MAXPLAYERS] = {};
 int32_t g_redSplitWeaponSwitchSet[MAXPLAYERS] = {};
 
-// 2-player split (Display Setup "2P Split", experimental): 0 horizontal (one view above the other),
+// 2-player split (Display Setup "2P Split"): 0 horizontal (one view above the other),
 // 1 vertical (side by side). Saved in the config. The override (-splitvertical, -splithorizontal,
 // r_split2p) is for tests and never saved; -1 means none.
 int32_t g_redSplitTwoPlayerLayout = 0;

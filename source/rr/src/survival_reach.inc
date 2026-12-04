@@ -27,7 +27,6 @@ static int32_t s_reachKnocked;   // times the parked player was pushed off the s
 
 static int32_t s_reachWatch = -1;
 static int32_t s_reachSince;     // tic the watch (or the last report) started
-static int32_t s_reachHintTic;   // first tic the corner said "THEY CAN'T REACH YOU HERE" (or the water hint), -1: never
 
 // (The class of the jumpers, before them the unused wide one; the jump parts only with jumps.)
 #ifdef SV_JUMP_RISE
@@ -562,7 +561,6 @@ static int osdcmd_sv_reachwatch(osdcmdptr_t parm)
         return OSDCMD_SHOWHELP;
     s_reachWatch = Batol(parm->parms[0]) - 1;
     s_reachSince = s_tic;
-    s_reachHintTic = -1;
     s_reachFirstHit = -1;
     s_reachRecCount = 0;
     for (int32_t i = 0; i < MAXSPRITES; ++i)
@@ -576,10 +574,7 @@ static int32_t Sv_ReachCmp(void const *a, void const *b) { return *(int32_t cons
 static void Sv_ReachReport(char const *const label)
 {
     double const secs = (s_tic - s_reachSince) / (double)SV_TICS;
-    OSD_Printf("SVR: report %s: %.0f s, wave %d, map %d, parked in %d, knocked off %d, hint %s", label, secs, s_wave, s_level, s_reachParkSect, s_reachKnocked,
-               s_reachHintTic >= 0 ? "" : "never\n");
-    if (s_reachHintTic >= 0)
-        OSD_Printf("after %.1f s\n", (s_reachHintTic - s_reachSince) / (double)SV_TICS);
+    OSD_Printf("SVR: report %s: %.0f s, wave %d, map %d, parked in %d, knocked off %d\n", label, secs, s_wave, s_level, s_reachParkSect, s_reachKnocked);
     if (s_reachFirstHit >= 0)
         OSD_Printf("SVR: first hit after %.1f s\n", (s_reachFirstHit - s_reachSince) / (double)SV_TICS);
     else
@@ -629,7 +624,6 @@ static int osdcmd_sv_reachreport(osdcmdptr_t parm)
         return OSDCMD_OK;
     Sv_ReachReport(parm->numparms >= 1 ? parm->parms[0] : "-");
     s_reachSince = s_tic;
-    s_reachHintTic = -1;
     s_reachFirstHit = -1;
     s_reachRecCount = 0;
     for (int32_t i = 0; i < MAXSPRITES; ++i)
@@ -667,8 +661,6 @@ static void Sv_ReachTick(void)
     int32_t const wp = s_reachWatch;
     if (wp < 0 || !Sv_PlayerAlive(wp) || s_state != SV_STATE_WAVE)
         return;
-    if (s_reachHintTic < 0 && Sv_WaterHint(wp))
-        s_reachHintTic = s_tic;
 
     DukePlayer_t const *const ps = g_player[wp].ps;
     int32_t const feetZ = ps->pos.z + PHEIGHT_DUKE;
