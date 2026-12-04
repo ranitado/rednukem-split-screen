@@ -194,16 +194,16 @@ static void Sv_ReachClassFlood(int32_t const cls)
 
 enum
 {
-    SV_WHY_STEP,      // a step up too high for it
-    SV_WHY_LOW,       // the ceiling too low for it
-    SV_WHY_NARROW,    // an opening too narrow
-    SV_WHY_THINGS,    // posts, crates or other things in the way
-    SV_WHY_WALL,      // a blocking wall (railing, invisible wall)
-    SV_WHY_WATER,
-    SV_WHY_OTHER,
-    SV_WHY_COUNT
+    SV_RWHY_STEP,      // a step up too high for it
+    SV_RWHY_LOW,       // the ceiling too low for it
+    SV_RWHY_NARROW,    // an opening too narrow
+    SV_RWHY_THINGS,    // posts, crates or other things in the way
+    SV_RWHY_WALL,      // a blocking wall (railing, invisible wall)
+    SV_RWHY_WATER,
+    SV_RWHY_OTHER,
+    SV_RWHY_COUNT
 };
-static char const *const s_whyName[SV_WHY_COUNT] = { "step", "low ceiling", "narrow", "things in the way", "blocking wall", "water", "other" };
+static char const *const s_reachWhyName[SV_RWHY_COUNT] = { "step", "low ceiling", "narrow", "things in the way", "blocking wall", "water", "other" };
 
 // Why can't a walker of this class go from fromSect through its red wall w (Sv_EdgePassable's
 // rules in its order)? *pClimb: the step up there.
@@ -217,23 +217,23 @@ static int32_t Sv_ReachWhy(int32_t const cls, int32_t const fromSect, int32_t co
     int32_t const toFloor = getflorzofslope(toSect, mid.x, mid.y), toCeil = getceilzofslope(toSect, mid.x, mid.y);
     *pClimb = fromFloor - toFloor;
     if (wl->cstat & 1)
-        return SV_WHY_WALL;
+        return SV_RWHY_WALL;
     if (sector[toSect].lotag == ST_2_UNDERWATER || sector[fromSect].lotag == ST_2_UNDERWATER || sector[toSect].lotag == ST_1_ABOVE_WATER)
-        return SV_WHY_WATER;
+        return SV_RWHY_WATER;
     if (!Sv_IsDoorLotag(sector[toSect].lotag) && !Sv_IsDoorLotag(sector[fromSect].lotag))
     {
         int32_t const len = FindDistance2D(wall[wl->point2].x - wl->x, wall[wl->point2].y - wl->y);
         if (len < 2 * ci.radius + 48 && wall[Sv_PrevWall(fromSect, w)].nextsector < 0 && wall[wl->point2].nextsector < 0)
-            return SV_WHY_NARROW;
+            return SV_RWHY_NARROW;
     }
     int32_t const midZ = fromFloor - ci.halfH;
     if (toFloor < midZ + 1024 + 256)
-        return SV_WHY_STEP;
+        return SV_RWHY_STEP;
     if (toCeil > midZ - 1024 - 256 || toFloor - toCeil < ci.halfH + 1024 + 256)
-        return SV_WHY_LOW;
+        return SV_RWHY_LOW;
     if (Sv_OpeningBlocked(cls, fromSect, w))
-        return SV_WHY_THINGS;
-    return SV_WHY_OTHER;
+        return SV_RWHY_THINGS;
+    return SV_RWHY_OTHER;
 }
 
 static int32_t Sv_ReachSectorArea(int32_t const sectNum)
@@ -313,7 +313,7 @@ static void Sv_ReachJumpFlood(int32_t const jump, uint8_t *const r)
                 continue;
             int32_t pass = Sv_EdgePassable(SV_CLASS_WALK, sect, w, &pen);
             int32_t climb;
-            if (!pass && Sv_ReachWhy(SV_CLASS_WALK, sect, w, &climb) == SV_WHY_STEP && climb <= jump)
+            if (!pass && Sv_ReachWhy(SV_CLASS_WALK, sect, w, &climb) == SV_RWHY_STEP && climb <= jump)
             {
                 vec2_t const mid = Sv_WallMid(w);
                 int32_t const toFloor = getflorzofslope(next, mid.x, mid.y);
@@ -363,7 +363,7 @@ static int32_t Sv_ReachRegions(uint8_t const *const reached, char const *const l
             }
         }
 
-        int32_t area = 0, level = 3, flyer = 0, big = 0, wayGoes = 0, mainSect = -1, mainArea = -1, why[SV_WHY_COUNT] = {};
+        int32_t area = 0, level = 3, flyer = 0, big = 0, wayGoes = 0, mainSect = -1, mainArea = -1, why[SV_RWHY_COUNT] = {};
         int32_t minClimb = INT32_MAX, maxClimb = INT32_MIN, edges = 0;
         char list[160];
         int32_t len = 0;
@@ -391,7 +391,7 @@ static int32_t Sv_ReachRegions(uint8_t const *const reached, char const *const l
                 int32_t const y = Sv_ReachWhy(SV_CLASS_WALK, from, back, &climb);
                 ++why[y];
                 ++edges;
-                if (y == SV_WHY_STEP)
+                if (y == SV_RWHY_STEP)
                     minClimb = min(minClimb, climb), maxClimb = max(maxClimb, climb);
             }
         }
@@ -400,9 +400,9 @@ static int32_t Sv_ReachRegions(uint8_t const *const reached, char const *const l
         char whyText[200];
         int32_t wl = 0;
         whyText[0] = 0;
-        for (int32_t y = 0; y < SV_WHY_COUNT; ++y)
+        for (int32_t y = 0; y < SV_RWHY_COUNT; ++y)
             if (why[y])
-                wl += Bsnprintf(whyText + wl, sizeof(whyText) - wl, "%s%s %d", wl ? ", " : "", s_whyName[y], why[y]);
+                wl += Bsnprintf(whyText + wl, sizeof(whyText) - wl, "%s%s %d", wl ? ", " : "", s_reachWhyName[y], why[y]);
         if (!edges)
             Bstrcpy(whyText, "no opening from their ground");
         if (minClimb != INT32_MAX)
