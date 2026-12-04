@@ -1096,6 +1096,13 @@ default_case:
     if (pActor->extra == 0 && (RR || pActor->picnum == SHRINKSPARK) && pSprite->xrepeat < 24)
         return -1;
 
+    // Survival: a bigger or higher-ranking enemy shrinks only once enough shrinker hits add up.
+    if (g_survivalMode && !RR && pActor->picnum == SHRINKSPARK && !Survival_ShrinkHit(spriteNum))
+    {
+        pActor->extra = -1;
+        return -1;
+    }
+
     // Survival: an enemy's own blast never hurts it; another enemy's hardly does (Survival_ScaleEnemyDamage).
     if (g_survivalMode)
         pActor->extra = Survival_ScaleEnemyDamage(spriteNum, pActor->owner, pActor->extra);
