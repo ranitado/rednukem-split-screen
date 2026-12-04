@@ -78,106 +78,40 @@ static inline bool RT_RedSplitHudTall(void)
         && RedSplit_IsTallRect(g_redSplitHudX2 - g_redSplitHudX1 + 1, g_redSplitHudY2 - g_redSplitHudY1 + 1);
 }
 
-// The first-person layer of a tall view uses one uniform map: the N64 picture at single-player
-// size (N64 y 16..224 over the view's height), pinned to the view's bottom. A view narrower than
-// half of a 16:9 screen (16:10, 4:3) is drawn a little smaller, just enough to show as much as
-// that half (184.9 N64 units across). A tall view wider than the N64's 4:3 picture (half of a
-// 32:9 screen) pins its 256/512 sprites to the sides as single player does.
+// The first-person layer of a tall view uses one uniform map: the N64 picture pinned to the view's
+// bottom, at 3/4 of single player's size (N64 y 16..224 over the view's height), halfway between
+// single player and a 4-player view (half). A view narrower than half of a 16:9 screen (16:10, 4:3)
+// is drawn smaller, so every tall view shows the same width of it (247 N64 units across,
+// a little less than the N64's 4:3 picture). Each weapon stays where single player draws it against
+// the crosshair, so its barrel points the same way; the view's edges cut a little of the widest
+// ones, as single player at 4:3 cuts them at the picture's edge. Sprites pinned to a side (256/512:
+// the missile launcher, whose sprite ends short of the gun's end) stay pinned to the view's edge, as
+// single player and a 4-player view keep them. A tall view wider than the N64's 4:3 picture (half
+// of a 32:9 screen) pins them the same way. (Being smaller, a weapon sits a little lower under the
+// crosshair than in single player; it can't be raised, as the sprites end at the picture's bottom.)
 static constexpr float REDSPLIT_TALL_N64_WIDTH     = 208.f * 4.f / 3.f;  // the N64's 4:3 picture
 static constexpr float REDSPLIT_TALL_MIN_N64_WIDTH = 208.f * 8.f / 9.f;  // half of a 16:9 screen
+static constexpr float REDSPLIT_TALL_WEAPON_SIZE   = 0.75f;              // of single player's
 
 static inline float RT_RedSplitTallScale(float const viewW, float const viewH)
 {
-    return min(viewH / 208.f, viewW / REDSPLIT_TALL_MIN_N64_WIDTH) * ((float)g_redSplitTwoPlayerWeaponScale / 100.f);
+    return min(viewH / 208.f, viewW / REDSPLIT_TALL_MIN_N64_WIDTH) * REDSPLIT_TALL_WEAPON_SIZE
+        * ((float)g_redSplitTwoPlayerWeaponScale / 100.f);
 }
 
-// A tall view narrower than the N64's 4:3 picture: each weapon moves toward the middle as one
-// piece, just enough to fit the view, from where single player draws it (its left and right edge
-// in N64 units from the middle, over all its frames; 139 = the picture's edge, past which single
-// player at 4:3 cuts it too). A weapon wider than the view keeps the hand in and lets the end of
-// the gun go past the edge (the freezer). The two SMGs move one each way; the detonator and the
-// quick kick come from the left. The tripbomb, held with both hands across the whole picture, is
-// drawn smaller instead, just enough to fit.
+// The tripbomb, held with both hands across the whole picture (+-131 N64 units), is drawn smaller
+// in a view narrower than that, just enough to fit.
 static constexpr float REDSPLIT_TALL_TRIPBOMB_HALF_WIDTH = 131.f;
 
-enum { REDSPLIT_TALL_PIECE_NONE, REDSPLIT_TALL_PIECE_MOVE, REDSPLIT_TALL_PIECE_TRIPBOMB };
-
-static int RT_RedSplitTallWeaponPiece(int const tilenum, int const pinFlags, float const x, float * const left, float * const right)
+static bool RT_RedSplitTallTripbomb(void)
 {
-    int weapon;
-    bool mirror = false;
-
-    if (rt_flashweaponid >= 0)
-    {
-        weapon = rt_flashweaponid;
-        mirror = weapon == CHAINGUN_WEAPON && x < 160.f;
-    }
-    else if (guniqhudid == 100)  // the quick kick
-    {
-        *left = -113.f, *right = 31.f;
-        return REDSPLIT_TALL_PIECE_MOVE;
-    }
-    // The Mighty Foot's boot. The stomp's knee (the same picture, mirrored) is drawn before hudweap.cur
-    // is set for its view, so it may hold another view's weapon: the knee stays where single player has it.
-    else if ((guniqhudid > 0 && guniqhudid < 200) || (guniqhudid == 0 && (tilenum == KNEE || tilenum == KNEE + 1) && !(pinFlags & 4)))
-    {
-        weapon = RedSplit_WeaponTuningID(hudweap.cur);
-        mirror = weapon == CHAINGUN_WEAPON && guniqhudid == (CHAINGUN_WEAPON << 1);
-        if (guniqhudid == 0 && weapon != KNEE_WEAPON)
-            return REDSPLIT_TALL_PIECE_NONE;
-    }
-    else
-        return REDSPLIT_TALL_PIECE_NONE;
-
-    if ((unsigned)weapon >= MAX_WEAPONS)
-        return REDSPLIT_TALL_PIECE_NONE;
-
-    float l, r;
-    switch (DYNAMICWEAPONMAP(weapon))
-    {
-    case KNEE_WEAPON__STATIC:       l = -28.f;  r = 111.f; break;  // the boot
-    case PISTOL_WEAPON__STATIC:     l = -18.f;  r = 139.f; break;  // with the reload
-    case SHOTGUN_WEAPON__STATIC:    l = 20.f;   r = 139.f; break;
-    case CHAINGUN_WEAPON__STATIC:   l = 52.f;   r = 129.f; break;  // the right SMG
-    case RPG_WEAPON__STATIC:        l = 38.f;   r = 139.f; break;
-    case HANDBOMB_WEAPON__STATIC:   l = -70.f;  r = 103.f; break;  // with the throw
-    case SHRINKER_WEAPON__STATIC:
-    case GROW_WEAPON__STATIC:       l = 3.f;    r = 139.f; break;
-    case DEVISTATOR_WEAPON__STATIC: l = -36.f;  r = 139.f; break;
-    case FREEZE_WEAPON__STATIC:     l = -74.f;  r = 139.f; break;
-    case HANDREMOTE_WEAPON__STATIC: l = -116.f; r = -16.f; break;
-    case TRIPBOMB_WEAPON__STATIC:   return REDSPLIT_TALL_PIECE_TRIPBOMB;
-    default:                        return REDSPLIT_TALL_PIECE_NONE;
-    }
-
-    *left  = mirror ? -r : l;
-    *right = mirror ? -l : r;
-    return REDSPLIT_TALL_PIECE_MOVE;
-}
-
-// How far (N64 units, + = right) a piece spanning left..right moves to fit a view showing
-// -half..half, moving at most maxShift.
-static float RT_RedSplitTallPieceShift(float const half, float const maxShift, float const left, float const right)
-{
-    if (right > half)
-    {
-        float s = min(right - half, maxShift);
-        if (left - s < -half)
-            s = max(0.f, left + half);
-        return -s;
-    }
-    if (left < -half)
-    {
-        float s = min(-half - left, maxShift);
-        if (right + s > half)
-            s = max(0.f, half - right);
-        return s;
-    }
-    return 0.f;
+    return rt_flashweaponid < 0 && guniqhudid > 0 && guniqhudid < 200
+        && (unsigned)RedSplit_WeaponTuningID(hudweap.cur) < MAX_WEAPONS
+        && DYNAMICWEAPONMAP(RedSplit_WeaponTuningID(hudweap.cur)) == TRIPBOMB_WEAPON__STATIC;
 }
 
 // How far a tall view moves a right-hand weapon left at most (N64 units; 0 when the view shows
-// the whole N64 picture).
+// the whole N64 picture): a sprite pinned to the right side.
 float RT_RedSplitTallPullIn(int32_t const viewX1, int32_t const viewY1, int32_t const viewX2, int32_t const viewY2)
 {
     float const viewW = (float)(viewX2 - viewX1 + 1);
@@ -235,32 +169,21 @@ static void RT_RedSplitTallRect(float x, float y, float sizx, float sizy, int co
     // Room past the N64 picture's edge on each side (negative: the view is narrower).
     float const margin = half - REDSPLIT_TALL_N64_WIDTH * 0.5f;
 
-    if (margin >= 0.f)
+    if (margin >= 0.f || !fillHeight)
     {
         if (pinFlags & 256)
             x -= margin;
         else if (pinFlags & 512)
             x += margin;
     }
-    else if (!fillHeight)
+
+    if (!fillHeight && half < REDSPLIT_TALL_TRIPBOMB_HALF_WIDTH && RT_RedSplitTallTripbomb())
     {
-        float left, right;
-        switch (RT_RedSplitTallWeaponPiece(tilenum, pinFlags, x, &left, &right))
-        {
-        case REDSPLIT_TALL_PIECE_MOVE:
-            x += RT_RedSplitTallPieceShift(half, -margin, left, right);
-            break;
-        case REDSPLIT_TALL_PIECE_TRIPBOMB:
-            if (half < REDSPLIT_TALL_TRIPBOMB_HALF_WIDTH)
-            {
-                float const t = half / REDSPLIT_TALL_TRIPBOMB_HALF_WIDTH;
-                x = 160.f + (x - 160.f) * t;
-                y = 224.f - (224.f - y) * t;
-                sizx *= t;
-                sizy *= t;
-            }
-            break;
-        }
+        float const t = half / REDSPLIT_TALL_TRIPBOMB_HALF_WIDTH;
+        x = 160.f + (x - 160.f) * t;
+        y = 224.f - (224.f - y) * t;
+        sizx *= t;
+        sizy *= t;
     }
 
     float const ky = fillHeight ? viewH / 208.f : k;
