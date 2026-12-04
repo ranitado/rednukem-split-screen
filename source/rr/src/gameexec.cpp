@@ -218,8 +218,10 @@ static int VM_PlayGlobalSound(int const soundNum)
         return -1;
     }
 
+    // Split screen: it is that player's own (a shrunk player's voice is higher).
     if (VM_IsLocalSplitScreen())
-        return S_PlaySound(soundNum);
+        return ((unsigned)vm.playerNum < MAXPLAYERS && g_player[vm.playerNum].ps != nullptr) ? S_PlaySoundFor(soundNum, g_player[vm.playerNum].ps->i)
+                                                                                            : S_PlaySound(soundNum);
 
     if (vm.playerNum == screenpeek || (g_gametypeFlags[ud.coop] & GAMETYPE_COOPSOUND))
         return A_PlaySound(soundNum, g_player[screenpeek].ps->i);
@@ -898,7 +900,8 @@ GAMEEXEC_STATIC void VM_Move(void)
 
     if (vm.pSprite->picnum != APLAYER)
     {
-        VM_AlterAng(movflags);
+        // (While Survival steers it, the script's turn toward the player stays off as well.)
+        VM_AlterAng(steeringOwnsAngle ? (movflags & ~seekplayer) : movflags);
         if (g_survivalMode)
             Survival_SteerActor(vm.spriteNum, vm.playerNum, movflags);
     }
