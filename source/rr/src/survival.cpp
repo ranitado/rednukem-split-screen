@@ -598,6 +598,8 @@ static int16_t s_flowRoot[SV_MAX_HUMANS][SV_CLASSES];
 static int32_t s_flowTic[SV_MAX_HUMANS][SV_CLASSES];
 static int32_t s_flowValid[SV_MAX_HUMANS][SV_CLASSES];
 static uint8_t s_flowLowRoot[SV_MAX_HUMANS][SV_CLASSES];  // that player is in a crawlspace this class can't get into
+static int32_t s_dryTic[SV_MAX_HUMANS];     // last tic each player was out of the water and out of a crawlspace
+static uint8_t s_outOfReach[SV_MAX_HUMANS]; // in there for a minute while another player is out: walkers stop waiting (Sv_UpdateFlowFields)
 static int32_t s_classUsed[SV_CLASSES];  // enemies of this class alive or coming
 static int32_t s_flowSearches;
 
@@ -1136,18 +1138,22 @@ static void Sv_BuildFlowField(int32_t const playerNum, int32_t const cls)
     ++s_flowSearches;
 
     // A player in the water: walkers may take the last step to its edge (they stop there).
-    s_waterRootSect = (unsigned)rootSect < (unsigned)numsectors && sector[rootSect].lotag == ST_1_ABOVE_WATER ? rootSect : -1;
     // A player crawling where this class can't stand (Castle's vent, sector 69): the same, at
-    // the way in.
+    // the way in. Not once they have waited a minute for them while another player is out
+    // (s_outOfReach): then there is no way to them.
+    int32_t const waterRoot = (unsigned)rootSect < (unsigned)numsectors && sector[rootSect].lotag == ST_1_ABOVE_WATER;
+    s_waterRootSect = waterRoot && !s_outOfReach[playerNum] ? rootSect : -1;
     s_lowRootSect = -1;
-    if (s_waterRootSect < 0 && (unsigned)rootSect < (unsigned)numsectors)
+    int32_t lowRoot = 0;
+    if (!waterRoot && (unsigned)rootSect < (unsigned)numsectors)
     {
         SvClassInfo_t const &ci = s_classInfo[cls];
         int32_t const gap = getflorzofslope(rootSect, rootPos.x, rootPos.y) - getceilzofslope(rootSect, rootPos.x, rootPos.y);
-        if (gap < (ci.fly ? 2 * ci.halfH + 256 : ci.halfH + 1024 + 256))
+        lowRoot = gap < (ci.fly ? 2 * ci.halfH + 256 : ci.halfH + 1024 + 256);
+        if (lowRoot && !s_outOfReach[playerNum])
             s_lowRootSect = rootSect;
     }
-    s_flowLowRoot[playerNum][cls] = s_lowRootSect >= 0;
+    s_flowLowRoot[playerNum][cls] = lowRoot;
     if (Sv_FlowSearch(rootSect, rootPos, cls, s_flowCost[playerNum][cls], s_flowNext[playerNum][cls]))
         s_flowValid[playerNum][cls] = 1;
     s_waterRootSect = -1;
@@ -1213,9 +1219,36 @@ static int32_t Sv_NearestPathCost(int32_t const cls, int32_t const sectNum, vec2
 
 // Keep the fields of living players fresh: right away when a player changes sector, and every
 // second anyway (doors open and close). A few searches per tic at most.
+//
+// A player who has stayed in the water, or in a crawlspace walkers can't get into, for a minute
+// while another player is out on foot: the walkers have waited for them on the shore or at the
+// way in long enough. Their fields lose that last step, so the enemies go for the players they
+// can get to (cut off from all of them: Sv_UpdateTrapped's rule D). Flyers still go over the
+// water. Alone, or with every other player in there too, the walkers wait as long as it takes.
 static void Sv_UpdateFlowFields(void)
 {
     int32_t budget = 3;
+
+    for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
+        if (!Sv_PlayerAlive(p) || !(Sv_PlayerInWater(p) || s_flowLowRoot[p][SV_CLASS_WALK]) || s_dryTic[p] > s_tic)
+            s_dryTic[p] = s_tic;
+    for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
+    {
+        int32_t othersOut = 0;
+        for (int32_t q = 0; q < SV_MAX_HUMANS; ++q)
+            othersOut |= q != p && Sv_PlayerAlive(q) && s_dryTic[q] == s_tic;
+        int32_t const outOfReach = Sv_PlayerAlive(p) && othersOut && s_tic - s_dryTic[p] >= 60 * SV_TICS;
+        if (outOfReach == s_outOfReach[p])
+            continue;
+        if (outOfReach)
+            SVLOG(1, "player %d has been %s for a minute while another player is out: walkers stop waiting for them\n", p + 1,
+                  Sv_PlayerInWater(p) ? "in the water" : "in a crawlspace");
+        else if (Sv_PlayerAlive(p))
+            SVLOG(1, "player %d: walkers go for them again (%s)\n", p + 1, othersOut ? "out of there" : "nobody else is out");
+        s_outOfReach[p] = outOfReach;
+        for (int32_t c = 0; c < SV_CLASSES; ++c)
+            s_flowValid[p][c] = 0;  // (built again at once)
+    }
 
     for (int32_t pass = 0; pass < 2 && budget > 0; ++pass)
     {
@@ -10106,6 +10139,50 @@ static int osdcmd_sv_squishtest(osdcmdptr_t parm)
 // the players by the way), or that it stays. Prints whether it is trapped (and how), its way to the
 // nearest player before and after, and whether it lands in sight (test aid; not counted toward
 // sending it back).
+// sv_trapinfo: every player and every tracked enemy, with what the trapped rules see (test aid).
+static int osdcmd_sv_trapinfo(osdcmdptr_t UNUSED(parm))
+{
+    UNREFERENCED_CONST_PARAMETER(parm);
+    if (!g_survivalMode)
+        return OSDCMD_OK;
+    for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
+    {
+        if (!Sv_PlayerValid(p))
+            continue;
+        DukePlayer_t const *const ps = g_player[p].ps;
+        int32_t const sect = sprite[ps->i].sectnum;
+        OSD_Printf("SV: trapinfo t=%ds: player %d %s at %d,%d,%d sect %d lotag %d, still %ds, in there %ds%s\n", s_tic / SV_TICS, p + 1,
+                   Sv_PlayerAlive(p) ? (Sv_PlayerInWater(p) ? "alive, in the water" : s_flowLowRoot[p][SV_CLASS_WALK] ? "alive, crawling" : "alive") : "down",
+                   ps->pos.x, ps->pos.y, ps->pos.z, sect, (unsigned)sect < (unsigned)numsectors ? (int32_t)sector[sect].lotag : -1,
+                   (s_tic - s_stillTic[p]) / SV_TICS, (s_tic - s_dryTic[p]) / SV_TICS, s_outOfReach[p] ? ", out of the walkers' reach" : "");
+    }
+    for (int32_t i = 0; i < s_enemyCount; ++i)
+    {
+        SvEnemy_t const &e = s_enemy[i];
+        spritetype const *const s = &sprite[e.sprite];
+        actor_t const *const a = &actor[e.sprite];
+        int32_t const moveId = AC_MOVE_ID(a->t_data);
+        int32_t const wantsToMove = moveId > 0 && moveId < g_scriptSize - 1 && apScript[moveId] > 0;
+        vec2_t const here = { s->x, s->y };
+        int32_t const way = Sv_NearestPathCost(e.cls, s->sectnum, here, nullptr);
+        int32_t const straight = Sv_NearestPlayerDist(s->x, s->y, s->z);
+        int32_t nearCount = 0;
+        int32_t const queued = Sv_Queued(e, s, &nearCount);
+        OSD_Printf("SV: trapinfo %s spr=%d sect=%d lotag=%d at %d,%d,%d hp=%d stat=%d target=%d way=%dm straight=%dm pathCost=%dm direct=%d seen=%d "
+                   "hidden=%d stuck=%d tries=%d noprog=%d unreach=%d trapped=%c queued=%d/%d edge=%d looping=%d loopFar=%dm loopSects=%d void=%d "
+                   "classReach=%d wantsMove=%d move=%d ai=%d act=%d xvel=%d pathUntil=%d unstickUntil=%d lastWall=%d wp=%d,%d hopFail=%ds\n",
+                   s_kinds[e.kind].name, e.sprite, (int32_t)s->sectnum, (unsigned)s->sectnum < (unsigned)numsectors ? (int32_t)sector[s->sectnum].lotag : -1,
+                   s->x, s->y, s->z, (int32_t)s->extra, (int32_t)s->statnum, e.target, way < SV_UNREACHABLE ? way / SV_METER : -1,
+                   straight < INT32_MAX ? straight / SV_METER : -1, e.pathCost < SV_UNREACHABLE ? e.pathCost / SV_METER : -1, e.direct,
+                   Sv_EnemyVisibleToPlayers(s, s_classInfo[e.cls].halfH), e.hiddenRun, e.stuck, e.unstickTries, e.noProgress, e.unreachable,
+                   e.trapped ? e.trapped : '-', queued, nearCount, Sv_WaitingAtEdge(e, s), e.looping, e.loopFar / SV_METER,
+                   e.loopSects, e.loopVoid, Sv_ClassReachable(e.cls), wantsToMove, moveId, (int32_t)AC_AI_ID(a->t_data), (int32_t)AC_ACTION_ID(a->t_data),
+                   (int32_t)s->xvel, max<int32_t>(0, e.pathUntil - s_tic), max<int32_t>(0, e.unstickUntil - s_tic), e.lastWall, e.wp.x, e.wp.y,
+                   e.hopFailTic ? (s_tic - e.hopFailTic) / SV_TICS : -1);
+    }
+    return OSDCMD_OK;
+}
+
 static int osdcmd_sv_traptest(osdcmdptr_t parm)
 {
     if (!g_survivalMode)
@@ -11533,6 +11610,7 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_killall", "sv_killall [n]: kills every Survival enemy but the n farthest (test aid)", osdcmd_sv_killall);
     OSD_RegisterFunction("sv_nosteer", "sv_nosteer [0/1]: the game's own enemy steering only (test aid)", osdcmd_sv_nosteer);
     OSD_RegisterFunction("sv_squishtest", "sv_squishtest <sector> [n]: puts an enemy in that sector (test aid)", osdcmd_sv_squishtest);
+    OSD_RegisterFunction("sv_trapinfo", "sv_trapinfo: every player and Survival enemy, with what the trapped rules see (test aid)", osdcmd_sv_trapinfo);
     OSD_RegisterFunction("sv_traptest", "sv_traptest [n]: moves every Survival enemy (or the n-th) as if it were trapped, when nobody sees it (test aid)", osdcmd_sv_traptest);
     OSD_RegisterFunction("sv_wave", "sv_wave <1-10>: jumps to that wave (test aid)", osdcmd_sv_wave);
     OSD_RegisterFunction("sv_killplayer", "sv_killplayer <1-4>: kills that player (test aid)", osdcmd_sv_killplayer);
