@@ -6749,28 +6749,20 @@ static void Sv_UpdateEnemies(void)
 
         // Trapped on its jetpack (can't move, going round in circles: up against the ceiling of a
         // tall sector, above every way out of it, Piracy's quay), an Assault Trooper turns it off,
-        // drops to the ground and walks its way, in sight or not: no move. Trapped on it again
-        // within 2 minutes of that (or of a move that turned it off), it is sent round once nobody
-        // sees it, and comes again later on foot.
-        int32_t jetAgain = 0;
+        // drops to the ground and walks its way, in sight or not: no move.
         if ((e.trapped == 'E' || e.trapped == 'F' || e.trapped == 'G') && Sv_OnJetpack(e))
         {
-            if (e.jetOffTic && s_tic - e.jetOffTic < 120 * SV_TICS)
-                jetAgain = 1;
-            else
-            {
-                char why[40];
-                Bsnprintf(why, sizeof(why), "trapped: %s", Sv_TrappedName(e.trapped));
-                Sv_JetpackOff(e, why);
-                e.trapped = 0;
-                e.stuck = e.noProgress = e.unstickTries = 0;
-                e.loopTic = 0;
-                e.looping = 0;
-                e.blindSight = 0;
-                e.bestCost = SV_UNREACHABLE;
-                e.flowStamp = -1;
-                e.hopFailTic = 0;
-            }
+            char why[40];
+            Bsnprintf(why, sizeof(why), "trapped: %s", Sv_TrappedName(e.trapped));
+            Sv_JetpackOff(e, why);
+            e.trapped = 0;
+            e.stuck = e.noProgress = e.unstickTries = 0;
+            e.loopTic = 0;
+            e.looping = 0;
+            e.blindSight = 0;
+            e.bestCost = SV_UNREACHABLE;
+            e.flowStamp = -1;
+            e.hopFailTic = 0;
         }
 
         if (e.kind == SVK_EMPEROR)
@@ -6866,11 +6858,6 @@ static void Sv_UpdateEnemies(void)
             Sv_AddBigStuckSect(s->sectnum);
         }
 
-        if (jetAgain && !underWater)
-        {
-            Sv_Recycle(i--, "trapped on its jetpack again");
-            continue;
-        }
         if (Sv_Relocate(i, reason) == 2)
             --i;
     }
