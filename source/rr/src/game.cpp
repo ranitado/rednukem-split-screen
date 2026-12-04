@@ -11538,6 +11538,7 @@ void G_UpdatePlayerFromMenu(void)
 void G_BackToMenu(void)
 {
     boardfilename[0] = 0;
+    Arena_Reset();
     if (ud.recstat == 1) G_CloseDemoWrite();
     ud.warp_on = 0;
     g_player[myconnectindex].ps->gm = 0;
