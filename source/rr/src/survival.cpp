@@ -10490,12 +10490,15 @@ static int osdcmd_sv_spotwhy(osdcmdptr_t parm)
     FILE *const fp = parm->numparms >= 1 ? Bfopen(parm->parms[0], "w") : nullptr;
     static uint8_t why[SV_MAX_CANDIDATES];
     static int32_t const classes[2] = { SV_CLASS_WALK, SV_CLASS_FLY };
-    static int32_t const relaxes[3] = { 0, 2, 4 };
+    static int32_t const relaxes[4] = { 0, 2, 4, -1 };  // -1: relax 0 in open ground (the last resort)
     for (int32_t const cls : classes)
-        for (int32_t const relax : relaxes)
+        for (int32_t const pass : relaxes)
         {
+            int32_t const relax = max<int32_t>(pass, 0);
             SvPick_t o = Sv_Pick(cls);
-            o.maxRelax = relax;
+            o.maxRelax = pass < 0 ? 1 : relax;
+            o.openGround = pass < 0;
+            o.squadRules = 1;
             SvPickBest_t best = { -1, INT32_MIN, -1, 0 };
             Bmemset(why, SV_WHY_EXCLUDED, sizeof(why));
             s_pickWhy = why;
@@ -10510,12 +10513,12 @@ static int osdcmd_sv_spotwhy(osdcmdptr_t parm)
                 SvCandidate_t const &c = s_cand[i];
                 vec2_t const pos = { c.x, c.y };
                 int32_t const path = Sv_NearestPathCost(cls, c.sect, pos, nullptr);
-                fprintf(fp, "why class %d relax %d cand %d sect %d %s %d m away, way %d m: %s\n", cls, relax, i, (int32_t)c.sect,
+                fprintf(fp, "why class %d relax %d%s cand %d sect %d %s %d m away, way %d m: %s\n", cls, relax, pass < 0 ? " open" : "", i, (int32_t)c.sect,
                         c.curated ? "listed" : "automatic", Sv_NearestPlayerDist(c.x, c.y, Sv_CandidateEyeZ(c)) / SV_METER,
                         path < SV_UNREACHABLE ? path / SV_METER : -1, s_whyName[why[i]]);
             }
             char line[512];
-            int32_t len = Bsnprintf(line, sizeof(line), "SV: spot why (class %d, relax %d):", cls, relax);
+            int32_t len = Bsnprintf(line, sizeof(line), "SV: spot why (class %d, relax %d%s):", cls, relax, pass < 0 ? ", open ground" : "");
             for (int32_t r = 0; r < SV_WHY_COUNT && len < (int32_t)sizeof(line) - 64; ++r)
                 if (count[r])
                     len += Bsnprintf(line + len, sizeof(line) - len, " %s %d,", s_whyName[r], count[r]);
@@ -10777,7 +10780,7 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_dumpnav", "sv_dumpnav [file]: writes the enemy navigation data (debugging)", osdcmd_sv_dumpnav);
     OSD_RegisterFunction("sv_spotsuggest", "sv_spotsuggest [file] [showfile]: places that might make good spawn spots, with how exposed each is (test aid)", osdcmd_sv_spotsuggest);
     OSD_RegisterFunction("sv_spotcheck", "sv_spotcheck [file]: this map's own spawn spots as loaded, and how exposed each is now (test aid)", osdcmd_sv_spotcheck);
-    OSD_RegisterFunction("sv_spotwhy", "sv_spotwhy [file]: why each spawn point can or can't take a squad now, at relax 0, 2 and 4 (test aid)", osdcmd_sv_spotwhy);
+    OSD_RegisterFunction("sv_spotwhy", "sv_spotwhy [file]: why each spawn point can or can't take a squad now, at relax 0, 2 and 4, and in open ground (test aid)", osdcmd_sv_spotwhy);
     OSD_RegisterFunction("sv_status", "sv_status: prints the Survival wave and enemy states", osdcmd_sv_status);
     OSD_RegisterFunction("sv_start", "sv_start [humans] [level] [difficulty 0-3] [wave]: starts a Survival game", osdcmd_sv_start);
     OSD_RegisterFunction("sv_killall", "sv_killall [n]: kills every Survival enemy but the n farthest (test aid)", osdcmd_sv_killall);
