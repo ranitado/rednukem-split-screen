@@ -4826,6 +4826,13 @@ void Survival_RetargetPlayer(int32_t const spriteNum, int32_t *const pPlayerNum,
     if (slot < 0)
         return;
 
+    // A shrunk enemy (under 24, the size the game takes for shrunk) keeps the nearest player, as
+    // in single player and co-op: its script stomps it under the player it measures to
+    // (ifpdistl 1024, then pstomp), so that has to be whoever walks over it. Measured to the
+    // player it chased, nobody else could stomp it.
+    if (sprite[spriteNum].xrepeat < 24)
+        return;
+
     // The script chases the player the way leads to (a reachable player in sight already is
     // that player, see Sv_UpdateEnemies).
     SvEnemy_t const &e = s_enemy[slot];
