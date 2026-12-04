@@ -1,31 +1,34 @@
 // Piracy (level 31): Survival spawn spots. Format and rules: svspots.h.
-// First made from the game's own sight checks (sv_spotscan) and checked with screenshots (sv_spotshow).
-// Each row's note says why the spot was chosen; its percentages are that first inventory's own measure
-// (near viewpoints counting more). The exposure column is sv_spotcheck's: edit the list by hand, then
-// run sv_spotcheck on the map and keep that column up to date.
+// Curated by hand: points measured off the sector lines (a point lying on a sector's edge reads as unseen
+// to cansee, so the grid scan's 0 % there was often false), then checked with screenshots from each spot
+// and from the places that see it best. Zones are areas of the map, not octants: 0 west ship stern,
+// 1 east building, 2 its south wing, 3 north channel room, 4 south channel room, 5 hut stairwell, 6 hut.
+// No flyer spots: flyers can't reach the rooms (doors and transporters), and every place they can reach is
+// seen from 7 % or more of the map with nothing to hide behind, so they use the automatic spots.
+// The exposure column is sv_spotcheck's: edit the list by hand, then run sv_spotcheck on the map and keep
+// that column up to date.
 
 #pragma once
 
 static SvSpotDef_t const s_spotsPiracy[] = {
     //   x       y   sect  ang  kind             classes                    cover zone cap exposure
-    { -59712,  -9792,  50, 1879, SVSPOT_DEADEND,  SVS_WALK | SVS_FLY,           2,  4, 5,  16 },  //  0: dead end: seen from 3.4% of the floor (3.4% counting distance), from no start; dead end, one way out; far from the middle of the map; 31 m by the way to the nearest start
-    { -58944,  -8256,  50, 1831, SVSPOT_DEADEND,  SVS_WALK | SVS_FLY,           1,  4, 8, 145 },  //  1: dead end: seen from 13.4% of the floor (12.9% counting distance), from 1 start(s) 20 m or more away; dead end, one way out; far from the middle of the map; 32 m by the way to the nearest start
-    { -58944, -11328,  50, 1911, SVSPOT_DEADEND,  SVS_WALK | SVS_FLY,           1,  4, 6,  49 },  //  2: dead end: seen from 6.1% of the floor (6.1% counting distance), from 1 start(s) 20 m or more away; dead end, one way out; far from the middle of the map; 27 m by the way to the nearest start
-    {   2880, -12096,  43,  743, SVSPOT_LEDGE,    SVS_FLY,                      3, 14, 3,   0 },  //  3: ledge, dead end: seen from 0.0% of the floor (0.0% counting distance), from no start; dead end, one way out; up where only flyers come in; far from the middle of the map; no walk to a start
-    {   9408,   5568,  15, 1769, SVSPOT_DOOR,     SVS_WALK | SVS_FLY,           2,  0, 6,  16 },  //  4: door, room: seen from 1.7% of the floor (1.7% counting distance), from no start; by the door to sector 14; small room (13 m2, 2 openings); midway to the middle of the map; 6 m by the way to the nearest start
-    {   7488,   6336,  39,  576, SVSPOT_DOOR,     SVS_WALK | SVS_FLY,           2,  0, 8,  16 },  //  5: door, room: seen from 1.5% of the floor (1.5% counting distance), from no start; by the door to sector 38; small room (8 m2, 2 openings); midway to the middle of the map; 11 m by the way to the nearest start
-    {   4800,   7104,  88, 1700, SVSPOT_DEADEND,  SVS_WALK | SVS_FLY,           1,  0, 7, 120 },  //  6: dead end, window, cover: seen from 12.8% of the floor (12.1% counting distance), from no start; dead end, one way out; behind a window or sill; behind a prop; near the middle of the map; 13 m by the way to the nearest start
-    {   6336,  10944,  60, 1088, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           1,  1, 6,  58 },  //  7: room, window: seen from 1.1% of the floor (1.1% counting distance), from no start; small room (9 m2, 3 openings); behind a window or sill; midway to the middle of the map; 10 m by the way to the nearest start
-    {  10560,  14784,   4,  311, SVSPOT_LEDGE,    SVS_FLY,                      1,  1, 2,  50 },  //  8: ledge, dead end: seen from 0.6% of the floor (0.6% counting distance), from no start; dead end, one way out; up where only flyers come in; far from the middle of the map; 12 m by the way to the nearest start
-    {  11712,  15936,   4,  367, SVSPOT_LEDGE,    SVS_FLY,                      1,  1, 3,  58 },  //  9: ledge, dead end: seen from 0.6% of the floor (0.6% counting distance), from no start; dead end, one way out; up where only flyers come in; far from the middle of the map; 7 m by the way to the nearest start
-    {   6336,  14016,  59,  994, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           2,  1, 6,  12 },  // 10: room, window: seen from 1.1% of the floor (1.1% counting distance), from no start; small room (9 m2, 3 openings); behind a window or sill; far from the middle of the map; 10 m by the way to the nearest start
-    {   7488,  15168,  19,  688, SVSPOT_DOOR,     SVS_WALK | SVS_FLY,           3,  1, 2,   8 },  // 11: door, room: seen from 1.0% of the floor (1.0% counting distance), from no start; by the door to sector 20; small room (6 m2, 2 openings); far from the middle of the map; 7 m by the way to the nearest start
-    {   9024,  18240,  45, 1280, SVSPOT_EDGE,     SVS_WALK | SVS_FLY,           1,  1, 4,  75 },  // 12: edge: seen from 2.5% of the floor (2.5% counting distance), from no start; far from the middle of the map; 7 m by the way to the nearest start
-    {   6720,  17856, 120,  836, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           1,  1, 7,  70 },  // 13: corridor: seen from 2.9% of the floor (2.9% counting distance), from no start; corridor; far from the middle of the map; 14 m by the way to the nearest start
-    {   6720,  16704,  73, 1137, SVSPOT_EDGE,     SVS_WALK | SVS_FLY,           3,  1, 2,   4 },  // 14: edge: seen from 1.0% of the floor (1.0% counting distance), from no start; far from the middle of the map; 4 m by the way to the nearest start
-    {   7488,  20160,  46, 1561, SVSPOT_LEDGE,    SVS_FLY,                      1,  1, 8,  70 },  // 15: ledge: seen from 5.7% of the floor (5.7% counting distance), from no start; up where only flyers come in; far from the middle of the map; 14 m by the way to the nearest start
-    {   4416,  19776, 120, 1769, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           1,  2, 5, 120 },  // 16: corridor: seen from 7.1% of the floor (7.1% counting distance), from 1 start(s) 20 m or more away; corridor; far from the middle of the map; 13 m by the way to the nearest start
-    {   5952,  19392, 120, 1248, SVSPOT_LEDGE,    SVS_FLY,                      1,  2, 8, 117 },  // 17: ledge: seen from 7.6% of the floor (7.6% counting distance), from 1 start(s) 20 m or more away; up where only flyers come in; far from the middle of the map; 12 m by the way to the nearest start
+    { -59315,  -9547,  50, 1856, SVSPOT_CORRIDOR, SVS_WALK,                    2,  0, 3,  20 },  //  0: west ship, stern: the walkway along the north side of the stern cabin
+    { -59827, -10059,  50,   -1, SVSPOT_DEADEND,  SVS_WALK,                    2,  0, 4,  16 },  //  1: west ship, stern: the far end behind the cabin, one way round each side
+    { -59315, -11083,  50, 1856, SVSPOT_CORRIDOR, SVS_WALK,                    2,  0, 3,  29 },  //  2: west ship, stern: the walkway along the south side of the stern cabin
+    {   6989,   6325,  39, 1345, SVSPOT_DOOR,     SVS_WALK,                    2,  1, 3,  16 },  //  3: east building: just inside the door from the dock (sector 38)
+    {   7757,   7093,  12,   -1, SVSPOT_ROOM,     SVS_WALK,                    2,  1, 4,  20 },  //  4: east building: the hall behind the entrance room, four ways out
+    {   8525,   6325,   0, 1792, SVSPOT_CORRIDOR, SVS_WALK,                    2,  1, 3,  16 },  //  5: east building: the corridor towards the north-east rooms
+    {   8781,   7861,  24,   -1, SVSPOT_CORRIDOR, SVS_WALK,                    1,  2, 3,  33 },  //  6: east building, south wing: the corridor by the metal doors
+    {   9549,   7349,  22,   -1, SVSPOT_ROOM,     SVS_WALK,                    1,  2, 4,  37 },  //  7: east building, south wing: the back room
+    {   6477,  10677,  60,  512, SVSPOT_PAD,      SVS_WALK,                    2,  3, 3,  12 },  //  8: north channel room: back wall, east end, beside the pad from the north-west ship
+    {   5709,  10677,  60,  512, SVSPOT_PAD,      SVS_WALK,                    1,  3, 3,  37 },  //  9: north channel room: back wall, west end, beside the pad from the hut
+    {   6477,  14005,  59, 1536, SVSPOT_PAD,      SVS_WALK,                    2,  4, 3,  12 },  // 10: south channel room: back wall, beside the pad from the east building
+    {   5709,  14005,  59, 1536, SVSPOT_PAD,      SVS_WALK,                    2,  4, 3,  12 },  // 11: south channel room: back wall, beside the pad from the west ship
+    {   4429,  18357,  66,   -1, SVSPOT_DOOR,     SVS_WALK,                    2,  5, 3,  12 },  // 12: hut stairwell, top landing: just inside the door to the south boardwalk
+    {   4357,  17245,  68,   -1, SVSPOT_CORRIDOR, SVS_WALK,                    2,  5, 2,  12 },  // 13: hut stairwell: on the stairs down to the hut
+    {   6733,  16565,  73,   -1, SVSPOT_ROOM,     SVS_WALK,                    3,  6, 4,   4 },  // 14: hut: the east end, by the pad to the north channel room
+    {   5197,  16309,  73,   -1, SVSPOT_ROOM,     SVS_WALK,                    1,  6, 3,  33 },  // 15: hut: the west end, at the foot of the stairs
+    {   7429,  15133,  19,   -1, SVSPOT_ROOM,     SVS_WALK,                    3,  6, 2,   8 },  // 16: hut: the closet by the door to the east path
 };
 
 // Sectors whose automatic spawn point is never used: open ground much of the map sees.
