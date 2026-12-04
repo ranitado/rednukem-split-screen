@@ -31,6 +31,12 @@ extern int32_t g_maskDrawMode;
 #define MSGBOX_PRINTF_MAX          1536
 
 extern char quitevent, appactive;
+
+// REDNUKEM_BACKGROUND=1 in the environment (Windows test runs): the game stays out of the user's way.
+// Always windowed, off every screen, never activated or in front, not in the taskbar, no mouse
+// capture, no message boxes, and silent (REDNUKEM_BACKGROUND_SOUND=1 keeps the sound). Always 0
+// without it, and on other platforms (the Xbox too).
+int engineBackgroundMode(void);
 extern char modechange;
 #ifdef USE_OPENGL
 extern char nogl;
