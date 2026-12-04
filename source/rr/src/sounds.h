@@ -86,6 +86,7 @@ void S_PlayLevelMusicOrNothing(unsigned int);
 int S_TryPlaySpecialMusic(unsigned int);
 void S_PlaySpecialMusicOrNothing(unsigned int);
 int S_PlaySound(int num);
+int S_PlaySoundFor(int num, int spriteNum);
 int S_PlaySound3D(int num, int spriteNum, const vec3_t *pos);
 void S_SoundShutdown(void);
 void S_SoundStartup(void);
