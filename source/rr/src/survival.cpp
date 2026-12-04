@@ -6478,12 +6478,13 @@ static void Sv_UpdateEnemies(void)
                     SVLOG(2, "%s (sprite %d) sees player %d: chases them instead of player %d\n", s_kinds[e.kind].name, e.sprite, seen + 1,
                           e.target + 1);
                     ++s_aim.sightSwitch[seen];
-                    e.target = seen;
-                    e.targetTic = s_tic;
-                    e.targetSeenTic = s_tic;
-                    e.pathCost = Sv_FlowCost(seen, e.cls, s->sectnum);
-                    e.wpWall = -1;
                 }
+                // (One that waits, with no way to any player, fights the one it sees as well.)
+                e.target = seen;
+                e.targetTic = s_tic;
+                e.targetSeenTic = s_tic;
+                e.pathCost = Sv_FlowCost(seen, e.cls, s->sectnum);
+                e.wpWall = -1;
             }
             e.direct = sees;
         }
