@@ -3283,16 +3283,24 @@ static int32_t RedSplit_HudAmmoIconBottomOffset(RedSplitViewport_t const &view, 
     return 0;
 }
 
-static void RedSplit_DrawMinimalHudAmmoIcon(RedSplitViewport_t const &view, RedSplitMinimalHudLayout_t const &layout, int32_t const tile)
+// standardTile: the icon of the weapon's standard ammo. Another ammo type (Dum Dums, explosive
+// shells, heat-seeking missiles, the expander's crystals) is drawn at its size and place, scaled by
+// the two pictures' heights so they match even if their sizes differ.
+static void RedSplit_DrawMinimalHudAmmoIcon(RedSplitViewport_t const &view, RedSplitMinimalHudLayout_t const &layout, int32_t const tile,
+                                            int32_t const standardTile)
 {
     int32_t const referenceScale = RedSplit_HudAmmoIconScaleForTile(AMMO, layout.ammoIconScale);
     int32_t const referenceDrawScale = RedSplit_HudDrawScalePercent(view, referenceScale);
     int32_t const referenceW = scale(RedSplit_HudTileVisualWidth(AMMO), referenceDrawScale, 100);
     int32_t const referenceH = scale(RedSplit_HudTileVisualHeight(AMMO), referenceDrawScale, 100);
     int32_t const rightX = layout.ammoIconX + referenceW / 2;
-    int32_t const bottomY = layout.ammoIconY + referenceH / 2 + RedSplit_HudAmmoIconBottomOffset(view, tile);
+    int32_t const bottomY = layout.ammoIconY + referenceH / 2 + RedSplit_HudAmmoIconBottomOffset(view, standardTile);
+    int32_t iconScale = RedSplit_HudAmmoIconScaleForView(view, standardTile, layout.ammoIconScale);
 
-    RedSplit_DrawMinimalHudTileBottomRight(view, rightX, bottomY, tile, RedSplit_HudAmmoIconScaleForView(view, tile, layout.ammoIconScale));
+    if (tile != standardTile && tilesiz[tile].y > 0)
+        iconScale = scale(iconScale, tilesiz[standardTile].y, tilesiz[tile].y);
+
+    RedSplit_DrawMinimalHudTileBottomRight(view, rightX, bottomY, tile, iconScale);
 }
 
 static int32_t RedSplit_HudHealthIconTile(void)
@@ -3466,7 +3474,7 @@ static void RedSplit_DrawMinimalHudForPlayer(int32_t const playerNum, RedSplitVi
     if (hasAmmoHud)
     {
         int32_t const ammoIcon = RedSplit_HudAmmoIconForWeapon(weaponNum);
-        RedSplit_DrawMinimalHudAmmoIcon(view, layout, ammoIcon);
+        RedSplit_DrawMinimalHudAmmoIcon(view, layout, ammoIcon, RedSplit_HudAmmoIconForWeapon(RT_StandardAmmoWeapon(weaponNum)));
     }
     RedSplit_DrawMinimalHudAccessCards(p, view, layout);
     RedSplit_DrawMinimalHudInventory(p, view, layout);
