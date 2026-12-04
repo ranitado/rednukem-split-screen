@@ -4213,9 +4213,14 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
                 continue;
 
             case RT_CON_IFSPRITEPAL:
+            {
                 insptr++;
-                RT_VM_CONDITIONAL(vm.pSprite->pal == *insptr);
+                // Survival: the Assault Captain never cloaks (rt_captainCloak).
+                int const at = (int)(insptr - apScript);
+                bool const noCloak = g_survivalMode && (at == rt_captainCloak[0] || at == rt_captainCloak[1]);
+                RT_VM_CONDITIONAL(vm.pSprite->pal == *insptr && !noCloak);
                 continue;
+            }
 
             case RT_CON_IFANGDIFFL:
                 insptr++;
