@@ -1277,7 +1277,7 @@ static MenuEntry_t ME_DISPLAYSETUP_ASPECTRATIO = MAKE_MENUENTRY( "Widescreen:", 
 static MenuRangeInt32_t MEO_DISPLAYSETUP_FOV = MAKE_MENURANGE( &ud.fov, &MF_Redfont, 70, 120, 0, 11, 1 );
 static MenuEntry_t ME_DISPLAYSETUP_FOV = MAKE_MENUENTRY( "FOV:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_DISPLAYSETUP_FOV, RangeInt32 );
 
-// 2-player split: one view above the other, or side by side (experimental).
+// 2-player split: one view above the other, or side by side.
 static char const *MEOSN_SPLIT2P[] = { "Horizontal", "Vertical", };
 static MenuOptionSet_t MEOS_SPLIT2P = MAKE_MENUOPTIONSET( MEOSN_SPLIT2P, NULL, 0x3 );
 static MenuOption_t MEO_DISPLAYSETUP_SPLIT2P = MAKE_MENUOPTION( &MF_Redfont, &MEOS_SPLIT2P, &g_redSplitTwoPlayerLayout );
@@ -3756,12 +3756,6 @@ static void Menu_PreDraw(MenuID_t cm, MenuEntry_t *entry, const vec2_t origin)
 
     switch (cm)
     {
-    case MENU_DISPLAYSETUP:
-        // 2P Split is the list's last row (y 38 to 190): one line of hint fits below it.
-        if (entry == &ME_DISPLAYSETUP_SPLIT2P)
-            mgametextcenter(origin.x, origin.y + (191<<16), "Experimental - 2 players only");
-        break;
-
     case MENU_MAIN_INGAME:
         if (DEER)
             break;
