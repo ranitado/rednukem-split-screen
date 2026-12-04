@@ -39,10 +39,11 @@ enum : uint8_t { AC_NONE, AC_CLOSE, AC_HOLD_OPEN };
 struct ArenaSector { int16_t sect, expectLotag, lotag; uint8_t close; };
 enum : uint8_t { AW_BLOCK, AW_PICNUM, AW_LOTAG };
 struct ArenaWall { int16_t wall, expectNext; uint8_t op; int16_t expectValue, value; };  // AW_BLOCK: wall and nextwall
-enum : uint8_t { AS_DELETE, AS_HITAG, AS_LOTAG, AS_PAL0, AS_MOVE, AS_START, AS_ITEM };
+enum : uint8_t { AS_DELETE, AS_HITAG, AS_LOTAG, AS_PAL0, AS_MOVE, AS_START, AS_ITEM, AS_ITEM_ALL };
 // sect: the sector the sprite must be in (AS_DELETE/HITAG/LOTAG/PAL0) or goes to (AS_MOVE/START/ITEM).
 // AS_START: value is the new lotag; sprite -1 inserts a new APLAYER. AS_HITAG/AS_LOTAG: value is the new tag.
 // AS_ITEM (sprite -1, Survival only): a new pickup of tile expectPic there; it falls to the floor.
+// AS_ITEM_ALL: the same in Duke Match too.
 struct ArenaSprite { int16_t sprite, expectPic; uint8_t op; int16_t sect; int32_t x, y, z; int16_t ang; int32_t value; };
 
 // Hollywood Holocaust (board 0): 391 sectors, 2469 walls, 711 sprites in the ROM; with the front
@@ -129,20 +130,30 @@ static ArenaSprite const Arena0Sprites[] = {
     { 336, 53, AS_MOVE, 241, -28352, -25984, 8192, 0, 0 },  // from (-6476,-24896,-10240) sector 313, lotag 0 pal 0
     { 606, 52, AS_MOVE, 139, -34060, -21824, 8192, 0, 0 },  // from (-11340,-16448,0) sector 239, lotag 0 pal 0
     { 272, 57, AS_MOVE, 355, -30000, -24500, 9216, 0, 0 },  // from (-10496,-7744,-14336) sector 130, lotag 0 pal 0
-    { -1, 29, AS_ITEM, 352, -29388, -4096, 7168, 0, 0 },  // missile launcher, behind the last pillar of the west arcade
-    { -1, 42, AS_ITEM, 352, -29388, -9088, 7168, 0, 0 },  // missiles, behind its first pillar
-    { -1, 25, AS_ITEM, 162, -21100, -21750, 8192, 0, 0 },  // shrinker, at the back of the covered corner by the crack
-    { -1, 45, AS_ITEM, 162, -21100, -22050, 8192, 0, 0 },  // expander ammo, beside it
-    { -1, 27, AS_ITEM, 282, -34976, -26144, 1024, 0, 0 },  // laser tripbombs, on the taxi's roof in the north-west corner
+    { 183, 54, AS_MOVE, 96, -17196, -18528, 8192, 0, 0 },  // from (-18348,-24384,-38912) sector 186 (secret, now shut), lotag 0 pal 0
+    { 200, 55, AS_MOVE, 236, -17356, -24704, 8192, 0, 0 },  // from (-32972,-16064,-46080) sector 257 (secret, now shut), lotag 0 pal 0
+    // Extra weapons, in both modes, spread over the street, the alley, the cinema hall and the lobbies; no type
+    // only in a corner or only on a perch.
+    { -1, 29, AS_ITEM_ALL, 354, -14156, -9290, -8192, 0, 0 },  // missile launcher, in the middle of the stage in front of the cinema screen
+    { -1, 42, AS_ITEM_ALL, 352, -29388, -9088, 7168, 0, 0 },  // missiles, behind the first pillar of the west arcade
+    { -1, 25, AS_ITEM_ALL, 111, -14156, -23872, 8192, 0, 0 },  // shrinker, in the middle of the drinks lobby, under the skylight
+    { -1, 45, AS_ITEM_ALL, 162, -21100, -22050, 8192, 0, 0 },  // expander ammo, at the back of the covered corner by the box office crack
+    { -1, 27, AS_ITEM_ALL, 282, -34976, -26144, 1024, 0, 0 },  // laser tripbombs, on the taxi's roof in the north-west corner of the street
+    { -1, 27, AS_ITEM_ALL, 4, -19900, -10300, 8192, 0, 0 },  // laser tripbombs, in the hallway behind the alley's back door, at the foot of the stairs
+    { -1, 28, AS_ITEM_ALL, 239, -14156, -13180, 0, 0, 0 },  // shotgun, in the cinema hall between the second and third seat rows
+    { -1, 23, AS_ITEM_ALL, 201, -19400, -21700, 8192, 0, 0 },  // grenade launcher, in the middle of the entrance lobby
+    { -1, 22, AS_ITEM_ALL, 238, -12800, -25920, 2048, 0, 0 },  // SMG, on top of the drinks counter, at its east end
+    { -1, 47, AS_ITEM_ALL, 10, -14156, -17150, -6144, 0, 0 },  // pipebombs, in the corridor behind the hall, between its two curtained exits
 };
 // Cinema: entrance lobby 201 with the vestibule 246, the box office 203/202/158 and its crack
-// 131/132, and the front door's sector (added, not listed); the drinks lobby 245/234/235/237/111
+// 131/132, and the front door's sector (added, not listed); the leaves 115/116 of the open door to
+// the drinks lobby (a player clipping a leaf's edge is inside it); the drinks lobby 245/234/235/237/111
 // with the lift nooks 236 and 96/91, the counter 238/61, and the east end 226/227/65/64; the
 // corridor from there to the hall's back corners: 76, the ramp 77, 1/13, 10/11/12 and 83/84; the
 // back door 71/72 in 250, the hallway 4/100/101/253-255, the stairs 5-7/97-99 with the hidden hole
 // 196, the hall's doors 81/82, the hall 239 with its seat rows 17/18/85-88, the alcoves 230/231 at
 // its back, and the stage 354.
-static int16_t const Arena0List[] = { 0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 17, 18, 61, 64, 65, 71, 72, 76, 77, 81, 82, 83, 84, 85, 86, 87, 88, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 111, 114, 122, 125, 126, 127, 128, 129, 131, 132, 139, 140, 141, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 161, 162, 163, 164, 165, 171, 172, 173, 187, 188, 189, 190, 191, 192, 193, 194, 196, 197, 198, 199, 200, 201, 202, 203, 226, 227, 228, 230, 231, 234, 235, 236, 237, 238, 239, 240, 241, 245, 246, 249, 250, 253, 254, 255, 266, 267, 268, 269, 273, 274, 279, 280, 281, 282, 283, 352, 354, 355, 356, 357 };
+static int16_t const Arena0List[] = { 0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 17, 18, 61, 64, 65, 71, 72, 76, 77, 81, 82, 83, 84, 85, 86, 87, 88, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 111, 114, 115, 116, 122, 125, 126, 127, 128, 129, 131, 132, 139, 140, 141, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 161, 162, 163, 164, 165, 171, 172, 173, 187, 188, 189, 190, 191, 192, 193, 194, 196, 197, 198, 199, 200, 201, 202, 203, 226, 227, 228, 230, 231, 234, 235, 236, 237, 238, 239, 240, 241, 245, 246, 249, 250, 253, 254, 255, 266, 267, 268, 269, 273, 274, 279, 280, 281, 282, 283, 352, 354, 355, 356, 357 };
 static int16_t const Arena0Ground[] = { 0, 1, 4, 5, 6, 7, 10, 11, 12, 13, 64, 65, 76, 77, 83, 84, 91, 96, 97, 98, 99, 100, 101, 111, 122, 139, 158, 162, 163, 164, 165, 198, 201, 203, 226, 227, 230, 231, 234, 235, 237, 239, 240, 241, 245, 246, 250, 253, 254, 255, 352, 354, 355, 356 };
 
 // The cinema's front doors: the street (162) and the entrance lobby (201) each have a solid wall
@@ -289,10 +300,11 @@ static int32_t Arena_BoardSprites(void)
 
 static int32_t Arena_ApplySprite(ArenaSprite const &e, int32_t const level)
 {
-    if (e.sprite < 0)  // a new player start or (AS_ITEM) pickup
+    if (e.sprite < 0)  // a new player start or (AS_ITEM, AS_ITEM_ALL) pickup
     {
         if ((unsigned)e.sect >= (unsigned)numsectors)
             return 0;
+        int32_t const item = e.op == AS_ITEM || e.op == AS_ITEM_ALL;
         int32_t const i = insertsprite(e.sect, 0);
         if (i < 0)
             return 0;
@@ -301,14 +313,14 @@ static int32_t Arena_ApplySprite(ArenaSprite const &e, int32_t const level)
         Bmemset(s, 0, sizeof(spritetype));
         s->sectnum = sect;
         s->statnum = stat;
-        s->picnum = e.op == AS_ITEM ? e.expectPic : APLAYER;
+        s->picnum = item ? e.expectPic : APLAYER;
         s->x = e.x;
         s->y = e.y;
         s->z = e.z;
         s->ang = e.ang;
-        s->lotag = e.op == AS_ITEM ? 0 : e.value;
+        s->lotag = item ? 0 : e.value;
         s->owner = -1;
-        s->xrepeat = s->yrepeat = e.op == AS_ITEM ? 32 : 42;
+        s->xrepeat = s->yrepeat = item ? 32 : 42;
         return 1;
     }
 
