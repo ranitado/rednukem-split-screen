@@ -10248,9 +10248,46 @@ static int32_t Sv_WalkersCantReach(int32_t const playerNum)
     return out[playerNum];
 }
 
+// Squads wait to come in ("ENEMIES ON THEIR WAY") and no spawn point of their kinds has a way to
+// this player 10 m or longer, the least a squad comes in at: the player is somewhere they can't get
+// to (a room the flying ones can't get into). A boss may come as its small self, on foot. Looked at
+// once a second.
+static int32_t Sv_SquadsCantReach(int32_t const playerNum)
+{
+    static int32_t stamp[SV_MAX_HUMANS];
+    static uint8_t out[SV_MAX_HUMANS];
+    if (stamp[playerNum] != 0 && (uint32_t)(s_tic - stamp[playerNum]) < (uint32_t)SV_TICS)
+        return out[playerNum];
+    stamp[playerNum] = s_tic;
+    out[playerNum] = 0;
+    if (!Sv_PlayerAlive(playerNum) || !s_squadWaiting || s_reserveCount <= 0 || s_battalionCount != 0)
+        return 0;
+    uint8_t waiting[SV_CLASSES] = {};
+    for (int32_t r = 0; r < s_reserveCount; ++r)
+        waiting[Sv_KindClass(s_reserve[r])] = 1;
+    if (waiting[SV_CLASS_BIG])
+        waiting[SV_CLASS_WALK] = 1;
+    for (int32_t cls = 0; cls < SV_CLASSES; ++cls)
+    {
+        if (!waiting[cls] || cls == SV_CLASS_BIG)
+            continue;
+        if (!s_flowValid[playerNum][cls])
+            return 0;
+        for (int32_t i = 0; i < s_candCount; ++i)
+        {
+            if (!Sv_CandidateFits(s_cand[i], cls))
+                continue;
+            int32_t const way = Sv_FlowCost(playerNum, cls, s_cand[i].sect);
+            if (way < SV_UNREACHABLE && way >= SV_MIN_SPAWN_DIST / 2)
+                return 0;
+        }
+    }
+    return out[playerNum] = 1;
+}
+
 // A player who has stayed in the water, in a crawlspace or where no walker gets to them for 20 s
-// with nothing hurt on either side (the enemies wait on the shore, at the way in, below them): a
-// hint in the corner.
+// with nothing hurt on either side (the enemies wait on the shore, at the way in, below them), or
+// where the squads waiting to come in can't get to them: a hint in the corner.
 static int32_t s_waterSince[MAXPLAYERS], s_waterHealth[MAXPLAYERS];
 static char const *Sv_WaterHint(int32_t const playerNum)
 {
@@ -10258,7 +10295,8 @@ static char const *Sv_WaterHint(int32_t const playerNum)
         return nullptr;
     int32_t const health = Sv_PlayerAlive(playerNum) ? sprite[g_player[playerNum].ps->i].extra : -1;
     int32_t const water = Sv_PlayerInWater(playerNum);
-    int32_t const crawl = !water && health > 0 && (s_flowLowRoot[playerNum][SV_CLASS_WALK] || Sv_WalkersCantReach(playerNum));
+    int32_t const crawl = !water && health > 0
+                          && (s_flowLowRoot[playerNum][SV_CLASS_WALK] || Sv_WalkersCantReach(playerNum) || Sv_SquadsCantReach(playerNum));
     if (s_state != SV_STATE_WAVE || (!water && !crawl) || health != s_waterHealth[playerNum] || s_lastKillTic > s_waterSince[playerNum]
         || s_tic < s_waterSince[playerNum])
     {
