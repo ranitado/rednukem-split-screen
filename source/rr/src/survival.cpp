@@ -2434,6 +2434,7 @@ struct SvEnemy_t
     uint8_t healthScaled;
     uint8_t testKilled;      // sv_testkill hit it already (testKillTic: when; hit again a second later if it lives)
     uint8_t healthExact;     // healthBase is its health as it is (a boss that came back small)
+    uint8_t standIn;         // a full size boss come as its small self (Sv_SpawnEnemy): sent round, it is reserved full size
     uint8_t noKill;          // its death was counted already (it came back somehow): not again
     int32_t fullHealth;      // its health when it came in (a boss that comes small says whether it kept it)
     int32_t waterWait;       // seconds it has waited at the water's edge for a swimmer
@@ -2508,6 +2509,16 @@ static SvEnemy_t s_enemy[SV_MAX_ENEMIES];
 static int32_t   s_enemyCount;
 static int16_t   s_enemySlot[MAXSPRITES];
 
+// A boss sent round through the reserve (Sv_Recycle): it comes back with the health it had, and a
+// small stand-in comes back small.
+struct SvBossBack_t
+{
+    int32_t kind;        // as reserved (for a stand-in, the full size kind)
+    int32_t realKind;    // as it was on the map
+    int32_t small;       // it was a small stand-in (SvEnemy_t::standIn)
+    int32_t health, fullHealth;
+};
+
 struct SvBattalion_t
 {
     uint8_t kinds[8];
@@ -2527,6 +2538,8 @@ struct SvBattalion_t
     int32_t way;          // its spot's way to the nearest player (log)
     int32_t planTic;      // when it was meant to start coming in: everybody is in within 10 s of it
     uint8_t rerouted;     // moved to another spot after 8 s (the rest come quickly)
+    uint8_t hasBack;      // a boss sent round: it comes back as it was (back, taken when planned: Sv_TakeBack)
+    SvBossBack_t back;
 };
 
 static SvBattalion_t s_battalion[SV_MAX_BATTALIONS];
@@ -2560,14 +2573,7 @@ static int32_t Sv_BattalionsNear(int32_t const x, int32_t const y, int32_t const
 static uint8_t s_reserve[SV_MAX_QUEUE];  // enemies of this wave still to come (reinforcements)
 static int32_t s_reserveCount;
 
-// Bosses sent round through the reserve (Sv_Recycle): they come back with the health they had,
-// and a small stand-in comes back small.
-struct SvBossBack_t
-{
-    int32_t kind;        // as reserved (for a stand-in, the full size kind)
-    int32_t small;       // it was a small stand-in
-    int32_t health, fullHealth;
-};
+// Bosses sent round through the reserve (Sv_ReserveBack), not yet planned to come back.
 static SvBossBack_t s_bossBack[8];
 static int32_t      s_bossBackCount;
 
@@ -2630,9 +2636,41 @@ static void Sv_ReserveBack(SvEnemy_t const &e, int32_t const kind)
         return;
     SvBossBack_t &b = s_bossBack[s_bossBackCount++];
     b.kind = kind;
-    b.small = e.healthBase > 0 && !s_kinds[e.kind].big;
+    b.realKind = e.kind;
+    b.small = e.standIn;
     b.health = max<int32_t>(1, sprite[e.sprite].extra);
     b.fullHealth = e.fullHealth;
+}
+
+// A boss's squad being planned takes the entry of one of its kind sent round, if there is one: it
+// comes back as it was. A small one comes as its small self, so its spot is picked and checked by
+// its own rules (a walker's way, as a Mini Battlelord's), not the full size boss's.
+static void Sv_TakeBack(SvBattalion_t &b)
+{
+    b.hasBack = 0;
+    if (b.count != 1 || !s_kinds[b.kinds[0]].boss)
+        return;
+    for (int32_t k = 0; k < s_bossBackCount; ++k)
+        if (s_bossBack[k].kind == b.kinds[0])
+        {
+            b.back = s_bossBack[k];
+            b.hasBack = 1;
+            s_bossBack[k] = s_bossBack[--s_bossBackCount];
+            if (b.back.small)
+            {
+                b.forceMini = 1;
+                b.cls = Sv_KindClass(Sv_MiniOf(b.kinds[0]));
+            }
+            return;
+        }
+}
+
+// ... and gives it back when it goes back to the reserve without coming in.
+static void Sv_GiveBack(SvBattalion_t &b)
+{
+    if (b.hasBack && s_bossBackCount < (int32_t)ARRAY_SIZE(s_bossBack))
+        s_bossBack[s_bossBackCount++] = b.back;
+    b.hasBack = 0;
 }
 
 static int32_t Sv_HealthPercent(int32_t const boss)
@@ -2743,7 +2781,7 @@ static int32_t Sv_SpawnEnemy(int32_t kind, int32_t const candIndex, int32_t cons
         return -1;
 
     SvCandidate_t const &c = s_cand[candIndex];
-    int32_t healthBase = 0;
+    int32_t healthBase = 0, standIn = 0;
 
     // A full size boss needs room (and a way to the players); elsewhere its small version comes
     // with the same health.
@@ -2751,6 +2789,7 @@ static int32_t Sv_SpawnEnemy(int32_t kind, int32_t const candIndex, int32_t cons
     {
         healthBase = s_kinds[kind].fullHealth;
         kind = Sv_MiniOf(kind);
+        standIn = 1;
     }
 
     int32_t const cls = Sv_KindClass(kind);
@@ -2805,6 +2844,7 @@ static int32_t Sv_SpawnEnemy(int32_t kind, int32_t const candIndex, int32_t cons
         A_PlaySound(s_soundSpawn, spriteNum);
 
     Sv_TrackEnemy(spriteNum, kind, cls, healthBase, candIndex);
+    s_enemy[s_enemySlot[spriteNum]].standIn = standIn;
 
     SVLOG(2, "spawned %s (sprite %d) at candidate sect %d (%d,%d)\n", s_kinds[kind].name, spriteNum, c.sect, pos.x, pos.y);
     return spriteNum;
@@ -3348,7 +3388,10 @@ static void Sv_PlanBattalions(uint8_t const *const kinds, int32_t const count, i
             // as walkers, at one jumpers fit too (b.mixed); jumpers alone move as jumpers.
             b.cls = c;
             if (c == SV_CLASS_BIG && b.count > 0)
+            {
                 b.cls = Sv_KindClass(b.kinds[0]);
+                Sv_TakeBack(b);  // (one sent round: as it was)
+            }
             else if (c == SV_CLASS_WALK)
             {
                 int32_t jumpers = 0;
@@ -3370,6 +3413,7 @@ static void Sv_PlanBattalions(uint8_t const *const kinds, int32_t const count, i
                     SVLOG(1, "no spawn point for a squad of %d %s: they come later\n", b.count, s_kinds[b.kinds[0]].name);
                 for (int32_t i = 0; i < b.count; ++i)
                     Sv_ReserveKind(b.kinds[i]);
+                Sv_GiveBack(b);
                 s_reserveNotBefore = s_tic + SV_TICS;
                 noSpot = 1;
                 continue;
@@ -3474,6 +3518,7 @@ static void Sv_DisbandBattalion(SvBattalion_t &bat, char const *const why)
         SVLOG(1, "battalion at sect %d (%s): the other %d come later\n", s_cand[bat.cand].sect, why, bat.count - bat.spawned);
     for (int32_t k = bat.spawned; k < bat.count; ++k)
         Sv_ReserveKind(bat.kinds[k]);
+    Sv_GiveBack(bat);
     bat.count = bat.spawned;
 }
 
@@ -3487,6 +3532,8 @@ static void Sv_Replan(char const *const why)
             kinds[count++] = s_battalion[b].kinds[k];
     for (int32_t r = 0; r < s_reserveCount && count < SV_MAX_QUEUE; ++r)
         kinds[count++] = s_reserve[r];
+    for (int32_t b = 0; b < s_battalionCount; ++b)
+        Sv_GiveBack(s_battalion[b]);
 
     OSD_Printf("SV: %s with %d enemies to come: planning them again\n", why, count);
     s_battalionCount = 0;
@@ -3551,11 +3598,9 @@ static void Sv_UpdateBattalions(void)
             }
         }
 
-        int32_t back = -1;  // a boss coming back (Sv_ReserveBack)
-        for (int32_t k = 0; k < s_bossBackCount && back < 0 && s_kinds[kind].boss; ++k)
-            if (s_bossBack[k].kind == kind)
-                back = k;
-        int32_t const result = Sv_SpawnEnemy(kind, bat.cand, bat.spawned, bat.forceMini || (back >= 0 && s_bossBack[back].small), !bat.allowSeen);
+        // A boss sent round comes back as it was: the entry its squad took when planned (Sv_TakeBack).
+        int32_t const back = bat.hasBack && bat.back.kind == kind;
+        int32_t const result = Sv_SpawnEnemy(kind, bat.cand, bat.spawned, bat.forceMini || (back && bat.back.small), !bat.allowSeen);
         if (result == -2)
         {
             // Somebody stands there: try again shortly; after half a second the rest goes to a free
@@ -3578,34 +3623,40 @@ static void Sv_UpdateBattalions(void)
         bat.blockedTic = 0;
 
         ++bat.spawned;
-        // A big boss announced full size that had to come small: the players are told.
-        if (result >= 0 && s_kinds[kind].big && kind != SVK_EMPEROR && s_announcedBig[kind] > 0)
+        // A big boss announced full size that had to come small: the players are told. One coming
+        // back was announced when it first came: told only if it left full size and comes small.
+        if (result >= 0 && s_kinds[kind].big && kind != SVK_EMPEROR && (back || s_announcedBig[kind] > 0))
         {
-            --s_announcedBig[kind];
-            if (s_enemy[s_enemySlot[result]].kind != kind)
+            if (!back)
+                --s_announcedBig[kind];
+            if (s_enemy[s_enemySlot[result]].kind != kind && !(back && bat.back.small))
             {
                 char line1[40];
                 Bsnprintf(line1, sizeof(line1), "THE %s COMES SMALL", s_kinds[kind].name);
                 Bstrupr(line1);
-                Sv_Banner(line1, back >= 0 ? "WITH THE HEALTH IT HAD" : "WITH FULL HEALTH", 3);
-                SVLOG(1, "the %s announced full size comes small\n", s_kinds[kind].name);
+                Sv_Banner(line1, back ? "WITH THE HEALTH IT HAD" : "WITH FULL HEALTH", 3);
+                SVLOG(1, "the %s %s comes small\n", s_kinds[kind].name, back ? "sent round full size" : "announced full size");
             }
         }
-        if (result >= 0 && back >= 0)
+        if (result >= 0 && back)
         {
             SvEnemy_t &n = s_enemy[s_enemySlot[result]];
-            n.healthBase = s_bossBack[back].health;
+            n.healthBase = bat.back.health;
             n.healthExact = 1;
-            n.fullHealth = s_bossBack[back].fullHealth;
+            n.fullHealth = bat.back.fullHealth;
             SVLOG(1, "%s (sprite %d) comes back with the health it had (%d)%s\n", s_kinds[n.kind].name, result, n.healthBase,
-                  s_bossBack[back].small ? ", small as it was" : "");
-            s_bossBack[back] = s_bossBack[--s_bossBackCount];
+                  bat.back.small ? ", small as it was" : n.kind != kind ? ", small now" : "");
+            bat.hasBack = 0;
         }
         if (result == -1)
         {
             // The engine refused (out of sprites): later, as a reinforcement.
             if (++s_spawnFailures <= 40)
+            {
                 Sv_ReserveKind(kind);
+                if (back)
+                    Sv_GiveBack(bat);
+            }
             else
                 OSD_Printf("SV: the engine keeps refusing new enemies: a %s is dropped\n", s_kinds[kind].name);
             s_reserveNotBefore = s_tic + 2 * SV_TICS;
@@ -5166,22 +5217,27 @@ static void Sv_RelocationFailed(SvEnemy_t &e, char const *const reason, char con
 
 // A trapped enemy that was moved three times in a minute, or found nowhere to go for 30 s, leaves
 // the map (nobody sees it: see Sv_UpdateEnemies) and comes again later with the reinforcements, from
-// a spawn point (a dozen times a wave at most: after that it is simply taken off). One cut off from
-// every player doesn't count toward the dozen: it comes back through the spawn code, which only
-// uses spots with a way to a player, and it is only cut off while some spot has one (Sv_ClassReachable),
-// so it is never sent round for a player nobody can get to. The reserve waits 5 s after each, 30 s
-// once a dozen were sent back this wave, so none comes and goes every few seconds. A boss comes
-// back with the health it had, and a small stand-in small (Sv_ReserveBack). 2: it is gone from
-// s_enemy.
+// a spawn point (a dozen times a wave at most: after that it is simply taken off; never a boss). One
+// cut off from every player (they went where it has no way) doesn't count toward the dozen if it
+// had a way since it came in: it comes back through the spawn code, which looks for a spot with a
+// way first. That code may still take a spot with none when nothing else is left (the 30 s step,
+// the last relax while players are out of reach), so one that came in cut off and never had a way
+// counts, and so does every cut-off one past three dozen in a wave: a wave ends even while the
+// players stay where nobody gets to them. The reserve waits 5 s after each cut-off one, 30 s once a
+// dozen were sent back this wave, so none comes and goes every few seconds. A boss comes back with
+// the health it had, and a small stand-in small (Sv_ReserveBack). 2: it is gone from s_enemy.
 static int32_t Sv_Recycle(int32_t const index, char const *const reason)
 {
     SvEnemy_t const e = s_enemy[index];
-    int32_t const kind = (e.healthBase > 0 && !s_kinds[e.kind].big) ? (e.kind == SVK_MINILORD ? SVK_BATTLELORD : SVK_OVERLORD) : e.kind;
+    int32_t const kind = e.standIn ? (e.kind == SVK_MINILORD ? SVK_BATTLELORD : SVK_OVERLORD) : e.kind;
     int32_t const cutOff = !Bstrcmp(reason, "cut off");
+    int32_t const cameCutOff = cutOff && e.spawnCost == 0;
+    int32_t const counted = !cutOff || cameCutOff || s_cutOffRecycled >= 36;
 
-    if (!s_kinds[e.kind].boss && !cutOff && ++s_recycled > 12)
+    if (!s_kinds[e.kind].boss && counted && ++s_recycled > 12)
     {
-        OSD_Printf("SV: %s (sprite %d) stays stuck (%s): taken off the map (not a kill)\n", s_kinds[e.kind].name, e.sprite, reason);
+        OSD_Printf("SV: %s (sprite %d) stays stuck (%s%s): taken off the map (not a kill)\n", s_kinds[e.kind].name, e.sprite, reason,
+                   !cutOff ? "" : cameCutOff ? ", since it came in" : ", past three dozen this wave");
         ++s_removed;
         s_lastKillTic = s_tic;
     }
@@ -5189,8 +5245,11 @@ static int32_t Sv_Recycle(int32_t const index, char const *const reason)
     {
         ++s_cutOffRecycled;
         s_reserveNotBefore = max(s_reserveNotBefore, s_tic + (s_cutOffRecycled > 12 ? 30 : 5) * SV_TICS);
-        SVLOG(1, "%s (sprite %d) has no way to any player (cut off): it leaves and comes again later from a spot with a way (%d this wave)\n",
-              s_kinds[e.kind].name, e.sprite, s_cutOffRecycled);
+        char counts[64] = "";
+        if (counted && !s_kinds[e.kind].boss)
+            Bsnprintf(counts, sizeof(counts), "; %s: %d of the dozen", cameCutOff ? "cut off since it came in" : "past three dozen", s_recycled);
+        SVLOG(1, "%s (sprite %d) has no way to any player (cut off): it leaves and comes again later (%d this wave%s)\n",
+              s_kinds[e.kind].name, e.sprite, s_cutOffRecycled, counts);
         Sv_ReserveBack(e, kind);
     }
     else
@@ -9733,8 +9792,11 @@ static void Sv_WaitingBossLine(char *const out, int32_t const size)
     for (int32_t r = 0; r < s_reserveCount; ++r)
         if (s_kinds[s_reserve[r]].boss)
             ++count, kind = s_reserve[r];
-    if (count == 1 && s_kinds[kind].big && kind != SVK_EMPEROR && (s_bigBossesSmall || s_nextBigSmall))
-        kind = Sv_MiniOf(kind);  // (as it was announced)
+    int32_t backSmall = 0;  // (it was sent round as its small self)
+    for (int32_t k = 0; k < s_bossBackCount && count == 1; ++k)
+        backSmall |= s_bossBack[k].kind == kind && s_bossBack[k].small;
+    if (count == 1 && s_kinds[kind].big && kind != SVK_EMPEROR && (s_bigBossesSmall || s_nextBigSmall || backSmall))
+        kind = Sv_MiniOf(kind);  // (as it was announced, or as it left)
     if (count == 1)
     {
         char name[32];
@@ -10540,6 +10602,38 @@ static int osdcmd_sv_traptest(osdcmdptr_t parm)
                    wayBefore < SV_UNREACHABLE ? wayBefore / SV_METER : -1, wayAfter < SV_UNREACHABLE ? wayAfter / SV_METER : -1,
                    dist < INT32_MAX ? dist / SV_METER : -1, Sv_EnemyHiddenWell(s, e.cls) ? "out of sight" : "IN SIGHT");
     }
+    return OSDCMD_OK;
+}
+
+// sv_recycletest [boss | all | n] [cut | cutin]: sends every boss (all: every enemy; n: the n-th)
+// round through the reserve as if it kept getting trapped (cut: cut off; cutin: cut off since it
+// came in), and prints what the corner reads.
+static int osdcmd_sv_recycletest(osdcmdptr_t parm)
+{
+    if (!g_survivalMode || s_state != SV_STATE_WAVE)
+        return OSDCMD_OK;
+    char const *const which = parm->numparms >= 1 ? parm->parms[0] : "boss";
+    char const *const how = parm->numparms >= 2 ? parm->parms[1] : "";
+    int32_t const bosses = !Bstrcasecmp(which, "boss");
+    int32_t const only = bosses || !Bstrcasecmp(which, "all") ? -1 : Batol(which);
+    int32_t const cutIn = !Bstrcasecmp(how, "cutin");
+    int32_t const cut = cutIn || !Bstrcasecmp(how, "cut");
+    int32_t sent = 0;
+    for (int32_t i = s_enemyCount - 1; i >= 0; --i)  // (Sv_Recycle moves the last one into i)
+    {
+        SvEnemy_t &e = s_enemy[i];
+        if ((only >= 0 && i != only) || (bosses && !s_kinds[e.kind].boss))
+            continue;
+        if (cutIn)
+            e.spawnCost = 0;
+        OSD_Printf("SV: recycle test: %s (sprite %d, health %d%s)\n", s_kinds[e.kind].name, e.sprite, (int32_t)sprite[e.sprite].extra,
+                   e.standIn ? ", a small stand-in" : "");
+        Sv_Recycle(i, cut ? "cut off" : "recycle test");
+        ++sent;
+    }
+    char line[32] = "";
+    Sv_WaitingBossLine(line, sizeof(line));
+    OSD_Printf("SV: recycle test: %d sent round; the corner reads \"%s\"\n", sent, line);
     return OSDCMD_OK;
 }
 
@@ -11933,6 +12027,7 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_nosteer", "sv_nosteer [0/1]: the game's own enemy steering only (test aid)", osdcmd_sv_nosteer);
     OSD_RegisterFunction("sv_squishtest", "sv_squishtest <sector> [n]: puts an enemy in that sector (test aid)", osdcmd_sv_squishtest);
     OSD_RegisterFunction("sv_trapinfo", "sv_trapinfo: every player and Survival enemy, with what the trapped rules see (test aid)", osdcmd_sv_trapinfo);
+    OSD_RegisterFunction("sv_recycletest", "sv_recycletest [boss | all | n] [cut | cutin]: sends every boss (or every enemy, or the n-th) round through the reserve as if trapped (cut: cut off; cutin: cut off since it came in) (test aid)", osdcmd_sv_recycletest);
     OSD_RegisterFunction("sv_traptest", "sv_traptest [n]: moves every Survival enemy (or the n-th) as if it were trapped, when nobody sees it (test aid)", osdcmd_sv_traptest);
     OSD_RegisterFunction("sv_wave", "sv_wave <1-10>: jumps to that wave (test aid)", osdcmd_sv_wave);
     OSD_RegisterFunction("sv_killplayer", "sv_killplayer <1-4>: kills that player (test aid)", osdcmd_sv_killplayer);
