@@ -900,7 +900,8 @@ GAMEEXEC_STATIC void VM_Move(void)
 
     if (vm.pSprite->picnum != APLAYER)
     {
-        VM_AlterAng(movflags);
+        // (While Survival steers it, the script's turn toward the player stays off as well.)
+        VM_AlterAng(steeringOwnsAngle ? (movflags & ~seekplayer) : movflags);
         if (g_survivalMode)
             Survival_SteerActor(vm.spriteNum, vm.playerNum, movflags);
     }
