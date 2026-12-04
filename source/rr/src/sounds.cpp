@@ -689,53 +689,62 @@ static int32_t S_IsSplitPlayerManagedSound(int32_t const soundNum)
     return 0;
 }
 
-// DN64: a shrunk actor's voice is 9 semitones higher. The mixer takes a voice's pitch offset in
-// cents (PITCH_GetScale, 100 a semitone), so 900 plays it exactly 2^(9/12) = 1.68 times as fast as
-// it would have played, on top of the sound's own random pitch. The pitch is chosen when a sound
-// starts: one already playing when its actor shrinks or grows back ends as it began.
-#define SHRUNK_VOICE_CENTS 900
+// DN64: a shrunk actor's voice is 18 semitones higher and twice as loud (+6 dB). The mixer takes a
+// voice's pitch offset in cents (PITCH_GetScale, 100 a semitone), so 1800 plays it exactly 2^(18/12)
+// = 2.83 times as fast as it would have played, on top of the sound's own random pitch. The gain
+// multiplies the voice's volume (1.0 otherwise): a game sound is never louder than 110/255 of full
+// scale (the closest distance, LOUDESTVOLUME), so a doubled voice reaches 220/255 at most, and the
+// mixer clamps the sum of all voices. Both are chosen when a sound starts: one already playing when
+// its actor shrinks or grows back ends as it began.
+#define SHRUNK_VOICE_CENTS 1800
+#define SHRUNK_VOICE_GAIN  2
 
-// Duke's own voice and body in DN64: his talk lines (DN64's sound table marks his lines, pain, grunts,
-// gasps and death cry so) and these three; not his weapons, pickups, steps or jetpack.
+// Duke's voice in DN64: his talk lines (DN64's sound table marks his lines, pain, grunts, gasps and
+// death cry so) and his falling scream. Not his landing, the stomp squish, weapons or pickups.
 static int32_t S_IsDukeVoiceSound(int32_t const soundNum)
 {
-    if (g_sounds[soundNum].m & SF_TALK)
-        return 1;
+    return (g_sounds[soundNum].m & SF_TALK) || soundNum == 196;  // DUKE_SCREAM
+}
 
+// The voices of the enemies that can be shrunk, from their scripts: roars, growls, pain, death cries
+// and recognition and attack calls. Not their weapons, jetpacks, thuds, gibs or the stomp squish.
+static int32_t S_IsEnemyVoiceSound(int32_t const soundNum)
+{
     switch (soundNum)
     {
-        case 35:   // DUKE_LAND
-        case 44:   // SQUISHED (stomped)
-        case 196:  // DUKE_SCREAM (falling)
+        case 41: case 81: case 82: case 84: case 85: case 161:   // trooper, captain: beg, roam, recognition, pain, dying, roam
+        case 86: case 88: case 89: case 90:                      // enforcer: roam, recognition, pain, dying
+        case 91: case 92: case 94: case 95: case 162: case 201:  // pig cop: roam, recognition, pain, dying, roam, roam
+        case 105: case 106: case 107: case 108: case 109:        // commander: roam, recognition, attack, pain, dying
+        case 110: case 111: case 112: case 113: case 114:        // octabrain: roam, recognition, attack, pain, dying
             return 1;
     }
 
     return 0;
 }
 
-// The pitch offset (cents) of a sound that is this sprite's: a shrunk player's Duke voice, or
-// anything a shrunk enemy says (but Duke's talk lines). "Shrunk" is the game's own test: a player
-// under 32 high (P_ProcessInput), an enemy under 24 wide (A_IncurDamage); an enemy also under 24
-// high, so a Captain's cloaking shimmer (narrow, full height) is not taken for it.
-static int32_t S_ShrunkVoiceCents(int32_t const soundNum, int32_t const spriteNum)
+// The game's own tests: a player under 32 high (P_ProcessInput), an enemy under 24 wide
+// (A_IncurDamage). An enemy also under 24 high, so a Captain's cloaking shimmer (narrow, full height)
+// is not taken for it.
+int S_IsShrunk(int const spriteNum)
 {
-    if (!REALITY || (unsigned)spriteNum >= MAXSPRITES || (unsigned)soundNum > (unsigned)g_highestSoundIdx)
-        return 0;
-
     spritetype const *const pSprite = &sprite[spriteNum];
 
-    if (pSprite->statnum == MAXSTATUS)
+    if (pSprite->picnum == APLAYER)
+        return pSprite->yrepeat < 32;
+
+    return A_CheckEnemySprite(pSprite) && pSprite->xrepeat < 24 && pSprite->yrepeat < 24;
+}
+
+// Whether a sound is this sprite's voice while it is shrunk: a shrunk player's Duke voice, or a shrunk
+// enemy's own voice (so not Duke's lines when an enemy plays them).
+int S_IsShrunkVoice(int const soundNum, int const spriteNum)
+{
+    if (!REALITY || (unsigned)spriteNum >= MAXSPRITES || (unsigned)soundNum > (unsigned)g_highestSoundIdx
+        || sprite[spriteNum].statnum == MAXSTATUS || !S_IsShrunk(spriteNum))
         return 0;
 
-    if (pSprite->picnum == APLAYER)
-        return (pSprite->yrepeat < 32 && S_IsDukeVoiceSound(soundNum)) ? SHRUNK_VOICE_CENTS : 0;
-
-    // (Not the Protozoid Slimer: it is that small on a player's face, and it can never be shrunk.)
-    if (A_CheckEnemySprite(pSprite) && (pSprite->picnum < GREENSLIME || pSprite->picnum > GREENSLIME + 7)
-        && pSprite->xrepeat < 24 && pSprite->yrepeat < 24 && !(g_sounds[soundNum].m & SF_TALK))
-        return SHRUNK_VOICE_CENTS;
-
-    return 0;
+    return (sprite[spriteNum].picnum == APLAYER) ? S_IsDukeVoiceSound(soundNum) : S_IsEnemyVoiceSound(soundNum);
 }
 
 static bool S_CalcDistAndAng(int32_t spriteNum, int32_t soundNum, int32_t sectNum, int32_t angle,
@@ -958,7 +967,10 @@ int S_PlaySound3D(int num, int spriteNum, const vec3_t *pos)
         return -1;
     }
 
-    int const shrunkCents = S_ShrunkVoiceCents(sndNum, spriteNum);
+    // A shrunk actor's voice (see SHRUNK_VOICE_CENTS).
+    int const     shrunkVoice = S_IsShrunkVoice(sndNum, spriteNum);
+    int const     cents       = shrunkVoice ? SHRUNK_VOICE_CENTS : 0;
+    fix16_t const volume      = shrunkVoice ? snd.volume * SHRUNK_VOICE_GAIN : snd.volume;
 
     int voice = FX_Ok;
     if (REALITY && (snd.m & SF_REALITY_INTERNAL))
@@ -966,16 +978,16 @@ int S_PlaySound3D(int num, int spriteNum, const vec3_t *pos)
         auto rtsnd = RT_FindSoundSlot(sndNum, (sndNum * MAXSOUNDINSTANCES) + sndSlot);
         if (rtsnd)
         {
-            voice = FX_StartDemandFeedPlayback3D(RT_SoundDecodeEnv, 16, 1, rt_soundrate[sndNum] + pitch, shrunkCents, sndang >> 4,
-                                                 sndist >> 6, snd.pr, snd.volume, (sndNum * MAXSOUNDINSTANCES) + sndSlot, rtsnd);
+            voice = FX_StartDemandFeedPlayback3D(RT_SoundDecodeEnv, 16, 1, rt_soundrate[sndNum] + pitch, cents, sndang >> 4,
+                                                 sndist >> 6, snd.pr, volume, (sndNum * MAXSOUNDINSTANCES) + sndSlot, rtsnd);
             if (voice <= FX_Ok)
                 RT_FreeSoundSlot(rtsnd);
         }
     }
     else
     {
-        voice = FX_Play3D(snd.ptr, snd.siz, repeatp ? FX_LOOP : FX_ONESHOT, pitch + shrunkCents, sndang >> 4, sndist >> 6,
-                          snd.pr, snd.volume, (sndNum * MAXSOUNDINSTANCES) + sndSlot);
+        voice = FX_Play3D(snd.ptr, snd.siz, repeatp ? FX_LOOP : FX_ONESHOT, pitch + cents, sndang >> 4, sndist >> 6,
+                          snd.pr, volume, (sndNum * MAXSOUNDINSTANCES) + sndSlot);
     }
 
     if (voice <= FX_Ok)
@@ -993,8 +1005,9 @@ int S_PlaySound3D(int num, int spriteNum, const vec3_t *pos)
     return voice;
 }
 
-// A sound heard the same everywhere, pitchCents higher (see SHRUNK_VOICE_CENTS).
-static int S_PlaySoundPitched(int num, int const pitchCents)
+// A sound heard the same everywhere; a shrunk actor's voice (shrunkVoice) higher and louder (see
+// SHRUNK_VOICE_CENTS).
+static int S_PlaySoundShrunk(int num, int const shrunkVoice)
 {
     int sndnum;
 
@@ -1012,7 +1025,9 @@ static int S_PlaySoundPitched(int num, int const pitchCents)
     if ((!(ud.config.VoiceToggle & 1) && (snd.m & SF_TALK)) || ((snd.m & SF_ADULT) && ud.lockout) || !FX_VoiceAvailable(snd.pr))
         return -1;
 
-    int const pitch = S_GetPitch(num);
+    int const     pitch      = S_GetPitch(num);
+    int const     pitchCents = shrunkVoice ? SHRUNK_VOICE_CENTS : 0;
+    fix16_t const volume     = shrunkVoice ? snd.volume * SHRUNK_VOICE_GAIN : snd.volume;
 
     if (++g_soundlocks[num] < 200)
         g_soundlocks[num] = 200;
@@ -1033,8 +1048,8 @@ static int S_PlaySoundPitched(int num, int const pitchCents)
         if (rtsnd)
         {
             voice = (snd.m & SF_LOOP) ? FX_StartDemandFeedPlayback(RT_SoundDecodeEnv, 16, 1, rt_soundrate[num] + pitch, pitchCents, LOUDESTVOLUME, LOUDESTVOLUME,
-                                                                   LOUDESTVOLUME, snd.pr, snd.volume, (num * MAXSOUNDINSTANCES) + sndnum, rtsnd)
-                                      : FX_StartDemandFeedPlayback3D(RT_SoundDecodeEnv, 16, 1, rt_soundrate[num] + pitch, pitchCents, 0, 255 - LOUDESTVOLUME, snd.pr, snd.volume,
+                                                                   LOUDESTVOLUME, snd.pr, volume, (num * MAXSOUNDINSTANCES) + sndnum, rtsnd)
+                                      : FX_StartDemandFeedPlayback3D(RT_SoundDecodeEnv, 16, 1, rt_soundrate[num] + pitch, pitchCents, 0, 255 - LOUDESTVOLUME, snd.pr, volume,
                                                                      (num * MAXSOUNDINSTANCES) + sndnum, rtsnd);
             if (voice <= FX_Ok)
                 RT_FreeSoundSlot(rtsnd);
@@ -1043,8 +1058,8 @@ static int S_PlaySoundPitched(int num, int const pitchCents)
     else
     {
         voice = (snd.m & SF_LOOP) ? FX_Play(snd.ptr, snd.siz, 0, -1, pitch + pitchCents, LOUDESTVOLUME, LOUDESTVOLUME,
-                                            LOUDESTVOLUME, snd.pr, snd.volume, (num * MAXSOUNDINSTANCES) + sndnum)
-                                  : FX_Play3D(snd.ptr, snd.siz, FX_ONESHOT, pitch + pitchCents, 0, 255 - LOUDESTVOLUME, snd.pr, snd.volume,
+                                            LOUDESTVOLUME, snd.pr, volume, (num * MAXSOUNDINSTANCES) + sndnum)
+                                  : FX_Play3D(snd.ptr, snd.siz, FX_ONESHOT, pitch + pitchCents, 0, 255 - LOUDESTVOLUME, snd.pr, volume,
                                               (num * MAXSOUNDINSTANCES) + sndnum);
     }
 
@@ -1065,14 +1080,14 @@ static int S_PlaySoundPitched(int num, int const pitchCents)
 
 int S_PlaySound(int num)
 {
-    return S_PlaySoundPitched(num, 0);
+    return S_PlaySoundShrunk(num, 0);
 }
 
 // The same, for a sound that is that sprite's (split screen plays a player's own sounds this way):
-// a shrunk actor's voice is higher.
+// a shrunk actor's voice is higher and louder.
 int S_PlaySoundFor(int num, int spriteNum)
 {
-    return S_PlaySoundPitched(num, S_ShrunkVoiceCents(num, spriteNum));
+    return S_PlaySoundShrunk(num, S_IsShrunkVoice(num, spriteNum));
 }
 
 int A_PlaySound(int soundNum, int spriteNum)

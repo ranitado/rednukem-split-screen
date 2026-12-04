@@ -3249,6 +3249,31 @@ safe_delete:
         A_DeleteSprite(spriteNum);
 }
 
+// DN64: a shrunk actor says its voice lines three times as often. An ifrnd that decides whether it
+// says one rolls three times the chance: rnd(c) is true c + 1 times in 256, so rnd(3c + 2), certain
+// from 85 up (insptr is at c). That ifrnd has no else, and its body leads, maybe through { and the
+// ifrnds choosing which line, to a sound or soundonce of the actor's voice or a globalsound of the
+// player's who says it (Duke's line when an enemy near him is blown apart or squashed).
+static int RT_VM_ShrunkChance(int const chance)
+{
+    if ((apScript[insptr[1]] & VM_INSTMASK) == RT_CON_ELSE)
+        return chance;
+
+    intptr_t const *pBody = insptr + 2;
+    while ((*pBody & VM_INSTMASK) == RT_CON_LEFTBRACE || (*pBody & VM_INSTMASK) == RT_CON_IFRND)
+        pBody += ((*pBody & VM_INSTMASK) == RT_CON_LEFTBRACE) ? 1 : 3;
+
+    int const op      = *pBody & VM_INSTMASK;
+    int       speaker = -1;
+
+    if (op == RT_CON_SOUND || op == RT_CON_SOUNDONCE)
+        speaker = vm.spriteNum;
+    else if (op == RT_CON_GLOBALSOUND && (unsigned)vm.playerNum < MAXPLAYERS && g_player[vm.playerNum].ps != nullptr)
+        speaker = g_player[vm.playerNum].ps->i;
+
+    return (speaker >= 0 && S_IsShrunkVoice(pBody[1], speaker)) ? min(3 * chance + 2, 255) : chance;
+}
+
 static inline void RT_VM_CONDITIONAL(int condition)
 {
     if ((condition) || ((insptr = (intptr_t*)&apScript[*(insptr + 1)]) && (((*insptr) & VM_INSTMASK) == RT_CON_ELSE)))
@@ -3310,7 +3335,7 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
             case RT_CON_BREAK:
             case RT_CON_ENDS: return;
 
-            case RT_CON_IFRND: RT_VM_CONDITIONAL(rnd(*(++insptr))); continue;
+            case RT_CON_IFRND: insptr++; RT_VM_CONDITIONAL(rnd(RT_VM_ShrunkChance(*insptr))); continue;
 
             case RT_CON_IFCANSHOOTTARGET:
             {
@@ -4244,6 +4269,38 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
     }
 }
 
+// DN64: a shrunk Assault Trooper, Pig Cop or Enforcer never reaches its roam lines (its shrunk AI only
+// runs away and gets stomped), so while shrunk it rolls them here every tick, at three times the rate
+// a full-size one says them, as measured in play: about 1.3 times in 256 ticks for a trooper, 2 for a
+// pig cop or a fighting enforcer (Octabrains and Commanders roll theirs while shrunk too, see
+// RT_VM_ShrunkChance).
+static void RT_ShrunkRoam(int const spriteNum)
+{
+    if (sprite[spriteNum].extra <= 0 || !S_IsShrunk(spriteNum))
+        return;
+
+    int soundNum = -1;
+
+    switch (DYNAMICTILEMAP(sprite[spriteNum].picnum))
+    {
+        case LIZTROOP__STATIC:  // full size: ifrnd 1 { ifrnd 128 soundonce 81 else soundonce 161 }
+            if (rnd(3))
+                soundNum = rnd(128) ? 81 : 161;
+            break;
+        case PIGCOP__STATIC:  // full size: ifrnd 1 { ifrnd 32 soundonce 91 else ifrnd 64 soundonce 162 else soundonce 201 }
+            if (rnd(5))
+                soundNum = rnd(32) ? 91 : rnd(64) ? 162 : 201;
+            break;
+        case LIZMAN__STATIC:  // full size: ifrnd 8 soundonce 86, after shooting
+            if (rnd(5))
+                soundNum = 86;
+            break;
+    }
+
+    if (soundNum >= 0 && !S_CheckSoundPlaying(spriteNum, soundNum))
+        A_PlaySound(soundNum, spriteNum);
+}
+
 void RT_Execute(int spriteNum, int playerNum, int playerDist)
 {
     vmstate_t tempvm
@@ -4290,6 +4347,7 @@ void RT_Execute(int spriteNum, int playerNum, int playerDist)
         return;
     }
 
+    RT_ShrunkRoam(spriteNum);
     VM_Move();
 
     if (vm.pSprite->statnum != STAT_ACTOR)
