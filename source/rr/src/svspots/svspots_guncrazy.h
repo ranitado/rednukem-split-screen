@@ -1,39 +1,51 @@
 // Gun Crazy (level 1): Survival spawn spots. Format and rules: svspots.h.
-// First made from the game's own sight checks (sv_spotscan) and checked with screenshots (sv_spotshow).
-// Each row's note says why the spot was chosen; its percentages are that first inventory's own measure
-// (near viewpoints counting more). The exposure column is sv_spotcheck's: edit the list by hand, then
-// run sv_spotcheck on the map and keep that column up to date.
+// Curated by hand from sv_spotcheck's measure of a probe on every metre of the arena's rooms, then checked
+// with screenshots from each spot and from the street points that see it best (sv_spotshow).
+// The arena is the L of street round the Duke Burger, open from end to end (every street point is seen
+// from 8-60 % of the map), and the roofs are as open or can't be left, so every spot is inside the Duke
+// Burger: the kitchen (flyers only: walkers can't get out of it), the restrooms, the dining room behind its
+// tables, plants and booths, and behind the counter. Two of the starts are in the Duke Burger, and the 8 m
+// rule leaves its front room and the room by the kitchen without spots. That is all the map has.
+// Zones are room groups, so a wave's squads come from different parts of the map:
+//    0: Duke Burger kitchen, west half
+//    1: Duke Burger kitchen, east half
+//    2: Duke Burger restrooms
+//    3: Duke Burger dining room, north part
+//    4: Duke Burger dining room, south part
+//    5: Duke Burger counter
+//    6: Duke Burger booths along the west wall
+// The exposure column is sv_spotcheck's: edit the list by hand, then run sv_spotcheck on the map and keep
+// that column up to date.
 
 #pragma once
 
 static SvSpotDef_t const s_spotsGunCrazy[] = {
     //   x       y   sect  ang  kind             classes                    cover zone cap exposure
-    { -10176,  21312, 303,   25, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           1,  5, 7,  55 },  //  0: corridor, cover: seen from 2.9% of the floor (2.9% counting distance), from 1 start(s) 20 m or more away; corridor; behind a prop; near the middle of the map; 1 m by the way to the nearest start
-    { -11712,  20160, 307, 2018, SVSPOT_LEDGE,    SVS_FLY,                      1,  5, 2, 423 },  //  1: ledge, dead end: seen from 37.7% of the floor (33.4% counting distance), from 2 start(s) 20 m or more away; dead end, one way out; up where only flyers come in; near the middle of the map; 12 m by the way to the nearest start
-    { -11712,  19392, 306,  154, SVSPOT_DOOR,     SVS_WALK | SVS_FLY,           1,  5, 6, 423 },  //  2: door: seen from 37.8% of the floor (33.8% counting distance), from 2 start(s) 20 m or more away; by the door to sector 300,301; near the middle of the map; 12 m by the way to the nearest start
-    { -11712,   9024, 306,  440, SVSPOT_NOOK,     SVS_WALK | SVS_FLY | SVS_BIG, 1,  6, 8, 262 },  //  3: nook: seen from 24.3% of the floor (23.2% counting distance), from 1 start(s) 20 m or more away; midway to the middle of the map; 38 m by the way to the nearest start
-    { -11328,  10560, 306,  441, SVSPOT_NOOK,     SVS_WALK | SVS_FLY | SVS_BIG, 1,  5, 8, 290 },  //  4: nook: seen from 26.8% of the floor (25.5% counting distance), from 2 start(s) 20 m or more away; midway to the middle of the map; 33 m by the way to the nearest start
-    { -11712,   7488, 154,  548, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           1,  6, 3, 181 },  //  5: room: seen from 15.4% of the floor (14.7% counting distance), from 1 start(s) 20 m or more away; small room (6 m2, 2 openings); midway to the middle of the map; 25 m by the way to the nearest start
-    {  -6720,  12864, 403,  504, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           1,  6, 8, 243 },  //  6: corridor: seen from 20.2% of the floor (20.2% counting distance), from 1 start(s) 20 m or more away; corridor; near the middle of the map; 21 m by the way to the nearest start
-    {  -6720,  10944, 403,  507, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           1,  6, 8, 230 },  //  7: corridor: seen from 19.4% of the floor (19.4% counting distance), from 1 start(s) 20 m or more away; corridor; near the middle of the map; 26 m by the way to the nearest start
-    {  -6720,   9024, 403,  509, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY | SVS_BIG, 1,  6, 8, 225 },  //  8: corridor, cover: seen from 19.0% of the floor (18.8% counting distance), from 1 start(s) 20 m or more away; corridor; behind a prop; midway to the middle of the map; 31 m by the way to the nearest start
-    {  11328,  25920, 260,  745, SVSPOT_NOOK,     SVS_WALK | SVS_FLY,           1,  0, 8, 151 },  //  9: nook: seen from 13.2% of the floor (13.1% counting distance), from 1 start(s) 20 m or more away; near the middle of the map; 17 m by the way to the nearest start
-    {   9792,  25920, 260,  675, SVSPOT_NOOK,     SVS_WALK | SVS_FLY,           1,  0, 8,  91 },  // 10: nook: seen from 8.9% of the floor (8.9% counting distance), from no start; near the middle of the map; 15 m by the way to the nearest start
-    {   9792,  27456, 260,  733, SVSPOT_NOOK,     SVS_WALK | SVS_FLY | SVS_BIG, 1,  0, 8, 179 },  // 11: nook: seen from 16.3% of the floor (16.3% counting distance), from 1 start(s) 20 m or more away; near the middle of the map; 11 m by the way to the nearest start
-    {   3264,  33216, 178,  708, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           1,  1, 8,  55 },  // 12: room: seen from 3.9% of the floor (3.9% counting distance), from 1 start(s) 20 m or more away; small room (32 m2, 3 openings); near the middle of the map; 4 m by the way to the nearest start
-    {  -4800,  30528, 321, 1536, SVSPOT_LEDGE,    SVS_FLY,                      1,  2, 6,  36 },  // 13: ledge, door, dead end: seen from 3.3% of the floor (3.3% counting distance), from 1 start(s) 20 m or more away; by the door to sector 320; dead end, one way out; up where only flyers come in; near the middle of the map; 12 m by the way to the nearest start
-    {  -6336,  30144, 322, 1222, SVSPOT_LEDGE,    SVS_FLY,                      2,  2, 8,  23 },  // 14: ledge: seen from 3.1% of the floor (3.1% counting distance), from no start; up where only flyers come in; near the middle of the map; 7 m by the way to the nearest start
-    {  -5184,  28992, 322, 1056, SVSPOT_COVER,    SVS_WALK | SVS_FLY,           2,  2, 8,  22 },  // 15: cover: seen from 3.1% of the floor (3.1% counting distance), from no start; behind a prop; near the middle of the map; 9 m by the way to the nearest start
-    {  -7104,  27840, 318, 1070, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           1,  3, 5,  32 },  // 16: corridor, room: seen from 2.8% of the floor (2.8% counting distance), from 1 start(s) 20 m or more away; small room (13 m2, 3 openings); corridor; near the middle of the map; 6 m by the way to the nearest start
-    {  -8640,  28224, 322, 1835, SVSPOT_WINDOW,   SVS_WALK | SVS_FLY,           2,  3, 8,  27 },  // 17: window: seen from 2.6% of the floor (2.6% counting distance), from 1 start(s) 20 m or more away; behind a window or sill; near the middle of the map; 1 m by the way to the nearest start
-    {  -7488,  25920, 298,  105, SVSPOT_NOOK,     SVS_WALK | SVS_FLY,           1,  3, 8,  96 },  // 18: nook: seen from 4.4% of the floor (4.4% counting distance), from 1 start(s) 20 m or more away; near the middle of the map; 3 m by the way to the nearest start
-    {  -8640,  24768, 296, 1368, SVSPOT_COVER,    SVS_WALK | SVS_FLY,           1,  4, 8, 100 },  // 19: cover: seen from 5.8% of the floor (5.8% counting distance), from no start; behind a prop; near the middle of the map; 9 m by the way to the nearest start
-    { -10560,  24384, 296, 1579, SVSPOT_COVER,    SVS_WALK | SVS_FLY | SVS_BIG, 1,  4, 8,  78 },  // 20: cover: seen from 4.7% of the floor (4.7% counting distance), from 1 start(s) 20 m or more away; behind a prop; near the middle of the map; 7 m by the way to the nearest start
-    {  -9024,  22848, 296, 1231, SVSPOT_COVER,    SVS_WALK | SVS_FLY | SVS_BIG, 1,  5, 8, 115 },  // 21: cover: seen from 6.2% of the floor (6.2% counting distance), from 1 start(s) 20 m or more away; behind a prop; near the middle of the map; 4 m by the way to the nearest start
-    {  -4800,  22848, 291,  688, SVSPOT_DOOR,     SVS_WALK | SVS_FLY,           2,  6, 3,  13 },  // 22: door, dead end, cover: seen from 0.7% of the floor (0.7% counting distance), from no start; by the door to sector 292; dead end, one way out; behind a prop; near the middle of the map; 11 m by the way to the nearest start
+    {  -8895,  29207, 265,   -1, SVSPOT_NOOK,     SVS_FLY,                      2,  0, 2,  13 },  //  0: nook: Duke Burger kitchen, west half, sector 265; flyers only; hidden from outside the kitchen; no eye point 20 m or more away sees it
+    {  -7963,  29003, 322,   -1, SVSPOT_ROOM,     SVS_FLY,                      2,  0, 6,  23 },  //  1: room: Duke Burger kitchen, west half, sector 322; flyers only; hidden from outside the kitchen; no eye point 20 m or more away sees it
+    {  -6800,  29808, 322,   -1, SVSPOT_ROOM,     SVS_FLY,                      2,  0, 6,  23 },  //  2: room: Duke Burger kitchen, west half, sector 322; flyers only; hidden from outside the kitchen; no eye point 20 m or more away sees it
+    {  -8411,  28197, 322,   -1, SVSPOT_ROOM,     SVS_FLY,                      2,  0, 6,  23 },  //  3: room: Duke Burger kitchen, west half, sector 322; flyers only; hidden from outside the kitchen; no eye point 20 m or more away sees it
+    {  -7605,  30435, 322,   -1, SVSPOT_ROOM,     SVS_FLY,                      1,  0, 6,  32 },  //  4: room: Duke Burger kitchen, west half, sector 322; flyers only; hidden from outside the kitchen; no eye point 20 m or more away sees it
+    {  -4741,  29719, 322,   -1, SVSPOT_ROOM,     SVS_FLY,                      2,  1, 6,  13 },  //  5: room: Duke Burger kitchen, east half, sector 322; flyers only; hidden from outside the kitchen; no eye point 20 m or more away sees it
+    {  -4383,  28645, 322,   -1, SVSPOT_ROOM,     SVS_FLY,                      1,  1, 6,  32 },  //  6: room: Duke Burger kitchen, east half, sector 322; flyers only; hidden from outside the kitchen; no eye point 20 m or more away sees it
+    {  -5726,  29808, 322,   -1, SVSPOT_ROOM,     SVS_FLY,                      1,  1, 6,  36 },  //  7: room: Duke Burger kitchen, east half, sector 322; flyers only; hidden from outside the kitchen; no eye point 20 m or more away sees it
+    {  -5225,  23095, 291,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           3,  2, 4,   0 },  //  8: room: Duke Burger restrooms, sector 291; walkers and flyers; seen from nowhere outside the restroom; no eye point 20 m or more away sees it
+    {  -4155,  22881, 291,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           3,  2, 4,   4 },  //  9: room: Duke Burger restrooms, sector 291; walkers and flyers; seen from nowhere outside the restroom; no eye point 20 m or more away sees it
+    {  -6989,  21299, 293,   -1, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           2,  2, 2,  13 },  // 10: corridor: Duke Burger restrooms, sector 293; walkers and flyers; round the corner from the dining room; no eye point 20 m or more away sees it
+    {  -4897,  21555, 296,   -1, SVSPOT_COVER,    SVS_WALK | SVS_FLY,           1,  3, 6,  82 },  // 11: cover: Duke Burger dining room, north part, sector 296; walkers and flyers; lines to it pass 9 big props; no eye point 20 m or more away sees it
+    {  -7761,  23345, 296,   -1, SVSPOT_COVER,    SVS_WALK | SVS_FLY | SVS_BIG, 1,  3, 6,  97 },  // 12: cover: Duke Burger dining room, north part, sector 296; walkers and flyers; lines to it pass 4 big props; no eye point 20 m or more away sees it
+    {  -5657,  22091, 296,   -1, SVSPOT_COVER,    SVS_WALK | SVS_FLY,           1,  3, 6,  97 },  // 13: cover: Duke Burger dining room, north part, sector 296; walkers and flyers; lines to it pass 8 big props; no eye point 20 m or more away sees it
+    { -11091,  24665, 296,   -1, SVSPOT_COVER,    SVS_WALK | SVS_FLY,           1,  4, 6,  73 },  // 14: cover: Duke Burger dining room, south part, sector 296; walkers and flyers; lines to it pass 6 big props; no eye point 20 m or more away sees it
+    {  -9947,  24951, 296,   -1, SVSPOT_COVER,    SVS_WALK | SVS_FLY,           1,  4, 6,  91 },  // 15: cover: Duke Burger dining room, south part, sector 296; walkers and flyers; lines to it pass 5 big props; no eye point 20 m or more away sees it
+    {  -8803,  24379, 296,   -1, SVSPOT_COVER,    SVS_WALK | SVS_FLY,           1,  4, 6,  96 },  // 16: cover: Duke Burger dining room, south part, sector 296; walkers and flyers; lines to it pass 5 big props; no eye point 20 m or more away sees it
+    {  -4925,  22251, 281,   -1, SVSPOT_COVER,    SVS_WALK | SVS_FLY,           1,  5, 2,  64 },  // 17: cover: Duke Burger counter, sector 281; walkers and flyers; lines to it pass 6 big props; no eye point 20 m or more away sees it
+    {  -6919,  21955, 303,   -1, SVSPOT_COVER,    SVS_WALK | SVS_FLY,           1,  5, 6, 112 },  // 18: cover: Duke Burger counter, sector 303; walkers and flyers; lines to it pass 9 big props; no eye point 20 m or more away sees it
+    {  -6847,  22763, 287,   -1, SVSPOT_COVER,    SVS_WALK | SVS_FLY,           1,  5, 2, 112 },  // 19: cover: Duke Burger counter, sector 287; walkers and flyers; lines to it pass 8 big props; no eye point 20 m or more away sees it
+    { -10625,  25011, 273,   -1, SVSPOT_COVER,    SVS_WALK | SVS_FLY,           1,  6, 2,  78 },  // 20: cover: Duke Burger booths along the west wall, sector 273; walkers and flyers; lines to it pass 7 big props; no eye point 20 m or more away sees it
+    {  -9365,  24493, 284,   -1, SVSPOT_COVER,    SVS_WALK | SVS_FLY,           1,  6, 2, 115 },  // 21: cover: Duke Burger booths along the west wall, sector 284; walkers and flyers; lines to it pass 4 big props; no eye point 20 m or more away sees it
 };
 
-// Sectors whose automatic spawn point is never used: open ground much of the map sees.
+// Sectors whose automatic spawn point is never used: open ground much of the map sees (sv_spotcheck's exposedsuggest).
 static int16_t const s_exposedGunCrazy[] = { 130, 154, 155, 173, 174, 177, 182, 258, 259, 260, 261, 262, 278, 302, 306, 307 };
 
 static SvSpotMap_t const s_spotMapGunCrazy = { 1, 432, 2782, s_spotsGunCrazy, (int16_t)ARRAY_SIZE(s_spotsGunCrazy), s_exposedGunCrazy, (int16_t)ARRAY_SIZE(s_exposedGunCrazy) };
