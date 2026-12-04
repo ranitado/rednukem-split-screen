@@ -3713,6 +3713,12 @@ void RedSplit_GetPauseModeLabel(char *const line1, char *const line2, int32_t co
             Bsnprintf(line2, size, "Bot Skill - %s", MEOSN_DUKEMATCH_BOTSKILL[skill]);
         }
     }
+    else if (ud.multimode > 1 && ud.coop != 1)
+    {
+        // Several players, not co-op: a Duke Match without the match's own rules (-q#, or a save
+        // with no .progress file to say it was a match), so no match type.
+        Bsnprintf(line1, size, "Duke Match");
+    }
     else
     {
         char const * const mode = (ud.coop == 1 && ud.multimode > 1) ? "Cooperative" : "Single Player";
