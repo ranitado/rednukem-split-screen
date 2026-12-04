@@ -5550,7 +5550,8 @@ int32_t Survival_SteeringOwnsAngle(int32_t const spriteNum)
         return Sv_WaitWall(e, &sprite[spriteNum]) >= 0;  // on its way to where it waits
     if (e.cls != SV_CLASS_FLY && e.direct && s_tic >= e.unstickUntil && !Sv_ScriptMoves(spriteNum))
         return 0;  // standing (to shoot) in sight of its target: it faces them
-    return s_tic < e.unstickUntil || !e.direct || s_tic < e.pathUntil;
+    // (No way to its target: no way to steer it along either, the script turns it.)
+    return s_tic < e.unstickUntil || (e.pathCost < SV_UNREACHABLE && (!e.direct || s_tic < e.pathUntil));
 }
 
 // The script goes for the nearest player in a straight line. When that one can't be reached
