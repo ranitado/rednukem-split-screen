@@ -3031,10 +3031,9 @@ static void Sv_PlayersMiddle(int32_t *const pX, int32_t *const pY)
 }
 
 // Nobody alive can be reached by this class from any spawn point, open ground too (everyone up on a
-// ledge, say): only then do enemies come in where they can't reach the players yet (relax 4, a boss
-// after 90 s; the 30 s step also when no spot with a way is usable, see Sv_FarthestHidden). The same
-// test as for an enemy cut off (Sv_ClassReachable): one that came in with no way while some spot has
-// one is sent round.
+// ledge, say): only then do enemies come in where they can't reach the players yet (relax 4, the
+// 30 s step, a boss after 90 s). The same test as for an enemy cut off (Sv_ClassReachable): one that
+// came in with no way while some spot has one would only be sent round, again and again.
 static int32_t Sv_ClassReachable(int32_t cls);
 static int32_t Sv_PlayersOutOfReach(int32_t const cls)
 {
@@ -3187,16 +3186,17 @@ static int32_t Sv_ChainStart(SvBattalion_t const &b, int32_t const base)
 
 // The last step for a squad that has waited 30 s (Sv_PickSquadSpot): of the free spawn points
 // nobody sees (open ground too, never one of the map's own spots dropped at load), the farthest from
-// every player in a straight line, 10 m or more away straight and by the way. First those with a way
-// to the players (for each class of a mixed squad). One with no way only when none with a way is
-// free, unseen and 10 m away (the players stay where the only spots with a way are next to them or
-// in view): it comes in cut off and, sent round, counts toward the dozen (Sv_Recycle), so the wave
-// still ends. A full size boss never comes with no way (its small self may). Then, while someone is
-// down, those 8 m or more from the good starts (where they come back); then those 20 m or more away
-// by the way; then those no enemy was seen at as it came in; then those enemies never got stuck at.
+// every player in a straight line, 10 m or more away straight and by the way. Never one with no way
+// to the players while the class (each class of a mixed squad) can reach one from anywhere: it would
+// be cut off and sent round again. A full size boss never comes with no way (its small self may).
+// First those with a way; then, while someone is down, those 8 m or more from the good starts (where
+// they come back); then those 20 m or more away by the way; then those no enemy was seen at as it
+// came in; then those enemies never got stuck at.
 static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32_t const boss)
 {
     SvClassInfo_t const &ci = s_classInfo[cls];
+    int32_t const needWay = cls == SV_CLASS_BIG || !Sv_PlayersOutOfReach(cls);
+    int32_t const alsoNeedWay = alsoCls >= 0 && !Sv_PlayersOutOfReach(alsoCls);
     int32_t const someoneDown = Sv_SomeoneDown();
     int32_t best = -1, bestTier = -1, bestDist = -1;
     for (int32_t i = 0; i < s_candCount; ++i)
@@ -3211,13 +3211,13 @@ static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32
         int32_t target;
         int32_t way = Sv_NearestPathCost(cls, c.sect, pos, &target);
         int32_t const reach = way < SV_UNREACHABLE;
-        if (!reach && cls == SV_CLASS_BIG)
+        if (!reach && needWay)
             continue;
-        int32_t reachAll = reach;
         if (alsoCls >= 0)
         {
             int32_t const alsoWay = Sv_NearestPathCost(alsoCls, c.sect, pos, nullptr);
-            reachAll = reach && alsoWay < SV_UNREACHABLE;
+            if (alsoWay >= SV_UNREACHABLE && alsoNeedWay)
+                continue;
             way = min(way, alsoWay);
         }
         if (dist < SV_MIN_SPAWN_DIST / 2 || way < SV_MIN_SPAWN_DIST / 2)
@@ -3235,7 +3235,7 @@ static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32
             continue;
         int32_t const wayFar = way >= SV_MIN_SPAWN_DIST;
         int32_t const nearStart = someoneDown && Sv_NearGoodStart(c.x, c.y, c.z);
-        int32_t const tier = reachAll * 16 + !nearStart * 8 + wayFar * 4 + !c.leaky * 2 + !c.stucky;
+        int32_t const tier = reach * 16 + !nearStart * 8 + wayFar * 4 + !c.leaky * 2 + !c.stucky;
         if (tier > bestTier || (tier == bestTier && dist > bestDist))
             best = i, bestTier = tier, bestDist = dist;
     }
@@ -5511,8 +5511,7 @@ static void Sv_RelocationFailed(SvEnemy_t &e, char const *const reason, char con
 // cut off from every player (they went where it has no way) doesn't count toward the dozen if it
 // had a way since it came in: it comes back through the spawn code, which looks for a spot with a
 // way first. That code may still take a spot with none when nothing else is left (the 30 s step,
-// when no spot with a way is free, unseen and 10 m away; the last relax while players are out of
-// reach), so one that came in cut off and never had a way
+// the last relax while players are out of reach), so one that came in cut off and never had a way
 // counts, and so does every cut-off one past three dozen in a wave: a wave ends even while the
 // players stay where nobody gets to them. The reserve waits 5 s after each cut-off one, 30 s once a
 // dozen were sent back this wave, so none comes and goes every few seconds. A boss comes back with
