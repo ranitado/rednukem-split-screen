@@ -254,6 +254,7 @@ static void Menu_EndGameToTitle(void)
     int32_t const survival = Survival_LevelEnded();
     if (survival)
         RedSplit_ResetCampaignOptions();
+    Arena_Reset();  // no Duke Match or Survival arena behind the title or Survival Options
 
     g_player[myconnectindex].ps->gm = MODE_DEMO;
     if (ud.recstat == 1)

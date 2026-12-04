@@ -2095,13 +2095,14 @@ static void DukeBot_Think(int32_t const botNum, input_t *const out)
 
         if ((b.stepAction & NAV_ACT_OPEN) && toStep < 900)
         {
-            // Face the door to use it, and tap the use button; not again while it moves (a ceiling
-            // door would close again).
+            // Face the door to use it, and tap the use button; not while it moves, nor once it is
+            // open or opening (bit 0x8000; a ceiling door would close again on the bot).
             if (!(targetAlive && b.targetVisible))
                 faceAng = stepPointAng;
             sectortype *const door = &sector[b.stepSect];
             int32_t const moving = GetAnimationGoal(&door->ceilingz) >= 0 || GetAnimationGoal(&door->floorz) >= 0;
-            if (!moving && klabs(G_GetAngleDelta(facing, stepPointAng)) < 200 && ++b.openTimer >= 6)
+            int32_t const open = (door->lotag & 0x8000) != 0;
+            if (!moving && !open && klabs(G_GetAngleDelta(facing, stepPointAng)) < 200 && ++b.openTimer >= 6)
             {
                 out->bits |= BIT(SK_OPEN);
                 b.openTimer = 0;
