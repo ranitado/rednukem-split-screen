@@ -11220,7 +11220,7 @@ static int osdcmd_sv_spotwhy(osdcmdptr_t parm)
         return OSDCMD_SHOWHELP;
     FILE *const fp = parm->numparms >= 1 ? Bfopen(parm->parms[0], "w") : nullptr;
     static uint8_t why[SV_MAX_CANDIDATES];
-    static int32_t const classes[2] = { SV_CLASS_WALK, SV_CLASS_FLY };
+    static int32_t const classes[3] = { SV_CLASS_WALK, SV_CLASS_JUMP, SV_CLASS_FLY };  // (jumpers form their own squads)
     static int32_t const relaxes[4] = { 0, 2, 4, -1 };  // -1: relax 0 in open ground (the last resort)
     for (int32_t const cls : classes)
         for (int32_t const pass : relaxes)
