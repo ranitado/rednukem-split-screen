@@ -5230,7 +5230,7 @@ static void Sv_FlyerHeight(SvEnemy_t const &e, spritetype *const s)
     }
 
     if (top >= bottom)
-        return;
+        top = bottom;  // (an opening lower than its usual head room: as low as it may go)
     // The script's own vertical speed (the Sentry Drone sinks to just above the floor while it
     // sees nobody) would undo the climb over a ledge: it waits while out of the limits.
     if (s->z < top)
