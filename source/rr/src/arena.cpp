@@ -50,7 +50,8 @@ struct ArenaSprite { int16_t sprite, expectPic; uint8_t op; int16_t sect; int32_
 // door's sector added, 392 sectors and 2473 walls.
 // Playable: the street, the alley, the secret rooms above them, and in the cinema the entrance
 // lobby (through the front doors; the box office behind the crack), the drinks lobby behind it
-// (its door to the entrance lobby stands open; its counter can be climbed, not crossed), and the
+// (its door to the entrance lobby stands open; its counter can be climbed and crossed, and behind
+// it only the door into the security camera's room is locked), and the
 // hall with the screen and the seats (through the back door from the alley, the hallway and the
 // stairs behind it, or from the drinks lobby down the corridor to the hall's back corners).
 // Every other door of the drinks lobby is locked, its lifts do not move, the corridor to the
@@ -64,7 +65,7 @@ static ArenaSector const Arena0Sectors[] = {
     { 309, 0, 0, AC_CLOSE },  // drinks lobby: the corridor to the restrooms, walled up
     { 46, 23, 0, AC_NONE },  // drinks lobby: the doors to the east stairs and the projection booth, locked
     { 47, 23, 0, AC_NONE },  // their other leaf
-    { 275, 23, 0, AC_NONE },  // drinks lobby: the door behind the counter, locked
+    { 275, 23, 0, AC_NONE },  // drinks lobby: the door behind the counter into the security camera's room 276, locked
     { 236, 17, 0, AC_NONE },  // drinks lobby: the lift in the north-west corner (up to a secret hatch) does not move
     { 48, 17, 0, AC_NONE },  // drinks lobby: the lift in the south-west alcove (up to the projection floor) does not move
     { 222, 20, 0, AC_NONE },  // drinks lobby: secret door high in the west wall (into 223), locked
@@ -78,7 +79,6 @@ static ArenaWall const Arena0Walls[] = {
     { 1316, 57, AW_BLOCK, 0, 0 },  // hidden way through the cinema hall's west wall (and wall 250)
     { 1317, 58, AW_BLOCK, 0, 0 },  // its other half (and wall 262)
     { 1188, 247, AW_BLOCK, 0, 0 },  // drinks lobby: the doorway to the locked doors 46/47 (and wall 1410)
-    { 1291, 233, AW_BLOCK, 0, 0 },  // drinks lobby: the counter's back edge, so nobody hides behind it (and wall 1245)
     { 1271, 184, AW_BLOCK, 0, 0 },  // drinks lobby: the secret hatch above the lift 236 (and wall 946)
     { 1267, 184, AW_BLOCK, 0, 0 },  // the same hatch from 235 (and wall 947)
     { 1247, 222, AW_BLOCK, 0, 0 },  // drinks lobby: the secret door 222 (and wall 1168)
@@ -148,12 +148,13 @@ static ArenaSprite const Arena0Sprites[] = {
 // Cinema: entrance lobby 201 with the vestibule 246, the box office 203/202/158 and its crack
 // 131/132, and the front door's sector (added, not listed); the leaves 115/116 of the open door to
 // the drinks lobby (a player clipping a leaf's edge is inside it); the drinks lobby 245/234/235/237/111
-// with the lift nooks 236 and 96/91, the counter 238/61, and the east end 226/227/65/64; the
+// with the lift nooks 236 and 96/91, the counter 238/61, the floor behind it 233 with the back
+// shelf 110 and its nook 59, and the east end 226/227/65/64; the
 // corridor from there to the hall's back corners: 76, the ramp 77, 1/13, 10/11/12 and 83/84; the
 // back door 71/72 in 250, the hallway 4/100/101/253-255, the stairs 5-7/97-99 with the hidden hole
 // 196, the hall's doors 81/82, the hall 239 with its seat rows 17/18/85-88, the alcoves 230/231 at
 // its back, and the stage 354.
-static int16_t const Arena0List[] = { 0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 17, 18, 61, 64, 65, 71, 72, 76, 77, 81, 82, 83, 84, 85, 86, 87, 88, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 111, 114, 115, 116, 122, 125, 126, 127, 128, 129, 131, 132, 139, 140, 141, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 161, 162, 163, 164, 165, 171, 172, 173, 187, 188, 189, 190, 191, 192, 193, 194, 196, 197, 198, 199, 200, 201, 202, 203, 226, 227, 228, 230, 231, 234, 235, 236, 237, 238, 239, 240, 241, 245, 246, 249, 250, 253, 254, 255, 266, 267, 268, 269, 273, 274, 279, 280, 281, 282, 283, 352, 354, 355, 356, 357 };
+static int16_t const Arena0List[] = { 0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 17, 18, 59, 61, 64, 65, 71, 72, 76, 77, 81, 82, 83, 84, 85, 86, 87, 88, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 110, 111, 114, 115, 116, 122, 125, 126, 127, 128, 129, 131, 132, 139, 140, 141, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 161, 162, 163, 164, 165, 171, 172, 173, 187, 188, 189, 190, 191, 192, 193, 194, 196, 197, 198, 199, 200, 201, 202, 203, 226, 227, 228, 230, 231, 233, 234, 235, 236, 237, 238, 239, 240, 241, 245, 246, 249, 250, 253, 254, 255, 266, 267, 268, 269, 273, 274, 279, 280, 281, 282, 283, 352, 354, 355, 356, 357 };
 static int16_t const Arena0Ground[] = { 0, 1, 4, 5, 6, 7, 10, 11, 12, 13, 64, 65, 76, 77, 83, 84, 91, 96, 97, 98, 99, 100, 101, 111, 122, 139, 158, 162, 163, 164, 165, 198, 201, 203, 226, 227, 230, 231, 234, 235, 237, 239, 240, 241, 245, 246, 250, 253, 254, 255, 352, 354, 355, 356 };
 
 // The cinema's front doors: the street (162) and the entrance lobby (201) each have a solid wall
