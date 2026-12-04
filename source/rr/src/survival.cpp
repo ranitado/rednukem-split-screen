@@ -2542,7 +2542,7 @@ struct SvBossBack_t
 {
     int32_t kind;        // as reserved (for a stand-in, the full size kind)
     int32_t realKind;    // as it was on the map
-    int32_t small;       // it was a small stand-in (SvEnemy_t::standIn)
+    int32_t wasSmall;    // it was a small stand-in (SvEnemy_t::standIn)
     int32_t health, fullHealth;
 };
 
@@ -2666,7 +2666,7 @@ static void Sv_ReserveBack(SvEnemy_t const &e, int32_t const kind)
     SvBossBack_t &b = s_bossBack[s_bossBackCount++];
     b.kind = kind;
     b.realKind = e.kind;
-    b.small = e.standIn;
+    b.wasSmall = e.standIn;
     b.health = max<int32_t>(1, sprite[e.sprite].extra);
     b.fullHealth = e.fullHealth;
 }
@@ -2685,7 +2685,7 @@ static void Sv_TakeBack(SvBattalion_t &b)
             b.back = s_bossBack[k];
             b.hasBack = 1;
             s_bossBack[k] = s_bossBack[--s_bossBackCount];
-            if (b.back.small)
+            if (b.back.wasSmall)
             {
                 b.forceMini = 1;
                 b.cls = Sv_KindClass(Sv_MiniOf(b.kinds[0]));
@@ -3659,7 +3659,7 @@ static void Sv_UpdateBattalions(void)
 
         // A boss sent round comes back as it was: the entry its squad took when planned (Sv_TakeBack).
         int32_t const back = bat.hasBack && bat.back.kind == kind;
-        int32_t const result = Sv_SpawnEnemy(kind, bat.cand, bat.spawned, bat.forceMini || (back && bat.back.small), !bat.allowSeen);
+        int32_t const result = Sv_SpawnEnemy(kind, bat.cand, bat.spawned, bat.forceMini || (back && bat.back.wasSmall), !bat.allowSeen);
         if (result == -2)
         {
             // Somebody stands there: try again shortly; after half a second the rest goes to a free
@@ -3688,7 +3688,7 @@ static void Sv_UpdateBattalions(void)
         {
             if (!back)
                 --s_announcedBig[kind];
-            if (s_enemy[s_enemySlot[result]].kind != kind && !(back && bat.back.small))
+            if (s_enemy[s_enemySlot[result]].kind != kind && !(back && bat.back.wasSmall))
             {
                 char line1[40];
                 Bsnprintf(line1, sizeof(line1), "THE %s COMES SMALL", s_kinds[kind].name);
@@ -3704,7 +3704,7 @@ static void Sv_UpdateBattalions(void)
             n.healthExact = 1;
             n.fullHealth = bat.back.fullHealth;
             SVLOG(1, "%s (sprite %d) comes back with the health it had (%d)%s\n", s_kinds[n.kind].name, result, n.healthBase,
-                  bat.back.small ? ", small as it was" : n.kind != kind ? ", small now" : "");
+                  bat.back.wasSmall ? ", small as it was" : n.kind != kind ? ", small now" : "");
             bat.hasBack = 0;
         }
         if (result == -1)
@@ -10084,7 +10084,7 @@ static void Sv_WaitingBossLine(char *const out, int32_t const size)
             ++count, kind = s_reserve[r];
     int32_t backSmall = 0;  // (it was sent round as its small self)
     for (int32_t k = 0; k < s_bossBackCount && count == 1; ++k)
-        backSmall |= s_bossBack[k].kind == kind && s_bossBack[k].small;
+        backSmall |= s_bossBack[k].kind == kind && s_bossBack[k].wasSmall;
     if (count == 1 && s_kinds[kind].big && kind != SVK_EMPEROR && (s_bigBossesSmall || s_nextBigSmall || backSmall))
         kind = Sv_MiniOf(kind);  // (as it was announced, or as it left)
     if (count == 1)
