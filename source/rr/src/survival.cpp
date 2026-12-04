@@ -2096,10 +2096,11 @@ static SvPick_t Sv_Pick(int32_t const cls)
     return o;
 }
 
-// The way to the players a spawn point picked with these rules keeps (when there is one).
+// The way to the players a spawn point picked with these rules keeps (when there is one): 20 m
+// or more at every level (25 m at relax 0). Nothing comes in near a player by the way.
 static inline int32_t Sv_RelaxMinPath(int32_t const relax)
 {
-    return relax == 0 ? SV_MIN_SPAWN_DIST + SV_MIN_SPAWN_DIST / 4 : relax == 1 ? SV_MIN_SPAWN_DIST : 12 * SV_METER;
+    return relax == 0 ? SV_MIN_SPAWN_DIST + SV_MIN_SPAWN_DIST / 4 : SV_MIN_SPAWN_DIST;
 }
 
 // The far end of the transporter a closet's way out starts with (-1: not a closet).
@@ -2354,17 +2355,18 @@ static inline int32_t Sv_RelaxMinDist(int32_t const relax)
 
 // Pick a spawn point for this class: unseen, 20 m or more from everyone, reachable, free, not
 // crowded. When a map can't offer that, the rules bend one step at a time: relax 1 the same
-// with less choice, 2 unseen 10 m away, 3 the same at spots enemies got stuck at, 4 unreachable
-// 20 m away, 5 unreachable 10 m away. Never in sight (but the Cycloid Emperor on its field), never
-// closer than 10 m. Ordinary battalions stop at relax 2, or go on to 4 (skipping 3) when nobody
-// can be reached (Sv_PickBattalionSpot).
+// with less choice, 2 unseen 10 m away in a straight line (behind a wall), 3 the same at spots
+// enemies got stuck at, 4 unreachable 20 m away, 5 unreachable 10 m away. Never in sight (but the
+// Cycloid Emperor on its field), never closer than 10 m, and never under 20 m by the way at any
+// level. Ordinary battalions stop at relax 2, or go on to 4 (skipping 3) when nobody can be
+// reached (Sv_PickBattalionSpot).
 static int32_t Sv_PickCandidate(SvPick_t &o)
 {
     SvPickBest_t best = { -1, INT32_MIN, -1, 0 };
 
     // Relax 0 and 1 together. When every spot found lies in one place (one way into the
-    // players' part of the map), unseen spots 12 m away by the way are a second-rate choice for
-    // ordinary enemies, so a wave still comes from more than one side.
+    // players' part of the map), unseen spots 10 m away behind a wall (still 20 m by the way) are a
+    // second-rate choice for ordinary enemies, so a wave still comes from more than one side.
     int32_t oneCluster = 1;
     Sv_PickPass(o, 0, 0, best, &oneCluster);
     if (best.index >= 0 && oneCluster && !o.boss && o.maxRelax >= 2)
@@ -2918,9 +2920,9 @@ static int32_t Sv_PickBattalionSpot(SvBattalion_t &b, int32_t const avoidX, int3
         // Always 20 m or more by the way and out of sight: full size, else small, else small from
         // a closet behind a transporter whose way out nobody sees (one at a time), else small at a
         // spot retired because enemies got stuck there. Nothing like that: it comes a little
-        // later. Only a wave that has gone on for a minute bends that (out of sight, 12 m by the
-        // way), and one that has gone on for 90 s takes a spot with no way to the players yet
-        // (still out of sight, 20 m away).
+        // later. Only a wave that has gone on for a minute bends that (out of sight, 10 m away in a
+        // straight line, still 20 m by the way), and one that has gone on for 90 s takes a spot
+        // with no way to the players yet (still out of sight, 20 m away).
         static int32_t const steps[6][4] = { { SV_CLASS_BIG, 2, 0, 1 }, { SV_CLASS_WALK, 2, 0, 1 }, { SV_CLASS_WALK, 2, 1, 1 },
                                              { SV_CLASS_WALK, 3, 0, 1 }, { SV_CLASS_WALK, 2, 0, 0 }, { SV_CLASS_WALK, 4, 0, 0 } };
         int32_t const waveTics = s_state == SV_STATE_WAVE ? s_stateTics : 0;
@@ -2948,10 +2950,10 @@ static int32_t Sv_PickBattalionSpot(SvBattalion_t &b, int32_t const avoidX, int3
 
     if (cand < 0 && b.cls != SV_CLASS_BIG)
     {
-        // Ordinary enemies (and small bosses): 10 m or more away at worst, and the map's own spots
-        // 20 m or more; a spot with no way to the players (20 m away) only when nobody can be
-        // reached anyway; never a spot enemies got stuck at (relax 3) or one with no way 10 m away
-        // (relax 5).
+        // Ordinary enemies (and small bosses): 20 m or more by the way always, 10 m or more in a
+        // straight line at worst, and the map's own spots 20 m or more; a spot with no way to the
+        // players (20 m away) only when nobody can be reached anyway; never a spot enemies got
+        // stuck at (relax 3) or one with no way 10 m away (relax 5).
         o.maxRelax = o.openGround ? 1 : Sv_PlayersOutOfReach(b.cls) ? 4 : 2;  // (open ground: 20 m)
         o.squadRules = 1;
         cand = Sv_PickCandidate(o);
@@ -3304,10 +3306,12 @@ static void Sv_UpdateBattalions(void)
 
         SvCandidate_t const &c = s_cand[bat.cand];
 
-        // Every member checks the spot is still out of sight and far enough: players move.
+        // Every member checks the spot is still out of sight and far enough, in a straight line
+        // and by the way (20 m): players move.
         if (!bat.allowSeen)
         {
-            int32_t const tooClose = Sv_NearestPlayerDist(c.x, c.y, Sv_CandidateEyeZ(c)) < bat.minDist;
+            int32_t const tooClose = Sv_NearestPlayerDist(c.x, c.y, Sv_CandidateEyeZ(c)) < bat.minDist
+                                     || Sv_NearestPathCost(bat.cls, c.sect, { c.x, c.y }, nullptr) < SV_MIN_SPAWN_DIST;
             if (tooClose || Sv_CandidateSeen(c, bat.cls))
             {
                 if (!Sv_MoveBattalion(bat, tooClose ? "a player came close" : "in sight"))
