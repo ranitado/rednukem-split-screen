@@ -5466,12 +5466,13 @@ static void Sv_FreezeItemRespawns(int32_t const release)
 // It is no item: Sv_UpdateExtraLife gives it to the first player who walks over it.
 #define SV_LIFE_TILE     1073  // lifebuoy (48 x 56, its own transparent colour)
 #define SV_LIFE_REPEAT   18    // about 216 units wide (no smaller than 16: too small from afar)
-#define SV_LIFE_LIFT     85    // floats this far up (yoffset: x SV_LIFE_REPEAT x 4 z units: bottom 6120 z, top 10152 z)
+#define SV_LIFE_LIFT     42    // floats this far up (yoffset: x SV_LIFE_REPEAT x 4 z units: bottom 3024 z, top 7056 z;
+                               // halfway down from 85, which looked too high)
 #define SV_LIFE_LABEL    1     // a "+1" over it
 #define SV_LABEL_PLUS    2832  // "+" of the small font (STARTALPHANUM + '+' - '!', 7 x 7)
 #define SV_LABEL_ONE     2838  // "1" (6 x 7)
 #define SV_LABEL_REPEAT  64
-#define SV_LABEL_LIFT    42    // over the lifebuoy (x SV_LABEL_REPEAT x 4 z units: from 11264 z)
+#define SV_LABEL_LIFT    30    // over the lifebuoy (x SV_LABEL_REPEAT x 4 z units: from 8192 z)
 #define SV_LABEL_SPREAD  60    // world units from the middle to each character, across the view
 
 // Half the height an enemy is drawn (tile, repeat and offset, as RT_DrawSpriteFlat draws it): where
@@ -8460,7 +8461,7 @@ int32_t Survival_HudMarkers(int32_t const playerNum, SurvivalMarker_t *const mar
         m.here = straight < 3 * SV_METER && m.height == 0;
         m.sprite = s_extraLifeSprite;
         // Up to the top of the "+1" over it (the lifebuoy without one).
-        m.halfH = (SV_LIFE_LABEL ? (SV_LABEL_LIFT + 2 + 7) * SV_LABEL_REPEAT * 4 : 10152) / 2;
+        m.halfH = (SV_LIFE_LABEL ? (SV_LABEL_LIFT + 2 + 7) * SV_LABEL_REPEAT * 4 : (SV_LIFE_LIFT + 56) * SV_LIFE_REPEAT * 4) / 2;
         m.gapZ = 1024;
     }
 
