@@ -5433,6 +5433,7 @@ static int32_t Sv_WaitWaypoint(SvEnemy_t &e, vec2_t *const pOut)
 }
 
 static void Sv_SteerToward(SvEnemy_t &e, spritetype *const s, int32_t const slot, int32_t const moveFlags, vec2_t const point);
+static int32_t Sv_OnJetpack(SvEnemy_t const &e);
 
 void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32_t const moveFlags)
 {
@@ -5452,6 +5453,14 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
 
     if (s->extra <= 0 || e.kind == SVK_EMPEROR || s_noSteer)
         return;
+
+    // A trooper on its jetpack flies as in the campaign: the walkers' way along the floor is no
+    // way for it (and it holds up no opening of theirs).
+    if (Sv_OnJetpack(e))
+    {
+        e.lastWall = -1;
+        return;
+    }
 
     // Flyers in a move that only keeps them going (the Sentry Drone's) have no seek or face flag:
     // they are steered too while they don't see their target.
@@ -5544,7 +5553,7 @@ int32_t Survival_SteeringOwnsAngle(int32_t const spriteNum)
     if (slot < 0)
         return 0;
     SvEnemy_t const &e = s_enemy[slot];
-    if (e.kind == SVK_EMPEROR || sprite[spriteNum].extra <= 0 || s_noSteer)
+    if (e.kind == SVK_EMPEROR || sprite[spriteNum].extra <= 0 || s_noSteer || Sv_OnJetpack(e))
         return 0;
     if (e.target < 0)
         return Sv_WaitWall(e, &sprite[spriteNum]) >= 0;  // on its way to where it waits
