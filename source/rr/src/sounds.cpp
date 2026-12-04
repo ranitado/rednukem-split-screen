@@ -730,7 +730,9 @@ static int32_t S_ShrunkVoiceCents(int32_t const soundNum, int32_t const spriteNu
     if (pSprite->picnum == APLAYER)
         return (pSprite->yrepeat < 32 && S_IsDukeVoiceSound(soundNum)) ? SHRUNK_VOICE_CENTS : 0;
 
-    if (A_CheckEnemySprite(pSprite) && pSprite->xrepeat < 24 && pSprite->yrepeat < 24 && !(g_sounds[soundNum].m & SF_TALK))
+    // (Not the Protozoid Slimer: it is that small on a player's face, and it can never be shrunk.)
+    if (A_CheckEnemySprite(pSprite) && (pSprite->picnum < GREENSLIME || pSprite->picnum > GREENSLIME + 7)
+        && pSprite->xrepeat < 24 && pSprite->yrepeat < 24 && !(g_sounds[soundNum].m & SF_TALK))
         return SHRUNK_VOICE_CENTS;
 
     return 0;
