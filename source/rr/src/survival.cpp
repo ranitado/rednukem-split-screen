@@ -193,10 +193,11 @@ struct SvWaveDef_t
     uint8_t       extraLife;  // an extra life shows up on the map during the rest after this wave
 };
 
-// Base counts (before the difficulty and player count factors, see Sv_CountPercent). The waves
-// grow step by step: wave 5 brings the first boss, wave 6 is the rest (about as many enemies as
-// wave 5 but no boss, a little easier), and waves 7 to 10 go past wave 5. Pig Cops and Enforcers
-// carry most waves from wave 4 on; each wave keeps its own kind of enemy at its heart.
+// Base counts (before the difficulty and player count factors, see Sv_CountPercent), from Let's
+// Rock up (Piece Of Cake: s_easyWaves). The waves grow step by step: wave 5 brings the first
+// boss, wave 6 is the rest (about as many enemies as wave 5 but no boss, a little easier), and
+// waves 7 to 10 go past wave 5. Pig Cops and Enforcers carry most waves from wave 4 on; each wave
+// keeps its own kind of enemy at its heart.
 static SvWaveDef_t const s_waves[SURVIVAL_WAVES] = {
     { "RECON SQUAD",   { { SVK_TROOPER, 10 } }, 0 },
     { "PIG PATROL",    { { SVK_PIGCOP, 7 }, { SVK_TROOPER, 6 } }, 0 },
@@ -209,6 +210,22 @@ static SvWaveDef_t const s_waves[SURVIVAL_WAVES] = {
     { "OVERLORD",      { { SVK_OVERLORD, 1 }, { SVK_COMMANDER, 3 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 5 }, { SVK_TROOPER, 10 } }, 1 },
     { "FINAL ASSAULT", { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 8 }, { SVK_TROOPER, 6 }, { SVK_CAPTAIN, 3 }, { SVK_OCTABRAIN, 2 } }, 0 },
 };
+
+// Piece Of Cake keeps the waves it had up to 0.12.0.14: smaller from wave 3 on, and wave 6 a
+// breather (fewer and weaker enemies than wave 5, see Sv_CountPercent).
+static SvWaveDef_t const s_easyWaves[SURVIVAL_WAVES] = {
+    { "RECON SQUAD",   { { SVK_TROOPER, 10 } }, 0 },
+    { "PIG PATROL",    { { SVK_PIGCOP, 7 }, { SVK_TROOPER, 6 } }, 0 },
+    { "AIR RAID",      { { SVK_OCTABRAIN, 5 }, { SVK_DRONE, 4 }, { SVK_RECON, 1 }, { SVK_TROOPER, 4 } }, 1 },
+    { "LIZARD PACK",   { { SVK_ENFORCER, 8 }, { SVK_CAPTAIN, 4 } }, 0 },
+    { "HEAVY METAL",   { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 3 }, { SVK_TROOPER, 5 } }, 0 },
+    { "SWARM",         { { SVK_TROOPER, 8 }, { SVK_CAPTAIN, 2 }, { SVK_DRONE, 2 } }, 1 },
+    { "COMMAND POST",  { { SVK_COMMANDER, 3 }, { SVK_OCTABRAIN, 3 }, { SVK_ENFORCER, 6 }, { SVK_RECON, 1 } }, 0 },
+    { "PROTECTORS",    { { SVK_PROTECTOR, 5 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 4 } }, 0 },
+    { "OVERLORD",      { { SVK_OVERLORD, 1 }, { SVK_COMMANDER, 2 }, { SVK_TROOPER, 10 } }, 1 },
+    { "FINAL ASSAULT", { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_PIGCOP, 6 }, { SVK_ENFORCER, 6 }, { SVK_TROOPER, 4 } }, 0 },
+};
+#define SV_BREATHER_WAVE 6
 
 // Damn I'm Good: the big aliens come from earlier waves, one at a time (bosses: not multiplied by
 // the player count). "replaces": that wave's own boss comes as this one (HEAVY METAL's Mini
@@ -254,15 +271,15 @@ static SvMapExtra_t const s_mapExtras[] = {
     { 33, 10, SVK_DRONE, 3 },       // Noctis Labyrinthus: drones over the canyons
 };
 
-// Difficulty 0..3 (the game's four skills), in even steps: each one about 2 to 3 times the one
-// before in enemies x health x damage x hits (Piece Of Cake to Let's Rock 3.1, to Come Get Some
-// 2.6, to Damn I'm Good 1.8 and its early bosses). Come Get Some is what Damn I'm Good was up to
-// 0.12.0.13; Damn I'm Good brings a third more enemies, a little tougher and hitting harder, and
-// the big aliens from wave 4 (s_hardBosses).
-static int32_t const s_countPercent[4]  = { 90, 125, 170, 230 };
-static int32_t const s_healthPercent[4] = { 90, 115, 145, 160 };
-static int32_t const s_damagePercent[4] = { 45, 65, 90, 110 };
-static int32_t const s_aimPercent[4]    = { 150, 115, 100, 100 };  // enemy bullet spread: wider is easier
+// Difficulty 0..3 (the game's four skills). Piece Of Cake is what it was up to 0.12.0.14 (with
+// its own waves, s_easyWaves); from Let's Rock up, each one is about 2 to 3 times the one before
+// in enemies x health x damage x hits (to Come Get Some 2.6, to Damn I'm Good 1.8 and its early
+// bosses). Come Get Some is what Damn I'm Good was up to 0.12.0.14; Damn I'm Good brings a third
+// more enemies, a little tougher and hitting harder, and the big aliens from wave 4 (s_hardBosses).
+static int32_t const s_countPercent[4]  = { 70, 125, 170, 230 };
+static int32_t const s_healthPercent[4] = { 70, 115, 145, 160 };
+static int32_t const s_damagePercent[4] = { 25, 65, 90, 110 };
+static int32_t const s_aimPercent[4]    = { 200, 115, 100, 100 };  // enemy bullet spread: wider is easier
 static char const   *s_difficultyNames[4] = { "Piece Of Cake", "Let's Rock", "Come Get Some", "Damn I'm Good" };
 static char const   *s_difficultyHud[4] = { "PIECE OF CAKE", "LET'S ROCK", "COME GET SOME", "DAMN I'M GOOD" };
 
@@ -7576,12 +7593,18 @@ static void Sv_UpdateEnemyNear(void)
     Sv_UpdateMarks();
 }
 
+// A wave's definition on this difficulty.
+static SvWaveDef_t const &Sv_WaveDef(int32_t const wave)
+{
+    return (s_difficulty == 0 ? s_easyWaves : s_waves)[wave - 1];
+}
+
 // The bosses of a wave, in the order they are announced.
 static int32_t Sv_WaveBosses(int32_t const wave, uint8_t *const bosses, int32_t const maxBosses)
 {
     int32_t n = 0;
     int32_t const humans = Sv_ActiveHumanCount();
-    SvWaveDef_t const &def = s_waves[wave - 1];
+    SvWaveDef_t const &def = Sv_WaveDef(wave);
 
     for (SvWaveEntry_t const &entry : def.entries)
         if (entry.count > 0 && s_kinds[entry.kind].boss && (entry.kind != SVK_EMPEROR || s_level == 27))
@@ -7787,9 +7810,14 @@ static int32_t Sv_RealBosses(uint8_t const *const planned, int32_t const count, 
     return n;
 }
 
-static int32_t Sv_CountPercent(void)
+static int32_t Sv_CountPercent(int32_t const wave)
 {
-    return s_countPercent[s_difficulty] * s_playersCountPercent[Sv_ActiveHumanCount() - 1] / 100;
+    int32_t const humans = Sv_ActiveHumanCount();
+    int32_t players = s_playersCountPercent[humans - 1];
+    // Piece Of Cake's breather wave grows by a quarter per extra player instead.
+    if (s_difficulty == 0 && wave == SV_BREATHER_WAVE)
+        players = s_playersCountPercent[0] * (100 + 25 * (humans - 1)) / 100;
+    return s_countPercent[s_difficulty] * players / 100;
 }
 
 static void Sv_StartWave(int32_t const wave)
@@ -7814,9 +7842,9 @@ static void Sv_StartWave(int32_t const wave)
     for (int32_t p = 0; p < MAXPLAYERS; ++p)
         s_enemyNearTic[p] = s_tic + 12 * SV_TICS;
 
-    SvWaveDef_t const &def = s_waves[s_wave - 1];
+    SvWaveDef_t const &def = Sv_WaveDef(s_wave);
     int32_t const humans = Sv_ActiveHumanCount();
-    int32_t const countScale = Sv_CountPercent();
+    int32_t const countScale = Sv_CountPercent(s_wave);
 
     uint8_t kinds[SV_MAX_QUEUE];
 
@@ -7851,10 +7879,10 @@ static void Sv_StartWave(int32_t const wave)
         kinds[j] = t;
     }
 
-    // Three or four players: a very big wave brings SV_WAVE_CAP_34 ordinary enemies; the rest
-    // becomes health.
+    // Three or four players: a very big wave brings SV_WAVE_CAP_34 ordinary enemies (Piece Of
+    // Cake: a dozen more than the alive limit); the rest becomes health.
     s_waveHealthBonus = 100;
-    int32_t const cap = SV_WAVE_CAP_34;
+    int32_t const cap = s_difficulty == 0 ? s_maxAlive + 12 : SV_WAVE_CAP_34;
     if (humans >= 3 && count - bossCount > cap)
     {
         s_waveHealthBonus = 100 * (count - bossCount) / cap;
@@ -8090,7 +8118,7 @@ static void Sv_WaveCleared(void)
     // An extra life after waves 3, 6 and 9: unless the last one is still lying there, or lives are full.
     char const *lifeLine = nullptr;
     s_extraLifePending = 0;
-    if (s_waves[s_wave - 1].extraLife)
+    if (Sv_WaveDef(s_wave).extraLife)
     {
         if (Sv_ExtraLifePresent())
             lifeLine = "THE EXTRA LIFE IS STILL WAITING";
@@ -10395,7 +10423,7 @@ static void Sv_NextShortLine(char *const out, int32_t const size)
     else if (count > 1)
         Bsnprintf(out, size, "NEXT: %d BOSSES", count);
     else
-        Bsnprintf(out, size, "NEXT: %s", s_waves[wave - 1].name);
+        Bsnprintf(out, size, "NEXT: %s", Sv_WaveDef(wave).name);
 }
 
 // "OVERLORD ON ITS WAY" for the corner while a boss of this wave waits for a spot (the enemy
@@ -10495,7 +10523,7 @@ static void Sv_NextWaveLine(char *const line, int32_t const size)
             Bstrncpyz(line, line1, size);
     }
     else
-        Bstrncpyz(line, s_waves[wave - 1].name, size);
+        Bstrncpyz(line, Sv_WaveDef(wave).name, size);
 }
 
 // The button that is Open for this player: X on a pad, the key bound to Open on the keyboard.
@@ -10523,7 +10551,7 @@ static void Sv_NextLifeLine(char *const out, int32_t const size)
         return;
     }
     for (int32_t w = max<int32_t>(s_wave, 1); w < SURVIVAL_WAVES; ++w)
-        if (s_waves[w - 1].extraLife && (w > s_wave || s_state == SV_STATE_WAVE || s_state == SV_STATE_PREGAME))
+        if (Sv_WaveDef(w).extraLife && (w > s_wave || s_state == SV_STATE_WAVE || s_state == SV_STATE_PREGAME))
         {
             Bsnprintf(out, size, "EXTRA LIFE AFTER WAVE %d", w);
             return;
