@@ -1003,7 +1003,8 @@ static void Sv_BuildNavData(void)
     for (int32_t i = 0; i < numsectors; ++i)
         s_hazard[i] = Sv_SectorIsHazard(i);
 
-    // Transporters an enemy walking on the floor is taken by (G_MoveTransports: lotag 0 sectors).
+    // Links between stacked rooms an enemy walking on the floor is taken by (G_MoveTransports: lotag 0
+    // sectors, the SE7 off the floor); the water's surface for divers.
     for (int32_t spriteNum = headspritestat[STAT_TRANSPORT]; spriteNum >= 0; spriteNum = nextspritestat[spriteNum])
     {
         int32_t const owner = sprite[spriteNum].owner;
@@ -1024,12 +1025,21 @@ static void Sv_BuildNavData(void)
         if (sector[sectNum].lotag != 0)
             continue;
 
-        if (!actor[spriteNum].t_data[4])
+        // A teleporter pad (the SE7 on the floor) does nothing in Survival (G_MoveTransports): no way
+        // goes through it. Its tile stops on the last frame of its shimmer, so it looks switched off.
+        if (actor[spriteNum].t_data[4])
         {
-            int32_t const floorZ = getflorzofslope(sectNum, sprite[spriteNum].x, sprite[spriteNum].y);
-            if (klabs(sprite[spriteNum].z - floorZ) >= 4096 - 256)
-                continue;
+            auto still = [](int32_t const tile) -> int32_t {
+                return (picanm[tile].sf & PICANM_ANIMTYPE_MASK) == PICANM_ANIMTYPE_FWD ? tile + picanm[tile].num : tile;
+            };
+            sector[sectNum].floorpicnum = still(sector[sectNum].floorpicnum);
+            sector[sectNum].ceilingpicnum = still(sector[sectNum].ceilingpicnum);
+            SVLOG(1, "teleporter pad in sect %d (to sect %d): off in Survival\n", sectNum, destSect);
+            continue;
         }
+        int32_t const floorZ = getflorzofslope(sectNum, sprite[spriteNum].x, sprite[spriteNum].y);
+        if (klabs(sprite[spriteNum].z - floorZ) >= 4096 - 256)
+            continue;
 
         s_teleDest[sectNum]   = destSect;
         s_teleSprite[sectNum] = spriteNum;
@@ -1404,6 +1414,8 @@ static int32_t Sv_PointSegmentDist(int32_t const px, int32_t const py, int32_t c
 
 // Each sector's distance from the nearest living player in a straight line, over the floor plan
 // (0: a player is in it, or above or below it), and the middle of its wall nearest them (once a tic).
+// A diver counts at the water's surface above them (Sv_PlayerSpot): the walkers wait on the shore.
+static vec3_t Sv_PlayerSpot(int32_t playerNum);
 static int32_t s_sectPlayerDist[MAXSECTORS];
 static vec2_t  s_sectPlayerPoint[MAXSECTORS];
 static int32_t s_sectPlayerDistTic = -1;
@@ -1412,6 +1424,9 @@ static void Sv_UpdateSectPlayerDist(void)
     if (s_sectPlayerDistTic == s_tic)
         return;
     s_sectPlayerDistTic = s_tic;
+    vec3_t spot[SV_MAX_HUMANS];
+    for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
+        spot[p] = Sv_PlayerAlive(p) ? Sv_PlayerSpot(p) : vec3_t{ 0, 0, 0 };
     for (int32_t i = 0; i < numsectors; ++i)
     {
         int32_t best = INT32_MAX;
@@ -1420,16 +1435,16 @@ static void Sv_UpdateSectPlayerDist(void)
         {
             if (!Sv_PlayerAlive(p))
                 continue;
-            DukePlayer_t const *const ps = g_player[p].ps;
-            if (inside(ps->pos.x, ps->pos.y, i) == 1)
+            vec3_t const &pos = spot[p];
+            if (inside(pos.x, pos.y, i) == 1)
             {
                 best = 0;
-                point = { ps->pos.x, ps->pos.y };
+                point = { pos.x, pos.y };
                 break;
             }
             for (int32_t w = sector[i].wallptr, end = w + sector[i].wallnum; w < end; ++w)
             {
-                int32_t const d = Sv_PointSegmentDist(ps->pos.x, ps->pos.y, wall[w].x, wall[w].y, wall[wall[w].point2].x, wall[wall[w].point2].y);
+                int32_t const d = Sv_PointSegmentDist(pos.x, pos.y, wall[w].x, wall[w].y, wall[wall[w].point2].x, wall[wall[w].point2].y);
                 if (d < best)
                 {
                     best = d;
@@ -10246,82 +10261,6 @@ static void Sv_NextShortLine(char *const out, int32_t const size)
         Bsnprintf(out, size, "NEXT: %s", s_waves[wave - 1].name);
 }
 
-// No spawn point has a way for walkers to this player (up on a ledge or a crate): nobody on foot
-// gets to them (looked at once a second).
-static int32_t Sv_WalkersCantReach(int32_t const playerNum)
-{
-    static int32_t stamp[SV_MAX_HUMANS];
-    static uint8_t out[SV_MAX_HUMANS];
-    if (stamp[playerNum] != 0 && (uint32_t)(s_tic - stamp[playerNum]) < (uint32_t)SV_TICS)
-        return out[playerNum];
-    stamp[playerNum] = s_tic;
-    out[playerNum] = Sv_PlayerAlive(playerNum) && s_flowValid[playerNum][SV_CLASS_WALK];
-    for (int32_t i = 0; i < s_candCount && out[playerNum]; ++i)
-        out[playerNum] = !Sv_CandidateFits(s_cand[i], SV_CLASS_WALK) || Sv_FlowCost(playerNum, SV_CLASS_WALK, s_cand[i].sect) >= SV_UNREACHABLE;
-    return out[playerNum];
-}
-
-// Squads wait to come in ("ENEMIES ON THEIR WAY") and no spawn point of their kinds has a way to
-// this player 10 m or longer, the least a squad comes in at: the player is somewhere they can't get
-// to (a room the flying ones can't get into). A boss may come as its small self, on foot. Looked at
-// once a second.
-static int32_t Sv_SquadsCantReach(int32_t const playerNum)
-{
-    static int32_t stamp[SV_MAX_HUMANS];
-    static uint8_t out[SV_MAX_HUMANS];
-    if (stamp[playerNum] != 0 && (uint32_t)(s_tic - stamp[playerNum]) < (uint32_t)SV_TICS)
-        return out[playerNum];
-    stamp[playerNum] = s_tic;
-    out[playerNum] = 0;
-    if (!Sv_PlayerAlive(playerNum) || !s_squadWaiting || s_reserveCount <= 0 || s_battalionCount != 0)
-        return 0;
-    uint8_t waiting[SV_CLASSES] = {};
-    for (int32_t r = 0; r < s_reserveCount; ++r)
-        waiting[Sv_KindClass(s_reserve[r])] = 1;
-    if (waiting[SV_CLASS_BIG])
-        waiting[SV_CLASS_WALK] = 1;
-    for (int32_t cls = 0; cls < SV_CLASSES; ++cls)
-    {
-        if (!waiting[cls] || cls == SV_CLASS_BIG)
-            continue;
-        if (!s_flowValid[playerNum][cls])
-            return 0;
-        for (int32_t i = 0; i < s_candCount; ++i)
-        {
-            if (!Sv_CandidateFits(s_cand[i], cls))
-                continue;
-            int32_t const way = Sv_FlowCost(playerNum, cls, s_cand[i].sect);
-            if (way < SV_UNREACHABLE && way >= SV_MIN_SPAWN_DIST / 2)
-                return 0;
-        }
-    }
-    return out[playerNum] = 1;
-}
-
-// A player who has stayed in the water, in a crawlspace or where no walker gets to them for 20 s
-// with nothing hurt on either side (the enemies wait on the shore, at the way in, below them), or
-// where the squads waiting to come in can't get to them: a hint in the corner.
-static int32_t s_waterSince[MAXPLAYERS], s_waterHealth[MAXPLAYERS];
-static char const *Sv_WaterHint(int32_t const playerNum)
-{
-    if ((unsigned)playerNum >= SV_MAX_HUMANS)
-        return nullptr;
-    int32_t const health = Sv_PlayerAlive(playerNum) ? sprite[g_player[playerNum].ps->i].extra : -1;
-    int32_t const water = Sv_PlayerInWater(playerNum);
-    int32_t const crawl = !water && health > 0
-                          && (s_flowLowRoot[playerNum][SV_CLASS_WALK] || Sv_WalkersCantReach(playerNum) || Sv_SquadsCantReach(playerNum));
-    if (s_state != SV_STATE_WAVE || (!water && !crawl) || health != s_waterHealth[playerNum] || s_lastKillTic > s_waterSince[playerNum]
-        || s_tic < s_waterSince[playerNum])
-    {
-        s_waterSince[playerNum] = s_tic;
-        s_waterHealth[playerNum] = health;
-        return nullptr;
-    }
-    if (s_tic - s_waterSince[playerNum] < 20 * SV_TICS)
-        return nullptr;
-    return water ? "GET OUT OF THE WATER" : "THEY CAN'T REACH YOU HERE";
-}
-
 // "OVERLORD ON ITS WAY" for the corner while a boss of this wave waits for a spot (the enemy
 // count includes it, with nothing on the map).
 static void Sv_WaitingBossLine(char *const out, int32_t const size)
@@ -10397,9 +10336,6 @@ int32_t Survival_HudLines(int32_t const playerNum, char lines[][32], int32_t con
     if (switchHint && n < maxLines)
         Bsnprintf(lines[n++], 32, "%s: NEXT",
                   (unsigned)playerNum < MAXPLAYERS && g_redSplitPlayerInput[playerNum] != RN_SPLIT_INPUT_KBM ? "RT" : "FIRE");
-    char const *const waterHint = Sv_WaterHint(playerNum);
-    if (waterHint && n < maxLines)
-        Bstrncpyz(lines[n++], waterHint, 32);
     return n;
 }
 
