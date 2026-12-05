@@ -477,8 +477,6 @@ static int32_t Nav_EdgePassable(int32_t const fromSect, int32_t const wallNum, u
     {
         if (Nav_IsDoorLotag(toLotag))
             *pAction |= NAV_ACT_OPEN, *pPenalty += 512;
-        else if (Nav_IsDoorLotag(fromLotag) && Arena_Active())
-            ;  // out of a closed door (Hollywood Holocaust's front doors): it is opened on the way in
         else if (Nav_IsLiftLotag(toLotag) || Nav_IsLiftLotag(fromLotag))
             *pAction |= NAV_ACT_LIFT, *pPenalty += 2048;
         else

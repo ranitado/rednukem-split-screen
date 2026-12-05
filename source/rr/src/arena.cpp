@@ -20,8 +20,8 @@ as published by the Free Software Foundation.
 //     others get a blocking wall (cstat 1) on both sides;
 //   - doors, cracks, switches, transporters and cards that would open a way out are made inert
 //     or removed;
-//   - a door the map only paints on a wall can be made real: a new sector in the gap behind it
-//     (Hollywood Holocaust's cinema front doors);
+//   - a door the map only paints on a wall can be opened: a new sector in the gap behind it, with
+//     the leaves standing open beside it (Hollywood Holocaust's cinema front doors);
 //   - player starts and items are moved into the arena;
 //   - Survival only: a few weapons the map does not have are added, in its harder to reach corners.
 // Every edit checks the board size and the sprite's picnum or the wall's neighbour first; an edit
@@ -160,10 +160,10 @@ static int16_t const Arena0List[] = { 0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 17
 static int16_t const Arena0Ground[] = { 0, 1, 4, 5, 6, 7, 10, 11, 12, 13, 64, 65, 76, 77, 83, 84, 91, 96, 97, 98, 99, 100, 101, 111, 122, 139, 158, 162, 163, 164, 165, 198, 201, 203, 226, 227, 230, 231, 234, 235, 237, 239, 240, 241, 245, 246, 250, 253, 254, 255, 352, 354, 355, 356 };
 
 // The cinema's front doors: the street (162) and the entrance lobby (201) each have a solid wall
-// painted with them, 128 apart. A ceiling door sector goes in between.
-struct ArenaDoor { int16_t wallA, sectA, wallB, sectB; int32_t ax1, ay1, ax2, ay2; int16_t jambPic, closeTics, sound; };
+// painted with them, 128 apart. An open doorway sector goes in between.
+struct ArenaDoor { int16_t wallA, sectA, wallB, sectB; int32_t ax1, ay1, ax2, ay2; int16_t jambPic; };
 static ArenaDoor const Arena0Doors[] = {
-    { 804, 162, 1041, 201, -20812, -22336, -20812, -20288, 827, 192, 129 },  // closes by itself after 192 tics, as the cinema's other doors; sound as the map's ceiling doors
+    { 804, 162, 1041, 201, -20812, -22336, -20812, -20288, 827 },  // four leaves, swung out into the covered corner of the street
 };
 
 // Gun Crazy (board 1): 432 sectors, 2782 walls, 928 sprites in the ROM
@@ -452,11 +452,53 @@ static int32_t Arena_QuadTris(ArenaTri const &ref, int32_t const (*q)[2], rt_ver
     return 1;
 }
 
+// The open doorway's leaves: the painted door shows one leaf per repeat of its tile (four on the
+// cinema). Half of them stand swung out into sectA from each end of the doorway, one after the
+// other and a little away from the side wall, as wall sprites of that tile a bit lower than the
+// doorway. Nothing bumps into them, shoots them or walks round them.
+static void Arena_AddDoorLeaves(ArenaDoor const &d, walltype const &painted, int32_t const floorZ, int32_t const ceilZ)
+{
+    int32_t const pic = painted.picnum, tileX = tilesiz[pic].x, tileY = tilesiz[pic].y;
+    int32_t const leaves = tileX > 0 ? painted.xrepeat * 8 / tileX : 0;
+    if (leaves < 2 || tileY <= 0)
+        return;
+    int32_t const width = FindDistance2D(d.ax2 - d.ax1, d.ay2 - d.ay1) / leaves;
+    int32_t const doorAng = getangle(d.ax2 - d.ax1, d.ay2 - d.ay1), outAng = doorAng + 512;  // out into sectA
+    int32_t const swing = 48;  // short of a right angle (about 8 degrees), clear of the street's side walls
+    for (int32_t k = 0; k < leaves; ++k)
+    {
+        int32_t const end = k < leaves / 2 ? 0 : 1, nth = end ? leaves - 1 - k : k;
+        int32_t const hx = end ? d.ax2 : d.ax1, hy = end ? d.ay2 : d.ay1, toward = end ? doorAng + 1024 : doorAng;
+        int32_t const ang = (end ? outAng + swing : outAng - swing) & 2047, along = width / 2 + nth * width;
+        int32_t const x = hx + mulscale14(16, sintable[(toward + 512) & 2047]) + mulscale14(along, sintable[(ang + 512) & 2047]);
+        int32_t const y = hy + mulscale14(16, sintable[toward & 2047]) + mulscale14(along, sintable[ang]);
+        int16_t sect = d.sectA;
+        updatesector(x, y, &sect);
+        int32_t const i = sect >= 0 ? insertsprite(sect, 0) : -1;
+        if (i < 0)
+            continue;
+        spritetype *const sp = &sprite[i];
+        int16_t const stat = sp->statnum;
+        Bmemset(sp, 0, sizeof(spritetype));
+        sp->sectnum = sect;
+        sp->statnum = stat;
+        sp->picnum = pic;
+        sp->x = x;
+        sp->y = y;
+        sp->z = floorZ;
+        sp->ang = (ang + 512) & 2047;
+        sp->cstat = 16 | (end ? 4 : 0);  // wall sprite, mirrored on the other side; not blocking, not hitscan
+        sp->shade = painted.shade;
+        sp->xrepeat = width * 4 / tileX;
+        sp->yrepeat = (floorZ - ceilZ) / (tileY * 4) - 1;
+        sp->owner = -1;
+    }
+}
+
 // A door sector in the gap between two solid walls that face each other: wallA (in sectA, from
 // (ax1,ay1) to (ax2,ay2)) and wallB (in sectB, the same length the other way). Its loop is
 // A2 -> A1 (onto sectA), A1 -> B2 (jamb), B2 -> B1 (onto sectB), B1 -> A2 (jamb).
-// DukeMatch: a ceiling door (lotag 20), closed, that closes again by itself (SE10) with a sound.
-// Survival: always open (lotag 0, the ceiling where the door would open to).
+// Always open (lotag 0, the ceiling where the door would open to), its leaves swung out.
 static int32_t Arena_AddDoor(ArenaDoor const &d, int32_t const level)
 {
     sectortype const &sa = sector[d.sectA], &sb = sector[d.sectB];
@@ -557,36 +599,9 @@ static int32_t Arena_AddDoor(ArenaDoor const &d, int32_t const level)
     numsectors = ns + 1;
     numwalls = nw + 4;
 
-    if (g_survivalMode)
-    {
-        int32_t const up = nextsectorneighborz(ns, s.floorz, -1, -1);
-        s.ceilingz = up >= 0 ? sector[up].ceilingz : sa.ceilingz;
-    }
-    else
-    {
-        s.ceilingz = s.floorz;
-        s.lotag = ST_20_CEILING_DOOR;
-        int32_t const tags[2][2] = { { SECTOREFFECTOR, SE_10_DOOR_AUTO_CLOSE }, { MUSICANDSFX, d.sound } };
-        for (auto const &t : tags)
-        {
-            int32_t const i = insertsprite(ns, 0);
-            if (i < 0)
-                continue;
-            spritetype *const sp = &sprite[i];
-            int16_t const sect = sp->sectnum, stat = sp->statnum;
-            Bmemset(sp, 0, sizeof(spritetype));
-            sp->sectnum = sect;
-            sp->statnum = stat;
-            sp->picnum = t[0];
-            sp->lotag = t[1];
-            sp->hitag = t[0] == SECTOREFFECTOR ? d.closeTics : 0;
-            sp->x = (d.ax1 + bx1) / 2;
-            sp->y = (d.ay1 + by1) / 2;
-            sp->z = s.floorz;
-            sp->owner = -1;
-            sp->xrepeat = sp->yrepeat = 64;
-        }
-    }
+    int32_t const up = nextsectorneighborz(ns, s.floorz, -1, -1);
+    s.ceilingz = up >= 0 ? sector[up].ceilingz : sa.ceilingz;
+    Arena_AddDoorLeaves(d, *wa, s.floorz, s.ceilingz);
     s_arenaMask[ns] |= ARENA_ALLOWED;
     OSD_Printf("arena patch: level %d door sector %d between sectors %d and %d (%d floor vertices)\n", level, ns, d.sectA, d.sectB, rt_vtxnum);
     return 1;
