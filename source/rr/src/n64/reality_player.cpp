@@ -606,11 +606,11 @@ void RT_P_DisplayWeapon(void)
             if (RT_RedSplitWideWeaponTweaksActive() && RedSplit_WeaponTuningID(currentWeapon) == SHOTGUN_WEAPON)
                 weaponYOffset += 15;
 
-            // 2P Split Vertical: about 10 pixels higher (2.5 units), so less of it is cut off below.
+            // 2P Split Vertical: about 15 pixels higher (3.75 units), so less of it is cut off below.
             if (RedSplit_HudIsTall() && RedSplit_WeaponTuningID(currentWeapon) == SHOTGUN_WEAPON)
             {
-                weaponYOffset += 3;
-                rt_weaponNudgeY = 0.5f;
+                weaponYOffset += 4;
+                rt_weaponNudgeY = 0.25f;
             }
 
             if (*weaponFrame > 3 && *weaponFrame < 8)
@@ -845,12 +845,12 @@ void RT_P_DisplayWeapon(void)
             //if (!(duke3d_globalflags & DUKE3D_NO_WIDESCREEN_PINNING) && DUKE)
             //    weaponBits |= 512;
 
-            // 2P Split Vertical: the plasma cannon about 10 pixels higher (2.5 units), so less of it
-            // is cut off below (its muzzle flash, drawn in whole units, 3 units).
+            // 2P Split Vertical: the plasma cannon about 7 pixels higher (1.75 units), so less of it
+            // is cut off below (its muzzle flash, drawn in whole units, 2 units).
             if (RedSplit_HudIsTall())
             {
-                weaponYOffset += 3;
-                rt_weaponNudgeY = 0.5f;
+                weaponYOffset += 2;
+                rt_weaponNudgeY = 0.25f;
             }
 
             if ((*weaponFrame) > 0)
