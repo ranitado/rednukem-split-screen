@@ -9123,6 +9123,28 @@ static void Sv_OpenSwingingDoors(void)
         SVLOG(1, "%d swinging door sector(s) open for the whole game\n", opened);
 }
 
+// Secret rooms that stay shut in Survival, so no player hides in them (the items inside go with
+// them): the door is locked the game's own way (lotag bit 16384), so neither a player pressing on
+// it nor an enemy opens it. It is still a door to Survival, so no enemy comes in behind it.
+struct SvSealedDoor_t
+{
+    int16_t level, sect, lotag;
+};
+
+static SvSealedDoor_t const s_sealedDoors[] = {
+    { 27, 13, ST_20_CEILING_DOOR },  // Stadium: the closet behind a locker in the locker room (two Atomic Healths)
+};
+
+static void Sv_SealSecretDoors(void)
+{
+    for (SvSealedDoor_t const &d : s_sealedDoors)
+        if (d.level == s_level && d.sect < numsectors && sector[d.sect].lotag == d.lotag)
+        {
+            sector[d.sect].lotag |= 16384;
+            SVLOG(1, "secret door (sector %d) locked for the whole game\n", d.sect);
+        }
+}
+
 int32_t Survival_KeepDoorOpen(int32_t const sectNum)
 {
     return g_survivalMode && s_doorsHeldOpen && (unsigned)sectNum < (unsigned)numsectors
@@ -9175,6 +9197,7 @@ void Survival_OnLevelEntered(void)
     s_state = SV_STATE_PREGAME;
     s_wave = s_startWave - 1;
 
+    Sv_SealSecretDoors();  // (before the enemies' ways are worked out)
     Sv_AddDukeMatchSpawns();
     Sv_BuildNavData();
     Sv_RefreshBlockers(1);
