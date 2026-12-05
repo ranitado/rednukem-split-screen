@@ -18,7 +18,7 @@ from .builder import (Map, Sector, Sprite, Surface, W, BuildError, ZSCALE, PLAYE
                       S_BLOCK, S_TRANS, S_XFLIP, S_YFLIP, S_WALL, S_FLOOR, S_ONESIDED, S_CENTER, S_HITSCAN,
                       S_TRANS2, S_INVISIBLE)
 from .constructs import (door, lift, elevator, stairs, ramp, window, masked, shallow_water, deep_water, wall_sprite, switch,
-                         exit_button, secret, sky, enemy, item, new_channel, GLASS_STYLE)
+                         exit_button, secret, sky, enemy, item, new_channel, GLASS_STYLE, bridge, walk_link)
 from .mapfile import read_map, write_map
 
-API_VERSION = 1
+API_VERSION = 2   # 2: layers (sectors above sectors), bridge(), walk_link(); everything of 1 unchanged

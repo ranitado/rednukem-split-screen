@@ -25,6 +25,7 @@
 //
 // The map can set the N64 sky's two colours with "map info" sprites (tile RT_MAPINFO_TILE, removed at
 // load time): lotag 1 = first colour, lotag 2 = second colour, red/green/blue in xvel/yvel/zvel.
+// Lotag 3, xvel bit 1: the map follows the map kit rules (RT_MapKitRules).
 
 #include "build.h"
 #include "scriptfile.h"
@@ -328,8 +329,13 @@ static void EC_SplitEarcut(ECState &st, ECNode *start, int depth)
 
 static void EC_EarcutLinked(ECState &st, ECNode *ear, int pass, int depth)
 {
-    if (!ear || st.failed || depth > 512)
+    if (!ear || st.failed)
         return;
+    if (depth > 512)
+    {
+        st.failed = true;  // part of the surface would be missing: say so
+        return;
+    }
 
     ECNode *stop = ear;
     while (ear->prev != ear->next)
@@ -535,7 +541,7 @@ static void RT_SetupSurfaceUV(RTSurfaceUV *uv, int32_t sectnum, int32_t ceiling)
     uv->periodV = 32.0 * dimy;
 
     walltype const &w0 = wall[sec.wallptr];
-    walltype const &w1 = wall[w0.point2];
+    walltype const &w1 = (unsigned)w0.point2 < (unsigned)numwalls ? wall[w0.point2] : w0;
     uv->originX = w0.x;
     uv->originY = w0.y;
     double const dx = w1.x - w0.x, dy = w1.y - w0.y;
@@ -624,8 +630,10 @@ static bool RT_TriSpanTooBig(RTMesh const &m, int32_t t, RTSurfaceUV const &uv)
     return umax - umin > RT_UVSPAN_MAX || vmax - vmin > RT_UVSPAN_MAX;
 }
 
-// Splits triangles whose u or v span doesn't fit in 16 bits, at the middle of their longest edge, in
-// every triangle that has that edge, so the surface stays in one piece.
+// Splits triangles whose u or v span doesn't fit in 16 bits, at the middle of their edge with the
+// biggest span, in every triangle that has that edge, so the surface stays in one piece. Walls were
+// cut beforehand so their own spans fit (RT_WallPieces): the edge cut here is inside the sector, and
+// the neighbouring floors keep the same points along their shared walls.
 static void RT_MeshSplitForUV(RTMesh &m, RTSurfaceUV const &uv)
 {
     for (int32_t iter = 0; iter < 2048; iter++)
@@ -638,13 +646,16 @@ static void RT_MeshSplitForUV(RTMesh &m, RTSurfaceUV const &uv)
             return;
 
         int32_t bestK = 0;
-        int64_t bestLen = -1;
+        double bestSpan = -1;
         for (int32_t k = 0; k < 3; k++)
         {
             vec2_t const &a = m.pts[m.tris[t * 3 + k]], &b = m.pts[m.tris[t * 3 + (k + 1) % 3]];
-            int64_t const len = int64_t(b.x - a.x) * (b.x - a.x) + int64_t(b.y - a.y) * (b.y - a.y);
-            if (len > bestLen)
-                bestLen = len, bestK = k;
+            double ua, va, ub, vb;
+            RT_SurfaceUVAt(uv, a.x * 2.0, a.y * 2.0, &ua, &va);
+            RT_SurfaceUVAt(uv, b.x * 2.0, b.y * 2.0, &ub, &vb);
+            double const span = max(fabs(ub - ua), fabs(vb - va));
+            if (span > bestSpan)
+                bestSpan = span, bestK = k;
         }
 
         int32_t const ia = m.tris[t * 3 + bestK], ib = m.tris[t * 3 + (bestK + 1) % 3];
@@ -674,6 +685,158 @@ static void RT_MeshSplitForUV(RTMesh &m, RTSurfaceUV const &uv)
     }
 }
 
+// 1 if (x, y) is inside the loop (walls loopWalls[begin .. end - 1]), 0 if outside, -1 if on one of its walls.
+static int32_t RT_LoopSide(int32_t const *loopWalls, int32_t begin, int32_t end, double x, double y)
+{
+    bool inside = false;
+    for (int32_t i = begin; i < end; i++)
+    {
+        walltype const &wa = wall[loopWalls[i]], &wb = wall[wa.point2];
+        double const cr = double(wb.x - wa.x) * (y - wa.y) - double(wb.y - wa.y) * (x - wa.x);
+        if (cr == 0 && x >= min(wa.x, wb.x) && x <= max(wa.x, wb.x) && y >= min(wa.y, wb.y) && y <= max(wa.y, wb.y))
+            return -1;
+        if ((wa.y > y) != (wb.y > y) && x < double(wb.x - wa.x) * (y - wa.y) / double(wb.y - wa.y) + wa.x)
+            inside = !inside;
+    }
+    return inside;
+}
+
+// Whether a hole loop is inside an outer loop. A hole may touch its outer loop, so the first of the
+// hole's corners (then of its wall middles) that is not on the outer loop's walls decides.
+static bool RT_HoleInsideLoop(int32_t const *loopWalls, int32_t holeBegin, int32_t holeEnd, int32_t outerBegin, int32_t outerEnd)
+{
+    for (int32_t pass = 0; pass < 2; pass++)
+    {
+        for (int32_t i = holeBegin; i < holeEnd; i++)
+        {
+            walltype const &wa = wall[loopWalls[i]], &wb = wall[wa.point2];
+            double const x = pass ? (wa.x + wb.x) * 0.5 : wa.x;
+            double const y = pass ? (wa.y + wb.y) * 0.5 : wa.y;
+            int32_t const side = RT_LoopSide(loopWalls, outerBegin, outerEnd, x, y);
+            if (side >= 0)
+                return side != 0;
+        }
+    }
+    return true;  // all of it on the outer loop's walls
+}
+
+#define RT_WALLSPAN_MAX (RT_UVSPAN_MAX * 0.9)
+#define RT_WALLPIECES_MAX 64
+
+static int32_t RT_WallPiecesFor(int32_t sectnum, int32_t ax, int32_t ay, int32_t bx, int32_t by)
+{
+    if ((unsigned)sectnum >= (unsigned)numsectors)
+        return 1;
+    int32_t pieces = 1;
+    for (int32_t ceiling = 0; ceiling < 2; ceiling++)
+    {
+        RTSurfaceUV uv;
+        RT_SetupSurfaceUV(&uv, sectnum, ceiling);
+        double ua, va, ub, vb;
+        RT_SurfaceUVAt(uv, ax, ay, &ua, &va);
+        RT_SurfaceUVAt(uv, bx, by, &ub, &vb);
+        double const span = max(fabs(ub - ua), fabs(vb - va));
+        pieces = max(pieces, int32_t(ceil(span / RT_WALLSPAN_MAX)));
+    }
+    return pieces;
+}
+
+// In how many pieces a wall is cut for the floor and ceiling triangles: so many that no piece's u or
+// v span is too big for a triangle on the floor or ceiling of either sector the wall is between.
+// Both sides of a red wall get the same count and the same points (RT_WallPiecePoint), so the two
+// floors keep the same vertices along it, and RT_MeshSplitForUV never has to cut a wall (no cracks
+// between neighbouring floors).
+static int32_t RT_WallPieces(int32_t sectnum, int32_t w)
+{
+    walltype const &wa = wall[w], &wb = wall[wa.point2];
+    int32_t const pieces = max(RT_WallPiecesFor(sectnum, wa.x, wa.y, wb.x, wb.y), RT_WallPiecesFor(wa.nextsector, wa.x, wa.y, wb.x, wb.y));
+    return min(pieces, RT_WALLPIECES_MAX);
+}
+
+// Point j (0 < j < n) of a wall cut in n pieces, counted from its lower end point so the wall seen
+// from the other side gives the very same points.
+static vec2_t RT_WallPiecePoint(int32_t ax, int32_t ay, int32_t bx, int32_t by, int32_t j, int32_t n)
+{
+    if (ax > bx || (ax == bx && ay > by))
+    {
+        swap(&ax, &bx);
+        swap(&ay, &by);
+        j = n - j;
+    }
+    return { int32_t(ax + int64_t(bx - ax) * j / n), int32_t(ay + int64_t(by - ay) * j / n) };
+}
+
+static double RT_Orient(vec2_t const &a, vec2_t const &b, vec2_t const &c)
+{
+    return double(b.x - a.x) * (c.y - a.y) - double(b.y - a.y) * (c.x - a.x);
+}
+
+// Whether d is inside the circle through a, b, c (any winding).
+static bool RT_InCircle(vec2_t const &a, vec2_t const &b, vec2_t const &c, vec2_t const &d)
+{
+    double const adx = a.x - d.x, ady = a.y - d.y, bdx = b.x - d.x, bdy = b.y - d.y, cdx = c.x - d.x, cdy = c.y - d.y;
+    double const t1 = (adx * adx + ady * ady) * (bdx * cdy - cdx * bdy);
+    double const t2 = (bdx * bdx + bdy * bdy) * (adx * cdy - cdx * ady);
+    double const t3 = (cdx * cdx + cdy * cdy) * (adx * bdy - bdx * ady);
+    double const det = t1 - t2 + t3;
+    // (on the circle, give or take rounding: no; four corners of a rectangle mustn't flip forever)
+    if (fabs(det) <= 1e-9 * (fabs(t1) + fabs(t2) + fabs(t3)))
+        return false;
+    return RT_Orient(a, b, c) > 0 ? det > 0 : det < 0;
+}
+
+// Delaunay edge flips. Earcut leaves fans of long thin triangles (a corner joined to every point of
+// the opposite side, e.g. along a long wall cut in pieces); flipping turns them into strips of short
+// triangles, which need far fewer splits for their u/v spans. Walls (edges of one triangle only)
+// never change.
+static void RT_MeshDelaunayFlip(RTMesh &m)
+{
+    for (int32_t pass = 0; pass < 32; pass++)
+    {
+        bool flipped = false;
+        for (int32_t t = 0; t < m.numTris; t++)
+        {
+            for (int32_t k = 0; k < 3; k++)
+            {
+                int32_t *const tt = &m.tris[t * 3];
+                int32_t const a = tt[k], b = tt[(k + 1) % 3], c = tt[(k + 2) % 3];
+                if (RT_Orient(m.pts[a], m.pts[b], m.pts[c]) == 0)
+                    break;
+
+                // the triangle on the other side of a-b (same winding: it has b-a)
+                int32_t s = -1, d = -1;
+                for (int32_t u = 0; u < m.numTris && s < 0; u++)
+                {
+                    if (u == t)
+                        continue;
+                    int32_t const *const tu = &m.tris[u * 3];
+                    for (int32_t j = 0; j < 3; j++)
+                        if (tu[j] == b && tu[(j + 1) % 3] == a)
+                        {
+                            s = u;
+                            d = tu[(j + 2) % 3];
+                            break;
+                        }
+                }
+                if (s < 0 || !RT_InCircle(m.pts[a], m.pts[b], m.pts[c], m.pts[d]))
+                    continue;
+                // only in a convex quad: a and b on either side of c-d
+                double const oa = RT_Orient(m.pts[c], m.pts[d], m.pts[a]), ob = RT_Orient(m.pts[c], m.pts[d], m.pts[b]);
+                if (!((oa > 0 && ob < 0) || (oa < 0 && ob > 0)))
+                    continue;
+
+                tt[0] = a, tt[1] = d, tt[2] = c;
+                int32_t *const ts = &m.tris[s * 3];
+                ts[0] = d, ts[1] = b, ts[2] = c;
+                flipped = true;
+                break;  // this triangle changed: on to the next one
+            }
+        }
+        if (!flipped)
+            break;
+    }
+}
+
 // Triangulates one sector (all its loops). Returns false if the walls make no sense.
 static bool RT_TriangulateSector(int32_t sectnum, RTMesh &m)
 {
@@ -681,42 +844,45 @@ static bool RT_TriangulateSector(int32_t sectnum, RTMesh &m)
     int32_t const startwall = sec.wallptr, numw = sec.wallnum;
     if (numw < 3 || startwall < 0 || startwall + numw > numwalls)
         return false;
+    int32_t const endwall = startwall + numw;
 
-    // The sector's loops, in wall order.
+    // The sector's loops, each one's walls in point2 order: loopWalls[loopStart[l] .. loopStart[l + 1] - 1].
+    int32_t *loopWalls = (int32_t *)Xmalloc(sizeof(int32_t) * numw);
     int32_t *loopStart = (int32_t *)Xmalloc(sizeof(int32_t) * (numw + 1));
     double *loopArea = (double *)Xmalloc(sizeof(double) * numw);
-    int32_t numLoops = 0;
+    uint8_t *seen = (uint8_t *)Xcalloc(numw, 1);
+    int32_t numLoops = 0, numLoopWalls = 0;
+    bool loopsOk = true;
+    for (int32_t first = startwall; first < endwall && loopsOk; first++)
     {
-        int32_t w = startwall;
-        int32_t const endwall = startwall + numw;
-        while (w < endwall)
+        if (seen[first - startwall])
+            continue;
+        loopStart[numLoops] = numLoopWalls;
+        double area = 0;
+        int32_t w = first;
+        do
         {
-            // Loops are stored one after another, each one's walls in order (point2 = the next
-            // wall, the last one's = the first one's).
-            int32_t const first = w;
-            int32_t last = w;
-            double area = 0;
-            int32_t guard = 0;
-            loopStart[numLoops] = first;
-            for (;;)
+            int32_t const next = wall[w].point2;
+            if (next < startwall || next >= endwall || seen[w - startwall])
             {
-                walltype const &wa = wall[w], &wb = wall[wa.point2];
-                area += double(wa.x) * wb.y - double(wb.x) * wa.y;
-                last = max(last, w);
-                if (wa.point2 < first || wa.point2 >= endwall || ++guard > numw)
-                {
-                    Xfree(loopStart);
-                    Xfree(loopArea);
-                    return false;
-                }
-                if (wa.point2 == first)
-                    break;
-                w = wa.point2;
+                loopsOk = false;  // a point2 out of the sector, or a chain that doesn't close
+                break;
             }
-            loopArea[numLoops++] = area * 0.5;
-            w = last + 1;
-        }
-        loopStart[numLoops] = endwall;
+            seen[w - startwall] = 1;
+            loopWalls[numLoopWalls++] = w;
+            area += double(wall[w].x) * wall[next].y - double(wall[next].x) * wall[w].y;
+            w = next;
+        } while (w != first);
+        loopArea[numLoops++] = area * 0.5;
+    }
+    loopStart[numLoops] = numLoopWalls;
+    Xfree(seen);
+    if (!loopsOk)
+    {
+        Xfree(loopWalls);
+        Xfree(loopStart);
+        Xfree(loopArea);
+        return false;
     }
 
     // Outer loops go clockwise on the Build map (positive area here), holes the other way (as in
@@ -735,18 +901,37 @@ static bool RT_TriangulateSector(int32_t sectnum, RTMesh &m)
     for (int32_t l = 0; l < numLoops; l++)
         isOuter[l] = numOuter ? loopArea[l] > 0 : l == biggest;
 
-    double *pts = (double *)Xmalloc(sizeof(double) * 2 * numw);
-    int32_t *ptWall = (int32_t *)Xmalloc(sizeof(int32_t) * numw);
+    // long walls cut in pieces (the same on both sides of a wall)
+    int32_t *wallPieces = (int32_t *)Xmalloc(sizeof(int32_t) * numw);
+    int32_t maxPts = 0;
+    for (int32_t w = startwall; w < endwall; w++)
+        maxPts += (wallPieces[w - startwall] = RT_WallPieces(sectnum, w));
+
+    double *pts = (double *)Xmalloc(sizeof(double) * 2 * maxPts);
+    int32_t *ptMesh = (int32_t *)Xmalloc(sizeof(int32_t) * maxPts);
     int32_t *holeStart = (int32_t *)Xmalloc(sizeof(int32_t) * (numLoops + 1));
-    int32_t *meshIndex = (int32_t *)Xmalloc(sizeof(int32_t) * numw);
-    for (int32_t k = 0; k < numw; k++)
-        meshIndex[k] = -1;
 
     ECState st = {};
-    st.poolSize = numw * 4 + 64;
+    st.poolSize = maxPts * 4 + 64;
     st.pool = (ECNode *)Xmalloc(sizeof(ECNode) * st.poolSize);
-    st.trisSize = (numw * 2 + 16) * 3;
+    st.trisSize = (maxPts * 2 + 16) * 3;
     st.tris = (int32_t *)Xmalloc(sizeof(int32_t) * st.trisSize);
+
+    int32_t numPts = 0;
+    auto addLoop = [&](int32_t l) {
+        for (int32_t i = loopStart[l]; i < loopStart[l + 1]; i++)
+        {
+            walltype const &wa = wall[loopWalls[i]], &wb = wall[wa.point2];
+            int32_t const n = wallPieces[loopWalls[i] - startwall];
+            for (int32_t j = 0; j < n; j++)
+            {
+                vec2_t const pt = j ? RT_WallPiecePoint(wa.x, wa.y, wb.x, wb.y, j, n) : vec2_t{ wa.x, wa.y };
+                pts[numPts * 2] = pt.x;
+                pts[numPts * 2 + 1] = pt.y;
+                numPts++;
+            }
+        }
+    };
 
     bool ok = true;
 
@@ -755,48 +940,30 @@ static bool RT_TriangulateSector(int32_t sectnum, RTMesh &m)
         if (!isOuter[o])
             continue;
 
-        // the outer loop, then every hole whose first point is inside it (and in no smaller outer loop)
-        int32_t numPts = 0, numHoles = 0;
-        for (int32_t w = loopStart[o]; w < loopStart[o + 1]; w++)
-        {
-            pts[numPts * 2] = wall[w].x;
-            pts[numPts * 2 + 1] = wall[w].y;
-            ptWall[numPts++] = w;
-        }
+        // the outer loop, then every hole inside it (and in no smaller outer loop)
+        numPts = 0;
+        int32_t numHoles = 0;
+        addLoop(o);
 
         for (int32_t h = 0; h < numLoops; h++)
         {
             if (isOuter[h])
                 continue;
 
-            int32_t const hx = wall[loopStart[h]].x, hy = wall[loopStart[h]].y;
             int32_t owner = -1;
             for (int32_t c = 0; c < numLoops; c++)
             {
-                if (!isOuter[c])
-                    continue;
-                bool inside = false;
-                for (int32_t w = loopStart[c]; w < loopStart[c + 1]; w++)
-                {
-                    walltype const &wa = wall[w], &wb = wall[wa.point2];
-                    if ((wa.y > hy) != (wb.y > hy) && hx < double(wb.x - wa.x) * (hy - wa.y) / double(wb.y - wa.y) + wa.x)
-                        inside = !inside;
-                }
-                if (inside && (owner < 0 || loopArea[c] < loopArea[owner]))
+                if (isOuter[c] && (owner < 0 || loopArea[c] < loopArea[owner])
+                    && RT_HoleInsideLoop(loopWalls, loopStart[h], loopStart[h + 1], loopStart[c], loopStart[c + 1]))
                     owner = c;
             }
             if (owner < 0 && numOuter <= 1)
-                owner = o;  // a hole touching the outer loop, or a sloppy map: give it to the only outer loop
+                owner = o;  // a sloppy map: give the hole to the only outer loop
             if (owner != o)
                 continue;
 
             holeStart[numHoles++] = numPts;
-            for (int32_t w = loopStart[h]; w < loopStart[h + 1]; w++)
-            {
-                pts[numPts * 2] = wall[w].x;
-                pts[numPts * 2 + 1] = wall[w].y;
-                ptWall[numPts++] = w;
-            }
+            addLoop(h);
         }
 
         st.poolUsed = 0;
@@ -806,30 +973,34 @@ static bool RT_TriangulateSector(int32_t sectnum, RTMesh &m)
         if (st.failed)
             ok = false;
 
+        for (int32_t k = 0; k < numPts; k++)
+            ptMesh[k] = -1;
         for (int32_t t = 0; t + 2 < st.trisUsed; t += 3)
         {
             int32_t idx[3];
             for (int32_t k = 0; k < 3; k++)
             {
-                int32_t const w = ptWall[st.tris[t + k]];
-                int32_t &mi = meshIndex[w - startwall];
-                if (mi < 0)
-                    mi = RT_MeshAddPoint(m, wall[w].x / 2, wall[w].y / 2);
-                idx[k] = mi;
+                int32_t const pi = st.tris[t + k];
+                if (ptMesh[pi] < 0)
+                    ptMesh[pi] = RT_MeshAddPoint(m, int32_t(pts[pi * 2]) / 2, int32_t(pts[pi * 2 + 1]) / 2);
+                idx[k] = ptMesh[pi];
             }
             RT_MeshAddTri(m, idx[0], idx[1], idx[2]);
         }
     }
 
+    RT_MeshDelaunayFlip(m);
+
     Xfree(st.pool);
     Xfree(st.tris);
-    Xfree(meshIndex);
     Xfree(holeStart);
-    Xfree(ptWall);
+    Xfree(ptMesh);
     Xfree(pts);
+    Xfree(wallPieces);
     Xfree(isOuter);
     Xfree(loopArea);
     Xfree(loopStart);
+    Xfree(loopWalls);
     return ok;
 }
 
@@ -923,6 +1094,28 @@ static bool RT_BuildN64Board(void)
     rt_buildvtx = nullptr;
     rt_buildvtxnum = rt_buildvtxmax = 0;
 
+    // On failure: no floors or ceilings at all (nothing to draw from half-built data).
+    auto fail = [&](void) -> bool {
+        for (int32_t s = 0; s < numsectors; s++)
+            rt_sector[s].floorvertexnum = rt_sector[s].ceilingvertexnum = 0;
+        Xfree(rt_buildvtx);
+        rt_buildvtx = nullptr;
+        rt_vtxnum = 0;
+        rt_sectvtx = (rt_vertex_t *)Xcalloc(1, sizeof(rt_vertex_t));
+        return false;
+    };
+
+    // The N64 vertices hold x and y / 2 in 16 bits.
+    for (int32_t w = 0; w < numwalls; w++)
+    {
+        if (wall[w].x < -65536 || wall[w].x > 65535 || wall[w].y < -65536 || wall[w].y > 65535)
+        {
+            OSD_Printf(OSD_ERROR "Map: wall %d at (%d, %d) is outside the area a DN64 level can use (x and y from -65536 to 65535).\n",
+                       w, wall[w].x, wall[w].y);
+            return fail();
+        }
+    }
+
     int32_t badSectors = 0;
     RTMesh mesh = {};
 
@@ -963,18 +1156,16 @@ static bool RT_BuildN64Board(void)
 
         // Floor first, then ceiling, one after the other: RT_MS_* (moving sectors) relies on it.
         rs.floorvertexptr = (uint16_t)rt_buildvtxnum;
-        rs.floorvertexnum = (sec.floorstat & 1) ? 0 : (uint8_t)RT_EmitSurface(mesh, s, 0);
+        rs.floorvertexnum = ((sec.floorstat & 1) || !mesh.numTris) ? 0 : (uint8_t)RT_EmitSurface(mesh, s, 0);
         rs.ceilingvertexptr = (uint16_t)rt_buildvtxnum;
-        rs.ceilingvertexnum = (sec.ceilingstat & 1) ? 0 : (uint8_t)RT_EmitSurface(mesh, s, 1);
+        rs.ceilingvertexnum = ((sec.ceilingstat & 1) || !mesh.numTris) ? 0 : (uint8_t)RT_EmitSurface(mesh, s, 1);
 
         if (rt_buildvtxnum > UINT16_MAX)
         {
             OSD_Printf(OSD_ERROR "Map: too many floor and ceiling triangles (more than %d vertices).\n", UINT16_MAX);
             Xfree(mesh.pts);
             Xfree(mesh.tris);
-            Xfree(rt_buildvtx);
-            rt_buildvtx = nullptr;
-            return false;
+            return fail();
         }
     }
 
@@ -1022,10 +1213,70 @@ static bool RT_BuildN64Board(void)
 // The sky colours when the map doesn't set them (those of Hollywood Holocaust).
 static vec3f_t const rt_defaultSkyColor[2] = { { 178.f, 211.f, 255.f }, { 51.f, 0.f, 0.f } };
 
+// Map kit rules: maps made with tools/dn64maps say so with a map info sprite. Then a silent SE 7 pair
+// (pal not 0, on the floor of a lotag 0 sector) is a walk-through link: the player comes out on the same
+// spot of the other strip, same direction, same height above the floor (RT_KitWalkLink), and enemies
+// keep their direction. Other maps (ROM boards, user maps) keep the game's teleporters.
+static bool rt_mapKitRules;
+static int32_t rt_kitRulesOverride = -1;  // dn64kitrules (test aid): -1 = as the map says
+
+bool RT_MapKitRules(void)
+{
+    if (!RT_IsCustomLevel(rt_levelnum))
+        return false;
+    return rt_kitRulesOverride >= 0 ? rt_kitRulesOverride != 0 : rt_mapKitRules;
+}
+
+// A silent SE 7 on the floor took player playerNum: under the map kit rules, moves them by the offset
+// between the two SE sprites (and the floors' height difference) and returns true. False: not a map kit
+// map, or that spot of the other strip is outside it (then the game's own teleport snaps them to the SE).
+bool RT_KitWalkLink(int const seSprite, int const playerNum)
+{
+    if (!RT_MapKitRules())
+        return false;
+
+    int const dest = sprite[seSprite].owner;
+    if ((unsigned)dest >= MAXSPRITES || dest == seSprite)
+        return false;
+
+    DukePlayer_t *const pPlayer = g_player[playerNum].ps;
+    int const destSect = sprite[dest].sectnum;
+    int const srcSect = sprite[seSprite].sectnum;
+    int32_t const nx = pPlayer->pos.x + sprite[dest].x - sprite[seSprite].x;
+    int32_t const ny = pPlayer->pos.y + sprite[dest].y - sprite[seSprite].y;
+    if ((unsigned)destSect >= (unsigned)numsectors || inside(nx, ny, destSect) != 1)
+        return false;
+
+    vec3_t const d = { nx - pPlayer->pos.x, ny - pPlayer->pos.y,
+                       getflorzofslope(destSect, nx, ny) - getflorzofslope(srcSect, pPlayer->pos.x, pPlayer->pos.y) };
+
+    pPlayer->pos.x += d.x, pPlayer->pos.y += d.y, pPlayer->pos.z += d.z;
+    pPlayer->opos.x += d.x, pPlayer->opos.y += d.y, pPlayer->opos.z += d.z;
+    pPlayer->bobpos.x += d.x, pPlayer->bobpos.y += d.y;
+    pPlayer->truefz += d.z, pPlayer->truecz += d.z;
+
+    int const playerSprite = pPlayer->i;
+    sprite[playerSprite].x += d.x, sprite[playerSprite].y += d.y, sprite[playerSprite].z += d.z;
+    actor[playerSprite].bpos.x += d.x, actor[playerSprite].bpos.y += d.y, actor[playerSprite].bpos.z += d.z;
+    actor[playerSprite].floorz += d.z, actor[playerSprite].ceilingz += d.z;
+    changespritesect(playerSprite, destSect);
+    pPlayer->cursectnum = destSect;
+
+    // as the game's teleport: off the strip before it can take them back
+    if (sprite[dest].owner != dest)
+    {
+        actor[seSprite].t_data[0] = 13;
+        actor[dest].t_data[0] = 13;
+        pPlayer->transporter_hold = 13;
+    }
+    return true;
+}
+
 static void RT_ReadMapInfoSprites(void)
 {
     rt_sky_color[0] = rt_defaultSkyColor[0];
     rt_sky_color[1] = rt_defaultSkyColor[1];
+    rt_mapKitRules = false;
 
     for (int32_t i = 0; i < MAXSPRITES; i++)
     {
@@ -1039,6 +1290,7 @@ static void RT_ReadMapInfoSprites(void)
         {
             case 1: rt_sky_color[0] = color; break;
             case 2: rt_sky_color[1] = color; break;
+            case 3: rt_mapKitRules = (spr.xvel & 1) != 0; break;
             default: OSD_Printf("Map: map info sprite %d has an unknown lotag %d\n", i, spr.lotag); break;
         }
         deletesprite(i);
@@ -1283,7 +1535,10 @@ static int osdcmd_dn64warp(osdcmdptr_t parm)
 {
     if (parm->numparms < 3)
         return OSDCMD_SHOWHELP;
-    DukePlayer_t *const ps = g_player[myconnectindex].ps;
+    int const playerNum = parm->numparms > 5 ? Batol(parm->parms[5]) - 1 : myconnectindex;
+    if ((unsigned)playerNum >= (unsigned)ud.multimode)
+        return OSDCMD_SHOWHELP;
+    DukePlayer_t *const ps = g_player[playerNum].ps;
     if (ps->i < 0 || !(ps->gm & MODE_GAME))
         return OSDCMD_OK;
 
@@ -1305,6 +1560,11 @@ static int osdcmd_dn64warp(osdcmdptr_t parm)
     ps->cursectnum = sectnum;
     if (parm->numparms > 3)
         ps->q16ang = ps->oq16ang = fix16_from_int(Batol(parm->parms[3]) & 2047);
+    if (parm->numparms > 4)
+    {
+        ps->q16horiz = ps->oq16horiz = fix16_from_int(Batol(parm->parms[4]));
+        ps->q16horizoff = ps->oq16horizoff = 0;
+    }
     sprite[ps->i].x = pos.x;
     sprite[ps->i].y = pos.y;
     sprite[ps->i].z = pos.z + PHEIGHT;
@@ -1313,19 +1573,88 @@ static int osdcmd_dn64warp(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
-// dn64where: where player 1 is (to give dn64cam/dn64warp)
+// dn64where [player]: where player 1 (or that player) is (to give dn64cam/dn64warp)
 static int osdcmd_dn64where(osdcmdptr_t parm)
 {
+    int const playerNum = parm->numparms > 0 ? Batol(parm->parms[0]) - 1 : myconnectindex;
+    if ((unsigned)playerNum >= (unsigned)ud.multimode)
+        return OSDCMD_SHOWHELP;
+    DukePlayer_t const *const ps = g_player[playerNum].ps;
+    OSD_Printf("player %d: %d %d %d %d %d (sector %d, floor %d)\n", playerNum + 1, ps->pos.x, ps->pos.y, ps->pos.z,
+               fix16_to_int(ps->q16ang) & 2047, fix16_to_int(ps->q16horiz), ps->cursectnum,
+               ps->cursectnum >= 0 ? sector[ps->cursectnum].floorz : 0);
+    return OSDCMD_OK;
+}
+
+// dn64actors: every enemy and player sprite: number, tile, sector, x y z, health (test aid)
+static int osdcmd_dn64actors(osdcmdptr_t parm)
+{
     UNREFERENCED_CONST_PARAMETER(parm);
-    DukePlayer_t const *const ps = g_player[myconnectindex].ps;
-    OSD_Printf("%d %d %d %d %d (sector %d)\n", ps->pos.x, ps->pos.y, ps->pos.z, fix16_to_int(ps->q16ang) & 2047,
-               fix16_to_int(ps->q16horiz), ps->cursectnum);
+    for (int32_t stat : { STAT_ACTOR, STAT_ZOMBIEACTOR, STAT_PLAYER })
+        for (int32_t i = headspritestat[stat]; i >= 0; i = nextspritestat[i])
+            OSD_Printf("actor %d: tile %d sector %d at %d %d %d health %d%s\n", i, (int32_t)sprite[i].picnum,
+                       (int32_t)sprite[i].sectnum, (int32_t)sprite[i].x, (int32_t)sprite[i].y, (int32_t)sprite[i].z,
+                       (int32_t)sprite[i].extra, stat == STAT_ZOMBIEACTOR ? " (asleep)" : "");
+    return OSDCMD_OK;
+}
+
+// dn64walk <player> <tics> [forward [sideways]]: that player walks for that many tics (test aid)
+static int32_t rt_walkTics[MAXPLAYERS];
+static int16_t rt_walkFvel[MAXPLAYERS], rt_walkSvel[MAXPLAYERS];
+
+static int osdcmd_dn64walk(osdcmdptr_t parm)
+{
+    if (parm->numparms < 2)
+        return OSDCMD_SHOWHELP;
+    int const playerNum = Batol(parm->parms[0]) - 1;
+    if ((unsigned)playerNum >= (unsigned)ud.multimode)
+        return OSDCMD_SHOWHELP;
+    rt_walkTics[playerNum] = Batol(parm->parms[1]);
+    rt_walkFvel[playerNum] = parm->numparms > 2 ? Batol(parm->parms[2]) : 40;
+    rt_walkSvel[playerNum] = parm->numparms > 3 ? Batol(parm->parms[3]) : 0;
+    return OSDCMD_OK;
+}
+
+void RT_TestInput(int playerNum, input_t *input)
+{
+    if ((unsigned)playerNum >= MAXPLAYERS || rt_walkTics[playerNum] <= 0)
+        return;
+    rt_walkTics[playerNum]--;
+    // (as P_GetInput: the input's velocities are already turned to the map's x and y)
+    int const ang = fix16_to_int(g_player[playerNum].ps->q16ang);
+    int const f = rt_walkFvel[playerNum], s = rt_walkSvel[playerNum];
+    input->fvel = mulscale9(f, sintable[(ang + 2560) & 2047]) + mulscale9(s, sintable[(ang + 2048) & 2047]);
+    input->svel = mulscale9(f, sintable[(ang + 2048) & 2047]) + mulscale9(s, sintable[(ang + 1536) & 2047]);
+}
+
+// dn64fire <spark|rpg> [player]: that player fires a pistol shot or a rocket where they look (test aid)
+static int osdcmd_dn64fire(osdcmdptr_t parm)
+{
+    if (parm->numparms < 1)
+        return OSDCMD_SHOWHELP;
+    int const playerNum = parm->numparms > 1 ? Batol(parm->parms[1]) - 1 : myconnectindex;
+    if ((unsigned)playerNum >= (unsigned)ud.multimode || g_player[playerNum].ps->i < 0)
+        return OSDCMD_SHOWHELP;
+    A_Shoot(g_player[playerNum].ps->i, !Bstrcasecmp(parm->parms[0], "rpg") ? RPG : SHOTSPARK1);
+    return OSDCMD_OK;
+}
+
+// dn64kitrules [0|1|map]: the map kit rules off, on, or as the map says (test aid)
+static int osdcmd_dn64kitrules(osdcmdptr_t parm)
+{
+    if (parm->numparms > 0)
+        rt_kitRulesOverride = !Bstrcasecmp(parm->parms[0], "map") ? -1 : (Batol(parm->parms[0]) != 0);
+    OSD_Printf("map kit rules: %s (map says %s)\n", RT_MapKitRules() ? "on" : "off", rt_mapKitRules ? "on" : "off");
     return OSDCMD_OK;
 }
 
 void RT_RegisterMapCommands(void)
 {
     OSD_RegisterFunction("dn64cam", "dn64cam <x> <y> <z> <ang> [horiz [player]]: a fixed camera for screenshots, for every view or one player's (dn64cam off [player])", osdcmd_dn64cam);
-    OSD_RegisterFunction("dn64warp", "dn64warp <x> <y> <z> [ang]: moves the player there", osdcmd_dn64warp);
-    OSD_RegisterFunction("dn64where", "dn64where: prints the player's position, angle and horizon", osdcmd_dn64where);
+    OSD_RegisterFunction("dn64warp", "dn64warp <x> <y> <z> [ang [horiz [player]]]: moves the player (1, or that one) there", osdcmd_dn64warp);
+    OSD_RegisterFunction("dn64where", "dn64where [player]: prints the player's position, angle and horizon", osdcmd_dn64where);
+    OSD_RegisterFunction("dn64actors", "dn64actors: prints every enemy and player: sector, position, health (test aid)", osdcmd_dn64actors);
+    OSD_RegisterFunction("dn64walk", "dn64walk <player> <tics> [forward [sideways]]: that player walks (test aid)", osdcmd_dn64walk);
+    OSD_RegisterFunction("dn64fire", "dn64fire <spark|rpg> [player]: a pistol shot or a rocket where the player looks (test aid)", osdcmd_dn64fire);
+    OSD_RegisterFunction("dn64kitrules", "dn64kitrules [0|1|map]: the map kit rules off, on or as the map says (test aid)", osdcmd_dn64kitrules);
 }

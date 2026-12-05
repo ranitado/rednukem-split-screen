@@ -156,10 +156,11 @@ def _key(a, b):
 
 class Sector(object):
     def __init__(self, m, index, outline, floor, ceil, wall=None, walls=None, holes=(), lotag=0, hitag=0,
-                 extra=-1, visibility=0, first_wall=0, name=None, facing=None):
+                 extra=-1, visibility=0, first_wall=0, name=None, facing=None, layer=0):
         self.map = m
         self.index = index
         self.name = name or 'sector%d' % index
+        self.layer = layer      # sectors of different layers may overlap (rooms above rooms), see README
         pts = [(int(round(x)), int(round(y))) for x, y in outline]
         pts = _dedupe(pts)
         if len(pts) < 3:
@@ -278,8 +279,9 @@ class Sprite(object):
         self.lotag = self.hitag = 0
         self.extra = -1
         self.z_offset = 0   # added to the floor height when z is None
+        self.layer = None   # which layer's sector it is in, where layers overlap (else: from z, else layer 0)
         for k, v in kw.items():
-            if k not in self.FIELDS and k != 'z_offset':
+            if k not in self.FIELDS and k not in ('z_offset', 'layer'):
                 raise TypeError('unknown sprite attribute %r' % k)
             setattr(self, k, v)
 
@@ -317,9 +319,11 @@ class Map(object):
         self.rules = []       # (kind, a, b, style)
         self.start_pos = None
         self.start_ang = 0
+        self.start_layer = None
         self.sky = None
         self.built = None
-        self.notes = []
+        self.notes = []     # warnings (validate)
+        self.infos = []     # information (validate)
 
     # ---- content ----
     def sector(self, outline, floor, ceil, **kw):
@@ -327,29 +331,34 @@ class Map(object):
         grows downwards) or Surface(...).  Keyword args: wall (W style or picnum), walls ({edge index: W}),
         holes (list of outlines of solid pillars inside), lotag, hitag, extra, visibility,
         first_wall (edge index used as the slope hinge / relative-alignment wall), name,
-        facing (W style applied to the walls of other sectors that face this one, e.g. door textures)."""
+        facing (W style applied to the walls of other sectors that face this one, e.g. door textures),
+        layer (default 0: sectors of different layers may overlap, e.g. an upper floor's rooms above the
+        ground floor's; see README "Several floors")."""
         s = Sector(self, len(self.sectors), outline, floor, ceil, **kw)
         self.sectors.append(s)
         self.built = None
         return s
 
     def sprite(self, x, y, picnum, z=None, **kw):
-        """Add a sprite.  z=None: on the floor (plus z_offset).  Other keywords: Build sprite fields."""
+        """Add a sprite.  z=None: on the floor (plus z_offset).  layer=n: in that layer's sector where layers
+        overlap (else the sector whose height span holds z, else layer 0).  Other keywords: Build sprite
+        fields."""
         s = Sprite(x, y, z, picnum, **kw)
         self.sprites.append(s)
         self.built = None
         return s
 
-    def start(self, x, y, ang=0, z=None):
+    def start(self, x, y, ang=0, z=None, layer=None):
         """Player 1 start (the map header).  Co-op/Duke Match starts: coop_start / dm_start."""
         self.start_pos = (int(x), int(y), z)
         self.start_ang = int(ang) & 2047
+        self.start_layer = layer
 
-    def coop_start(self, x, y, ang=0):
-        return self.sprite(x, y, T.APLAYER, ang=ang, lotag=1, xrepeat=40, yrepeat=40)
+    def coop_start(self, x, y, ang=0, **kw):
+        return self.sprite(x, y, T.APLAYER, ang=ang, lotag=1, xrepeat=40, yrepeat=40, **kw)
 
-    def dm_start(self, x, y, ang=0):
-        return self.sprite(x, y, T.APLAYER, ang=ang, lotag=0, xrepeat=40, yrepeat=40)
+    def dm_start(self, x, y, ang=0, **kw):
+        return self.sprite(x, y, T.APLAYER, ang=ang, lotag=0, xrepeat=40, yrepeat=40, **kw)
 
     def sky_colors(self, color0, color1):
         """The DN64 sky gradient of this map (two RGB triples, see README).  Default = Hollywood Holocaust's."""
@@ -371,7 +380,7 @@ class Map(object):
         _split_t_junctions(secs)
         _auto_holes(self, secs)
         sectors, walls, wall_src = _emit(self, secs)
-        _link(walls, wall_src, secs)
+        _link(walls, wall_src, secs, self)
         _apply_styles(self, secs, walls, wall_src)
         sprites = _emit_sprites(self, secs)
         sx, sy, sz, ssect = self._start(secs)
@@ -379,15 +388,25 @@ class Map(object):
                           start=(sx, sy, sz), ang=self.start_ang, sectnum=ssect)
         return self.built
 
-    def find_sector(self, x, y):
-        """Index of the sector containing (x, y), or -1 (needs build())."""
-        best = -1
-        bestarea = None
-        for s in self.sectors:
-            if s.bbox[0] <= x <= s.bbox[2] and s.bbox[1] <= y <= s.bbox[3] and s.contains((x, y)):
-                if bestarea is None or s.area < bestarea:
-                    best, bestarea = s.index, s.area
-        return best
+    def sectors_at(self, x, y):
+        """Every sector containing (x, y) (several where layers overlap; needs build())."""
+        return [s for s in self.sectors
+                if s.bbox[0] <= x <= s.bbox[2] and s.bbox[1] <= y <= s.bbox[3] and s.contains((x, y))]
+
+    def find_sector(self, x, y, z=None, layer=None):
+        """Index of the sector containing (x, y), or -1 (needs build()).  Where layers overlap: the sector of
+        `layer`, else the one whose floor-to-ceiling span holds z, else the lowest layer's."""
+        cands = self.sectors_at(x, y)
+        if layer is not None:
+            cands = [s for s in cands if s.layer == layer]
+        if not cands:
+            return -1
+        if z is not None and len(set(s.layer for s in cands)) > 1:
+            inz = [s for s in cands if s.ceil_z_at(x, y) - 256 <= z <= s.floor_z_at(x, y) + 256]
+            if inz:
+                cands = inz
+        low = min(s.layer for s in cands)
+        return min((s for s in cands if s.layer == low), key=lambda s: s.area).index
 
     def _start(self, secs):
         if self.start_pos is None:
@@ -396,7 +415,7 @@ class Map(object):
             self.start_pos = (int(p[0]), int(p[1]), None)
             self.notes.append('no start given: player starts in sector 0')
         x, y, z = self.start_pos
-        sn = self.find_sector(x, y)
+        sn = self.find_sector(x, y, z, self.start_layer)
         if sn < 0:
             raise BuildError('player start (%d, %d) is not inside any sector' % (x, y))
         if z is None:
@@ -406,6 +425,9 @@ class Map(object):
     def save(self, path):
         b = self.build()
         sprites = list(b['sprites'])
+        # map info: this map follows the map kit rules (walk-through silent SE 7, sectors on several layers)
+        sprites.append(_raw_sprite(Sprite(b['start'][0], b['start'][1], b['start'][2], T.MAPINFO, lotag=3,
+                                          xvel=1, cstat=S_INVISIBLE, sectnum=b['sectnum'])))
         if self.sky is not None:
             for i, c in enumerate(self.sky):
                 sprites.append(_raw_sprite(Sprite(b['start'][0], b['start'][1], b['start'][2], T.MAPINFO,
@@ -471,8 +493,8 @@ def _auto_holes(m, secs):
         best = None
         ip = G.interior_point(s.outer)
         for c in secs:
-            if c is s or c.area <= 0:
-                continue
+            if c is s or c.area <= 0 or c.layer != s.layer:
+                continue     # (a sector of another layer overlaps on purpose)
             if not (c.bbox[0] <= s.bbox[0] and c.bbox[1] <= s.bbox[1] and c.bbox[2] >= s.bbox[2]
                     and c.bbox[3] >= s.bbox[3]):
                 continue
@@ -630,20 +652,48 @@ def _emit(m, secs):
     return sectors, walls, wall_src
 
 
-def _link(walls, wall_src, secs):
+def _opening(sa, sb, a, b):
+    """Height (z units) of the gap two sectors have in common at the middle of edge a-b."""
+    mx, my = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
+    return min(sa.floor_z_at(mx, my), sb.floor_z_at(mx, my)) - max(sa.ceil_z_at(mx, my), sb.ceil_z_at(mx, my))
+
+
+def _link(walls, wall_src, secs, m=None):
+    """Shared edges become two-sided walls.  Sectors of the same layer always link; sectors of different
+    layers link where their floor-to-ceiling spans overlap there (stairs from one floor up to the next).
+    A Build wall has one sector behind it: where several could link, same layer first, then the biggest
+    common opening."""
     index = {}
     for i, w in enumerate(walls):
         b = walls[w['point2']]
         index.setdefault(((w['x'], w['y']), (b['x'], b['y'])), []).append(i)
+    pairs = []
     for i, w in enumerate(walls):
         b = walls[w['point2']]
-        others = index.get(((b['x'], b['y']), (w['x'], w['y'])), [])
-        mysec = wall_src[i][0].index
-        others = [j for j in others if wall_src[j][0].index != mysec]
-        if len(others) >= 1:
-            j = others[0]
-            w['nextwall'] = j
-            w['nextsector'] = wall_src[j][0].index
+        a2, b2 = (w['x'], w['y']), (b['x'], b['y'])
+        si = wall_src[i][0]
+        for j in index.get((b2, a2), []):
+            sj = wall_src[j][0]
+            if j <= i or sj is si:
+                continue
+            if si.layer == sj.layer:
+                pairs.append(((1, 0), i, j))
+            else:
+                gap = _opening(si, sj, a2, b2)
+                if gap > 0:
+                    pairs.append(((0, gap), i, j))
+    pairs.sort(key=lambda p: (-p[0][0], -p[0][1], p[1], p[2]))
+    for score, i, j in pairs:
+        wi, wj = walls[i], walls[j]
+        if wi['nextwall'] < 0 and wj['nextwall'] < 0:
+            wi['nextwall'], wi['nextsector'] = j, wall_src[j][0].index
+            wj['nextwall'], wj['nextsector'] = i, wall_src[i][0].index
+        elif m is not None and score[0] == 0:
+            si, sj = wall_src[i][0], wall_src[j][0]
+            b = walls[wi['point2']]
+            m.infos.append('%s and %s (layers %d, %d) meet at (%d, %d)-(%d, %d) but that wall already opens '
+                           'into another sector (a Build wall has one sector behind it): it stays solid there'
+                           % (si.name, sj.name, si.layer, sj.layer, wi['x'], wi['y'], b['x'], b['y']))
 
 
 def _edge_style(s, a, b):
@@ -753,9 +803,13 @@ def _emit_sprites(m, secs):
     for sp in m.sprites:
         sn = sp.sectnum
         if sn is None:
-            sn = m.find_sector(sp.x, sp.y)
+            sn = m.find_sector(sp.x, sp.y, sp.z, sp.layer)
             if sn < 0:
-                raise BuildError('sprite (picnum %d) at (%d, %d) is not inside any sector' % (sp.picnum, sp.x, sp.y))
+                raise BuildError('sprite (picnum %d) at (%d, %d) is not inside any sector%s'
+                                 % (sp.picnum, sp.x, sp.y, '' if sp.layer is None else ' of layer %d' % sp.layer))
+            if sp.layer is None and sp.z is None and len(set(s.layer for s in m.sectors_at(sp.x, sp.y))) > 1:
+                m.notes.append('sprite (picnum %d) at (%d, %d) is where layers overlap: put in layer %d; give it '
+                               'layer= (or z=)' % (sp.picnum, sp.x, sp.y, secs[sn].layer))
         z = sp.z
         if z is None:
             z = secs[sn].floor_z_at(sp.x, sp.y) + sp.z_offset

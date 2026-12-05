@@ -7943,6 +7943,8 @@ static void P_HandlePal(DukePlayer_t *const pPlayer)
 
 extern char g_demo_legacy;
 
+void RT_TestInput(int playerNum, input_t *input);  // n64/reality_usermap.cpp (test aid)
+
 void P_ProcessInput(int playerNum)
 {
     if (DEER)
@@ -7957,6 +7959,9 @@ void P_ProcessInput(int playerNum)
     spritetype *const   pSprite = &sprite[pPlayer->i];
 
     ++pPlayer->player_par;
+
+    if (REALITY)
+        RT_TestInput(playerNum, g_player[playerNum].inputBits);
 
     uint32_t playerBits = g_player[playerNum].inputBits->bits;
 

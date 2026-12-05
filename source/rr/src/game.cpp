@@ -11595,9 +11595,12 @@ static int G_EndOfLevel(void)
 
         M_RecordReplayCurrentLevelCompleted();
 
+        // The end of DN64's new episode or of a user map: back to the menu, also in split-screen.
+        int32_t endToMenu = 0;
         if (REALITY)
         {
             ud.eog = RT_IsLastLevel();
+            endToMenu = ud.eog && RT_IsCustomLevel(rt_levelnum) && !g_redSplitDukeMatchMode;
             rt_levelnum = RT_NextLevel();
             ud.secretlevel = 0;
         }
@@ -11608,7 +11611,7 @@ static int G_EndOfLevel(void)
         if (ud.eog)
         {
             ud.eog = 0;
-            if ((!g_netServer && ud.multimode < 2))
+            if ((!g_netServer && ud.multimode < 2) || endToMenu)
             {
                 if (!VOLUMEALL)
                     G_DoOrderScreen();

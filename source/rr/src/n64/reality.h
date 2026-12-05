@@ -84,3 +84,5 @@ void RT_SetupCustomLevels(void);               // names, files and music of the 
 int RT_LoadMapFile(const char *filename);      // RT_LoadBoard for a .map: 0, or < 0 on error
 void RT_DebugCamera(int viewer, vec3_t *pos, fix16_t *ang, fix16_t *horiz, int16_t *sectnum);
 void RT_RegisterMapCommands(void);
+bool RT_MapKitRules(void);                     // the level's map follows the map kit rules (tools/dn64maps)
+bool RT_KitWalkLink(int seSprite, int playerNum);  // silent SE 7 as a walk-through link (map kit rules)

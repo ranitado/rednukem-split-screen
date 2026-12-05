@@ -1,6 +1,7 @@
 """Top-down PNG of a map (Pillow).  Floors coloured by height (blue = low, red = high), one-sided walls
 white, two-sided walls red, sprites as dots (enemies red, items green, effects/markers yellow, player
-starts cyan arrows), sector numbers in small print."""
+starts cyan arrows), sector numbers in small print.  layer=n: only that layer's sectors and sprites
+(same framing as the whole map, so the pictures of the layers line up)."""
 import math
 
 from PIL import Image, ImageDraw
@@ -20,11 +21,15 @@ def _height_colour(z, zmin, zmax):
     return (r, g, bl)
 
 
-def preview(m, path, size=2048, labels=True):
+def preview(m, path, size=2048, labels=True, layer=None):
     b = m.build()
     walls, sprites = b['walls'], b['sprites']
     xs = [w['x'] for w in walls]
     ys = [w['y'] for w in walls]
+    if layer is not None:
+        keep = [b['wall_src'][i][0].layer == layer for i in range(len(walls))]
+        walls = [dict(w, point2=w['point2'], _keep=k) for w, k in zip(walls, keep)]
+        sprites = [sp for sp in sprites if m.sectors[sp['sectnum']].layer == layer]
     x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
     pad = 32
     sc = (size - 2 * pad) / float(max(x1 - x0, y1 - y0, 1))
@@ -37,7 +42,7 @@ def preview(m, path, size=2048, labels=True):
 
     fz = [s.floor.z for s in m.sectors]
     zmin, zmax = min(fz), max(fz)
-    order = sorted(m.sectors, key=lambda s: -abs(s.area))
+    order = sorted((s for s in m.sectors if layer is None or s.layer == layer), key=lambda s: -abs(s.area))
     for s in order:
         col = _height_colour(s.floor.z, zmin, zmax)
         if s.lotag in (1, 2):
@@ -47,17 +52,22 @@ def preview(m, path, size=2048, labels=True):
             d.polygon([P(*p) for p in h], fill=(16, 16, 16))
     for w in walls:
         bb = walls[w['point2']]
-        if w['nextsector'] < 0:
+        if w['nextsector'] < 0 and w.get('_keep', True):
             d.line([P(w['x'], w['y']), P(bb['x'], bb['y'])], fill=(235, 235, 235), width=2)
     for w in walls:
         bb = walls[w['point2']]
-        if w['nextsector'] >= 0:
+        if w['nextsector'] >= 0 and w.get('_keep', True):
+            if layer is not None and m.sectors[w['nextsector']].layer != layer:
+                d.line([P(w['x'], w['y']), P(bb['x'], bb['y'])], fill=(255, 200, 0), width=3)   # to another layer
+                continue
             c = (255, 70, 70)
             if w['cstat'] & 16:
                 c = (120, 220, 255)
             d.line([P(w['x'], w['y']), P(bb['x'], bb['y'])], fill=c, width=1)
     if labels:
         for s in m.sectors:
+            if layer is not None and s.layer != layer:
+                continue
             from .geometry import interior_point
             px, py = interior_point(s.outer)
             if s.contains((px, py)):

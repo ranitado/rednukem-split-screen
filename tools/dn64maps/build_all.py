@@ -34,6 +34,10 @@ def build_level(path, preview=True):
     if preview:
         os.makedirs(OUT, exist_ok=True)
         m.preview(os.path.join(OUT, m.name + '.png'))
+        layers = sorted(set(s.layer for s in m.sectors))
+        if len(layers) > 1:     # several floors on top of each other: one picture per layer too
+            for n in layers:
+                m.preview(os.path.join(OUT, '%s_layer%d.png' % (m.name, n)), layer=n)
     b = m.build()
     print('%s: saved %s.map (%d sectors, %d walls, %d sprites)' % (m.name, m.name, len(b['sectors']),
                                                                     len(b['walls']), len(b['sprites'])))

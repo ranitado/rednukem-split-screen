@@ -59,6 +59,8 @@ def validate(m, check_tiles=True, quiet=False):
     secs = m.sectors
     for n in m.notes:
         add('warning', n)
+    for n in getattr(m, 'infos', ()):
+        add('info', n)
     # limits
     if len(sectors) > mapfile.MAXSECTORS:
         add('error', '%d sectors (max %d)' % (len(sectors), mapfile.MAXSECTORS))
@@ -108,9 +110,16 @@ def validate(m, check_tiles=True, quiet=False):
         dup.setdefault(key, []).append(i)
     for key, lst in dup.items():
         if len(lst) > 1:
-            names = sorted(set(m.sectors[b['wall_src'][j][0].index].name for j in lst))
-            add('error', 'sectors %s overlap (same wall (%d,%d)->(%d,%d) in both)' % ((names,) + key))
+            by_layer = {}
+            for j in lst:
+                s = b['wall_src'][j][0]
+                by_layer.setdefault(s.layer, set()).add(s.name)
+            for layer, names in sorted(by_layer.items()):
+                if len(names) > 1:
+                    add('error', 'sectors %s overlap (same wall (%d,%d)->(%d,%d) in both; sectors meant to overlap '
+                                 'need different layer= numbers)' % ((sorted(names),) + key))
     sect_of = [b['wall_src'][i][0].index for i in range(len(walls))]
+    layer_of = [secs[k].layer for k in sect_of]
     for cell, lst in grid.items():
         for ii in range(len(lst)):
             i = lst[ii]
@@ -118,8 +127,8 @@ def validate(m, check_tiles=True, quiet=False):
             a2 = (walls[walls[i]['point2']]['x'], walls[walls[i]['point2']]['y'])
             for jj in range(ii + 1, len(lst)):
                 j = lst[jj]
-                if (i, j) in seen_pairs:
-                    continue
+                if (i, j) in seen_pairs or layer_of[i] != layer_of[j]:
+                    continue     # (layers overlap on purpose)
                 c1 = (walls[j]['x'], walls[j]['y'])
                 c2 = (walls[walls[j]['point2']]['x'], walls[walls[j]['point2']]['y'])
                 if G.segments_cross(a1, a2, c1, c2):
@@ -139,7 +148,7 @@ def validate(m, check_tiles=True, quiet=False):
         a, c = (w['x'], w['y']), (bb['x'], bb['y'])
         nx, ny = G.inward_normal(a, c)
         mx, my = (a[0] + c[0]) / 2.0 - nx * 2, (a[1] + c[1]) / 2.0 - ny * 2
-        k = m.find_sector(mx, my)
+        k = m.find_sector(mx, my, layer=layer_of[i])
         if k >= 0 and k != sect_of[i]:
             add('error', '%s: wall %s-%s has sector %s behind it but is not linked (overlapping sectors?)'
                 % (secs[sect_of[i]].name, a, c, secs[k].name))
