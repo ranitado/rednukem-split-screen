@@ -1,0 +1,245 @@
+# Nivel 1 del nuevo episodio: STARLIGHT MALL
+
+Un centro comercial abandonado. No está en ruinas: se cerró, se vació a medias y lleva años
+sin mantenimiento. Las persianas están bajadas, falta alguna placa del falso techo, la
+claraboya tiene paneles rotos, han crecido plantas en las jardineras y caen enredaderas desde
+la planta alta. Los alienígenas lo usan de base y los "pig cops" hacen de seguridad del centro.
+
+- Plano cenital: [`plan_mall.png`](plan_mall.png) (planta baja, planta alta, garaje y tejado).
+- Alzado del atrio hecho solo con las texturas nuevas: [`mockup_atrium.png`](mockup_atrium.png).
+- Texturas: [`contact_sheet.png`](contact_sheet.png); los PNG están en `textures/` y se
+  regeneran con `src/make_textures.py`.
+
+Referencia: `newepisode-shared/refs/mallAbandonado.png` (atrio de dos plantas, claraboya
+rota, falso techo, escaleras mecánicas, tienda cerrada con "OUT OF BUSINESS", pancartas rojas,
+quiosco con toldo de cuadros, jardinera con plantas, suelo de damero).
+
+Nombres inventados: el centro es **STARLIGHT MALL**; tiendas **MEGAVOLT** (electrónica, cerrada),
+**KICKZ** (zapatillas), **TOY BUNKER** (juguetes), **BIG BITE** (quiosco de perritos),
+**SPIN CITY** (discos), **AMMO DEPOT** (armería), **BRANDT'S** (gran almacén), **ZAP ZONE**
+(recreativos), el cine **STARLIGHT 6** y en el food court **PIZZA BOMB**, **WOK N ROLL** y
+**TACO TOWN**.
+
+## Escala
+
+En el plano, 1 celda = 512 unidades Build (≈ 1,4 m con las proporciones de Duke: los ojos
+del jugador están a 9728 unidades z ≈ 1,65 m, y 1 unidad xy = 16 unidades z). Alturas
+previstas (se ajustarán con el kit):
+
+| Zona | Altura | z (unidades / "alturas" de 256) |
+|---|---|---|
+| Planta baja, bajo la galería | ≈ 4,5 m | ≈ 26600 (104) |
+| Forjado de la galería | ≈ 0,7 m | ≈ 4100 (16) |
+| Planta alta, tiendas | ≈ 4 m | ≈ 23500 (92) |
+| Atrio, del suelo a la cumbrera de la claraboya | ≈ 13 m | ≈ 77000 (300) |
+| Garaje | ≈ 3 m | ≈ 17400 (68) |
+
+## El nivel completo
+
+### Plantas
+
+- **Planta baja (L1)**: entrada sur (vestíbulo), el **atrio** central de dos alturas, tiendas a
+  los lados (MEGAVOLT cerrada con persiana de reja, ASEOS, FARMACIA cerrada, KICKZ abierta con
+  almacén), el pasillo oeste a ZAP ZONE, el pasillo este a BRANDT'S, al norte el **FOOD COURT**
+  (fuente seca, mesas volcadas, tres restaurantes cerrados y sus cocinas) y al sureste el
+  **acceso al garaje**.
+- **Planta alta (L2)**: galería con barandilla alrededor del hueco del atrio, puente norte donde
+  llegan las escaleras mecánicas, TOY BUNKER, SPIN CITY, la oficina de SEGURIDAD (puerta
+  azul), AMMO DEPOT, la planta alta de BRANDT'S, las oficinas de dirección sobre el food court
+  y el cine STARLIGHT 6 (puerta roja).
+- **Garaje (B1)**: oscuro, con pilares, coches, la cabina de cobro, rampa a la calle y el
+  ascensor/escalera que sube al atrio. Se llega desde las cocinas del food court por una
+  escalera y un túnel de servicio.
+- **Tejado**: la claraboya (se puede caminar por la estructura y caer al atrio por un panel
+  roto), máquinas de climatización y el gran letrero STARLIGHT MALL sobre la entrada, donde está
+  la salida.
+
+### Recorrido principal (estilo Duke)
+
+1. **Inicio** en el vestíbulo de la entrada sur (4 salidas de jugador para cooperativo y
+   pantalla partida). Primer combate en el atrio: pig cops y troopers.
+2. **KICKZ** (escopeta en el almacén) y **TOY BUNKER** arriba por las escaleras mecánicas.
+   Se ven cerrados: la persiana del food court (norte), el acceso al garaje (sureste) y los
+   pasillos este y oeste.
+3. El pasillo este se abre con un interruptor del almacén de KICKZ (en la sección 1 queda
+   cerrado). **BRANDT'S**: dos plantas con escalera mecánica interior, maniquíes, probadores.
+   **Tarjeta azul** en la planta alta.
+4. **Puerta azul**: oficina de SEGURIDAD. Monitores con cámaras (food court y garaje) y el
+   interruptor que sube la persiana del food court y da corriente al ascensor del garaje.
+5. **Food court** (combate grande, octabrains) → cocinas → escalera de servicio → túnel →
+   **garaje**. **Tarjeta roja** en la cabina de cobro. El ascensor devuelve al atrio por la
+   puerta que en la sección 1 se ve cerrada (atajo y bucle).
+6. **Puerta roja**: el cine. Sala con enemigos entre las butacas, cabina de proyección y
+   escalera al tejado.
+7. **Tejado**: combate final (Assault Commander y troopers) y **salida**: el botón nuclear
+   dentro del cuarto del letrero.
+
+Rutas alternativas: la escalera mecánica interior de BRANDT'S como segundo camino a la planta
+alta; caer desde la claraboya al atrio; volver del garaje en ascensor.
+
+### Conductos y secretos
+
+- **Conducto** desde los aseos por el falso techo (las placas que faltan son las entradas)
+  hasta el interior de MEGAVOLT.
+- **S1** MEGAVOLT por dentro: televisores (viewscreens), Atomic Health y pipebombs.
+- **S2** Encima del toldo del quiosco BIG BITE: se salta desde la galería; armadura (se ve
+  desde abajo como cebo). *Está en la sección 1.*
+- **S3** Aseos: pared agrietada detrás del último retrete (clásico de Duke).
+- **S4** Trastienda oculta de AMMO DEPOT detrás del mostrador.
+- **S5** Fotomatón de ZAP ZONE que es un teletransporte a la marquesina del cine.
+- **S6** Detrás de la cabina del garaje: pared rota al túnel de alcantarillado, con RPG.
+- **S7** Sobre las vigas de la claraboya: Atomic Health.
+
+## Sección 1 (lo que se construye ahora)
+
+Marcada en amarillo en el plano: el **atrio** y lo que lo rodea, unas 32 × 24 celdas
+(≈ 16000 × 12000 unidades).
+
+- **Vestíbulo de la entrada sur** con puertas de cristal: las 4 salidas de jugador. Por las
+  puertas se ve la plaza exterior (no transitable todavía).
+- **Atrio** de dos alturas (8192 × 9216 unidades) con suelo de damero, dos **jardineras** de
+  hormigón con plantas crecidas, pancartas rojas colgando, basura y cristales en el suelo,
+  un charco bajo el panel roto de la claraboya y un cartel volcado.
+- **Claraboya** a dos aguas con paneles rotos; el resto del techo es falso techo con placas
+  que faltan y fluorescentes (alguno roto y parpadeando).
+- **Escaleras mecánicas** (dos) al fondo norte, subiendo a la galería, como en la referencia.
+  Están paradas (rampas con textura de peldaños); una de ellas puede ser una cinta (efecto
+  conveyor) que todavía empuja.
+- **Galería** de la planta alta alrededor del hueco, con barandilla y enredaderas que cuelgan.
+- **MEGAVOLT** (oeste, planta baja): persiana de reja bajada con el cartel "OUT OF BUSINESS";
+  se ve la tienda oscura detrás. No se entra en la sección 1 (es el secreto S1 más adelante).
+- **KICKZ** (este, planta baja): tienda abierta con luz cálida, estanterías, y un almacén con
+  puerta y un **interruptor** (en la sección 1 enciende las luces del almacén y abre una
+  rejilla con munición; en el nivel completo abrirá el pasillo este).
+- **Quiosco BIG BITE** con toldo de cuadros rojos y blancos, mostrador y menú; la armadura del
+  secreto S2 encima del toldo.
+- **TOY BUNKER** (oeste, planta alta): tienda abierta con escaparates de **cristal rompible**.
+- **Acceso al garaje** (sureste): vestíbulo con el cartel PARKING y una reja cerrada por la
+  que se ve bajar la rampa hacia el garaje (pared "P1 MALL").
+- Persianas cerradas en el pasillo norte (food court), oeste y este, para enseñar a dónde
+  seguirá el nivel.
+- **Combate corto**: 6-8 enemigos (pig cops en el atrio y la galería, troopers en KICKZ y en
+  TOY BUNKER); escopeta, munición, botiquines y la armadura del S2.
+- **Detalles Duke**: puertas que funcionan (almacén de KICKZ, puerta de servicio), un
+  interruptor, cristales rompibles, extintor, reloj de pared, papeleras, máquina de refrescos,
+  cartel EXIT sobre la entrada.
+
+Captura de referencia: desde el sur del atrio, mirando al norte, con MEGAVOLT a la
+izquierda, la jardinera delante, las escaleras mecánicas al fondo y el quiosco a la derecha,
+igual que la imagen de referencia.
+
+## Texturas nuevas (22000-22999)
+
+Todas hechas por código (`src/make_textures.py`, Python + Pillow), sin píxeles de la ROM.
+Siguen el formato de los tiles de DN64: **16 colores por textura en RGBA5551** y
+transparencia de 1 bit, 64×64 en lo que se repite (potencia de 2), tonos suaves y algo
+desaturados.
+
+| Tile | Nombre | Uso |
+|---|---|---|
+| 22000 | floor_checker | suelo de damero del atrio |
+| 22001 | floor_checker_dirty | la misma, con suciedad y grietas |
+| 22002 | floor_border | franja de piedra oscura (bordes, umbrales) |
+| 22010 | ceil_tile | falso techo |
+| 22011 | ceil_tile_missing | falso techo con una placa caída (se ve el conducto) |
+| 22012 | ceil_tile_stained | falso techo con manchas de agua |
+| 22013 | ceil_light | fluorescente encendido (encaja en la rejilla del falso techo) |
+| 22014 | ceil_light_broken | fluorescente roto |
+| 22015 | ceil_concrete | losa de hormigón (bajo la galería, zonas de servicio) |
+| 22020 | wall_plaster | estuco de las paredes |
+| 22021 | wall_stone_panel | aplacado de piedra |
+| 22022 | wall_pillar | revestimiento de pilares |
+| 22023 | gallery_fascia | canto del forjado de la galería |
+| 22024 | metal_trim | perfilería de escaparates, marcos |
+| 22025 | shop_window_lit | escaparate con la tienda iluminada detrás |
+| 22026 | shop_window_dark | escaparate de tienda cerrada, cristal con papel |
+| 22027 | shutter | persiana enrollable de lamas |
+| 22028 | shutter_grille | persiana de reja (pared enmascarada, se ve a través) |
+| 22029 | service_door | puerta de servicio "STAFF" (64×128) |
+| 22040 | sign_megavolt | letrero MEGAVOLT (256×64) |
+| 22041 | sign_kickz | letrero KICKZ (256×64) |
+| 22042 | sign_toybunker | letrero TOY BUNKER (256×64) |
+| 22043 | sign_bigbite | letrero del quiosco (128×32) |
+| 22044 | banner_starlight | pancarta roja colgante (sprite 64×128) |
+| 22045 | sign_out_of_business | cartel de papel "OUT OF BUSINESS" (sprite) |
+| 22046 | poster_closing_sale | póster CLOSING SALE |
+| 22047 | mall_directory | directorio del centro con "estás aquí" (64×128) |
+| 22048 | sign_parking | señal PARKING |
+| 22049 | sign_upper_level | indicador UPPER LEVEL / CINEMA - FOOD COURT |
+| 22060 | awning_band | faldón del toldo de cuadros (enmascarado) |
+| 22061 | awning_top | toldo visto desde arriba |
+| 22062 | kiosk_wood | mostrador del quiosco |
+| 22063 | kiosk_menu | menú retroiluminado (una luz fundida) |
+| 22070 | planter_side | lateral de la jardinera |
+| 22071 | planter_soil | tierra con hojas secas |
+| 22080 | railing | barandilla de la galería (enmascarada) |
+| 22090 | escalator_steps | peldaños de escalera mecánica (para la rampa) |
+| 22091 | escalator_side | lateral de la escalera mecánica |
+| 22092 | escalator_landing | chapa de rellano con peine amarillo |
+| 22100 | skylight_glass | claraboya |
+| 22101 | skylight_broken | claraboya con paneles rotos |
+| 22102 | steel_beam | acero pintado de la estructura |
+| 22110 | plant_bush | mata frondosa (sprite) |
+| 22111 | plant_tall | planta alta de hojas largas (sprite) |
+| 22112 | vines_long | enredadera larga colgante (sprite 32×128) |
+| 22113 | vines_short | enredadera corta (sprite) |
+| 22114 | litter_paper | papeles y vaso (sprite de suelo) |
+| 22115 | litter_cans | latas y botella (sprite de suelo) |
+| 22116 | glass_shards | cristales rotos (sprite de suelo) |
+| 22117 | dead_leaves | hojas secas (sprite de suelo) |
+| 22118 | puddle | charco (sprite de suelo, mejor translúcido) |
+| 22120 | aframe_sign | caballete volcado con la mascota de BIG BITE |
+| 22121 | shopping_cart | carro de la compra |
+| 22122 | mannequin | maniquí (para BRANDT'S) |
+| 22130 | garage_floor | hormigón del garaje con manchas de aceite |
+| 22131 | garage_floor_line | el mismo con línea amarilla |
+| 22132 | garage_wall_p1 | pared "P1 MALL" del garaje (128×64) |
+| 22133 | garage_pillar | pilar con franja de peligro |
+
+## Tiles de la ROM que se reutilizan (por número)
+
+Comprobados en `newepisode-shared/tiles/`. No se copian: el mapa solo los nombra.
+
+- Cristal rompible: **503 GLASS**, 504 GLASS2 (los escaparates de TOY BUNKER).
+- Tiendas por dentro: 4196 estanterías vacías, 4193 estanterías, 866 estanterías con género,
+  3863/3864 revisteros, 4194 caja de cartón, 4192 estanterías de cajas.
+- Persianas y puertas: 4206 persiana metálica, 3883 persiana de tienda, 843 puerta de garaje,
+  879 puerta doble de madera, 717 DOORTILE14.
+- Suelos y paredes: 191/1205/720 baldosas, 1204 terrazo, 4277/4279 moqueta, 1189 y 4320
+  yeso, 757/466 hormigón sucio, 817 STOP, 835 NO PARKING.
+- Señales y carteles: 961 EXIT, 1040/1041 aseos, 1070 minusválidos, 4607 EMPLOYEES ONLY,
+  1042 OUT OF ORDER, 4495 WET FLOOR, 4553 Grand Opening, 3585-3590 pósters de cine, 966 póster
+  de Duke, 784 marquesina de cine, 3728 neón CINEMA, 3679 ARCADE.
+- Objetos: 1060 reloj, 916 extintor, 1062/1232 papeleras, 1215 COLAMACHINE, 1212 máquina
+  expendedora, 867 cajero, 967/1068 teléfonos, 978 cono, 979 lámpara colgante, 1037 mesa,
+  556/680 sillas, 871/872 pinball y recreativa, 765 jarrón.
+- Luces: 703 WALLLIGHT1, 701 WALLLIGHT3, 1206 panel de luz, 124 WALLLIGHT4.
+- Interruptores: 134 LIGHTSWITCH, 862 LOCKSWITCH1, 860 POWERSWITCH1, 130 ACCESSSWITCH.
+- Vegetación extra: 910 TREE2, 908 TREE1, 1025 planta en maceta, 751/249/333 follaje
+  enmascarado.
+
+## Notas técnicas para la fase 2
+
+- **Claraboya**: techos inclinados con la textura 22100/22101 (opaca: el cielo está pintado).
+  Los paneles rotos de verdad pueden ser 2-3 sectores pequeños con cielo, pero DN64 no tiene
+  cielo con textura (solo degradado de color por nivel).
+- **Escaleras mecánicas**: rampas con 22090 y laterales 22091 (DN64 no tiene escaleras
+  mecánicas). Si el kit lo permite, una con efecto conveyor.
+- **Fluorescentes**: sectores pequeños en el techo con 22013 y shade negativo; los rotos con
+  efecto de parpadeo.
+- **Pancartas y enredaderas**: sprites alineados a pared (pancartas) o de cara (enredaderas,
+  plantas); la basura, los cristales, las hojas y el charco son sprites de suelo.
+- **Barandilla y persiana de reja**: paredes enmascaradas (22080, 22028) que bloquean el paso.
+- **Escala de las texturas**: las mías guardan el detalle de un tile de DN64 (64×64). Para que
+  el texel se vea del mismo tamaño que el de los muros de 128×128 de la ROM (guardados a 64×64),
+  hay que ponerles el doble de repeat. Se ajustará al ver las capturas.
+- **Paleta**: cada PNG tiene como mucho 16 colores RGBA5551. Si el cargador del kit las convierte
+  a una paleta global de 256 colores, los tonos pueden cambiar un poco; mejor si las carga en
+  color verdadero o con su propia paleta de 16, como los tiles 4-bit de la ROM.
+
+## Preguntas abiertas para el usuario
+
+1. ¿Te gusta el nombre STARLIGHT MALL y las tiendas inventadas, o prefieres otros?
+2. ¿Garaje de una planta (B1) o de dos (B1 y B2, la de abajo inundada)?
+3. ¿Los pig cops como "seguridad del centro" te parece bien como toque de humor?
+4. ¿Salida en el tejado (letrero) o prefieres otra (andén de carga, el cine)?
