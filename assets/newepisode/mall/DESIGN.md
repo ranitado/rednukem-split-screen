@@ -329,6 +329,50 @@ encima de otra. `mall.py` genera ahora 140 sectores, 1022 paredes y 355 sprites 
 - Del plan anterior quedan para más adelante KICKZ norte, el garaje B1 y las tiendas tras la fachada
   norte (FOOD COURT, OPTICS).
 
+## Fase 3, ronda 1: exterior, aparcamiento y garaje B1
+
+Ahora el nivel **empieza fuera**, en la parada del autobús, mirando al centro comercial. Todo el
+exterior es capa 0 con cielo a -45056 (las fachadas miden 2816 unidades, dos plantas).
+
+- **Fachada sur** (y = 9280): panel beige con franja verde (22205) y cristaleras (22206) en el ala
+  oeste. Marquesina sobre la entrada hecha con sprites de suelo (techo arriba, falso techo con
+  fluorescentes abajo, banda de toldo 22060 en el canto) sobre dos columnas, y el gran letrero
+  STARLIGHT MALL (22207) encima. Las dos ventanas del centro son ahora **puertas** (22224) con un
+  cortavientos dentro y una cabecera fuera, para que la puerta suba solo hasta -16384.
+- **Plaza**: fuente con borde de piedra pisable (22215), estanque vadeable y surtidores
+  translúcidos (22216); jardineras con palmeras, bancos, papeleras, farolas, un quiosco de
+  periódicos. A lo largo del anexo del garaje, alcorques con árboles y cinco **carteles del cine
+  STARLIGHT 6** (22311-22315) bajo su letrero.
+- **Jardín oeste** con césped, palmeras y árboles, el **poste-letrero** con las tiendas (22208) y
+  una **valla OBEY** (22223) sobre dos postes. Detrás, un hueco en el seto lleva a un callejón
+  **secreto** con las gafas (Heat Sensor): *They Live*.
+- **Aparcamiento** (suelo +768, bordillo 22203): dos filas de plazas pintadas (22201), coches de
+  cinco sprites (dos laterales, morro, trasera y techo; bloquean y paran balas), farolas.
+  Huevos: el **DeLorean plateado "OUTATIME"** al final de dos rastros de fuego (22222 + fuego 2271)
+  junto a un letrero viejo **LONE PINE MALL** (*Regreso al futuro*); **choque de coches patrulla
+  MALL COPS** con sombrero y gafas en el suelo (*The Blues Brothers*); el **cohete rojo de Duke**
+  (2491) en una plaza.
+- **Calle**: acera con **parada de autobús** (marquesina, banco, cartel "BACK TO THE PAST",
+  señal), carretera (22220 girada con SWAPXY para que la raya vaya a lo largo), acera de enfrente con
+  árboles y un seto alrededor; detrás, la ciudad pintada en las paredes del borde (22218).
+- **Garaje B1** (suelo +16384, techo +2048): se baja por una escalera de 12 peldaños desde el
+  acceso del vestíbulo hasta el vestíbulo de ascensores (fuera de servicio). La sala de aparcamiento
+  (capa 2, bajo la plaza y el aparcamiento) tiene pilares con franjas, plazas pintadas, coches,
+  charcos, conos y 4 enemigos. La **oficina de seguridad** (puerta, mesa, monitores CCTV, taquillas,
+  donuts, café, dos pig cops, ventana al garaje) guarda la **tarjeta azul**. Un interruptor junto al
+  portal abre la **persiana de la rampa de salida**, que sube en una trinchera a cielo abierto hasta
+  el aparcamiento (atajo de vuelta).
+- **Enemigos fuera**: dos pig cops y dos troopers.
+- **Medido**: 211 sectores, 1588 paredes, 600 sprites. A 4 jugadores en el PC va a 240 fps
+  (el tope) con las cuatro vistas en el exterior y en B1.
+- **Comprobado en el juego**: de la plaza se entra por la puerta oeste al vestíbulo; la escalera
+  baja al vestíbulo de B1; se abre la puerta de seguridad y se coge la tarjeta; el interruptor abre
+  la persiana y se sube andando por la rampa hasta la calle; del aparcamiento se sube el bordillo a
+  la plaza; el hueco del seto lleva al callejón.
+- **Texturas nuevas**: 22200-22228 (exterior, 22228 es el lateral izquierdo del coche patrulla con
+  las letras al revés), 22240-22259 (cinco coches), 22260-22267 (garaje y seguridad), 22270-22272
+  (tejado). Las genera `src/tex_outdoor.py`.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales

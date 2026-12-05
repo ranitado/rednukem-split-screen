@@ -13,6 +13,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from texlib import *  # noqa: E402,F401,F403
 import texlib as T  # noqa: E402
 
+# extra texture modules (tex_*.py next to this file) do `from make_textures import tex, ...`: make that
+# name the module being run, so they register into the same TEXTURES list
+sys.modules.setdefault('make_textures', sys.modules[__name__])
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.normpath(os.path.join(HERE, '..', 'textures'))
 
@@ -1614,6 +1618,12 @@ TWO_STOREY = [  # tile, name, ground (front, sign, colour, lit), upper (front, s
     (22155, 'bays_ammodepot', ('lit', 'AMMO DEPOT', (240, 180, 60), True), ('shutter', None, None, True)),
     (22156, 'bays_foodcourt', ('shutter', 'FOOD COURT', (240, 190, 70), True), ('lit', None, None, True)),
     (22157, 'bays_lit_dark', ('lit', None, None, True), ('dark', None, None, True)),
+    (22158, 'bays_candy', ('lit', 'SUGAR RUSH', (245, 120, 190), True), ('shutter', None, None, True)),
+    (22159, 'bays_foodcourt_up', ('shutter', None, None, True), ('lit', 'FOOD COURT', (240, 190, 70), True)),
+    (22160, 'bays_tech', ('lit', 'BYTE SHACK', (90, 220, 235), True), ('dark', None, None, True)),
+    (22161, 'bays_petshop', ('shutter', None, None, True), ('lit', 'PET PANIC', (130, 225, 95), True)),
+    (22162, 'bays_arcade', ('lit', 'GAME OVER', (250, 220, 70), True), ('dark', None, None, True)),
+    (22163, 'bays_cinema_up', ('shutter', None, None, True), ('lit', 'STARLIGHT 6', (250, 90, 80), True)),
 ]
 
 
@@ -1639,6 +1649,11 @@ def gallery_edge():
 
 
 NCOL = {t[0]: 24 for t in TWO_STOREY}
+
+# more tiles, drawn in their own modules with the same @tex decorator (they may add to NCOL)
+for _mod in ('tex_outdoor', 'tex_shops'):
+    if os.path.exists(os.path.join(HERE, _mod + '.py')):
+        __import__(_mod)
 
 
 # =====================================================================================
