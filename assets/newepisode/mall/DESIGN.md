@@ -735,6 +735,81 @@ Texturas nuevas: 22440-22454 (`src/tex_garage.py`) y 22460-22464 (`src/tex_roof.
 - **Medido**: 362 sectores, 2734 paredes, 930 sprites; 0 errores, 0 avisos. A 4 jugadores, 240 fps en el
   PC (garaje, azotea y cine a la vez). Capturas 153-164.
 
+## Fase 3, ronda 13: que el nivel se sienta vivo
+
+Texturas nuevas: 22470-22487 (`src/tex_baynums.py`), los números de plaza 01 a 18. Todo lo demás usa
+comportamiento que el motor ya tiene: no hay código de juego nuevo.
+
+- **Cosas que se usan o se rompen.**
+  - **Máquinas de refrescos.** La de cola y la de snacks del vestíbulo de entrada, y la de cola del
+    vestíbulo de ascensores de B1, eran sprites. Ahora son bloques (`machine()` en `mall.py`) con la
+    máquina como pared, porque el motor solo rompe COLAMACHINE (1215) y VENDMACHINE (1212) cuando son
+    paredes. Un disparo las cambia por su imagen rota.
+  - **Lavabos.** Dos urinarios (STALL) en la pared sur; el váter se ha movido a la esquina. Los dos se
+    usan (Duke mea) y a tiros se rompen con un chorro de agua.
+  - **Fuente de agua** en el pasillo, junto a la puerta de los lavabos: usarla da 1 de salud; a tiros se
+    rompe con su chorro.
+  - **El monitor de seguridad**, en la mesa de la oficina de B1. Al usarlo se ve por una cámara; cada uso
+    pasa a la siguiente y, después de la última, vuelve la vista normal (moverse también la cierra). Hay
+    cuatro cámaras (CAMERA1) colgadas del techo, que barren a un lado y a otro mirando hacia abajo:
+    - el garaje B1;
+    - la plaza, desde debajo de la marquesina, mirando a la fuente;
+    - el vestíbulo de entrada;
+    - el food court.
+
+    El monitor tiene que llegar a la altura de los ojos. Mientras se mira una cámara, "usar" busca el
+    monitor solo a esa altura, sin los reintentos más bajos; con el monitor más bajo, la ronda acababa en
+    la primera cámara.
+  - **Luces de la sala del cine.** Un interruptor en la pared de la sala, junto a la puerta azul. La sala
+    sigue empezando a oscuras; el interruptor enciende las luces de sala (un SE 12 en cada sector, del
+    fondo al escenario) y, otra vez, las apaga.
+  - Los cristales de escaparates y ventanas ya se rompían. No he puesto más.
+  - **No hecho:**
+    - un interruptor para la fuente de la plaza: el motor no puede apagar los chorros sin código nuevo;
+    - un interruptor de luces en GAME OVER: el SE 12 pone los sprites de pared del sector al tono del
+      sector, así que las máquinas perderían su brillo. En su lugar, GAME OVER está a oscuras de base.
+- **Ambiente** (sprites MUSICANDSFX, pocos y de radio corto para que a 4 jugadores no sea ruido):
+  - un zumbido de máquinas en el garaje (sonido 147, en bucle, radio 6000);
+  - burbujeo en la fuente de la plaza (146, en bucle, radio 3000);
+  - chisporroteo en las cocinas de la pizzería y de la hamburguesería (152, radio 2500).
+
+  Los números los he sacado de dónde los pone la ROM en sus niveles: el 152 junto al fuego, el 146 en
+  charcas y el 147 junto a máquinas. Pitidos de recreativos no hay: no encontré ningún sonido que encaje
+  seguro. **No los he podido oír**: las pruebas van sin sonido. El log no da errores y se cumple lo que el
+  motor pide (sector con lotag menor de 9 y con suelo y techo separados).
+- **Luces.**
+  - **Garaje**: la base es más oscura (suelo 16, techo 18). Bajo cada fluorescente que funciona hay un
+    charco de luz (4) dentro de un halo (10). Los dos fundidos **parpadean** (SE 4, luces al azar) sobre
+    una mancha oscura.
+  - **GAME OVER, a oscuras**: suelo 14, techo 12, paredes 8. Brillan las máquinas, la grúa, Zoltar, el
+    póster de *Tron*, el air hockey y el mostrador de premios. Las dos luces del techo, tenues.
+  - **ZAP ZONE**: más oscura; los pinballs brillan y su fluorescente fundido parpadea.
+  - Las tiendas no las he tocado: ya están iluminadas (tono 2 a 6) y el contraste viene de lo demás.
+  - A 4 jugadores se lee bien (captura 178).
+- **Pendientes pequeños.**
+  - **Números de plaza en B1**: del 01 al 08 en las filas norte y del 09 al 18 en la sur, en amarillo
+    gastado. Están en la boca de cada plaza, justo detrás de la cola del coche: más adentro, la caja del
+    coche los tapaba.
+  - El **descapotable de Mr. Frye** estaba encima de una raya. Ahora está en la plaza 13, con su letrero.
+  - **IRON PUMP**: por dentro, el frente ya no es de yeso, lleva los paneles del gimnasio.
+- **Arreglo: la escalera del garaje.** Al bajarla, el jugador se quedaba parado al pie, sin poder entrar
+  en el vestíbulo de ascensores. En el último escalón los ojos siguen un escalón más arriba (el motor toma
+  el suelo más alto que pisa el radio del jugador), y el techo del vestíbulo (4096) quedaba 59 unidades
+  demasiado bajo. Pasaba al menos desde la ronda 10: está en el log de su regresión y no lo vi. El techo
+  del vestíbulo está ahora a 2048, como el del garaje.
+- **Probado.**
+  - Interacciones: la cola se rompe; el urinario y la fuente se rompen con su chorro; la ronda de cámaras
+    pasa por las cuatro y vuelve; el interruptor enciende la sala del cine.
+  - Atascos: las máquinas, el urinario, el váter, la fuente, la mesa del monitor, el descapotable en su
+    plaza nueva y los halos de luz. Nadie se queda atascado. Al urinario el jugador se sube si empuja
+    contra él (como a los coches, nota 22), y se baja sin problema.
+  - Regresión de principio a fin, en 24 tramos (en dos partes, por el límite de 64 órdenes). Sin
+    monstruos, llegan todos los tramos. Con monstruos, varios se quedan cortos porque se cruza un enemigo,
+    pero se llega a la pantalla de resultados. Secretos: 5 de 5. Enemigos: 2 muertos y 48 restantes, los
+    mismos 50 del mapa.
+- **Medido**: 370 sectores, 2806 paredes, 969 sprites; 0 errores, 0 avisos. A 4 jugadores, 240 fps en el
+  PC. Capturas 165-179.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales
