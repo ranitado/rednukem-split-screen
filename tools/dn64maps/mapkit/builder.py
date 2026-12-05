@@ -321,6 +321,7 @@ class Map(object):
         self.start_ang = 0
         self.start_layer = None
         self.sky = None
+        self.map_info = []  # more map info sprites (dicts of Sprite fields): sky picture, fog... (atmosphere.py)
         self.built = None
         self.notes = []     # warnings (validate)
         self.infos = []     # information (validate)
@@ -433,6 +434,9 @@ class Map(object):
                 sprites.append(_raw_sprite(Sprite(b['start'][0], b['start'][1], b['start'][2], T.MAPINFO,
                                                   lotag=i + 1, xvel=c[0], yvel=c[1], zvel=c[2],
                                                   cstat=S_INVISIBLE, sectnum=b['sectnum'])))
+        for kw in self.map_info:
+            sprites.append(_raw_sprite(Sprite(b['start'][0], b['start'][1], b['start'][2], T.MAPINFO,
+                                              cstat=S_INVISIBLE, sectnum=b['sectnum'], **kw)))
         return mapfile.write_map(path, b['sectors'], b['walls'], sprites, b['start'], b['ang'], b['sectnum'])
 
     def validate(self, **kw):

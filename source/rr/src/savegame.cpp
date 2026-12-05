@@ -2316,7 +2316,10 @@ static void postloadplayer(int32_t savegamep)
     G_InitRRRASkies();
 
     if (REALITY)
+    {
         RT_ResetBarScroll();
+        RT_ReloadMapInfo();
+    }
 }
 
 ////////// END GENERIC SAVING/LOADING SYSTEM //////////

@@ -26,6 +26,14 @@
 // The map can set the N64 sky's two colours with "map info" sprites (tile RT_MAPINFO_TILE, removed at
 // load time): lotag 1 = first colour, lotag 2 = second colour, red/green/blue in xvel/yvel/zvel.
 // Lotag 3, xvel bit 1: the map follows the map kit rules (RT_MapKitRules).
+// New-episode looks (RT_MapLook, used by the renderer in the new episode's levels only):
+// - lotag 4, sky picture: hitag = tile (a true-colour texture, a 360-degree panorama), ang = the Build
+//   angle its left edge faces, xvel = times it goes round (default 1), yvel/zvel = degrees above the
+//   horizon of its top and bottom edges (both 0: 90 and -90, a full equirectangular picture);
+// - lotag 5, colour fog: xvel/yvel/zvel = red/green/blue, extra = distance where it starts and
+//   hitag = distance where it is complete, both in Build units / 16; replaces the fade to black;
+// - lotag 6, xvel bit 1: sprites whose tile has a def voxel are drawn as 3D models; bit 2: sloped
+//   sprites (cstat 48) are drawn.
 
 #include "build.h"
 #include "scriptfile.h"
@@ -1272,29 +1280,136 @@ bool RT_KitWalkLink(int const seSprite, int const playerNum)
     return true;
 }
 
+// What the map asks the renderer for (map info lotag 4-6), and the dn64look test overrides.
+static rt_maplook_t const rt_mapLookOff = { -1, 0, 1, 90, -90, 0, { 0, 0, 0 }, 0, 0, 0, 0 };
+static rt_maplook_t rt_mapLookMap = rt_mapLookOff;   // as the map says
+static rt_maplook_t rt_mapLookUsed = rt_mapLookOff;  // without what dn64look turned off
+static bool rt_lookOff[4];  // dn64look: sky picture, fog, voxels, sloped sprites turned off (test aid)
+
+rt_maplook_t const *RT_MapLook(void)
+{
+    return RT_IsCustomLevel(rt_levelnum) ? &rt_mapLookUsed : &rt_mapLookOff;
+}
+
+static void RT_UpdateMapLook(void)
+{
+    rt_mapLookUsed = rt_mapLookMap;
+    if (rt_lookOff[0])
+        rt_mapLookUsed.skyTile = -1;
+    if (rt_lookOff[1])
+        rt_mapLookUsed.fog = 0;
+    if (rt_lookOff[2])
+        rt_mapLookUsed.voxels = 0;
+    if (rt_lookOff[3])
+        rt_mapLookUsed.slopedSprites = 0;
+}
+
+// One map info sprite (from the board, or from the map file after loading a saved game).
+template <typename T> static void RT_ApplyMapInfoSprite(T const &spr, int const index)
+{
+    vec3f_t const color = { float(clamp<int>(spr.xvel, 0, 255)), float(clamp<int>(spr.yvel, 0, 255)),
+                            float(clamp<int>(spr.zvel, 0, 255)) };
+    switch (spr.lotag)
+    {
+        case 1: rt_sky_color[0] = color; break;
+        case 2: rt_sky_color[1] = color; break;
+        case 3: rt_mapKitRules = (spr.xvel & 1) != 0; break;
+        case 4:
+        {
+            if (spr.hitag <= 0 || spr.hitag >= MAXTILES)
+            {
+                OSD_Printf("Map: map info sprite %d: sky picture tile %d is not a tile\n", index, spr.hitag);
+                break;
+            }
+            int top = spr.yvel, bottom = spr.zvel;
+            if (top == 0 && bottom == 0)
+                top = 90, bottom = -90;
+            top = clamp(top, -90, 90);
+            bottom = clamp(bottom, -90, 90);
+            if (top <= bottom)
+                top = 90, bottom = -90;
+            rt_mapLookMap.skyTile = spr.hitag;
+            rt_mapLookMap.skyAng = spr.ang & 2047;
+            rt_mapLookMap.skyRepeat = clamp<int>(spr.xvel, 1, 16);
+            rt_mapLookMap.skyTop = top;
+            rt_mapLookMap.skyBottom = bottom;
+            break;
+        }
+        case 5:
+            rt_mapLookMap.fogColor[0] = (uint8_t)color.x;
+            rt_mapLookMap.fogColor[1] = (uint8_t)color.y;
+            rt_mapLookMap.fogColor[2] = (uint8_t)color.z;
+            rt_mapLookMap.fogStart = max<int>(spr.extra, 0) * 16;
+            rt_mapLookMap.fogEnd = spr.hitag * 16;
+            rt_mapLookMap.fog = rt_mapLookMap.fogEnd > rt_mapLookMap.fogStart;
+            if (!rt_mapLookMap.fog)
+                OSD_Printf("Map: map info sprite %d: fog ends (%d) before it starts (%d)\n", index, rt_mapLookMap.fogEnd, rt_mapLookMap.fogStart);
+            break;
+        case 6:
+            rt_mapLookMap.voxels = (spr.xvel & 1) != 0;
+            rt_mapLookMap.slopedSprites = (spr.xvel & 2) != 0;
+            break;
+        default: OSD_Printf("Map: map info sprite %d has an unknown lotag %d\n", index, spr.lotag); break;
+    }
+}
+
 static void RT_ReadMapInfoSprites(void)
 {
     rt_sky_color[0] = rt_defaultSkyColor[0];
     rt_sky_color[1] = rt_defaultSkyColor[1];
     rt_mapKitRules = false;
+    rt_mapLookMap = rt_mapLookOff;
 
     for (int32_t i = 0; i < MAXSPRITES; i++)
     {
         spritetype const &spr = sprite[i];
         if (spr.statnum == MAXSTATUS || spr.picnum != RT_MAPINFO_TILE)
             continue;
-
-        vec3f_t const color = { float(clamp<int>(spr.xvel, 0, 255)), float(clamp<int>(spr.yvel, 0, 255)),
-                                float(clamp<int>(spr.zvel, 0, 255)) };
-        switch (spr.lotag)
-        {
-            case 1: rt_sky_color[0] = color; break;
-            case 2: rt_sky_color[1] = color; break;
-            case 3: rt_mapKitRules = (spr.xvel & 1) != 0; break;
-            default: OSD_Printf("Map: map info sprite %d has an unknown lotag %d\n", i, spr.lotag); break;
-        }
+        RT_ApplyMapInfoSprite(spr, i);
         deletesprite(i);
     }
+    RT_UpdateMapLook();
+}
+
+// A saved game holds the board without its map info sprites (removed at load time): read them again
+// from the level's map file (map versions 7 and 8 have the same records).
+void RT_ReloadMapInfo(void)
+{
+    rt_mapKitRules = false;
+    rt_mapLookMap = rt_mapLookOff;
+
+    char const *const fn = RT_IsCustomLevel(rt_levelnum) ? g_mapInfo[rt_levelnum].filename : nullptr;
+    buildvfs_kfd const fil = (fn && fn[0]) ? kopen4load(fn, 0) : buildvfs_kfd_invalid;
+    if (fil != buildvfs_kfd_invalid)
+    {
+        int32_t version = 0;
+        uint16_t count = 0;
+        if (kread(fil, &version, 4) == 4 && (B_LITTLE32(version) == 7 || B_LITTLE32(version) == 8))
+        {
+            klseek(fil, 4 + 3 * 4 + 2 + 2, SEEK_SET);  // version, start position, angle, sector
+            kread(fil, &count, 2);
+            klseek(fil, B_LITTLE16(count) * (int32_t)sizeof(sectortypev7), SEEK_CUR);
+            kread(fil, &count, 2);
+            klseek(fil, B_LITTLE16(count) * (int32_t)sizeof(walltypev7), SEEK_CUR);
+            count = 0;
+            kread(fil, &count, 2);
+            count = B_LITTLE16(count);
+            for (int i = 0; i < count; i++)
+            {
+                spritetypev7 spr;
+                if (kread(fil, &spr, sizeof(spr)) != (int32_t)sizeof(spr))
+                    break;
+                if (B_LITTLE16(spr.picnum) != RT_MAPINFO_TILE)
+                    continue;
+                spr.lotag = B_LITTLE16(spr.lotag), spr.hitag = B_LITTLE16(spr.hitag), spr.extra = B_LITTLE16(spr.extra);
+                spr.xvel = B_LITTLE16(spr.xvel), spr.yvel = B_LITTLE16(spr.yvel), spr.zvel = B_LITTLE16(spr.zvel);
+                spr.ang = B_LITTLE16(spr.ang);
+                RT_ApplyMapInfoSprite(spr, i);
+            }
+        }
+        kclose(fil);
+    }
+    RT_UpdateMapLook();
 }
 
 int RT_LoadMapFile(const char *filename)
@@ -1639,6 +1754,40 @@ static int osdcmd_dn64fire(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
+// dn64look [sky|fog|vox|slope|all 0|map]: prints what the map asks the renderer for; a part can be
+// turned off and back to what the map says (test aid: frame rate with and without it)
+static int osdcmd_dn64look(osdcmdptr_t parm)
+{
+    static char const *const names[4] = { "sky", "fog", "vox", "slope" };
+    if (parm->numparms >= 2)
+    {
+        bool const off = Bstrcasecmp(parm->parms[1], "map") != 0 && Batol(parm->parms[1]) == 0;
+        bool found = false;
+        for (int i = 0; i < 4; i++)
+            if (!Bstrcasecmp(parm->parms[0], names[i]) || !Bstrcasecmp(parm->parms[0], "all"))
+                rt_lookOff[i] = off, found = true;
+        if (!found)
+            return OSDCMD_SHOWHELP;
+        RT_UpdateMapLook();
+    }
+    rt_maplook_t const &m = rt_mapLookMap;
+    rt_maplook_t const *const u = RT_MapLook();
+    OSD_Printf("dn64look: sky picture %s (map: tile %d, ang %d, x%d, %d..%d degrees)\n", u->skyTile >= 0 ? "on" : "off",
+               m.skyTile, m.skyAng, m.skyRepeat, m.skyBottom, m.skyTop);
+    OSD_Printf("dn64look: fog %s (map: %s, colour %d %d %d, %d..%d)\n", u->fog ? "on" : "off", m.fog ? "on" : "off",
+               m.fogColor[0], m.fogColor[1], m.fogColor[2], m.fogStart, m.fogEnd);
+    OSD_Printf("dn64look: voxels %s (map: %s), sloped sprites %s (map: %s)\n", u->voxels ? "on" : "off", m.voxels ? "on" : "off",
+               u->slopedSprites ? "on" : "off", m.slopedSprites ? "on" : "off");
+    return OSDCMD_OK;
+}
+
+// dn64fps <seconds>: the frame rate over that many seconds, in the log (test aid)
+static int osdcmd_dn64fps(osdcmdptr_t parm)
+{
+    RT_FpsMeasure(parm->numparms > 0 ? Batol(parm->parms[0]) : 5);
+    return OSDCMD_OK;
+}
+
 // dn64kitrules [0|1|map]: the map kit rules off, on, or as the map says (test aid)
 static int osdcmd_dn64kitrules(osdcmdptr_t parm)
 {
@@ -1657,4 +1806,6 @@ void RT_RegisterMapCommands(void)
     OSD_RegisterFunction("dn64walk", "dn64walk <player> <tics> [forward [sideways]]: that player walks (test aid)", osdcmd_dn64walk);
     OSD_RegisterFunction("dn64fire", "dn64fire <spark|rpg> [player]: a pistol shot or a rocket where the player looks (test aid)", osdcmd_dn64fire);
     OSD_RegisterFunction("dn64kitrules", "dn64kitrules [0|1|map]: the map kit rules off, on or as the map says (test aid)", osdcmd_dn64kitrules);
+    OSD_RegisterFunction("dn64look", "dn64look [sky|fog|vox|slope|all 0|map]: what the map asks the renderer for; turns a part off or back as the map says (test aid)", osdcmd_dn64look);
+    OSD_RegisterFunction("dn64fps", "dn64fps [seconds]: prints the frame rate measured over that time (test aid)", osdcmd_dn64fps);
 }

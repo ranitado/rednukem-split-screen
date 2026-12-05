@@ -11,6 +11,7 @@ tools/dn64maps/
   build_all.py       builds levels/*.py (validate, save, preview) and packs the pk3
   pack.py            assets/newepisode/ -> dn64newepisode.pk3
   make_kit_textures.py   draws the kit's own test textures (tiles 21000-21009)
+  make_kit_look.py       draws the kit's sky picture, glass, panel and 3D props (tiles 21010-21023)
 assets/newepisode/
   dn64newepisode.txt     episode name + levels (map, name, music)
   maps/<name>.map        written by build_all.py (committed: the pk3 is made from them)
@@ -18,6 +19,8 @@ assets/newepisode/
   <group>/textures.json  optional per-tile options (scale, offsets, animation), see pack.py;
                          animation: {"23030": {"anim": {"to": 23033, "speed": 6, "type": "fwd"}}} = frames
                          23030-23033, each 2^speed/120 s (speed 6 = 0.53 s); walls, floors and sprites
+  <group>/voxels/<tile>_<name>.kvx   3D model (voxels) of that tile, see "Sky picture, colour fog, 3D props"
+  <group>/voxels.json    optional voxel options: {"*": {"scale": 1}, "22100": {"scale": 0.5}}
 ```
 
 `python tools/dn64maps/build_all.py [level ...]` rebuilds the maps and `dn64newepisode.pk3` (repo root,
@@ -141,8 +144,9 @@ holes touching outlines, floor above ceiling, limits, sprites outside sectors, u
 `m.preview('x.png', layer=None)` (top-down: floors by height, white = solid walls, red = two-sided,
 cyan = masked, orange = opening to another layer; dots: red enemies, green items, yellow markers, cyan
 starts; `layer=n`: that layer only; build_all also writes `<name>_layer<n>.png` when there are
-several), `m.save('x.map')`. `read_map(path)` reads a v7 map back. `mapkit.API_VERSION` is 2 (layers,
-`bridge`, `walk_link`); scripts written for 1 work unchanged.
+several), `m.save('x.map')`. `read_map(path)` reads a v7 map back. `mapkit.API_VERSION` is 3 (2: layers,
+`bridge`, `walk_link`; 3: `sky_picture`, `fog`, `render_features`, `sloped_sprite`, `ramp_sprite`,
+`Voxels`); scripts written for 1 and 2 work unchanged.
 
 ## Several floors (rooms above rooms)
 
@@ -199,6 +203,55 @@ also moves you to the same spot, but one way only, and its far sprite must sit a
 above the eye height there (floor - 9984), or it throws you straight back and can push you out of the
 map: prefer `walk_link`.
 
+## Sky picture, colour fog, 3D props, sloped sprites
+
+New-episode maps can ask the DN64 renderer for four looks the ROM levels never had. Each is off unless
+the map asks for it (a map info sprite, written by the calls below), and the renderer only looks for
+them in new-episode levels and user maps: the ROM levels draw exactly as before.
+
+| call | what the map gets |
+|---|---|
+| `sky_picture(m, tile, ang=0, repeat=1, top=90, bottom=-90)` | the open sky (sectors with `sky()`) is a true-colour picture on a sphere round the eye, turning with the view (yaw and pitch), instead of the two-colour gradient. `tile`: a tile with a texture in `<group>/textures/` (kit: 21010). 90/-90: an equirectangular picture (width = 2 x height, 360 x 180 degrees); other `top`/`bottom`: a strip of skyline (its top and bottom rows repeat above and below). `ang`: the Build angle the picture's left edge faces; `repeat`: times round the horizon |
+| `fog(m, (r, g, b), end, start=0)` | everything fades toward that colour from `start` to `end` (Build units from the eye, in 3D) instead of the fade to black: walls, floors, ceilings, sprites, 3D props. Shade -1 or less (lit signs, lamps) stays full bright and unfogged. The sky is not fogged: use the sky's horizon colour |
+| `render_features(m, voxels=True, sloped_sprites=True)` | `voxels`: sprites whose tile has a voxel model are drawn as that model; `sloped_sprites`: sprites with cstat 48 are drawn sloped |
+| `sloped_sprite(m, x, y, z, picnum, slope, ang=0, cstat=0, ...)` | a floor sprite tilted by `slope` (heinum: 4096 = 45 degrees, `heinum(degrees)` converts; > 0 rises toward `ang`); `z`: its height at (x, y), its middle |
+| `ramp_sprite(m, (x0, y0, z0), (x1, y1, z1), width, picnum, cstat=0, ...)` | a sloped sprite from the edge through p0 to the edge through p1: a leaning glass pane, a fallen panel, a plank ramp (repeats fitted to the tile) |
+
+Other editors: the map info sprites are tile 21999 sprites anywhere in the map (removed at load, read
+again from the .map when a saved game is loaded). Lotag 4 sky picture: hitag tile, ang, xvel repeat,
+yvel top and zvel bottom degrees (both 0: 90/-90). Lotag 5 fog: xvel/yvel/zvel colour, extra start/16,
+hitag end/16. Lotag 6 features: xvel bit 1 voxels, bit 2 sloped sprites. (Lotags 1-2: sky colours,
+3: kit rules.)
+
+**Sloped sprites.** Build's own: cstat 48, the heinum in xoffset (low byte) and yoffset (high byte).
+The picture lies on the slope: its width across `ang`, its height along `ang`, each texel xrepeat/4
+(yrepeat/4) units measured flat, seen from above (a steep pane stretches its picture upwards).
+`S_BLOCK`: players and enemies stand and walk on it (checked: up a plank ramp onto a platform);
+`S_ONESIDED`: seen from above only (from below with `S_YFLIP`). Without
+`render_features(sloped_sprites=True)` cstat 48 sprites are drawn as the old renderer did (wrong).
+
+**3D props (voxels).** `mapkit.Voxels` builds a model and writes it as a KVX file:
+
+```python
+v = Voxels(32, 32, 32)                      # sizes in voxels: x, y, z
+v.box(0, 0, 0, 32, 32, 32, (164, 122, 70))  # end-exclusive; colour: (r, g, b), f(x, y, z) -> colour, or None (empty)
+v.cylinder(16, 16, 8.5, 0, 24, colour); v.sphere(16, 16, 20, 6, colour); v.set(x, y, z, colour)
+v.save('assets/newepisode/kit/voxels/21022_kit_crate.kvx', png='assets/newepisode/kit/textures/21022_kit_crate.png')
+```
+
+* Axes (checked in game): x points where the sprite faces (its `ang`), y to its right (angle + 512),
+  z up (0 = bottom, which sits on the sprite's z). Pivot: the middle of the model's footprint.
+* Size: one voxel = repeat/4 units (xrepeat across, yrepeat up) times the `scale` from voxels.json:
+  32 voxels at repeat 48 are 384 units (6144 z units). A player's eye is about 9984 z units up.
+* Up to 256 colours per model. `save(..., png=...)` also writes the model's front view, which must be
+  the tile's picture in `textures/` (pack.py refuses the model without it): the game takes the prop's
+  size from it, and draws it where voxels are off.
+* Shading: the sprite's shade (or its sector's), the fog, and fixed face brightness (tops bright).
+  Translucent with `S_TRANS`; `S_YFLIP` upside down. Models are made into meshes once at start-up.
+
+Kit test tiles: 21010 sky picture, 21011 glass, 21012 broken panel, 21020 bench, 21021 planter,
+21022 crate, 21023 litter bin (`make_kit_look.py`); test map `levels/looktest.py`.
+
 ## Example
 
 ```python
@@ -243,6 +296,10 @@ Console commands (also `-svcmd "@seconds,command"` on the command line):
   left).
 * `dn64fire spark|rpg [player]`: a pistol shot or a rocket where the player looks.
 * `dn64kitrules [0|1|map]`: the map kit rules off, on, or as the map says.
+* `dn64look [sky|fog|vox|slope|all 0|map]`: turns a look the map asked for off (0) or back to what the
+  map says (map); without arguments prints the map's sky picture, fog and features.
+* `dn64fps [seconds]`: frame rate over that time (5 s) in the log. Use `r_vsync 0` and `r_maxfps -2`
+  first (`r_maxfps 0` caps at 1000).
 * `gamefunc_Open`, `gamefunc_Crouch`: press a button once (the very first press after start is
   lost: do a dummy one first).
 * `screenshot`, `god`, `give weapons`. `-q4 -c2` = 4-player split-screen co-op.
@@ -250,7 +307,9 @@ Console commands (also `-svcmd "@seconds,command"` on the command line):
 The kit's own test: `levels/testmap.py` (kittest.map): stairs and a lift between two heights, a door,
 a switch door, a glass window, deep and shallow water, a ramp, a pillar, a fenced cage, custom wall,
 floor, face, translucent, wall and floor sprites, an animated wall and sprite (21006-21009), enemies,
-items, a secret, an exit, an open sky.
+items, a secret, an exit, an open sky. `levels/looktest.py` (looktest.map): sky picture, colour fog,
+3D props, a glass balustrade, a plank ramp and fallen panels (sloped sprites), a long hall with a full
+bright and a normal sign at its end (fog).
 
 ## Known limits
 
@@ -266,3 +325,8 @@ items, a secret, an exit, an open sky.
   floor+ceiling vertices in all (3 per triangle): one that doesn't fit stays still (the log says so).
 * A user map (level 63) saved and loaded in a later session can't be restarted after dying (episode
   levels can).
+* Sky picture: not fogged; sides powers of two; drawn as a 32 x 16 sphere (fine for skies, too coarse
+  for a picture with straight lines close to the poles).
+* Fog on face sprites (enemies, items) is one amount per sprite (from its middle), not per pixel.
+* Voxel props: no collision shape of their own (blocking uses the tile picture's size, like any face
+  sprite); no back-face culling (models are small: a few hundred faces each).
