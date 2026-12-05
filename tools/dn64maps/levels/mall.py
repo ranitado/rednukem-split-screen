@@ -119,6 +119,8 @@ BLIMP, BILLBOARD_DOLLAR, FLOWER_BED, SHRUB, SIGN_RETURN_CARTS, BOOTH_WALL, BARRI
  PAY_STATION, OIL_STAIN, DECO_CEIL, DECO_LIGHT, SIGN_ELEVATORS) = range(22440, 22455)   # ROADSTER: car() base
 WATER_TOWER, HVAC_WALL, GRAFFITI_WOLV, GRAFFITI_LIVE, SIGN_LAMP = range(22460, 22465)
 BAY_NUM = 22470                        # B1 bay numbers 01..18: tiles 22470..22487
+FALLOUT_SIGN, PHONE_SCAR, WINDOW_CARD = 22488, 22489, 22490
+BREACH, GAS_PAIR = 413, 414             # hitags: the B1 shelter's breach (crack, canister, SE 13); the kitchen's gas
 TRUCK, TRUCK_L = 22390, 22394          # DUKE DOGS food truck: side, front, rear, top; the left side
 
 # ---------------------------------------------------------------------------------------- ROM tiles (by number)
@@ -738,6 +740,29 @@ def garage(m, gv, trench):
     for i, (x, y, a) in enumerate(bays):
         floor_sprite(m, x, y, BAY_NUM + i, 24, 22, ang=a, layer=2, shade=10)
     wsprite(m, 2688 + 8, 13824, 0, T.FIREEXT, z=B1 - 4096, xr=32, yr=32, layer=2)
+    # set piece: an old fallout shelter behind the west wall.  The wall there is cracked and a gas canister stands
+    # by it: a pipe bomb or a rocket at the crack, or a shot at the canister, blows the wall in (SE 13, C-9
+    # explosive: the game shuts the breach sector at the start, the blast opens it).  A secret
+    breach = m.sector(rect(2560, 14336, 2688, 14976), Surface(B1, picnum=T.CONCRETE, shade=18),
+                      Surface(B1 - 11264, picnum=CEIL_CONC, shade=18), wall=W(CONC_WALL, units=1024, shade=16),
+                      layer=2, name='shelter_breach')
+    shelter = m.sector(rect(1152, 13952, 2560, 15360), Surface(B1, picnum=T.CONCRETE, shade=20),
+                       Surface(B1 - 12288, picnum=CEIL_CONC, shade=20), wall=W(CONC_WALL, units=1024, shade=18),
+                       layer=2, name='fallout_shelter')
+    secret(shelter)
+    m.style_between(b1, breach, gwall)
+    m.sprite(2624, 14656, T.SECTOREFFECTOR, z=B1, lotag=13, hitag=BREACH, xrepeat=64, yrepeat=64,
+             sectnum=breach.index, layer=2)
+    wsprite(m, 2688 + 8, 14656, 0, T.CRACK1, z=B1 - 512, xr=44, yr=44, hitag=BREACH, layer=2)
+    m.sprite(2950, 14200, T.SEENINE, z=B1, xrepeat=26, yrepeat=26, hitag=BREACH, layer=2)
+    ceiling_light(m, 1536, 14464, B1 - 12288, B1, T.CONCRETE, pic=CEIL_LIGHT_BROKEN, shade=14, floor_shade=18,
+                  size=384, layer=2)
+    wsprite(m, 1152 + 8, 14656, 0, FALLOUT_SIGN, z=B1 - 4608, xr=24, yr=24, shade=4, layer=2)
+    for (x, y) in ((1400, 15100), (1400, 14200)):
+        m.sprite(x, y, T.BOX, z=None, xrepeat=32, yrepeat=32, shade=16, layer=2)
+    item(m, 1900, 14400, T.SHIELD, layer=2)
+    item(m, 1900, 14900, T.HBOMBAMMO, layer=2)
+    item(m, 2250, 14656, T.FIRSTAID, layer=2)
     camera(m, 2944, 11008, B1C, 256, CAM_GROUP, sweep=200, tilt=-36, layer=2)
     ambient(m, 8192, 13824, SND_HUM, 6000, layer=2)
     wsprite(m, 2688 + 8, 16000, 0, NO_LOITERING, z=B1 - 7168, xr=20, yr=20, layer=2)
@@ -1219,6 +1244,12 @@ def build():
             m.sprite(sx + dx, sy + dy, MANNEQUIN, z=L2 - 1024, xrepeat=24, yrepeat=24, ang=a, layer=1)
     enemy(m, 6200, -3000, T.PIGCOP, ang=1024, layer=1)
     item(m, 7400, -1400, T.FIRSTAID, layer=1)
+    # the big front window's display, lit: two mannequins on a plinth and the window dresser's card (Mannequin)
+    m.sector(rect(4800, -4672, 5376, -3904), Surface(L2 - 512, picnum=FLOOR_BORDER, shade=-6),
+             Surface(L2C, picnum=CEIL, shade=-4), wall=W(TRIM, units=512), layer=1, name='brandts_window')
+    for (x, y, a) in ((5056, -4448, 1024), (5120, -4128, 1100)):
+        m.sprite(x, y, MANNEQUIN, z=L2 - 512, xrepeat=24, yrepeat=24, ang=a, shade=-6, layer=1)
+    m.sprite(4880, -4080, WINDOW_CARD, z=L2 - 1536, ang=1024, cstat=S_WALL, xrepeat=22, yrepeat=22, shade=-8, layer=1)
     xr, yr = fit(SIGN_SHOP_SMART, 1536)                     # Army of Darkness
     wsprite(m, 6240, -4864 + 8, 512, SIGN_SHOP_SMART, z=L2 - 8192, xr=xr, yr=yr, shade=-6, layer=1)
     item(m, 6240, -4500, T.SHOTGUNAMMO, layer=1)
@@ -1290,7 +1321,7 @@ def build():
     wsprite(m, 4800 + 8, 2176, 0, ZOLTAR, z=0, xr=xr, yr=yr, cstat=S_WALL | S_ONESIDED | S_BLOCK, shade=-10, layer=0)
     enemy(m, 6000, 2400, T.LIZTROOP, ang=1024, layer=0)
     enemy(m, 7000, 3300, T.PIGCOP, ang=1024, layer=0)
-    item(m, 7168, 4256, T.HOLODUKE, z=-4608, layer=0)
+    item(m, 7424, 4352, T.HOLODUKE, z=-4608, layer=0)    # (a pickup: the game sets every pickup's size)
     item(m, 7300, 1950, T.SHOTGUNAMMO, layer=0)
 
     # ==================================================================================== STARLIGHT 6 and the roof
@@ -1341,6 +1372,9 @@ def build():
                  layer=1, name='cinema_door')
     m.sprite(7808, -6208, T.ACTIVATORLOCKED, z=None, xrepeat=64, yrepeat=64, lotag=ch, sectnum=bdoor.index)
     switch(m, (7744, -7040), (7744, -6656), ch, z=L2 - 5120, picnum=T.ACCESSSWITCH, t=0.5, layer=1)  # pal 0: blue
+    # and a plain switch inside, south of the door: it unlocks and opens the door from the auditorium, so nobody is
+    # shut in there (co-op: a second press of the card switch locks the door again; Duke Match starts inside)
+    switch(m, (CX0, -5760), (CX0, -5376), ch, z=L2 - 5120, picnum=T.DIPSWITCH, t=0.5, layer=1)
 
     # --- auditorium: the back (entrance level), five rows of seats down to the front, the stage, the screen
     back = m.sector(rect(CX0, AUD_N, 8960, AUD_S), Surface(L2, picnum=CINEMA_CARPET, shade=16),
@@ -1534,6 +1568,8 @@ def build():
     enemy(m, -600, -9800, T.LIZTROOP, ang=512, layer=0)
     enemy(m, 900, -9000, T.LIZTROOP, ang=1024, layer=0)
     item(m, 0, -10400, T.CHAINGUNSPRITE, layer=0)
+    for (x, y) in ((1850, -8760), (1680, -8650)):                 # gas for the grills: shoot it, it goes up
+        m.sprite(x, y, T.SEENINE, z=None, xrepeat=24, yrepeat=24, hitag=GAS_PAIR, layer=0)
 
     # --- service stair behind the kitchen: up from the kitchen's north door to the food court
     stair_w2 = W(CONC_WALL, units=1024, shade=12)
@@ -1748,6 +1784,11 @@ def build():
     wsprite(m, -576, 8832 - 6, 1536, EXIT_SIGN, z=-17408, xr=32, yr=32)
     wsprite(m, 2112, HALL_S - 6, 1536, ATM, z=-3584, xr=24, yr=24)
     wsprite(m, 1792, HALL_S - 6, 1536, PAYPHONE, z=-3072, xr=24, yr=24)
+    # beside it the scar of a phone booth torn off the wall, its payphone on the floor (Commando)
+    wsprite(m, 2432, HALL_S - 4, 1536, PHONE_SCAR, z=0, xr=24, yr=24)
+    wsprite(m, 2432, HALL_S - 7, 1536, OUT_OF_ORDER, z=-7168, xr=14, yr=14)
+    floor_sprite(m, 2350, 8880, PAYPHONE, 24, 24, ang=1800)
+    floor_sprite(m, 2560, 8760, SHARDS, 26, 26, ang=300)
     wsprite(m, -3392, HALL_N + 6, 512, GRAND_OPENING, z=-6144, xr=24, yr=24)
     wsprite(m, -3392, HALL_N + 6, 512, CLOCK, z=-17408, xr=24, yr=24)
     wsprite(m, HALL_W + 6, 8900, 0, T.FIREEXT, z=-4096, xr=32, yr=32)
@@ -1827,14 +1868,35 @@ def build():
     m.start(-512, 17280, ang=1536, layer=0)              # at the bus stop, the mall ahead
     for (x, y) in ((-1280, 17280), (256, 17280), (-512, 16384)):
         m.coop_start(x, y, ang=1536, layer=0)
-    for (x, y, a) in ((-1200, -1000, 0), (2000, -4000, 1024), (-3900, -5000, 512), (3900, 3000, 1536),
-                      (0, 6000, 1536), (6200, 7600, 1024), (0, -6900, 512)):
-        m.dm_start(x, y, ang=a)
-    m.dm_start(-6000, -3200, ang=0, layer=1)          # TOY BUNKER
-    for (x, y, a) in ((-6000, 15800, 0), (9000, 12800, 1024), (-512, 10000, 512), (-5600, 10600, 512)):
-        m.dm_start(x, y, ang=a, layer=0)                # outside
+    # Duke Match starts, over the whole mall.  The engine takes at most 16 player starts in a game, the header's
+    # included, and quits past that ("Too many player sprites"): 15 here, so no more without taking one away
+    for (x, y, a) in ((-1200, -1000, 0), (-3900, -5000, 512), (3900, 3000, 1536), (0, 6000, 1536)):
+        m.dm_start(x, y, ang=a)                         # atrium, west and east arcades, entrance hall
+    for (x, y, a) in ((-3900, 1000, 1536), (2300, -6900, 1024)):
+        m.dm_start(x, y, ang=a, z=L2)                   # the gallery deck, west and north
+    m.dm_start(-6000, -3200, ang=0, layer=1)            # TOY BUNKER
+    m.dm_start(-1600, -8000, ang=1536, layer=1)         # food court
+    m.dm_start(5400, -6000, ang=0, layer=1)             # cinema lobby
+    m.dm_start(12000, -4300, ang=1024, layer=1)         # auditorium, by the stage (the switch inside opens the door)
+    m.dm_start(12800, -7000, ang=1024, layer=3)         # roof
+    for (x, y, a) in ((-512, 10000, 512), (9000, 12800, 1024)):
+        m.dm_start(x, y, ang=a, layer=0)                # plaza (the bus stop is the header's)
     for (x, y, a) in ((6000, 14000, 0), (11500, 13800, 1024)):
         m.dm_start(x, y, ang=a, layer=2)                # garage B1
+    # multiplayer only (pal != 0: the game drops them in single player): more guns, ammo and armour for co-op and
+    # Duke Match where the single-player route has none
+    for (x, y, pic, kw) in ((1000, 9900, T.SHOTGUNSPRITE, dict(layer=0)),     # plaza, under the canopy
+                            (-2600, 6600, T.SHIELD, dict(layer=0)),           # entrance hall
+                            (2400, -8900, T.SHOTGUNSPRITE, dict(layer=1)),    # food court
+                            (-3900, -1800, T.SHOTGUNAMMO, dict(z=L2)),        # west gallery deck
+                            (8448, 14336, T.CHAINGUNSPRITE, dict(layer=2)),   # garage B1, in the lane
+                            (8704, 14592, T.BATTERYAMMO, dict(layer=2)),
+                            (12200, -4700, T.RPGAMMO, dict(layer=1)),         # auditorium
+                            (5900, -5600, T.FIRSTAID, dict(layer=1)),         # cinema lobby
+                            (13600, -6200, T.SHIELD, dict(layer=3)),          # roof
+                            (12400, -8200, T.CHAINGUNSPRITE, dict(layer=3)),
+                            (12700, -8000, T.BATTERYAMMO, dict(layer=3))):
+        item(m, x, y, pic, pal=1, **kw)
 
     m.sky_colors((86, 98, 122), (176, 180, 186))
     return m

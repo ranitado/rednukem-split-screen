@@ -810,6 +810,73 @@ comportamiento que el motor ya tiene: no hay código de juego nuevo.
 - **Medido**: 370 sectores, 2806 paredes, 969 sprites; 0 errores, 0 avisos. A 4 jugadores, 240 fps en el
   PC. Capturas 165-179.
 
+## Fase 3, ronda 14: multijugador, explosiones y dos guiños
+
+Texturas nuevas: 22488-22490 (`src/tex_extras.py`): el letrero FALLOUT SHELTER, la marca de la cabina
+arrancada y la tarjeta del escaparate. Lo demás es comportamiento que el motor ya tiene: no hay código de
+juego nuevo.
+
+- **El Duke del mostrador de premios** (GAME OVER, captura 175). Es el HOLODUKE, un objeto que se recoge, y
+  el juego pone a tamaño 32 todos los objetos que se recogen al crearlos: el mapa no puede hacerlo más
+  pequeño. Lo he llevado al rincón del fondo del mostrador, más lejos de la entrada, para que no se vea tan
+  grande junto a las máquinas (captura 186).
+- **Cooperativo.**
+  - **Salidas**: los cuatro aparecen juntos en la parada del autobús. Ya había cuatro salidas separadas 768
+    (la de la cabecera y tres de cooperativo), pero el juego, en pantalla partida, pone a todos en la de la
+    cabecera, sin chocar entre ellos al empezar. No se solapan: se separan al moverse.
+  - **La tarjeta azul**: hay una sola. La coge el primer jugador que pasa y desaparece para los demás;
+    cada jugador tiene su propio acceso. Solo vuelve a aparecer si los objetos reaparecen (opción `-q`).
+    Con la tarjeta, el jugador que la tiene abre la puerta para todos: los demás pasan mientras está
+    abierta.
+  - **Nadie se queda encerrado**: he puesto un interruptor normal dentro de la sala del cine, al sur de la
+    puerta azul, en el mismo canal. Desde dentro abre la puerta sin tarjeta. Un segundo uso del
+    interruptor de la tarjeta (o de este) la vuelve a cerrar con llave; el de dentro la abre otra vez.
+  - **El ascensor del tejado** lleva a los que están en la cabina, arriba y abajo, y se puede llamar desde
+    el tejado. Un jugador pegado a la pared de la cabina (a menos de su radio del borde) se queda arriba
+    cuando baja: es como funciona Build con los bordes, no un fallo del mapa.
+- **Duke Match.**
+  - **15 salidas por todo el centro comercial**: el atrio, las galerías oeste y este, el vestíbulo de
+    entrada, la pasarela de la segunda planta (oeste y norte), TOY BUNKER, el food court, el vestíbulo del
+    cine, la sala del cine junto al escenario, el tejado, la plaza (dos) y el garaje B1 (dos). Con la de la
+    cabecera son 16, el máximo del motor: con una más el juego se cierra al cargar ("Too many player
+    sprites").
+  - **Armas y armadura solo en multijugador** (pal 1: el juego las quita en un jugador y las deja en
+    cooperativo y Duke Match): escopeta en la plaza y en el food court, armadura en el vestíbulo de entrada
+    y en el tejado, metralleta y munición en el garaje B1 y en el tejado, munición de escopeta en la
+    pasarela, cohetes en la sala del cine y un botiquín en el vestíbulo del cine.
+  - **Limitación**: el Duke Match local (pantalla partida) solo deja elegir los niveles de Duke Match del
+    episodio 1. El centro comercial no está en esa lista, y añadirlo es código de juego. Las salidas de
+    Duke Match del mapa sirven en red, o cuando el menú de Duke Match incluya los mapas del episodio
+    nuevo. Para probarlas he cargado el mapa con 2 jugadores en Duke Match y he ido a cada salida.
+- **Dos explosiones** (las dos fuera del camino principal: si no se disparan, no cambia nada).
+  - **El refugio nuclear de B1**: en la pared oeste del garaje, al sur del extintor, hay una grieta y una
+    bombona de gas al lado. Un disparo a la bombona, o un cohete o una bomba a la grieta, revienta la pared
+    (SE 13, explosivo C-9: el juego cierra la brecha al empezar y la explosión la abre, con escombros y
+    fuego). Detrás hay un refugio antiaéreo de los cincuenta, con su letrero, cajas, una luz rota,
+    armadura, bombas y un botiquín. Entrar cuenta como secreto (el sexto).
+  - **Las bombonas de la cocina**: dos bombonas junto al mostrador de las cocinas del food court, en el
+    mismo canal: un disparo a una hace estallar las dos. Para los troopers que esperan allí.
+  - La explosión de la bombona es fuerte: un jugador a 770 unidades se quedó con 6 de salud. El daño lo
+    pone el motor (no se puede ajustar desde el mapa); por eso están lejos del camino.
+- **Guiños nuevos** (Magic Eye y el DeLorean ya estaban):
+  - ***Commando***: en el vestíbulo de entrada, junto al teléfono, la marca de una cabina arrancada de la
+    pared, con los pernos arrancados, los cables cortados y el teléfono tirado en el suelo entre cristales.
+  - ***Mannequin***: el escaparate grande de BRANDT'S, iluminado, con dos maniquíes sobre una tarima y la
+    tarjeta del escaparatista: "WINDOW BY J. SWITCHER, PRINCE & CO.".
+- **Probado.**
+  - Cooperativo a 4: salidas, la tarjeta (la coge uno y los demás no la ven), la puerta azul con la tarjeta
+    y con el interruptor de dentro, y el ascensor arriba y abajo con jugadores dentro.
+  - Duke Match a 2: carga con las 16 salidas sin cerrarse; en cada salida el jugador anda sin quedarse
+    atascado; las armas de multijugador están, y en un jugador no aparecen.
+  - Explosiones: la pared se abre con un disparo a la bombona y con un cohete a la grieta; las bombonas de
+    la cocina estallan juntas.
+  - Atascos: salir del refugio por la brecha, moverse dentro, y subir y bajar de la tarima del escaparate.
+  - Regresión de principio a fin: se llega a la pantalla de resultados con 6 de 6 secretos y 50 enemigos
+    (2 muertos y 48 restantes).
+- **Medido**: 374 sectores, 2840 paredes, 1000 sprites; 0 errores, 0 avisos. A 4 jugadores, 127 fps; las
+  vistas de la ronda 13, medidas en la misma sesión, dan 128, así que la bajada desde 240 es del PC de
+  hoy, no del mapa. Capturas 180-192.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales
