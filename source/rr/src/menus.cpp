@@ -77,12 +77,12 @@ static int32_t g_redSplitPendingDukeMatchHumanPlayers = 0;  // index: 0 = 1 play
 static int32_t g_redSplitPendingDukeMatchBots = 3;
 static int32_t g_redSplitPendingDukeMatchBotSkill = 1;
 static int32_t g_redSplitPendingDukeMatchType = 0;
-static int32_t g_redSplitPendingDukeMatchLevel = 30;
+static int32_t g_redSplitPendingDukeMatchLevel = 27;  // Stadium, the first map offered
 static int32_t g_redSplitPendingDukeMatchTimeLimit = 10;
 static int32_t g_redSplitPendingDukeMatchFragLimit = 20;
 static int32_t g_redSplitPendingDukeMatchLives = 3;
 static int32_t g_survivalPendingPlayers = 0;  // index: 0 = 1 player
-static int32_t g_survivalPendingLevel = 30;
+static int32_t g_survivalPendingLevel = 27;  // Stadium, the first map offered
 static int32_t g_survivalPendingDifficulty = 1;
 // A Survival game ended (results screen or END GAME): Survival Options open again once the game
 // is back in its menus, START on the cursor, which a held button must not press at once.
@@ -5988,15 +5988,15 @@ static int32_t Menu_ValidateDukeMatchLevel(int32_t const levelNum)
     return MEOSV_DUKEMATCH_LEVELS[0];
 }
 
-// A Survival map, or Castle Dukenstein (Survival's first choice) for one it does not offer, such as
-// Piracy, which it no longer does.
+// A Survival map, or Stadium (Survival's first choice) for one it does not offer, such as Piracy,
+// which it no longer does.
 static int32_t Menu_ValidateSurvivalLevel(int32_t const levelNum)
 {
     for (int32_t const level : MEOSV_SURVIVAL_LEVELS)
         if (level == levelNum)
             return levelNum;
 
-    return 30;
+    return MEOSV_SURVIVAL_LEVELS[0];
 }
 
 static void Menu_StartDukeMatchGame(void)
