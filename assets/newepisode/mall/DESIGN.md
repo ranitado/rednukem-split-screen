@@ -373,6 +373,32 @@ exterior es capa 0 con cielo a -45056 (las fachadas miden 2816 unidades, dos pla
   las letras al revés), 22240-22259 (cinco coches), 22260-22267 (garaje y seguridad), 22270-22272
   (tejado). Las genera `src/tex_outdoor.py`.
 
+## Fase 3, ronda 2: bloque norte (golosinas, informática de los 90, food court)
+
+Detrás de la arcada norte (y de -7680 a -10752) hay ahora un bloque de tres huecos con dos plantas:
+
+- **SUGAR RUSH** (planta baja, oeste): paredes de tarros de caramelos (22281), suelo de cuadros rosa
+  (22284), mostrador, máquinas de chicles (una vacía, "ALL OUT OF GUM", *Están vivos*), el muñeco
+  **STAY PUFFY** (22285, *Cazafantasmas*), letrero luminoso. Un trooper; esteroides en el mostrador.
+- **BYTE SHACK** (planta baja, este): pared de televisores (22291), estanterías de PCs (22292) y de
+  juegos (22294), mostrador con el monitor **"ah ah ah, no has dicho la palabra mágica"** (22293,
+  *Parque Jurásico*), radiocasete, cartel del teléfono-ladrillo. Un pig cop; una mina láser.
+- **Cocina** (planta baja, en medio): azulejos, techo manchado, fogones, encimeras, cajas, dos
+  troopers y la **ametralladora**. Puertas de servicio desde las dos tiendas. Por una puerta al norte
+  se llega a una **escalera de servicio** que sube hasta la planta alta (botiquín arriba) y entra
+  al food court por detrás.
+- **FOOD COURT** (planta alta, encima de los tres, techo alto a -47104): tres mostradores en la pared
+  norte, **PIZZA PALACE**, **TACO TERROR** y **DUKE BURGER** (menús propios 22303/22304 y los de la
+  ROM 4246, la estatua 4570), neón OPEN, ocho mesas con sillas plegables y bandejas, una silla
+  tirada, basura, **tres tragaluces** con una jardinera y una palmera bajo el del centro, carteles
+  DUKEYS. Dos pig cops y un octabrain. Se entra desde la galería por el centro de la fachada alta.
+- La fachada de la arcada norte usa los nuevos dibujos de dos plantas: SUGAR RUSH abajo a la
+  izquierda, FOOD COURT arriba en el centro, BYTE SHACK abajo a la derecha (22158-22160).
+- **Medido**: 267 sectores, 2004 paredes, 686 sprites; 0 errores, 0 avisos. A 4 jugadores, 240 fps
+  (el tope) con vistas en el food court, en la tienda de golosinas y en la arcada.
+- **Comprobado en el juego**: galería → food court; arcada → SUGAR RUSH y BYTE SHACK; tienda →
+  puerta de servicio → cocina; cocina → puerta norte → escalera → rellano de arriba → food court.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales

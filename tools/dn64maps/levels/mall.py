@@ -75,6 +75,15 @@ ROOF_GRAVEL, AC_UNIT, ROOF_VENT = 22270, 22271, 22272
 POSTERS = (22311, 22312, 22313, 22314, 22315, 22316, 22317, 22318)   # STARLIGHT 6 movie posters (64x96)
 SIGN_STARLIGHT6 = 22310
 FEDORA = 22354           # hat and shades (Blues Brothers)
+# shops (tex_shops.py)
+SIGN_SUGAR_RUSH, CANDY_WALL, GUMBALL, GUMBALL_EMPTY, CANDY_FLOOR, STAY_PUFFY, CANDY_COUNTER = range(22280, 22287)
+SIGN_BYTE_SHACK, TV_WALL, PC_SHELF, CRT_MAGIC, GAMES_SHELF, BOOMBOX, POSTER_MOBILE = range(22290, 22297)
+SIGN_FOOD_COURT, SIGN_PIZZA, SIGN_TACO, MENU_PIZZA, MENU_TACO, FOOD_TRAY, FOODCOURT_FLOOR, COUNTER_FRONT,     NEON_OPEN = range(22300, 22309)
+POPCORN, CONCESSION, BOX_OFFICE, CINEMA_CARPET, SEAT_BACKS, MOVIE_SCREEN, STANCHION, PROJECTOR = range(22319, 22327)
+SIGN_GAME_OVER, CAB1, CAB2, CAB3, CAB4, CLAW, ARCADE_CARPET, PRIZE_COUNTER, AIR_HOCKEY = range(22330, 22339)
+SIGN_PET_PANIC, AQUARIUM, SHARK_FIN, SIGN_BIGGER_TANK, ALIEN_EGG_CAGE, BIRD_CAGE, KENNEL_WALL, PET_FLOOR =     range(22340, 22348)
+MIRROR_REDRUM, POSTER_MAGIC_EYE, SIGN_SHOP_SMART, CARBONITE = 22350, 22351, 22352, 22353
+ROSE_BOX, SIGN_IRON_PUMP, WEIGHT_RACK, GYM_MIRROR, RUBBER_FLOOR = 22355, 22356, 22357, 22358, 22359
 
 # ---------------------------------------------------------------------------------------- ROM tiles (by number)
 SHELF_GOODS = 866        # store shelves with boxes
@@ -102,6 +111,17 @@ DONUTS = 1045
 DESKPHONE = 4454
 COFFEE_MUG = 4438
 COFFEE_MACHINE = 4372
+DUKEBURGER_MENU = 4246    # menu board 128x128
+DUKEBURGER_DOORS = 4306   # "D D" double doors 128x128
+GRILL = 4249
+DUKEBURGER = 4570         # the burger statue
+TABLE = 1037              # round table (face sprite)
+CHAIR3 = 680              # folding chair
+OFFICE_CHAIR = 556
+RAT = 1267
+LIZ_ON_TOILET = 1741
+SIGN_ARCADE_NEON = 3679
+SIGN_CINEMA_NEON = 3728
 
 # ---------------------------------------------------------------------------------------- dimensions
 VX = 3200                # atrium (void) half width: x in [-VX, VX]
@@ -611,7 +631,7 @@ def build():
                      holes=[pillar(3264, y) for y in (-4928, -2368, 192, 2752)], name='arcade_e')
     arc_n = m.sector([(-LX, NL), (-2112, NL), (2112, NL), (LX, NL), (LX, VN), (-LX, VN)],
                      arc_floor, arc_ceil, wall=pillar_w,
-                     walls={0: bays(BAYS_FOODCOURT), 1: bays(BAYS_LIT_DARK, 4224, 3), 2: bays(BAYS_OPTICS),
+                     walls={0: bays(BAYS_CANDY), 1: bays(BAYS_FOODCOURT_UP, 4224, 3), 2: bays(BAYS_TECH),
                             3: bays(BAYS_PHARMACY, VN - NL, 1), 4: beam, 5: bays(BAYS_PHARMACY, VN - NL, 1)},
                      holes=[pillar(x, VN - 192) for x in (-3392, -2496, 2368, 3264)], name='arcade_n')
     arcades = (arc_w, arc_e, arc_n)
@@ -868,6 +888,165 @@ def build():
             m.sprite(sx + dx, sy + dy, MANNEQUIN, z=L2 - 1024, xrepeat=24, yrepeat=24, ang=a, layer=1)
     enemy(m, 6200, -3000, T.PIGCOP, ang=1024, layer=1)
     item(m, 7400, -1400, T.FIRSTAID, layer=1)
+    # ==================================================================================== north block
+    # Behind the north arcade: SUGAR RUSH (candy) and BYTE SHACK (90s computers and games) on the ground floor
+    # either side of the food court's kitchen; the FOOD COURT (upper) over all three, its entrance in the
+    # middle of the arcade's upper front; a service stair behind them climbs from the kitchen to the food
+    # court.  The ground block's front is 64 back from the arcade wall (NB), the openings fill that strip.
+    NB = NL - 64                     # ground shops' / food court's south wall
+    NK = -10752                      # their north wall
+    def openings_h(x_spans, layer, prefix, floor_pic):
+        """Like openings(), in the north arcade's back wall strip y NB..NL; spans (x1, x2, kind)."""
+        up = layer == 1
+        for i, (x1, x2, kind) in enumerate(x_spans):
+            r = rect(x1, NB, x2, NL)
+            if kind == 'door':
+                m.sector(r, Surface(L2 if up else 0, picnum=floor_pic), Surface(UP_TOP if up else LO_TOP, picnum=TRIM),
+                         wall=jamb, layer=layer, name='%s_door' % prefix)
+            else:
+                window(m, r, sill_z=UP_SILL if up else LO_SILL, top_z=UP_TOP if up else LO_TOP, wall=jamb,
+                       sill_tex=TRIM, top_tex=TRIM, layer=layer, name='%s_window%d' % (prefix, i))
+
+    # --- SUGAR RUSH (ground, west)
+    candy_w = W(CANDY_WALL, units=(1024, 1024), shade=-2)
+    candy = m.sector(rect(-LX, NK, -2112, NB), Surface(0, picnum=CANDY_FLOOR, shade=-2),
+                     Surface(-16384, picnum=CEIL, shade=-2), wall=candy_w, walls={2: front_in}, name='sugar_rush')
+    for (lx, ly) in ((-4096, -9152), (-2944, -8704)):
+        ceiling_light(m, lx, ly, -16384, 0, CANDY_FLOOR, shade=-12, floor_shade=-4, size=448)
+    openings_h([(-4552, -4232, 'win'), (-4232, -3832, 'door'), (-3832, -3512, 'win'), (-3272, -2232, 'win')],
+               0, 'candy', CANDY_FLOOR)
+    m.sector(rect(-4480, -10112, -2944, -9728), Surface(-4608, picnum=KIOSK_WOOD, shade=-2),
+             Surface(-16384, picnum=CEIL, shade=-2), wall=W(CANDY_COUNTER, units=(512, 288), cstat=W_ALIGNBOTTOM),
+             name='candy_counter')
+    xr, yr = fit(SIGN_SUGAR_RUSH, 1536)
+    wsprite(m, -3712, NK + 8, 512, SIGN_SUGAR_RUSH, z=-9216, xr=xr, yr=yr, shade=-8)
+    xr, yr = fit(GUMBALL, 192, 384)
+    for (x, y, pic) in ((-2752, -10560, GUMBALL), (-2432, -10560, GUMBALL), (-2304, -9088, GUMBALL_EMPTY)):
+        m.sprite(x, y, pic, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=16, shade=-4, layer=0)
+    xr, yr = fit(STAY_PUFFY, 384, 768)
+    m.sprite(-4352, -8192, STAY_PUFFY, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=24, layer=0)
+    enemy(m, -3300, -9000, T.LIZTROOP, ang=512, layer=0)
+    item(m, -3712, -9920, T.STEROIDS, z=-4608)
+
+    # --- BYTE SHACK (ground, east): TVs, PCs, game shelves, the magic word
+    tech = m.sector(rect(2112, NK, LX, NB), Surface(0, picnum=TILE_FLOOR, shade=6),
+                    Surface(-16384, picnum=CEIL, shade=6), wall=W(PC_SHELF, units=(1024, 1024), shade=4),
+                    walls={0: W(TV_WALL, units=(2048, 1024), shade=-4), 2: front_in}, name='byte_shack')
+    for (lx, ly) in ((3072, -10560), (3968, -8576)):
+        ceiling_light(m, lx, ly, -16384, 0, TILE_FLOOR, shade=-8, floor_shade=4, size=448)
+    openings_h([(2232, 3272, 'win'), (3512, 3832, 'win'), (3832, 4232, 'door'), (4232, 4552, 'win')], 0, 'tech',
+               TILE_FLOOR)
+    for (x1, y1, x2, y2) in ((2688, -9984, 2944, -8448), (3584, -9984, 3840, -8448)):
+        m.sector(rect(x1, y1, x2, y2), Surface(-6144, picnum=TRIM, shade=4), Surface(-16384, picnum=CEIL, shade=6),
+                 wall=W(GAMES_SHELF, units=(512, 384), cstat=W_ALIGNBOTTOM, shade=2), name='games_rack')
+    m.sector(rect(4096, -10240, 4544, -9216), Surface(-4608, picnum=KIOSK_WOOD, shade=4),
+             Surface(-16384, picnum=CEIL, shade=6), wall=W(KIOSK_FRONT, units=(512, 288), cstat=W_ALIGNBOTTOM),
+             name='tech_counter')
+    xr, yr = fit(CRT_MAGIC, 320)
+    m.sprite(4320, -9600, CRT_MAGIC, z=-4608, ang=1024, xrepeat=xr, yrepeat=yr, cstat=S_WALL | S_ONESIDED, shade=-10)
+    xr, yr = fit(SIGN_BYTE_SHACK, 1280)
+    wsprite(m, LX - 8, -9728, 1024, SIGN_BYTE_SHACK, z=-10752, xr=xr, yr=yr, shade=-6)
+    xr, yr = fit(POSTER_MOBILE, 448)
+    wsprite(m, LX - 8, -8448, 1024, POSTER_MOBILE, z=-4096, xr=xr, yr=yr)
+    xr, yr = fit(BOOMBOX, 384)
+    m.sprite(2816, -9216, BOOMBOX, z=-6144, xrepeat=xr, yrepeat=yr, ang=512, layer=0)
+    enemy(m, 3300, -8000, T.PIGCOP, ang=512, layer=0)
+    item(m, 2400, -10400, T.TRIPBOMBSPRITE, layer=0)
+
+    # --- kitchen (ground, between them): the restaurants' back room, a back door from each shop
+    kit = m.sector(rect(-2048, NK, 2048, NB), Surface(0, picnum=TILE_FLOOR, shade=14),
+                   Surface(-16384, picnum=CEIL_STAIN, shade=14), wall=W(T.TILED_WALL, units=1024, shade=12),
+                   name='kitchen')
+    for (x, prefix) in ((-2112, 'candy_back'), (2048, 'tech_back')):
+        d = door(m, rect(x, -10240, x + 64, -9728), floor_z=0, tex=SERVICE_DOOR, name=prefix + '_door')
+        for nb in (kit, candy if x < 0 else tech):
+            m.style_between(nb, d, W(SERVICE_DOOR, units=(512, 1024)))
+    ceiling_light(m, -512, -9472, -16384, 0, TILE_FLOOR, pic=CEIL_LIGHT_BROKEN, shade=8, floor_shade=14)
+    for (x1, x2) in ((-1792, -256), (512, 1792)):
+        m.sector(rect(x1, -8448, x2, -8064), Surface(-4608, picnum=TRIM, shade=10), Surface(-16384, picnum=CEIL, shade=14),
+                 wall=W(COUNTER_FRONT, units=(512, 288), cstat=W_ALIGNBOTTOM, shade=8), name='kitchen_counter')
+    wsprite(m, -1024, NB - 8, 1536, GRILL, z=-3072, xr=32, yr=32, shade=6)
+    wsprite(m, 1152, NB - 8, 1536, GRILL, z=-3072, xr=32, yr=32, shade=6)
+    for (x, y) in ((-1600, -10400), (1600, -10400), (1300, -10100)):
+        m.sprite(x, y, T.BOX, z=None, xrepeat=32, yrepeat=32, shade=12, layer=0)
+    wsprite(m, -2112 - 8, -10560, 1024, EMPLOYEES_ONLY, z=-9216, xr=24, yr=24)
+    enemy(m, -600, -9800, T.LIZTROOP, ang=512, layer=0)
+    enemy(m, 900, -9000, T.LIZTROOP, ang=1024, layer=0)
+    item(m, 0, -10400, T.CHAINGUNSPRITE, layer=0)
+
+    # --- service stair behind the kitchen: up from the kitchen's north door to the food court
+    stair_w2 = W(CONC_WALL, units=1024, shade=12)
+    m.sector(rect(-2048, NK - 1088, -1536, NK - 64), Surface(0, picnum=T.CONCRETE, shade=12),
+             Surface(-16384, picnum=CEIL_CONC, shade=12), wall=stair_w2, name='service_stair_bottom')
+    sd1 = door(m, rect(-2048, NK - 64, -1536, NK), floor_z=0, tex=SERVICE_DOOR, name='service_door_low')
+    stairs(m, (-1536, NK - 576), (1536, NK - 576), 1024, -2048, L2, 12, ceil=(-16384, L2C), floor_tex=T.CONCRETE,
+           ceil_tex=CEIL_CONC, riser=W(CONC_WALL, units=(1024, 128), shade=10), wall=stair_w2, name='service_stair')
+    m.sector(rect(1536, NK - 1088, 2560, NK - 64), Surface(L2, picnum=T.CONCRETE, shade=12),
+             Surface(L2C, picnum=CEIL_CONC, shade=12), wall=stair_w2, name='service_stair_top')
+    m.sector(rect(1664, NK - 64, 2432, NK), Surface(L2, picnum=FOODCOURT_FLOOR, shade=6), Surface(UP_TOP, picnum=TRIM),
+             wall=jamb, layer=1, name='service_door_high')
+    item(m, 2048, NK - 576, T.FIRSTAID)
+
+    # --- FOOD COURT (upper, over the three): three counters along the north wall, tables
+    FCC = -47104                     # a tall hall: the food court's ceiling is above the gallery's
+    fc = m.sector(rect(-LX, NK, LX, NB), Surface(L2, picnum=FOODCOURT_FLOOR, shade=0),
+                  Surface(FCC, picnum=CEIL, shade=0), wall=W(STONE_PANEL, units=1024, shade=2),
+                  walls={2: front_in}, layer=1, name='food_court')
+    # three skylights in the tall ceiling, a planter with a palm under the middle one, two lights between
+    SLC = FCC - 4096
+    for (x1, x2) in ((-3968, -2176), (-896, 896), (2176, 3968)):
+        m.sector(rect(x1, -9856, x2, -8320), Surface(L2, picnum=FOODCOURT_FLOOR, shade=-4),
+                 Surface(SLC, picnum=SKY_GLASS, shade=-4), wall=W(BEAM, units=1024, shade=4), layer=1,
+                 name='fc_skylight')
+    for (lx, broken) in ((-1792, False), (1280, True)):
+        ceiling_light(m, lx, -8256, FCC, L2, FOODCOURT_FLOOR, pic=CEIL_LIGHT_BROKEN if broken else CEIL_LIGHT,
+                      shade=4 if broken else -10, floor_shade=0, layer=1)
+    pside = W(PLANTER_SIDE, units=(512, 352), restart=True)
+    m.sector(rect(-384, -9344, 384, -8576), Surface(L2 - 5632, picnum=CEIL_CONC, shade=0),
+             Surface(SLC, picnum=SKY_GLASS, shade=-4), wall=pside, layer=1, name='fc_planter_rim')
+    m.sector(rect(-288, -9248, 288, -8672), Surface(L2 - 5120, picnum=PLANTER_SOIL, shade=2),
+             Surface(SLC, picnum=SKY_GLASS, shade=-4), wall=pside, layer=1, name='fc_planter_soil')
+    m.sprite(0, -8960, PALM, z=None, xrepeat=20, yrepeat=20, cstat=S_BLOCK, clipdist=20, layer=1)
+    m.sprite(-160, -8800, PLANT_BUSH, z=None, xrepeat=28, yrepeat=28, layer=1)
+    xr, yr = fit(3585, 512)
+    wsprite(m, -LX + 8, -9216, 0, 3585, z=L2 - 3072, xr=xr, yr=yr, layer=1)            # DUKEYS
+    wsprite(m, LX - 8, -8704, 1024, 3585, z=L2 - 3072, xr=xr, yr=yr, cstat=S_WALL | S_ONESIDED | S_XFLIP, layer=1)
+    openings_h([(-1980, -836, 'win'), (-572, -220, 'win'), (-220, 220, 'door'), (220, 572, 'win'), (836, 1980, 'win')],
+               1, 'fc', FOODCOURT_FLOOR)
+    cf = W(COUNTER_FRONT, units=(512, 192), cstat=W_ALIGNBOTTOM)
+    for (x1, x2, menu, sign, name) in ((-4160, -2368, MENU_PIZZA, SIGN_PIZZA, 'pizza'),
+                                       (-1024, 1024, MENU_TACO, SIGN_TACO, 'taco'),
+                                       (2688, 4352, DUKEBURGER_MENU, None, 'burger')):
+        m.sector(rect(x1, NK, x2, NK + 512), Surface(L2 - 3072, picnum=KIOSK_WOOD, shade=2),
+                 Surface(FCC, picnum=CEIL, shade=0), wall=cf, walls={0: W(STONE_PANEL, units=1024, shade=2)},
+                 layer=1, name=name + '_counter')
+        cx = (x1 + x2) // 2
+        xr, yr = fit(menu, 1024 if menu != DUKEBURGER_MENU else 768)
+        wsprite(m, cx, NK + 8, 512, menu, z=L2 - 4608, xr=xr, yr=yr, shade=-6, layer=1)
+        if sign is not None:
+            xr, yr = fit(sign, 1536)
+            wsprite(m, cx, NK + 8, 512, sign, z=L2 - 13312, xr=xr, yr=yr, shade=-12, layer=1)
+    m.sprite(4448, -9984, DUKEBURGER, z=L2, xrepeat=24, yrepeat=24, ang=512, cstat=S_BLOCK, clipdist=20, layer=1)
+    xr, yr = fit(NEON_OPEN, 512)
+    wsprite(m, -1536, NK + 8, 512, NEON_OPEN, z=L2 - 7168, xr=xr, yr=yr, shade=-16, layer=1)
+    xr, yr = fit(SIGN_FOOD_COURT, 2048)
+    wsprite(m, 0, NB - 8, 1536, SIGN_FOOD_COURT, z=L2 - 12800, xr=xr, yr=yr, shade=-10, layer=1)
+    # tables (face sprites) with chairs and trays
+    for (tx, ty) in ((-3584, -8960), (-2304, -9216), (-1280, -8960), (1280, -8960), (2432, -9216), (3712, -8960),
+                     (-2944, -8192), (2944, -8192)):
+        m.sprite(tx, ty, TABLE, z=L2, xrepeat=22, yrepeat=22, cstat=S_BLOCK, clipdist=40, layer=1)
+        for (dx, a) in ((-320, 0), (320, 1024)):
+            m.sprite(tx + dx, ty, CHAIR3, z=L2, xrepeat=20, yrepeat=20, ang=a, cstat=S_XFLIP if dx > 0 else 0, layer=1)
+        m.sprite(tx + 40, ty - 30, FOOD_TRAY, z=L2 - 4608, xrepeat=16, yrepeat=16, cstat=S_FLOOR, layer=1)
+    m.sprite(-1700, -9800, CHAIR3, z=L2, xrepeat=20, yrepeat=20, ang=200, cstat=S_FLOOR, layer=1)   # knocked over
+    for (x, y, pic, s, a) in ((-1800, -8300, LITTER_PAPER, 30, 300), (600, -9600, LITTER_CANS, 28, 900),
+                              (2000, -8100, LITTER_PAPER, 28, 1500), (-3900, -10000, LITTER_CANS, 26, 100)):
+        m.sprite(x, y, pic, z=L2 - 8, xrepeat=s, yrepeat=s, ang=a, cstat=S_FLOOR, layer=1)
+    enemy(m, -2600, -9600, T.PIGCOP, ang=512, layer=1)
+    enemy(m, 2000, -9700, T.PIGCOP, ang=512, layer=1)
+    enemy(m, 0, -8100, T.OCTABRAIN, ang=512, z=L2 - 8192, layer=1)
+    item(m, -4300, -8000, T.AMMO, layer=1)
+    item(m, 4300, -8100, T.SHOTGUNAMMO, layer=1)
 
     # ==================================================================================== entrance hall
     hall = m.sector(rect(HALL_W, HALL_N, HALL_E, HALL_S), Surface(0, picnum=FLOOR_CHK_D, shade=6),
