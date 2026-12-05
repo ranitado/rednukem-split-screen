@@ -3249,15 +3249,22 @@ safe_delete:
         A_DeleteSprite(spriteNum);
 }
 
-// DN64: a shrunk actor says its voice lines three times as often. An ifrnd that decides whether it
-// says one rolls three times the chance: rnd(c) is true c + 1 times in 256, so rnd(3c + 2), certain
-// from 85 up (insptr is at c). That ifrnd has no else, and its body leads, maybe through { and the
+// True n times in 1024 (krand2 gives 16 bits): rnd's steps of 1 in 256 are too coarse for a shrunk
+// actor's 2.25 times the chance.
+static int RT_ShrunkRnd(int const n)
+{
+    return (krand2() >> 6) < n;
+}
+
+// DN64: a shrunk actor says its voice lines 2.25 times as often. An ifrnd that decides whether it says
+// one is true 2.25 times as often: rnd(c) is true c + 1 times in 256, so 9 (c + 1) times in 1024, always
+// from c = 113 up (insptr is at c). That ifrnd has no else, and its body leads, maybe through { and the
 // ifrnds choosing which line, to a sound or soundonce of the actor's voice or a globalsound of the
 // player's who says it (Duke's line when an enemy near him is blown apart or squashed).
-static int RT_VM_ShrunkChance(int const chance)
+static int RT_VM_IfRnd(int const chance)
 {
     if ((apScript[insptr[1]] & VM_INSTMASK) == RT_CON_ELSE)
-        return chance;
+        return rnd(chance);
 
     intptr_t const *pBody = insptr + 2;
     while ((*pBody & VM_INSTMASK) == RT_CON_LEFTBRACE || (*pBody & VM_INSTMASK) == RT_CON_IFRND)
@@ -3271,7 +3278,7 @@ static int RT_VM_ShrunkChance(int const chance)
     else if (op == RT_CON_GLOBALSOUND && (unsigned)vm.playerNum < MAXPLAYERS && g_player[vm.playerNum].ps != nullptr)
         speaker = g_player[vm.playerNum].ps->i;
 
-    return (speaker >= 0 && S_IsShrunkVoice(pBody[1], speaker)) ? min(3 * chance + 2, 255) : chance;
+    return (speaker >= 0 && S_IsShrunkVoice(pBody[1], speaker)) ? RT_ShrunkRnd(9 * (chance + 1)) : rnd(chance);
 }
 
 static inline void RT_VM_CONDITIONAL(int condition)
@@ -3335,7 +3342,7 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
             case RT_CON_BREAK:
             case RT_CON_ENDS: return;
 
-            case RT_CON_IFRND: insptr++; RT_VM_CONDITIONAL(rnd(RT_VM_ShrunkChance(*insptr))); continue;
+            case RT_CON_IFRND: insptr++; RT_VM_CONDITIONAL(RT_VM_IfRnd(*insptr)); continue;
 
             case RT_CON_IFCANSHOOTTARGET:
             {
@@ -4270,10 +4277,10 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
 }
 
 // DN64: a shrunk Assault Trooper, Pig Cop or Enforcer never reaches its roam lines (its shrunk AI only
-// runs away and gets stomped), so while shrunk it rolls them here every tick, at three times the rate
-// a full-size one says them, as measured in play: about 1.3 times in 256 ticks for a trooper, 2 for a
-// pig cop or a fighting enforcer (Octabrains and Commanders roll theirs while shrunk too, see
-// RT_VM_ShrunkChance). Survival only.
+// runs away and gets stomped), so while shrunk it rolls them here every tick, at 2.25 times the rate a
+// full-size one says them, as measured in play: about 1.2 times in 256 ticks for a trooper (shrunk: 11
+// in 1024), 1.9 for a pig cop (17 in 1024) and 2 for a fighting enforcer (18 in 1024). Octabrains and
+// Commanders roll theirs while shrunk too, see RT_VM_IfRnd. Survival only.
 static void RT_ShrunkRoam(int const spriteNum)
 {
     if (!g_survivalMode || sprite[spriteNum].extra <= 0 || !S_IsShrunk(spriteNum))
@@ -4284,15 +4291,15 @@ static void RT_ShrunkRoam(int const spriteNum)
     switch (DYNAMICTILEMAP(sprite[spriteNum].picnum))
     {
         case LIZTROOP__STATIC:  // full size: ifrnd 1 { ifrnd 128 soundonce 81 else soundonce 161 }
-            if (rnd(3))
+            if (RT_ShrunkRnd(11))
                 soundNum = rnd(128) ? 81 : 161;
             break;
         case PIGCOP__STATIC:  // full size: ifrnd 1 { ifrnd 32 soundonce 91 else ifrnd 64 soundonce 162 else soundonce 201 }
-            if (rnd(5))
+            if (RT_ShrunkRnd(17))
                 soundNum = rnd(32) ? 91 : rnd(64) ? 162 : 201;
             break;
         case LIZMAN__STATIC:  // full size: ifrnd 8 soundonce 86, after shooting
-            if (rnd(5))
+            if (RT_ShrunkRnd(18))
                 soundNum = 86;
             break;
     }
