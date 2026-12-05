@@ -6413,7 +6413,9 @@ DETONATEB:
                 {
                     if (pPlayer->ammo_amount[HANDBOMB_WEAPON] < pPlayer->max_ammo_amount[HANDBOMB_WEAPON] && (!RR || pSprite->pal == 0))
                     {
-                        if ((g_gametypeFlags[ud.coop] & GAMETYPE_WEAPSTAY) && (RR || pSprite->owner == spriteNum))
+                        // Weapon stay only while more than one player is in the game, as for the CON
+                        // weapons (ifgotweaponce): a co-op game keeps ud.coop when players leave it.
+                        if ((g_gametypeFlags[ud.coop] & GAMETYPE_WEAPSTAY) && (g_netServer || ud.multimode > 1) && (RR || pSprite->owner == spriteNum))
                         {
                             int32_t const weaponStayRecord = (RR || REALITY) ? spriteNum : pSprite->picnum;
 
@@ -6452,7 +6454,8 @@ DETONATEB:
                             || ud.respawn_items == 0)
                         {
                             if (!(REALITY && RedSplit_LocalMatch()) &&
-                                (!RR || (pSprite->picnum == HEAVYHBOMB && sprite[pSprite->owner].picnum != APLAYER)) && (RR || pSprite->owner == spriteNum) && (g_gametypeFlags[ud.coop] & GAMETYPE_WEAPSTAY))
+                                (!RR || (pSprite->picnum == HEAVYHBOMB && sprite[pSprite->owner].picnum != APLAYER)) && (RR || pSprite->owner == spriteNum)
+                                && (g_netServer || ud.multimode > 1) && (g_gametypeFlags[ud.coop] & GAMETYPE_WEAPSTAY))
                                 goto next_sprite;
                             DELETE_SPRITE_AND_CONTINUE(spriteNum);
                         }
