@@ -606,12 +606,9 @@ void RT_P_DisplayWeapon(void)
             if (RT_RedSplitWideWeaponTweaksActive() && RedSplit_WeaponTuningID(currentWeapon) == SHOTGUN_WEAPON)
                 weaponYOffset += 15;
 
-            // 2P Split Vertical: about 15 pixels higher (3.75 units), so less of it is cut off below.
+            // 2P Split Vertical: about 12 pixels higher (3 units), so less of it is cut off below.
             if (RedSplit_HudIsTall() && RedSplit_WeaponTuningID(currentWeapon) == SHOTGUN_WEAPON)
-            {
-                weaponYOffset += 4;
-                rt_weaponNudgeY = 0.25f;
-            }
+                weaponYOffset += 3;
 
             if (*weaponFrame > 3 && *weaponFrame < 8)
             {
@@ -674,7 +671,6 @@ void RT_P_DisplayWeapon(void)
                         SHOTGUN + 4, weaponShade, weaponBits, weaponPal);
                     break;
             }
-            rt_weaponNudgeY = 0.f;
             break;
 
         case CHAINGUN_WEAPON__STATIC:
@@ -845,13 +841,10 @@ void RT_P_DisplayWeapon(void)
             //if (!(duke3d_globalflags & DUKE3D_NO_WIDESCREEN_PINNING) && DUKE)
             //    weaponBits |= 512;
 
-            // 2P Split Vertical: the plasma cannon about 7 pixels higher (1.75 units), so less of it
-            // is cut off below (its muzzle flash, drawn in whole units, 2 units).
+            // 2P Split Vertical: the plasma cannon about 4 pixels higher (1 unit), so less of it is cut
+            // off below.
             if (RedSplit_HudIsTall())
-            {
-                weaponYOffset += 2;
-                rt_weaponNudgeY = 0.25f;
-            }
+                weaponYOffset += 1;
 
             if ((*weaponFrame) > 0)
             {
@@ -869,7 +862,6 @@ void RT_P_DisplayWeapon(void)
             }
             RT_DrawWeaponTileWithID(currentWeapon, weaponX + 155 - (pPlayer->look_ang >> 1), weaponY + 290 - weaponYOffset,
                                     FREEZE, weaponShade, weaponBits, weaponPal);
-            rt_weaponNudgeY = 0.f;
             break;
 
         case GROW_WEAPON__STATIC:
