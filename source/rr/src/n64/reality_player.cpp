@@ -606,9 +606,12 @@ void RT_P_DisplayWeapon(void)
             if (RT_RedSplitWideWeaponTweaksActive() && RedSplit_WeaponTuningID(currentWeapon) == SHOTGUN_WEAPON)
                 weaponYOffset += 15;
 
-            // 2P Split Vertical: about 12 pixels higher (3 units), so less of it is cut off below.
+            // 2P Split Vertical: about 11 pixels higher (2.75 units), so less of it is cut off below.
             if (RedSplit_HudIsTall() && RedSplit_WeaponTuningID(currentWeapon) == SHOTGUN_WEAPON)
+            {
                 weaponYOffset += 3;
+                rt_weaponNudgeY = 0.25f;
+            }
 
             if (*weaponFrame > 3 && *weaponFrame < 8)
             {
@@ -671,6 +674,7 @@ void RT_P_DisplayWeapon(void)
                         SHOTGUN + 4, weaponShade, weaponBits, weaponPal);
                     break;
             }
+            rt_weaponNudgeY = 0.f;
             break;
 
         case CHAINGUN_WEAPON__STATIC:

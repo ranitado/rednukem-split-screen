@@ -288,9 +288,6 @@ static char const   *s_difficultyHud[4] = { "PIECE OF CAKE", "LET'S ROCK", "COME
 // s_smallTeamDamage); three or four players get fewer each but tougher ones (see Sv_StartWave).
 static int32_t const s_playersCountPercent[SV_MAX_HUMANS] = { 140, 210, 230, 250 };
 #define SV_WAVE_CAP_34 120  // three or four players: at most this many ordinary enemies, the rest as health
-
-// Long waves: the items picked up come back during a wave too (as when it ends), every this many kills.
-#define SV_SUPPLY_KILLS 40
 static int32_t const s_smallTeamDamage = 80;  // percent of the difficulty's damage for 1-2 players
 
 // Sounds (DN64 sound numbers).
@@ -366,7 +363,6 @@ static int32_t s_allDownTic;       // when the last player standing went down (0
 static int32_t s_lastKillTic;
 static int32_t s_lastSeenTic;      // the last tic a player had an enemy in view
 static int32_t s_waveHealthBonus;  // percent: 3-4 players get fewer, tougher enemies in big waves
-static int32_t s_supplyKills;      // s_kills when the items last came back (SV_SUPPLY_KILLS)
 static int32_t s_recycled;         // enemies taken off the map and sent back this wave (hopelessly stuck)
 static int32_t s_spawnFailures;    // spawns the engine refused this wave (out of sprites)
 static int32_t s_reserveNotBefore; // reinforcements wait after a refused spawn
@@ -7016,40 +7012,20 @@ static void Sv_UpdateEnemies(void)
 // Waves
 //////////////////////////////////////////////////////////////////////////////
 
-static int32_t Sv_FreezeItemRespawns(int32_t const release)
+static void Sv_FreezeItemRespawns(int32_t const release)
 {
     // Picked up items wait (hidden, move 910) until their count reaches 768 (25.6 s); during a
     // wave the count is held back, and when the wave ends all of them come back at once.
-    // (Returns how many it brings back.)
-    int32_t released = 0;
     for (int32_t i = headspritestat[STAT_ACTOR]; i >= 0; i = nextspritestat[i])
     {
         actor_t *const a = &actor[i];
         if ((sprite[i].cstat & 32768) == 0 || AC_MOVE_ID(a->t_data) != 910 || A_CheckEnemySprite(&sprite[i]))
             continue;
         if (release)
-        {
-            released += AC_COUNT(a->t_data) < 768;
             AC_COUNT(a->t_data) = max<int32_t>(AC_COUNT(a->t_data), 768);
-        }
         else if (AC_COUNT(a->t_data) > 640)
             AC_COUNT(a->t_data) = 640;
     }
-    return released;
-}
-
-// SV_SUPPLY_KILLS: in a long wave the picked up items come back every that many kills. Released
-// here, after this tic's hold (Sv_FreezeItemRespawns), they show up as the items move this tic.
-static void Sv_UpdateSupply(void)
-{
-    if (s_kills - s_supplyKills < SV_SUPPLY_KILLS)
-        return;
-    s_supplyKills = s_kills;
-    int32_t const released = Sv_FreezeItemRespawns(1);
-    if (released <= 0)
-        return;
-    Sv_Banner("ITEMS ARE BACK", "", 2);
-    SVLOG(1, "the picked up items come back (%d of them, %d kills so far)\n", released, s_kills);
 }
 
 // The extra life's symbol (not an Atomic Health: that looked like an ordinary pickup). Its whole
@@ -7888,7 +7864,6 @@ static void Sv_StartWave(int32_t const wave)
         s_waveHealthBonus = 100 * (count - bossCount) / cap;
         count = bossCount + cap;
     }
-    s_supplyKills = s_kills;
 
     s_reserveCount = 0;
     s_bossBackCount = 0;
@@ -9361,7 +9336,6 @@ void Survival_Tick(void)
         case SV_STATE_WAVE:
         {
             Sv_FreezeItemRespawns(0);
-            Sv_UpdateSupply();
             Sv_UpdateBattalions();
 
             // Enemies still to come but none on the map for a while: their plan got stuck.
