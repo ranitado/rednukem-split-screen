@@ -79,6 +79,7 @@
 * Fixes START not pausing a 1-player game while a button was held down on another controller that was not playing, for example a second controller left on the sofa after a split-screen game. START now always opens the pause menu.
 * On the title screen, B no longer hides the main menu (it left an empty title screen until START was pressed). In the other menus B still goes back.
 * On the title screen, START no longer closes the game with one press (on the Xbox it closed the app). On the main menu START now works like A and opens the highlighted item, and Quit asks "Are you sure you want to quit?" first, with A or START. When the main menu is not shown, START still brings it back. The Escape key on a keyboard still quits at once.
+* The option lists of Cooperative (2/3/4 Players), Select Skill and Options are now centred on the nuke behind them, like Select Mode's; they sat too high on the screen.
 
 * Duke Match can now be played by one player against Duke Bots: the player count starts at 1 Player, and up to 10 Duke Bots can join.
 * Rewrites the Duke Bots: they find their way around the map (doors, lifts, stairs, jumps, water and transporters), pick up weapons, ammo, health and armor, only shoot at players they can see, after a reaction time set by the bot skill, keep a safe distance with rockets, stomp shrunk players and run away when shrunk.
