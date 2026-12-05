@@ -481,6 +481,32 @@ Detrás de la arcada norte (y de -7680 a -10752) hay ahora un bloque de tres hue
 - **Comprobado en el juego**: galería → videoclub; la cortina se abre y cuenta el secreto ("A SECRET
   PLACE!").
 
+## Fase 3, ronda 6: el exterior, más bonito y con más huevos de pascua
+
+- **El dirigible "THE WORLD IS YOURS"** (*El precio del poder / Scarface*) flota sobre el centro
+  comercial. Se ve nada más empezar, desde la parada del autobús, por encima de la fachada (22380).
+  El motor dibuja el sprite aunque quede por encima del cielo de los sectores exteriores; lo he
+  comprobado antes de ponerlo.
+- **Al otro lado de la calle**, una valla sobre dos postes mira al centro comercial: **"I'D BUY THAT FOR
+  A DOLLAR!"**, con el presentador sonriente y gafotas (*RoboCop*) (22381).
+- **Más verde**:
+  - Cuatro **islas ajardinadas** en el aparcamiento, en plazas vacías y al final de las filas. Cada
+    una tiene bordillo, césped, un árbol o una palmera y dos arbustos.
+  - **Parterres de flores** (22382), con arbustos (22383): dos en la plaza, a los lados de la
+    marquesina, uno al pie de la valla OBEY y otro a lo largo del borde del jardín.
+- **Corral de carritos** junto al camino desde la parada: valla metálica, cuatro carritos y el cartel
+  **"RETURN CARTS HERE"** en un poste (22384).
+- **Caseta del vigilante del aparcamiento** (22385) en lo alto de la rampa de salida del garaje. La
+  barrera está partida (22386): un trozo sigue en la caseta y el otro está tirado en el asfalto.
+- **El maletín que brilla** (*Pulp Fiction*) está en la mesa de la oficina de seguridad del garaje,
+  junto a la tarjeta azul (22387).
+- Arreglos:
+  - El cartel de los carritos y el letrero LONE PINE MALL ya no se leen al revés desde detrás. Ahora
+    son de una sola cara, y el de LONE PINE lleva una chapa por detrás.
+  - El pig cop del aparcamiento está más lejos del fuego.
+- **Medido**: 349 sectores, 2632 paredes, 868 sprites; 0 errores, 0 avisos. A 4 jugadores, 243 fps
+  en el PC, con las cuatro vistas en el exterior.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales

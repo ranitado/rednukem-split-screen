@@ -29,6 +29,8 @@ Layout (x right/east, y down/south, Build units; 1 m ~ 390 units):
   down to the screen); backstage a freight lift rises to the roof (layer 3), where the exit is.
   Outside (south): plaza, garden, parking lot, street, bus stop (the start); garage B1 (layer 2) under
   the lot with the security office (blue card).  A secret tunnel runs from the restrooms into MEGAVOLT.
+  Outside also: a blimp over the mall, flower beds, tree islands and a cart corral in the lot, the
+  attendant's booth at the ramp exit, a billboard across the street.
 
 Heights (z grows down): ground 0, ground shops' ceiling -16384, gallery deck -24576 (upper shops'
 floor), gallery ceiling and skylight eaves -40960, ridge -55296, entrance hall ceiling -28672, food
@@ -97,6 +99,7 @@ MIRROR_REDRUM, POSTER_MAGIC_EYE, SIGN_SHOP_SMART, CARBONITE = 22350, 22351, 2235
 ROSE_BOX, SIGN_IRON_PUMP, WEIGHT_RACK, GYM_MIRROR, RUBBER_FLOOR = 22355, 22356, 22357, 22358, 22359
 (SIGN_VIDEO_VAULT, VHS_NEW, VHS_HORROR, VHS_ACTION, VHS_RACK, SIGN_BE_KIND, VIDEO_CARPET, STANDEE_DAWN, BANNER_ASSURE,
  TV_CURSED, VELVET_CURTAIN) = range(22360, 22371)
+BLIMP, BILLBOARD_DOLLAR, FLOWER_BED, SHRUB, SIGN_RETURN_CARTS, BOOTH_WALL, BARRIER_ARM, BRIEFCASE = range(22380, 22388)
 
 # ---------------------------------------------------------------------------------------- ROM tiles (by number)
 SHELF_GOODS = 866        # store shelves with boxes
@@ -320,6 +323,8 @@ def outside(m, hall):
         m.sprite(x, 9792, AWNING_BAND, z=CAN_Z + 1024, ang=ang, xrepeat=64, yrepeat=24, cstat=S_WALL, layer=0)
     xr, yr = fit(SIGN_STARLIGHT, 4096)
     wsprite(m, -512, FAC_Y + 96, 512, SIGN_STARLIGHT, z=-20992, xr=xr, yr=yr, shade=-12, layer=0)   # (clear of the door headers)
+    xr, yr = fit(BLIMP, 4608)                               # Scarface: the blimp over the mall (above the sky z: drawn)
+    m.sprite(-512, 9600, BLIMP, z=-50176, ang=512, xrepeat=xr, yrepeat=yr, cstat=S_WALL | S_ONESIDED, shade=-4, layer=0)
     # fountain: stone rim (walk on it), wading pool, pedestal with a jet
     fx, fy = -512, 11264
     ext(regular_polygon(fx, fy, 896, 12, math.pi / 12), -2560, CEIL_CONC,
@@ -358,6 +363,17 @@ def outside(m, hall):
     for (x, y, a) in ((-2000, 10900, 300), (900, 11900, 1300), (2900, 11500, 800), (6400, 11700, 100)):
         floor_sprite(m, x, y, LEAVES, 30, 30, ang=a, layer=0)
     floor_sprite(m, -800, 9700, LITTER_PAPER, 30, 30, ang=700, layer=0)
+    bed_w = W(CURB, units=(1024, 48), cstat=W_ALIGNBOTTOM)
+    sxr, syr = fit(SHRUB, 384)
+
+    def shrub(x, y, flip=False):
+        spr(x, y, SHRUB, xrepeat=sxr, yrepeat=syr, cstat=S_BLOCK | (S_XFLIP if flip else 0), clipdist=20)
+
+    for (x1, x2) in ((-3520, -3136), (2112, 2496)):
+        bed = ext(rect(x1, 9472, x2, 10176), -256, FLOWER_BED, wall=bed_w, name='flower_bed')
+        m.style_between(plaza, bed, bed_w)
+        shrub((x1 + x2) // 2, 9664)
+        shrub((x1 + x2) // 2, 10000, True)
 
     # ------------------------------------------------------------------ garden west of the plaza
     garden = ext(rect(EXT_W, FAC_Y, HALL_W, LOT_N), -256, GRASS, wall=curb, walls={0: shopfronts}, name='garden')
@@ -378,12 +394,17 @@ def outside(m, hall):
     xr, yr = fit(BILLBOARD_OBEY, 2560, 1280)
     wsprite(m, -7680 + 8, 10624, 0, BILLBOARD_OBEY, z=-10240, xr=xr, yr=yr, layer=0)
     wsprite(m, -7744 - 8, 10624, 1024, BEAM, z=-10240, xr=160, yr=80, shade=10, layer=0)
+    for r in (rect(-7552, 10048, -7104, 11200), rect(-7424, 11968, -4608, 12224)):
+        bed = ext(r, -512, FLOWER_BED, wall=bed_w, name='flower_bed')
+        m.style_between(garden, bed, bed_w)
+    for (x, y) in ((-7328, 10240), (-7328, 11008), (-7040, 12096), (-6016, 12096), (-4992, 12096)):
+        shrub(x, y, x % 2048 == 0)
 
     # ------------------------------------------------------------------ parking lot
     lot = ext([(EXT_W, LOT_N), (PX, LOT_N), (PX, 16128), (EXT_E, 16128), (EXT_E, LOT_S), (EXT_W, LOT_S)],
               LOT_Z, ASPHALT, wall=curb, walls={1: conc}, name='parking_lot')
-    for (x1, x2) in ((-7168, -2048), (1024, 11264)):
-        ext(rect(x1, 13312, x2, 15360), LOT_Z, ASPHALT_LINE, name='parking_bays')
+    bay_secs = [ext(rect(x1, 13312, x2, 15360), LOT_Z, ASPHALT_LINE, name='parking_bays')
+                for (x1, x2) in ((-7168, -2048), (1024, 11264))]
     # parked cars (bays every 1024, centred on x = 512 mod 1024)
     for (x, ang, base) in ((-6656, 1536, CAR_RED), (-4608, 512, CAR_BLUE), (1536, 1536, CAR_BLUE),
                            (3584, 512, CAR_RED), (5632, 1536, CAR_RED), (8704, 512, CAR_WRECK),
@@ -404,12 +425,41 @@ def outside(m, hall):
         spr(x, 16128 + dy, FIRE, xrepeat=24, yrepeat=24)
     spr(4480, 15616, GENERIC_POLE, xrepeat=24, yrepeat=20, cstat=S_BLOCK, clipdist=8)
     xr, yr = fit(SIGN_LONE_PINE, 768, 384)
-    m.sprite(4480, 15600, SIGN_LONE_PINE, z=-8448, ang=512, xrepeat=xr, yrepeat=yr, cstat=S_WALL, layer=0)
+    m.sprite(4480, 15600, SIGN_LONE_PINE, z=-8448, ang=512, xrepeat=xr, yrepeat=yr, cstat=S_WALL | S_ONESIDED, layer=0)
+    xr, yr = fit(BEAM, 768, 384)                            # its back (the lettering would read mirrored)
+    m.sprite(4480, 15632, BEAM, z=-8448, ang=1536, xrepeat=xr, yrepeat=yr, cstat=S_WALL | S_ONESIDED, shade=8, layer=0)
     for x in (-6144, -2048, 2048, 6144, 10240):
         lamp(m, x, 15616)
     for (x, y, a) in ((-1000, 13000, 400), (2600, 16300, 1200), (-3000, 16200, 600), (9300, 12900, 1700)):
         floor_sprite(m, x, y, LITTER_CANS if a > 800 else LITTER_PAPER, 28, 28, ang=a, layer=0)
     floor_sprite(m, 7400, 13000, PUDDLE, 48, 40, layer=0)
+    # landscaped islands with a tree in empty bays and at the row ends
+    for (x1, x2, pic, size) in ((-7936, -7232, PALM, 40), (-3008, -2112, TREE_ROUND, 44), (6208, 7104, TREE_ROUND, 40),
+                                (11328, 12160, PALM, 36)):
+        isl = ext(rect(x1, 13440, x2, 15232), LOT_Z - 256, GRASS, wall=bed_w, name='lot_island')
+        for cont in [lot] + bay_secs:
+            m.style_between(cont, isl, bed_w)
+        tree(m, (x1 + x2) // 2, 14336, pic, size, flip=x1 > 0)
+        shrub((x1 + x2) // 2, 13696)
+        shrub((x1 + x2) // 2, 14976, True)
+    # the cart corral by the walk from the bus stop
+    xr, yr = fit(FENCE, 640, 160)
+    for (x, y, ang) in ((-1536, 15680, 0), (-896, 15680, 0), (-1216, 16000, 512)):
+        m.sprite(x, y, FENCE, z=LOT_Z, ang=ang, xrepeat=xr, yrepeat=yr, cstat=S_WALL | S_BLOCK, layer=0)
+    for k in range(4):
+        spr(-1216, 15488 + k * 128, CART, xrepeat=22, yrepeat=22, cstat=S_XFLIP if k % 2 else 0)
+    spr(-1536, 15344, GENERIC_POLE, xrepeat=24, yrepeat=20, cstat=S_BLOCK, clipdist=8)
+    xr, yr = fit(SIGN_RETURN_CARTS, 640)
+    m.sprite(-1536, 15328, SIGN_RETURN_CARTS, z=-8448, ang=512, xrepeat=xr, yrepeat=yr, cstat=S_WALL | S_ONESIDED,
+             layer=0)
+    # the attendant's booth at the top of the garage ramp; its barrier arm snapped, the end on the asphalt
+    booth_w = W(BOOTH_WALL, units=(384, 768), cstat=W_ALIGNBOTTOM)
+    booth = ext(rect(12416, 16320, 12800, 16704), LOT_Z - 12288, CEIL_CONC, wall=booth_w, name='parking_booth')
+    m.style_between(lot, booth, booth_w)
+    xr, yr = fit(BARRIER_ARM, 512)
+    m.sprite(13056, 16512, BARRIER_ARM, z=LOT_Z - 3072, ang=512, xrepeat=xr, yrepeat=yr, cstat=S_WALL, layer=0)
+    xr, yr = fit(BARRIER_ARM, 768)
+    floor_sprite(m, 13760, 16704, BARRIER_ARM, xr, yr, ang=200, layer=0)
 
     # ------------------------------------------------------------------ garage exit ramp (trench)
     ext(rect(PX, ANNEX_Y, TRENCH_X, 16128), -5376, CEIL_CONC, wall=conc, name='ramp_parapet')
@@ -441,6 +491,10 @@ def outside(m, hall):
     far = ext(rect(EXT_W, ROAD_S, EXT_E, FAR_S), 0, SIDEWALK, wall=curb, name='sidewalk_far')
     for x in (-6144, -2048, 2048, 6144, 10240):
         tree(m, x, (ROAD_S + FAR_S) // 2, T.TREE2 if x % 4096 else T.TREE1, 48)
+    for x in (3200, 4928):                                  # RoboCop's TV show, on two posts
+        ext(rect(x, 20544, x + 64, 20608), -10240, CEIL_CONC, wall=W(BEAM, units=512), name='billboard_post')
+    xr, yr = fit(BILLBOARD_DOLLAR, 2560, 1280)
+    wsprite(m, 4096, 20544 - 8, 1536, BILLBOARD_DOLLAR, z=-10240, xr=xr, yr=yr, layer=0)
     # boundary: hedges (their tops at -6144), the city beyond them painted on the outer walls; a gap in the
     # west hedge behind the billboard leads to an alley (secret) with the glasses
     strips = []
@@ -460,7 +514,7 @@ def outside(m, hall):
     enemy(m, -5000, 13600, T.PIGCOP, ang=512, layer=0)
     enemy(m, -6400, 10400, T.LIZTROOP, ang=512, layer=0)
     enemy(m, 8200, 12700, T.LIZTROOP, ang=512, layer=0)
-    enemy(m, 11800, 13700, T.PIGCOP, ang=1024, layer=0)       # (not by the burning tracks: the fire kills him)
+    enemy(m, 12400, 14600, T.PIGCOP, ang=1024, layer=0)       # (away from the burning tracks)
     item(m, -2000, 17600, T.AMMO, layer=0)
     item(m, -7200, 9700, T.FIRSTAID, layer=0)
     item(m, 1400, 16300, T.AMMO, layer=0)
@@ -513,6 +567,8 @@ def garage(m, gv, trench):
     m.sprite(11330, 9620, DESKPHONE, z=B1 - 3072, xrepeat=24, yrepeat=24, ang=512, layer=0)
     m.sprite(11380, 9860, COFFEE_MUG, z=B1 - 3072, xrepeat=20, yrepeat=20, layer=0)
     m.sprite(9984, 9088, COFFEE_MACHINE, z=B1, xrepeat=28, yrepeat=28, ang=512, layer=0)
+    xr, yr = fit(BRIEFCASE, 224)                            # Pulp Fiction
+    m.sprite(10720, 9880, BRIEFCASE, z=B1 - 3072, xrepeat=xr, yrepeat=yr, shade=-16, layer=0)
     enemy(m, 10560, 10304, T.PIGCOP, ang=1024, layer=0)
     enemy(m, 11904, 9344, T.PIGCOP, ang=1024, layer=0)
     item(m, 12032, 10432, T.SHOTGUNAMMO, layer=0)
