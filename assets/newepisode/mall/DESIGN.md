@@ -202,7 +202,12 @@ Comprobados en `newepisode-shared/tiles/`. No se copian: el mapa solo los nombra
 
 - Cristal rompible: **503 GLASS**, 504 GLASS2 (los escaparates de TOY BUNKER).
 - Tiendas por dentro: 4196 estanterías vacías, 4193 estanterías, 866 estanterías con género,
-  3863/3864 revisteros, 4194 caja de cartón, 4192 estanterías de cajas.
+  3938/3939 estanterías de latas y cereales, 4181/4203 nevera de leche (entera y rota),
+  4183/4185/4188 fruta (BRANDT'S), 3863/3864 revisteros, 4194 caja de cartón, 4192
+  estanterías de cajas.
+- AMMO DEPOT: vitrinas de armas 3752-3756 (y el letrero 3830 si se prefiere al mío).
+- Neones: 3728 CINEMA, 777 HOTEL, 721 SUSHI, 1244 KARAOKE (animado) para el food court y el cine.
+- Food court: puertas 4306 (con el logo de Duke Burger), menús 4246/4247, parrilla 4249.
 - Persianas y puertas: 4206 persiana metálica, 3883 persiana de tienda, 843 puerta de garaje,
   879 puerta doble de madera, 717 DOORTILE14.
 - Suelos y paredes: 191/1205/720 baldosas, 1204 terrazo, 4277/4279 moqueta, 1189 y 4320
