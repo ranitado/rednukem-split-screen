@@ -234,6 +234,7 @@
     <ClCompile Include="..\..\source\rr\src\n64\reality_sbar.cpp" />
     <ClCompile Include="..\..\source\rr\src\n64\reality_screens.cpp" />
     <ClCompile Include="..\..\source\rr\src\n64\reality_sound.cpp" />
+    <ClCompile Include="..\..\source\rr\src\n64\reality_usermap.cpp" />
     <ClCompile Include="..\..\source\rr\src\n64\reality_util.cpp" />
     <ClCompile Include="..\..\source\rr\src\namesdyn.cpp" />
     <ClCompile Include="..\..\source\rr\src\net.cpp" />

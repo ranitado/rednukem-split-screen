@@ -1102,7 +1102,7 @@ void RT_Bonus(void)
                     RT_RotateSprite(79, 137.5, 100, 100, 0xf0a + dukeframe, RTRS_SCALED); // hack
                     RT_RotateSprite(79, 138, 100, 100, 0xf0a + dukeframe, RTRS_SCALED);
                     RT_RotateSpriteSetColor(bonus_alpha * 150.f, bonus_alpha * 200.f, bonus_alpha * 255.f, 256);
-                    RT_MenuText(-1, 30, rt_level_names[rt_levelnum]);
+                    RT_MenuText(-1, 30, RT_LevelName(rt_levelnum));
                     RT_GameText(-1, 47, g_survivalMode ? Survival_ResultTitle() : "COMPLETED");
                     int const showSplitPlayerStats = RT_BonusPlayerCount() > 1;
                     int kills = showSplitPlayerStats ? RT_BonusActorsKilled() : g_player[0].ps->actors_killed;
@@ -1260,7 +1260,7 @@ void RT_Bonus(void)
                     else
                     {
                         RT_GameText(-1, 0xc3, "PRESS START TO ENTER");
-                        RT_MenuText(-1, 0xcd, rt_level_names[RT_NextLevel()]);
+                        RT_MenuText(-1, 0xcd, RT_IsCustomLevel(rt_levelnum) && RT_IsLastLevel() ? "" : RT_LevelName(RT_NextLevel()));
                     }
                     RT_RotateSpriteSetColor(255, 255, 255, 256);
                 }

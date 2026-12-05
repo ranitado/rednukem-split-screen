@@ -1,0 +1,6 @@
+// The DN64 new episode: the name shown in New Game, then its levels in play order.
+// level "<map file in dn64newepisode.pk3>" "<name on screen>" "<music: one of DN64's tracks>"
+// A level whose map file is missing is skipped. At most 8 levels.
+episode "NEW EPISODE"
+level "newep1.map" "STARLIGHT MALL" "gotham.mid"
+level "newep2.map" "JUNGLE" "inhiding.mid"
