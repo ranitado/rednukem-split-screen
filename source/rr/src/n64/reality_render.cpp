@@ -79,19 +79,19 @@ static inline bool RT_RedSplitHudTall(void)
 }
 
 // The first-person layer of a tall view uses one uniform map: the N64 picture pinned to the view's
-// bottom, at 3/4 of single player's size (N64 y 16..224 over the view's height), halfway between
-// single player and a 4-player view (half). A view narrower than half of a 16:9 screen (16:10, 4:3)
-// is drawn smaller, so every tall view shows the same width of it (247 N64 units across,
-// a little less than the N64's 4:3 picture). Each weapon stays where single player draws it against
-// the crosshair, so its barrel points the same way; the view's edges cut a little of the widest
-// ones, as single player at 4:3 cuts them at the picture's edge. Sprites pinned to a side (256/512:
+// bottom, at 7/8 of single player's size (N64 y 16..224 over the view's height): 3/4 looked too
+// small, single player's too big. A view narrower than half of a 16:9 screen (16:10, 4:3) is drawn
+// smaller, so every tall view shows the same width of it (211 N64 units across, less than the N64's
+// 4:3 picture). Each weapon starts where single player draws it against the crosshair, then
+// RT_P_DisplayWeapon moves it toward the middle of the view by its own amount; the view's edges cut
+// a little of the widest ones, as single player at 4:3 cuts them at the picture's edge. Sprites pinned to a side (256/512:
 // the missile launcher, whose sprite ends short of the gun's end) stay pinned to the view's edge, as
 // single player and a 4-player view keep them. A tall view wider than the N64's 4:3 picture (half
 // of a 32:9 screen) pins them the same way. (Being smaller, a weapon sits a little lower under the
 // crosshair than in single player; it can't be raised, as the sprites end at the picture's bottom.)
 static constexpr float REDSPLIT_TALL_N64_WIDTH     = 208.f * 4.f / 3.f;  // the N64's 4:3 picture
 static constexpr float REDSPLIT_TALL_MIN_N64_WIDTH = 208.f * 8.f / 9.f;  // half of a 16:9 screen
-static constexpr float REDSPLIT_TALL_WEAPON_SIZE   = 0.75f;              // of single player's
+static constexpr float REDSPLIT_TALL_WEAPON_SIZE   = 0.875f;             // of single player's
 
 static inline float RT_RedSplitTallScale(float const viewW, float const viewH)
 {

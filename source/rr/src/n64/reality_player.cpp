@@ -170,6 +170,12 @@ static inline void RT_DrawWeaponTileWithID(int uniqueID, int weaponX, int weapon
     guniqhudid       = lastUniqueID;
 }
 
+// A muzzle flash follows its gun's nudge, to the nearest unit.
+static inline void RT_DrawWeaponFlash(int x, int y, int picnum, float sx, float sy, int orientation, int color, int weaponID)
+{
+    RT_DrawTileFlash(x + Blrintf(rt_weaponNudgeX), y + Blrintf(rt_weaponNudgeY), picnum, sx, sy, orientation, color, weaponID);
+}
+
 static inline void RT_DrawWeaponTileWithIDGrouped(int uniqueID, int weaponX, int weaponY, int weaponTile, int weaponShade,
                                                   int weaponBits, int p, int groupX, int groupY, int groupWeaponID = -1,
                                                   int weaponScale = 65536)
@@ -486,6 +492,34 @@ void RT_P_DisplayWeapon(void)
         int const doAnim      = !(sprite[pPlayer->i].pal == 1 || ud.pause_on || g_player[myconnectindex].ps->gm & MODE_MENU);
         int const halfLookAng = pPlayer->look_ang >> 1;
 
+        // 2P Split Vertical: weapons sit closer to the middle of the view, at 1080p: 55 pixels for the
+        // pistol, 50 for each of the chainguns, 47 for the shotgun (also 4 pixels up), 40 for the
+        // grenade launcher and the shrinker, 20 for the pipebomb and the detonator; the rocket
+        // launcher instead goes 35 pixels right. A unit is about 4.5 pixels at 1080p in this view.
+        // The alternate ammos (Dum Dum pistol, explosive shells, heat-seekers) go with their weapon;
+        // the expander has its own case.
+        if (RedSplit_HudIsTall())
+        {
+            float const px = 1.f / 4.54f;
+            int const tuningWeapon = RedSplit_WeaponTuningID(currentWeapon);
+
+            switch (DYNAMICWEAPONMAP(tuningWeapon))
+            {
+            case PISTOL_WEAPON__STATIC:     rt_weaponNudgeX = -55.f * px; break;
+            case CHAINGUN_WEAPON__STATIC:   rt_weaponNudgeX = -50.f * px; break;
+            case SHOTGUN_WEAPON__STATIC:    rt_weaponNudgeX = -47.f * px; break;
+            case DEVISTATOR_WEAPON__STATIC:
+            case GROW_WEAPON__STATIC:
+            case SHRINKER_WEAPON__STATIC:   rt_weaponNudgeX = -40.f * px; break;
+            case HANDBOMB_WEAPON__STATIC:   rt_weaponNudgeX = -20.f * px; break;
+            case HANDREMOTE_WEAPON__STATIC: rt_weaponNudgeX = 20.f * px; break;
+            case RPG_WEAPON__STATIC:        rt_weaponNudgeX = 35.f * px; break;
+            }
+
+            if (tuningWeapon == SHOTGUN_WEAPON)
+                rt_weaponNudgeY = -4.f * px;
+        }
+
         switch (DYNAMICWEAPONMAP(currentWeapon))
         {
         case KNEE_WEAPON__STATIC:
@@ -551,13 +585,13 @@ void RT_P_DisplayWeapon(void)
                 weaponBits |= 512;
 
             // 2P Split Vertical: the view's right edge pulls the launcher in close to the
-            // crosshair; it sits further right (about 145 pixels at 1080p), past the edge, and a
-            // little higher (about 8 pixels), in line with the crosshair (36.25 and 2 units).
+            // crosshair; it sits further right (about 165 pixels at 1080p), past the edge, and a
+            // little higher (about 9 pixels), in line with the crosshair (36.25 and 2 units).
             if (RedSplit_HudIsTall())
             {
                 weaponX += 36;
                 weaponYOffset += 2;
-                rt_weaponNudgeX = 0.25f;
+                rt_weaponNudgeX += 0.25f;
             }
 
             int const rpgGroupX = weaponX + 249;
@@ -596,7 +630,6 @@ void RT_P_DisplayWeapon(void)
                                                    (weaponY << 1) + 230 + missileFlashOffsetY - weaponYOffset,
                                                    3791, -32, weaponBits, weaponPal, rpgGroupX, rpgGroupY, currentWeapon);
             }
-            rt_weaponNudgeX = rt_weaponNudgeY = 0.f;
             break;
         }
 
@@ -606,11 +639,11 @@ void RT_P_DisplayWeapon(void)
             if (RT_RedSplitWideWeaponTweaksActive() && RedSplit_WeaponTuningID(currentWeapon) == SHOTGUN_WEAPON)
                 weaponYOffset += 15;
 
-            // 2P Split Vertical: about 10 pixels higher (2.5 units), so less of it is cut off below.
+            // 2P Split Vertical: about 11 pixels higher (2.5 units), so less of it is cut off below.
             if (RedSplit_HudIsTall() && RedSplit_WeaponTuningID(currentWeapon) == SHOTGUN_WEAPON)
             {
                 weaponYOffset += 3;
-                rt_weaponNudgeY = 0.5f;
+                rt_weaponNudgeY += 0.5f;
             }
 
             if (*weaponFrame > 3 && *weaponFrame < 8)
@@ -674,7 +707,6 @@ void RT_P_DisplayWeapon(void)
                         SHOTGUN + 4, weaponShade, weaponBits, weaponPal);
                     break;
             }
-            rt_weaponNudgeY = 0.f;
             break;
 
         case CHAINGUN_WEAPON__STATIC:
@@ -693,13 +725,14 @@ void RT_P_DisplayWeapon(void)
 
                 float siz = ((RT_FakeKRand() & 255) * (1.f/256.f) + 0.7);
 
-                RT_DrawTileFlash(weaponX + sharedWeaponOffsetX + 215 - halfLookAng, weaponY + 205 - weaponYOffset, 0xf4f, siz, siz, 0, 12, currentWeapon);
+                RT_DrawWeaponFlash(weaponX + sharedWeaponOffsetX + 215 - halfLookAng, weaponY + 205 - weaponYOffset, 0xf4f, siz, siz, 0, 12, currentWeapon);
             }
 
             RT_DrawWeaponTileWithID(currentWeapon, weaponX + sharedWeaponOffsetX + 235 - (pPlayer->look_ang >> 1), weaponY + 265 - weaponYOffset,
                                     CHAINGUN, weaponShade, weaponBits, weaponPal);
 
             weaponYOffset = oWeaponY;
+            rt_weaponNudgeX = -rt_weaponNudgeX;  // the left gun goes the other way
 
             if (*weaponFrame > 0 && (RT_FakeKRand() & 255) < 127)
             {
@@ -710,7 +743,7 @@ void RT_P_DisplayWeapon(void)
 
                 float siz = ((RT_FakeKRand() & 255) * (1.f/256.f) + 0.7);
 
-                RT_DrawTileFlash(-weaponX + sharedWeaponOffsetX + leftWeaponOffsetX + 105 - halfLookAng, weaponY + 205 - weaponYOffset, 0xf4f, siz, siz, 4, 12, currentWeapon);
+                RT_DrawWeaponFlash(-weaponX + sharedWeaponOffsetX + leftWeaponOffsetX + 105 - halfLookAng, weaponY + 205 - weaponYOffset, 0xf4f, siz, siz, 4, 12, currentWeapon);
             }
             RT_DrawWeaponTileWithID(currentWeapon<<1, -weaponX + sharedWeaponOffsetX + leftWeaponOffsetX + 85 - (pPlayer->look_ang >> 1), weaponY + 265 - weaponYOffset,
                                     CHAINGUN, weaponShade, weaponBits|4, weaponPal);
@@ -731,7 +764,7 @@ void RT_P_DisplayWeapon(void)
                 {
                     float siz = ((RT_FakeKRand() & 127) * (1.f/256.f) + 0.75);
 
-                    RT_DrawTileFlash(pistolOffset + 30 - halfLookAng, weaponY + 205 - weaponYOffset, 0xf4f, siz, siz, 0, 1, currentWeapon);
+                    RT_DrawWeaponFlash(pistolOffset + 30 - halfLookAng, weaponY + 205 - weaponYOffset, 0xf4f, siz, siz, 0, 1, currentWeapon);
                 }
 
                 RT_DrawWeaponTileWithID(currentWeapon, (pistolOffset - (pPlayer->look_ang >> 1))+115, (weaponY + 285 - weaponYOffset),
@@ -845,7 +878,7 @@ void RT_P_DisplayWeapon(void)
             //if (!(duke3d_globalflags & DUKE3D_NO_WIDESCREEN_PINNING) && DUKE)
             //    weaponBits |= 512;
 
-            // 2P Split Vertical: the plasma cannon about 4 pixels higher (1 unit), so less of it is cut
+            // 2P Split Vertical: the plasma cannon about 5 pixels higher (1 unit), so less of it is cut
             // off below.
             if (RedSplit_HudIsTall())
                 weaponYOffset += 1;
@@ -862,7 +895,7 @@ void RT_P_DisplayWeapon(void)
                 float sizx = ((RT_FakeKRand() & 255) * (1.f/256.f) + 1.5f) * siz;
                 float sizy = ((RT_FakeKRand() & 255) * (1.f/256.f) + 1.5f) * siz;
 
-                RT_DrawTileFlash(weaponX + 175 - halfLookAng, weaponY + 215 - weaponYOffset, 0xf01, sizx, sizy, RT_FakeKRand()&255, 4, currentWeapon);
+                RT_DrawWeaponFlash(weaponX + 175 - halfLookAng, weaponY + 215 - weaponYOffset, 0xf01, sizx, sizy, RT_FakeKRand()&255, 4, currentWeapon);
             }
             RT_DrawWeaponTileWithID(currentWeapon, weaponX + 155 - (pPlayer->look_ang >> 1), weaponY + 290 - weaponYOffset,
                                     FREEZE, weaponShade, weaponBits, weaponPal);
@@ -919,6 +952,7 @@ void RT_P_DisplayWeapon(void)
     }
 
 enddisplayweapon:
+    rt_weaponNudgeX = rt_weaponNudgeY = 0.f;
     RT_P_DisplaySpit();
 
     RT_EnablePolymost();
