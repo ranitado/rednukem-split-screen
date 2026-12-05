@@ -606,6 +606,13 @@ void RT_P_DisplayWeapon(void)
             if (RT_RedSplitWideWeaponTweaksActive() && RedSplit_WeaponTuningID(currentWeapon) == SHOTGUN_WEAPON)
                 weaponYOffset += 15;
 
+            // 2P Split Vertical: about 10 pixels higher (2.5 units), so less of it is cut off below.
+            if (RedSplit_HudIsTall() && RedSplit_WeaponTuningID(currentWeapon) == SHOTGUN_WEAPON)
+            {
+                weaponYOffset += 3;
+                rt_weaponNudgeY = 0.5f;
+            }
+
             if (*weaponFrame > 3 && *weaponFrame < 8)
             {
                 weaponYOffset -= 15;
@@ -667,6 +674,7 @@ void RT_P_DisplayWeapon(void)
                         SHOTGUN + 4, weaponShade, weaponBits, weaponPal);
                     break;
             }
+            rt_weaponNudgeY = 0.f;
             break;
 
         case CHAINGUN_WEAPON__STATIC:
@@ -837,6 +845,14 @@ void RT_P_DisplayWeapon(void)
             //if (!(duke3d_globalflags & DUKE3D_NO_WIDESCREEN_PINNING) && DUKE)
             //    weaponBits |= 512;
 
+            // 2P Split Vertical: the plasma cannon about 10 pixels higher (2.5 units), so less of it
+            // is cut off below (its muzzle flash, drawn in whole units, 3 units).
+            if (RedSplit_HudIsTall())
+            {
+                weaponYOffset += 3;
+                rt_weaponNudgeY = 0.5f;
+            }
+
             if ((*weaponFrame) > 0)
             {
                 if (doAnim)
@@ -844,7 +860,7 @@ void RT_P_DisplayWeapon(void)
                     weaponX += RT_FakeKRand() & 3;
                     weaponY += RT_FakeKRand() & 3;
                 }
-                
+
                 float siz = min(pPlayer->hbomb_hold_delay / 33.f, 1.f);
                 float sizx = ((RT_FakeKRand() & 255) * (1.f/256.f) + 1.5f) * siz;
                 float sizy = ((RT_FakeKRand() & 255) * (1.f/256.f) + 1.5f) * siz;
@@ -853,6 +869,7 @@ void RT_P_DisplayWeapon(void)
             }
             RT_DrawWeaponTileWithID(currentWeapon, weaponX + 155 - (pPlayer->look_ang >> 1), weaponY + 290 - weaponYOffset,
                                     FREEZE, weaponShade, weaponBits, weaponPal);
+            rt_weaponNudgeY = 0.f;
             break;
 
         case GROW_WEAPON__STATIC:
