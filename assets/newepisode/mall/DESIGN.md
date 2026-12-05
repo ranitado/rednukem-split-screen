@@ -38,6 +38,9 @@ previstas (se ajustarán con el kit):
 
 ### Plantas
 
+> Revisado en la fase 2: el food court pasa a la planta alta, el cine a una tercera planta y
+> ZAP ZONE a la planta alta oeste. Ver **Plantas superpuestas** más abajo.
+
 - **Planta baja (L1)**: entrada sur (vestíbulo), el **atrio** central de dos alturas, tiendas a
   los lados (MEGAVOLT cerrada con persiana de reja, ASEOS, FARMACIA cerrada, KICKZ abierta con
   almacén), el pasillo oeste a ZAP ZONE, el pasillo este a BRANDT'S, al norte el **FOOD COURT**
@@ -280,6 +283,73 @@ El generador es `tools/dn64maps/levels/mall.py` (kit `mapkit`), y el mapa
   aseo, y un interruptor en el almacén que abre la persiana del armario con la escopeta.
 - **Cristal rompible**: los escaparates de KICKZ y TOY BUNKER, y las puertas de la entrada.
 - **Salidas**: 1 de un jugador, 4 de cooperativo en el vestíbulo, 8 de Duke Match.
+
+## Plantas superpuestas (plan para cuando el kit permita solapes)
+
+Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales
+de `mall.py`: plantas B1, L1, L2 y L3/tejado, y dos cortes (oeste-este en y = 2000 y norte-sur en
+x = 3968). Rayado = hay otra planta encima o debajo. Amarillo = nuevo en la sección 1, gris = más
+adelante.
+
+| Planta | Suelo | Techo |
+|---|---|---|
+| B1 garaje | +18432 | +2048 (forjado hasta 0) |
+| L1 | 0 | -20480 bajo la planta alta (forjado hasta -24576); el vestíbulo -28672 sin nada encima |
+| L2 | -24576 | -40960 (forjado hasta -45056) |
+| L3 y tejado | -45056 | cine -61440; la claraboya llega a -55296 |
+
+**El atrio no cambia**: la galería en U sigue a lo largo de los bordes, mirando al hueco, y bajo el
+canto del forjado siguen las fachadas pintadas de la planta baja. Una puerta de la planta baja en el
+borde del atrio taparía la galería que tiene encima (una pared solo tiene un sector vecino), así que
+las tiendas de la planta baja que quedan bajo la galería se abren por los pilares de las esquinas o
+desde la tienda de al lado, siempre en recodo.
+
+**Regla para los solapes (técnica A)**: dos sectores que se solapan en planta nunca se ven a la vez.
+Lo que queda debajo de algo visible desde el atrio o la galería se entra en recodo, y se comprueban
+las líneas de visión: desde ningún punto del atrio, la galería o el vestíbulo se ve el interior de un
+sector que está bajo otro visible.
+
+### Cambios en la sección 1 (cuando el kit confirme la técnica A)
+
+1. Las galerías oeste y este terminan en y = 3328 en vez de 3968. En su lugar, dos **pilares de
+   esquina** macizos hasta el techo (x de ±3200 a ±4672, y de 3328 a 4096), cada uno con una puerta
+   en la base y un recodo detrás.
+2. **SPIN CITY** (discos, L1) bajo la galería oeste, TOY BUNKER y ZAP ZONE: x -7232..-3264,
+   y -1024..3328. Se entra por el recodo del pilar suroeste. Su fachada al atrio sigue siendo la
+   pintada de SPIN CITY.
+3. **ZAP ZONE** (recreativos, L2) detrás de la fachada "ZAP ZONE" que ya existe: x -7232..-4736,
+   y 1280..3328, con puerta y escaparates a la galería; máquinas 871/872 de la ROM.
+4. **KICKZ norte** (L1) bajo la galería este y el almacén de la planta alta: x 3264..7744,
+   y 1280..3328, más x 4736..7744, y 3328..4864. Se entra desde KICKZ (puerta en su esquina noreste,
+   para que no se vea desde el vestíbulo a través de los escaparates) y desde el recodo del pilar
+   sureste: un bucle.
+5. El **garaje baja a B1** bajo KICKZ, el acceso al garaje y la plaza (x 2688..9728,
+   y 4864..12800), con la rampa en recodo. En la sección 1 se ve por la reja; se llega más adelante.
+
+Con esto la sección 1 tiene tres plantas apiladas: garaje B1 bajo KICKZ, tiendas en L1 y galería y
+tiendas en L2.
+
+### El resto del nivel (más adelante)
+
+- **FARMACIA** (L1) bajo la galería oeste, al norte de SPIN CITY: se entra por un conducto.
+- **BRANDT'S** en dos plantas, una encima de la otra (x 3264..9728 en L1, x 4736..9728 en L2), con
+  la escalera mecánica interior en un hueco cerrado, en recodo. Se abre desde KICKZ norte (el
+  "pasillo este" del interruptor).
+- **SEGURIDAD** (puerta azul) y **AMMO DEPOT** (S4) en L2 este, sobre BRANDT'S L1.
+- **FOOD COURT en L2 norte**, detrás de la galería norte, como dice el indicador "UPPER LEVEL /
+  CINEMA - FOOD COURT" al pie de las escaleras mecánicas. Debajo, en L1, las cocinas y el muelle de
+  carga; de ahí la escalera de servicio baja a B1 y el túnel lleva al garaje.
+- **CINE STARLIGHT 6 en L3**, sobre el food court (puerta roja), con la escalera al tejado.
+- **Tejado** sobre los bloques de L2, alrededor de la claraboya.
+
+### Dónde va cada técnica
+
+- **A, solapes que nunca se ven a la vez**: todo lo apilado (SPIN CITY, ZAP ZONE, KICKZ norte,
+  garaje B1, FARMACIA, BRANDT'S, cocinas, food court, cine).
+- **B, puente de sprites**: la pasarela sobre la viga de la cumbrera de la claraboya (S7, Atomic
+  Health), a la que se baja desde el tejado. Si se ve bien, también serviría para abrir más adelante
+  una entrada de doble altura en el borde del atrio con la galería pasando por encima.
+- **C, capa con SE7 silencioso**: caer desde el tejado por un panel roto de la claraboya al atrio.
 
 ## Preguntas abiertas para el usuario
 
