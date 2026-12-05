@@ -4052,6 +4052,14 @@ static void RT_MS_Add_(int sectnum)
     }
     if (ms_list_cnt >= MOVESECTNUM)
         return;
+    // A sector whose vertices don't all fit isn't moved at all (RT_MS_Update_ and the drawing go
+    // through all of a listed sector's vertices). The ROM boards never get there; a .map can.
+    if (ms_vtx_cnt + vc > MOVESECTVTXNUM)
+    {
+        OSD_Printf("Moving sector %d: too many floor/ceiling vertices (%d, %d already in use of %d); it stays still.\n",
+                   sectnum, vc, ms_vtx_cnt, MOVESECTVTXNUM);
+        return;
+    }
     ms_list[ms_list_cnt] = sectnum;
     ms_listvtxptr[ms_list_cnt] = ms_vtx_cnt;
     ms_list_cnt++;

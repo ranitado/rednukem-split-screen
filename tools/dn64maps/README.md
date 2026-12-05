@@ -181,5 +181,12 @@ floor, face, translucent, wall and floor sprites, enemies, items, a secret, an e
 * Split-screen co-op players all start at player 1's start (as on the ROM maps).
 * Switch logic is tied to the ROM switch tiles (DIPSWITCH, HANDSWITCH, ...): new tiles can't be switches.
 * Sector-over-sector (room over room in one place) is not possible (Build v7).
+* One floor/ceiling triangle can cover about 900 texels across (15000 units with 16 units per texel,
+  half that with `SMOOSH`): bigger floors get extra triangles, and long walls extra corners, at load
+  time (the same on both sides of a wall, so no cracks). The 255-triangle limit counts those too; the
+  game log says which sector goes over it ("needs more than 255 triangles"): split that sector.
+* x and y must stay within -65536..65535 (`validate()` checks it; the game refuses the map otherwise).
+* Rotating sectors (SE 0) and swinging doors (SE 11) with RELATIVE floors/ceilings can hold 1024
+  floor+ceiling vertices in all (3 per triangle): one that doesn't fit stays still (the log says so).
 * A user map (level 63) saved and loaded in a later session can't be restarted after dying (episode
   levels can).
