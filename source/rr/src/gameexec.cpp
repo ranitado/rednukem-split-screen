@@ -1192,6 +1192,16 @@ static void VM_AddInventory(DukePlayer_t * const pPlayer, int const itemNum, int
     switch (itemNum)
     {
     case GET_STEROIDS:
+        pPlayer->inven_icon = inv_to_icon[itemNum];
+        // DN64: Vitamin X in use (0 to 400, running down; 400 is unused) stays in use when another
+        // is picked up: full again (399, shown as 100%) and running down from there. At 400 it
+        // stopped, and the player stopped running.
+        if (REALITY && pPlayer->inv_amount[GET_STEROIDS] > 0 && pPlayer->inv_amount[GET_STEROIDS] < 400)
+            pPlayer->inv_amount[GET_STEROIDS] = min(nAmount, 399);
+        else
+            pPlayer->inv_amount[GET_STEROIDS] = nAmount;
+        break;
+
     case GET_SCUBA:
     case GET_HOLODUKE:
     case GET_JETPACK:

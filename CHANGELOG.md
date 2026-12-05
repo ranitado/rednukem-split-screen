@@ -70,6 +70,7 @@
 * Fixes player 1's Equip pickups turning to Never when Player Setup was opened on the title screen before playing.
 * Fixes shots and other sounds sometimes not playing, more and more the longer the game ran: a sound cut short never gave back its place in the list of the 256 Duke Nukem 64 sounds that can play at once, and once the list was full new sounds were dropped.
 * Fixes the plasma cannon's charging sound sometimes playing on and on, for example after switching weapons in the middle of a charge, sometimes not playing, and releasing the charge sometimes cutting another sound.
+* Fixes picking up Vitamin X while running on one: you stopped running, with a full Vitamin X left to use again. Now you keep running, the Vitamin X is full again and runs down from there. In every mode.
 * Fixes the sound of an item coming back being heard at full volume from anywhere on the map in split-screen. It now comes from the item, as on the Nintendo 64.
 * Fixes every sound being cut when player 1 came up out of water in split-screen.
 * Split-screen: when an Enforcer spits on a player, only that player's view turns green. Before, the green covered every view when it hit the last player, and no view when it hit another one. The slime now shows on the view too, as on the Nintendo 64 (it was drawn off the screen at most resolutions, in single player as well). In Survival, a player who can't be hurt yet (just back in a wave) or is dead no longer gets spat on.
