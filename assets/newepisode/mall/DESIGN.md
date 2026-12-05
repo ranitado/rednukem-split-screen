@@ -507,6 +507,24 @@ Detrás de la arcada norte (y de -7680 a -10752) hay ahora un bloque de tres hue
 - **Medido**: 349 sectores, 2632 paredes, 868 sprites; 0 errores, 0 avisos. A 4 jugadores, 243 fps
   en el PC, con las cuatro vistas en el exterior.
 
+## Fase 3, ronda 7: el camión DUKE DOGS
+
+- **Un camión de perritos calientes** está aparcado junto al bordillo, al este de la parada del
+  autobús, mirando al oeste. La ventanilla da a la acera, para que el jugador la vea al bajar del
+  autobús. Tiene:
+  - toldo a rayas rojas y blancas, la plancha encendida y el menú;
+  - letras DUKE DOGS a los lados y delante;
+  - un perrito gigante con mostaza en el techo;
+  - detrás, "HONK IF HUNGRY".
+- Está hecho con sprites, como los coches: dos lados, delante, detrás y el techo (texturas
+  22390-22394, `src/tex_truck.py`). El lado izquierdo es un dibujo propio y no el derecho invertido;
+  si no, las letras se leerían al revés. La función `truck()` de `mall.py` es como `car()`, pero el
+  camión mide 2560 × 1024.
+- **Choca con el jugador**: andando contra el costado y contra el morro, se para delante.
+- En el bordillo, junto a la ventanilla, hay dos de salud pequeña (COLA).
+- **Medido**: 349 sectores, 2632 paredes, 875 sprites; 0 errores, 0 avisos. A 4 jugadores, 241 fps
+  en el PC, con el camión en las cuatro vistas.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales

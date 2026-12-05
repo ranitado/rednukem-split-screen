@@ -30,7 +30,7 @@ Layout (x right/east, y down/south, Build units; 1 m ~ 390 units):
   Outside (south): plaza, garden, parking lot, street, bus stop (the start); garage B1 (layer 2) under
   the lot with the security office (blue card).  A secret tunnel runs from the restrooms into MEGAVOLT.
   Outside also: a blimp over the mall, flower beds, tree islands and a cart corral in the lot, the
-  attendant's booth at the ramp exit, a billboard across the street.
+  attendant's booth at the ramp exit, a billboard across the street, a food truck at the kerb.
 
 Heights (z grows down): ground 0, ground shops' ceiling -16384, gallery deck -24576 (upper shops'
 floor), gallery ceiling and skylight eaves -40960, ridge -55296, entrance hall ceiling -28672, food
@@ -100,6 +100,7 @@ ROSE_BOX, SIGN_IRON_PUMP, WEIGHT_RACK, GYM_MIRROR, RUBBER_FLOOR = 22355, 22356, 
 (SIGN_VIDEO_VAULT, VHS_NEW, VHS_HORROR, VHS_ACTION, VHS_RACK, SIGN_BE_KIND, VIDEO_CARPET, STANDEE_DAWN, BANNER_ASSURE,
  TV_CURSED, VELVET_CURTAIN) = range(22360, 22371)
 BLIMP, BILLBOARD_DOLLAR, FLOWER_BED, SHRUB, SIGN_RETURN_CARTS, BOOTH_WALL, BARRIER_ARM, BRIEFCASE = range(22380, 22388)
+TRUCK, TRUCK_L = 22390, 22394          # DUKE DOGS food truck: side, front, rear, top; the left side
 
 # ---------------------------------------------------------------------------------------- ROM tiles (by number)
 SHELF_GOODS = 866        # store shelves with boxes
@@ -250,6 +251,25 @@ def car(m, cx, cy, ang, base, floor_z, layer=None, shade=0, roof=8960):
              yrepeat=56, cstat=blk, shade=shade, **kw)
     m.sprite(cx, cy, base + 3, z=floor_z - roof, ang=ang & 2047, xrepeat=56, yrepeat=56, clipdist=0,
              cstat=S_FLOOR | S_ONESIDED | S_BLOCK | S_HITSCAN, shade=shade, **kw)
+
+
+def truck(m, cx, cy, ang, base, left_pic, floor_z, layer=0, shade=0):
+    """A food truck like car(), 2560 long and 1024 wide: base side (front at the right), base+1 front, base+2
+    rear, base+3 top; left_pic is the left side (its lettering drawn mirrored, as it is shown flipped).  The
+    pictures are 20480 high with what stands on the roof; the box roof (top sprite) is 16000 up."""
+    a = ang * math.pi / 1024.0
+    fx, fy = math.cos(a), math.sin(a)
+    rx, ry = -fy, fx
+    blk = S_WALL | S_ONESIDED | S_BLOCK | S_HITSCAN
+    for sgn, pic, flip in ((1, base, 0), (-1, left_pic, S_XFLIP)):
+        m.sprite(cx + rx * 512 * sgn, cy + ry * 512 * sgn, pic, z=floor_z, ang=(ang + 512 * sgn) & 2047, xrepeat=80,
+                 yrepeat=80, cstat=blk | flip, shade=shade, layer=layer)
+    m.sprite(cx + fx * 1280, cy + fy * 1280, base + 1, z=floor_z, ang=ang & 2047, xrepeat=64, yrepeat=80, cstat=blk,
+             shade=shade, layer=layer)
+    m.sprite(cx - fx * 1280, cy - fy * 1280, base + 2, z=floor_z, ang=(ang + 1024) & 2047, xrepeat=64, yrepeat=80,
+             cstat=blk, shade=shade, layer=layer)
+    m.sprite(cx, cy, base + 3, z=floor_z - 16000, ang=ang & 2047, xrepeat=64, yrepeat=80, clipdist=0,
+             cstat=S_FLOOR | S_ONESIDED | S_BLOCK | S_HITSCAN, shade=shade, layer=layer)
 
 
 def lamp(m, x, y, layer=0, **kw):
@@ -485,6 +505,10 @@ def outside(m, hall):
     spr(2560, 17344, HYDRANT, xrepeat=32, yrepeat=32, cstat=S_BLOCK, clipdist=16)
     spr(-2304, 17408, NEWS_BOX, xrepeat=24, yrepeat=24, cstat=S_BLOCK, clipdist=12)
     spr(1408, 17408, TRASH_EXT, xrepeat=24, yrepeat=24, cstat=S_BLOCK, clipdist=12)
+    # DUKE DOGS: a food truck at the kerb east of the stop, its hatch to the walk; two colas on the kerb
+    truck(m, 4608, 18496, 1024, TRUCK, TRUCK_L, LOT_Z)
+    item(m, 4800, 17760, T.COLA, layer=0)
+    item(m, 5056, 17760, T.COLA, layer=0)
     road = m.sector(rect(EXT_W, WALK_S, EXT_E, ROAD_S), Surface(LOT_Z, picnum=ROAD, stat=SWAPXY),
                     Surface(SKYZ, picnum=T.SKY), wall=curb, name='road')
     open_sky(road)
