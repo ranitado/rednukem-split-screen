@@ -161,9 +161,9 @@ static int16_t const Arena0Ground[] = { 0, 1, 4, 5, 6, 7, 10, 11, 12, 13, 64, 65
 
 // The cinema's front doors: the street (162) and the entrance lobby (201) each have a solid wall
 // painted with them, 128 apart. An open doorway sector goes in between.
-struct ArenaDoor { int16_t wallA, sectA, wallB, sectB; int32_t ax1, ay1, ax2, ay2; int16_t jambPic; };
+struct ArenaDoor { int16_t wallA, sectA, wallB, sectB; int32_t ax1, ay1, ax2, ay2; int16_t jambPic, edgePic; };
 static ArenaDoor const Arena0Doors[] = {
-    { 804, 162, 1041, 201, -20812, -22336, -20812, -20288, 827 },  // four leaves, swung out into the covered corner of the street
+    { 804, 162, 1041, 201, -20812, -22336, -20812, -20288, 827, 797 },  // four leaves, swung out into the covered corner of the street; edges as the back door's
 };
 
 // Gun Crazy (board 1): 432 sectors, 2782 walls, 928 sprites in the ROM
@@ -454,44 +454,66 @@ static int32_t Arena_QuadTris(ArenaTri const &ref, int32_t const (*q)[2], rt_ver
 
 // The open doorway's leaves: the painted door shows one leaf per repeat of its tile (four on the
 // cinema). Half of them stand swung out into sectA from each end of the doorway, one after the
-// other and a little away from the side wall, as wall sprites of that tile a bit lower than the
-// doorway. Nothing bumps into them, shoots them or walks round them.
+// other and a little away from the side wall, a bit lower than the doorway: a slab as thick as the
+// map's swinging doors, its faces that tile and its two ends the edge tile (as the cinema's back
+// door), all wall sprites. Nothing bumps into them, shoots them or walks round them.
 static void Arena_AddDoorLeaves(ArenaDoor const &d, walltype const &painted, int32_t const floorZ, int32_t const ceilZ)
 {
-    int32_t const pic = painted.picnum, tileX = tilesiz[pic].x, tileY = tilesiz[pic].y;
+    int32_t const pic = painted.picnum, tileX = tilesiz[pic].x, tileY = tilesiz[pic].y, edgeX = tilesiz[d.edgePic].x;
     int32_t const leaves = tileX > 0 ? painted.xrepeat * 8 / tileX : 0;
-    if (leaves < 2 || tileY <= 0)
+    if (leaves < 2 || tileY <= 0 || edgeX <= 0)
         return;
-    int32_t const width = FindDistance2D(d.ax2 - d.ax1, d.ay2 - d.ay1) / leaves;
+    int32_t const width = FindDistance2D(d.ax2 - d.ax1, d.ay2 - d.ay1) / leaves, perSide = leaves / 2;
     int32_t const doorAng = getangle(d.ax2 - d.ax1, d.ay2 - d.ay1), outAng = doorAng + 512;  // out into sectA
     int32_t const swing = 48;  // short of a right angle (about 8 degrees), clear of the street's side walls
-    for (int32_t k = 0; k < leaves; ++k)
-    {
-        int32_t const end = k < leaves / 2 ? 0 : 1, nth = end ? leaves - 1 - k : k;
-        int32_t const hx = end ? d.ax2 : d.ax1, hy = end ? d.ay2 : d.ay1, toward = end ? doorAng + 1024 : doorAng;
-        int32_t const ang = (end ? outAng + swing : outAng - swing) & 2047, along = width / 2 + nth * width;
-        int32_t const x = hx + mulscale14(16, sintable[(toward + 512) & 2047]) + mulscale14(along, sintable[(ang + 512) & 2047]);
-        int32_t const y = hy + mulscale14(16, sintable[toward & 2047]) + mulscale14(along, sintable[ang]);
+    int32_t const thick = 32;  // as the back door's leaves
+    int32_t const yrepeat = (floorZ - ceilZ) / (tileY * 4) - 1;
+
+    auto addSprite = [&](int32_t const x, int32_t const y, int32_t const ang, int32_t const picnum, int32_t const xrepeat, int32_t const flip) {
         int16_t sect = d.sectA;
         updatesector(x, y, &sect);
         int32_t const i = sect >= 0 ? insertsprite(sect, 0) : -1;
         if (i < 0)
-            continue;
+            return;
         spritetype *const sp = &sprite[i];
         int16_t const stat = sp->statnum;
         Bmemset(sp, 0, sizeof(spritetype));
         sp->sectnum = sect;
         sp->statnum = stat;
-        sp->picnum = pic;
+        sp->picnum = picnum;
         sp->x = x;
         sp->y = y;
         sp->z = floorZ;
-        sp->ang = (ang + 512) & 2047;
-        sp->cstat = 16 | (end ? 4 : 0);  // wall sprite, mirrored on the other side; not blocking, not hitscan
+        sp->ang = ang & 2047;
+        sp->cstat = 16 | (flip ? 4 : 0);  // wall sprite; not blocking, not hitscan
         sp->shade = painted.shade;
-        sp->xrepeat = width * 4 / tileX;
-        sp->yrepeat = (floorZ - ceilZ) / (tileY * 4) - 1;
+        sp->xrepeat = xrepeat;
+        sp->yrepeat = yrepeat;
         sp->owner = -1;
+    };
+
+    for (int32_t end = 0; end < 2; ++end)
+    {
+        // The slab's middle line starts on the doorway's line, thick in from the jamb (its wall side half that).
+        int32_t const toward = end ? doorAng + 1024 : doorAng, ang = (end ? outAng + swing : outAng - swing) & 2047;
+        int32_t const sx = (end ? d.ax2 : d.ax1) + mulscale14(thick, sintable[(toward + 512) & 2047]);
+        int32_t const sy = (end ? d.ay2 : d.ay1) + mulscale14(thick, sintable[toward & 2047]);
+        auto at = [&](int32_t const along, int32_t const across, int32_t *const x, int32_t *const y) {
+            *x = sx + mulscale14(along, sintable[(ang + 512) & 2047]) + mulscale14(across, sintable[(ang + 1024) & 2047]);
+            *y = sy + mulscale14(along, sintable[ang]) + mulscale14(across, sintable[(ang + 512) & 2047]);
+        };
+        int32_t x, y;
+        for (int32_t n = 0; n < perSide; ++n)
+            for (int32_t face = -1; face <= 1; face += 2)
+            {
+                at(width / 2 + n * width, face * thick / 2, &x, &y);
+                addSprite(x, y, ang + 512, pic, width * 4 / tileX, end);  // mirrored on the other side of the doorway
+            }
+        for (int32_t edge = 0; edge < 2; ++edge)
+        {
+            at(edge * perSide * width, 0, &x, &y);
+            addSprite(x, y, ang, d.edgePic, thick * 4 / edgeX, 0);
+        }
     }
 }
 
