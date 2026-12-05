@@ -172,8 +172,8 @@ struct rt_sectortype {
     int16_t lotag;
     int16_t hitag;
     int16_t extra;
-    int16_t floorvertexptr;
-    int16_t ceilingvertexptr;
+    uint16_t floorvertexptr;    // unsigned: a .map board may have more than 32767 vertices
+    uint16_t ceilingvertexptr;
     int8_t ceilingshade;
     uint8_t ceilingpal;
     uint8_t ceilingxpanning;

@@ -1593,7 +1593,14 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
         }
         else if (REALITY)
         {
-            RT_DrawRooms(CAMERA(pos.x),CAMERA(pos.y),CAMERA(pos.z),CAMERA(q16ang),CAMERA(q16horiz),CAMERA(sect),smoothRatio);
+            {
+                // dn64cam: a fixed camera for map makers' screenshots
+                vec3_t camPos = CAMERA(pos);
+                fix16_t camAng = CAMERA(q16ang), camHoriz = CAMERA(q16horiz);
+                int16_t camSect = CAMERA(sect);
+                RT_DebugCamera(g_redSplitDrawingView >= 0 ? g_redSplitDrawingView : screenpeek, &camPos, &camAng, &camHoriz, &camSect);
+                RT_DrawRooms(camPos.x,camPos.y,camPos.z,camAng,camHoriz,camSect,smoothRatio);
+            }
             // (Survival puts its marks on enemies through this camera.)
             int32_t const viewer = g_redSplitDrawingView >= 0 ? g_redSplitDrawingView : screenpeek;
             if ((unsigned)viewer < MAXPLAYERS)
@@ -11590,7 +11597,7 @@ static int G_EndOfLevel(void)
 
         if (REALITY)
         {
-            ud.eog = rt_levelnum == 27;
+            ud.eog = RT_IsLastLevel();
             rt_levelnum = RT_NextLevel();
             ud.secretlevel = 0;
         }

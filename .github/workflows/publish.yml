@@ -29,6 +29,7 @@ jobs:
         cp README.md template/pcexhumed/readme.txt
         cp nblood.pk3 template/nblood/
         cp dn64widescreen.pk3 template/rednukem/
+        cp dn64newepisode.pk3 template/rednukem/
         cp pcexhumed.pk3 template/pcexhumed/
 
     - uses: dawidd6/action-download-artifact@v6

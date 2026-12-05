@@ -2614,6 +2614,13 @@ int G_EnterLevel(int gameMode)
 
     if (REALITY)
     {
+        // DN64 has no user map level (its level 7 is DUKE-BURGER): a user map (-map, the "map" command)
+        // is played in a level slot of its own, from a .map file like the new episode's levels.
+        if (Menu_HaveUserMap())
+        {
+            rt_levelnum = ud.m_level_number = RT_SetUserMapLevel(boardfilename);
+            boardfilename[0] = 0;
+        }
         ud.volume_number = 0;
         ud.level_number = rt_levelnum;
     }
@@ -2745,7 +2752,16 @@ int G_EnterLevel(int gameMode)
     }
     else if (REALITY)
     {
-        RT_LoadBoard(rt_levelnum);
+        if (RT_IsCustomLevel(rt_levelnum))
+        {
+            if (!RT_CustomLevelExists(rt_levelnum) || RT_LoadMapFile(g_mapInfo[mii].filename) < 0)
+            {
+                OSD_Printf(OSD_ERROR "Level %d (\"%s\") has no map that can be loaded!\n", rt_levelnum, g_mapInfo[mii].filename);
+                return 1;
+            }
+        }
+        else
+            RT_LoadBoard(rt_levelnum);
     }
     else if (engineLoadBoard(g_mapInfo[mii].filename, VOLUMEONE, &pPlayer->pos, &lbang, &pPlayer->cursectnum) < 0)
     {
