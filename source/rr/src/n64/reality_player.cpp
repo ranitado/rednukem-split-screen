@@ -85,6 +85,10 @@ static int RT_P_DisplayFist(int const fistShade)
 
 // static int32_t g_dts_yadd;
 
+// A part of an N64 unit (about 4 pixels at 1080p) added to every weapon tile drawn: lets one
+// weapon sit between whole units in a view that needs it. 0 for everything else.
+static float rt_weaponNudgeX, rt_weaponNudgeY;
+
 static void RT_DrawTileScaled(int drawX, int drawY, int tileNum, int drawShade, int drawBits, int drawPal,
     int drawScale = 65536, int angleOffset = 0)
 {
@@ -95,7 +99,7 @@ static void RT_DrawTileScaled(int drawX, int drawY, int tileNum, int drawShade, 
 
     float const drawScalePercent = (drawScale * 100.f) / 65536.f;
 
-    RT_RotateSprite(drawX, drawY, drawScalePercent, drawScalePercent, tileNum, drawBits);
+    RT_RotateSprite(drawX + rt_weaponNudgeX, drawY + rt_weaponNudgeY, drawScalePercent, drawScalePercent, tileNum, drawBits);
 #if 0
     int32_t wx[2] = { windowxy1.x, windowxy2.x };
     int32_t wy[2] = { windowxy1.y, windowxy2.y };
@@ -546,6 +550,17 @@ void RT_P_DisplayWeapon(void)
             if (!(duke3d_globalflags & DUKE3D_NO_WIDESCREEN_PINNING))
                 weaponBits |= 512;
 
+            // 2P Split Vertical: the view's right edge pulls the launcher in close to the
+            // crosshair; it sits further right (about 114 pixels at 1080p), past the edge, and a
+            // little higher (about 11 pixels), in line with the crosshair (28.5 and 2.75 units).
+            if (RedSplit_HudIsTall())
+            {
+                weaponX += 28;
+                weaponYOffset += 3;
+                rt_weaponNudgeX = 0.5f;
+                rt_weaponNudgeY = 0.25f;
+            }
+
             int const rpgGroupX = weaponX + 249;
             int const rpgGroupY = (weaponY << 1) + 189 - weaponYOffset;
             int const missileTweaks = RT_RedSplitWeaponTweaksActive();
@@ -582,6 +597,7 @@ void RT_P_DisplayWeapon(void)
                                                    (weaponY << 1) + 230 + missileFlashOffsetY - weaponYOffset,
                                                    3791, -32, weaponBits, weaponPal, rpgGroupX, rpgGroupY, currentWeapon);
             }
+            rt_weaponNudgeX = rt_weaponNudgeY = 0.f;
             break;
         }
 

@@ -103,6 +103,20 @@ static FORCE_INLINE int32_t G_WallSpriteDist(uwalltype const * const wal, usprit
     return klabs(wal->x - spr->x) + klabs(wal->y - spr->y);
 }
 
+// Survival: a trip bomb goes off where its laser was crossed, not on its wall. Called with the bomb
+// moved to the laser's start, when something has just stepped into the laser: notes where the laser
+// now stops (on whatever stepped in), a little short of it, in t_data[6..8] (8: sector + 1, 0 none).
+static void A_TripBombNoteContact(int spriteNum)
+{
+    auto const pSprite = &sprite[spriteNum];
+    int const dx = sintable[(pSprite->ang + 512) & 2047], dy = sintable[pSprite->ang & 2047];
+    hitdata_t hitData;
+    hitscan((vec3_t const *)pSprite, pSprite->sectnum, dx, dy, 0, &hitData, CLIPMASK1);
+    actor[spriteNum].t_data[6] = hitData.x - (dx >> 10);
+    actor[spriteNum].t_data[7] = hitData.y - (dy >> 10);
+    actor[spriteNum].t_data[8] = hitData.sect + 1;
+}
+
 void A_RadiusDamage(int spriteNum, int blastRadius, int dmg1, int dmg2, int dmg3, int dmg4)
 {
     uspritetype const *const pSprite = (uspritetype *)&sprite[spriteNum];
@@ -1969,6 +1983,20 @@ ACTOR_STATIC void G_MoveStandables(void)
                     for (j=0; j<5; j++)
                         RANDOMSCRAP(pSprite, spriteNum);
 
+                    // Survival: the blast (and the explosion you see) where the laser was crossed.
+                    if (g_survivalMode && actor[spriteNum].t_data[8] > 0)
+                    {
+                        int16_t contactSect = actor[spriteNum].t_data[8] - 1;
+                        updatesector(actor[spriteNum].t_data[6], actor[spriteNum].t_data[7], &contactSect);
+                        if (contactSect >= 0)
+                        {
+                            pSprite->x = actor[spriteNum].t_data[6];
+                            pSprite->y = actor[spriteNum].t_data[7];
+                            pSprite->z -= (3<<8);  // the laser's height
+                            changespritesect(spriteNum, contactSect);
+                        }
+                    }
+
                     int const dmg = pSprite->extra;
                     A_RadiusDamage(spriteNum, g_tripbombRadius, dmg>>2, dmg>>1, dmg-(dmg>>2), dmg);
 
@@ -1997,6 +2025,7 @@ ACTOR_STATIC void G_MoveStandables(void)
                 if (A_IncurDamage(spriteNum) >= 0)
                 {
                     T3(spriteNum) = 16;
+                    actor[spriteNum].t_data[8] = 0;  // shot: it goes off on its wall
                 }
                 pSprite->extra = oldExtra;
                 pSprite->ang = oldAng;
@@ -2026,6 +2055,10 @@ ACTOR_STATIC void G_MoveStandables(void)
                 setsprite(spriteNum,(vec3_t *)pSprite);
 
                 int hitDist = A_CheckHitSprite(spriteNum, &hitSprite);
+
+                actor[spriteNum].t_data[8] = 0;
+                if (g_survivalMode && hitSprite >= 0)
+                    A_TripBombNoteContact(spriteNum);
 
                 actor[spriteNum].lastv.x = hitDist;
                 pSprite->ang = oldAng;
@@ -2103,6 +2136,9 @@ ACTOR_STATIC void G_MoveStandables(void)
                 setsprite(spriteNum, (vec3_t *) pSprite);
 
                 int hitDist = A_CheckHitSprite(spriteNum, NULL);
+
+                if (g_survivalMode && hitDist < actor[spriteNum].lastv.x && (tripBombMode & TRIPBOMB_TRIPWIRE))
+                    A_TripBombNoteContact(spriteNum);  // (stepped out of it: it goes off on its wall)
 
                 pSprite->x = T4(spriteNum);
                 pSprite->y = T5(spriteNum);
@@ -5357,6 +5393,8 @@ ACTOR_STATIC void G_MoveActors(void)
                         else if (pSprite->picnum == UFO5)
                             A_Spawn(spriteNum, BILLYRAY);
                     }
+                    else if (g_survivalMode)
+                        Survival_ReconPilot(spriteNum);
                     else
                         A_Spawn(spriteNum, PIGCOP);
                     P_AddKills(g_player[REALITY ? playerNum : myconnectindex].ps, 1);
@@ -5367,8 +5405,11 @@ ACTOR_STATIC void G_MoveActors(void)
             }
             else
             {
-                if (pSprite->z > actor[spriteNum].floorz-(48<<8))
-                    pSprite->z = actor[spriteNum].floorz-(48<<8);
+                // Survival: it follows the way to the players through doors and corridors (no
+                // locators lay out a route in the open there), so it may fly lower: a door's height.
+                int const floorGap = g_survivalMode ? (16 << 8) : (48 << 8);
+                if (pSprite->z > actor[spriteNum].floorz - floorGap)
+                    pSprite->z = actor[spriteNum].floorz - floorGap;
             }
 
             if (!REALITY)

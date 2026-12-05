@@ -3603,23 +3603,14 @@ void G_AlignWarpElevators(void)
 int P_NextWeapon(DukePlayer_t* p, int k, int j)
 {
     int i, l;
-    int f = 0;
 
     while (1)
     {
+        // The detonator stands in the pipe bombs' place: previous goes to the weapon before them
+        // (DN64's slot 4, the grenade launcher, DEVISTATOR_WEAPON), next to the one after (the
+        // shrinker). (The ROM's previous brought the pipe bombs back out.)
         if (k == HANDREMOTE_WEAPON)
-        {
-            if (j == -1)
-            {
-                k = HANDBOMB_WEAPON;
-                if (p->ammo_amount[k] > 0)
-                    f = 1;
-                else
-                    k = DEVISTATOR_WEAPON;
-            }
-            else
-                k = SHRINKER_WEAPON;
-        }
+            k = (j == -1) ? DEVISTATOR_WEAPON : SHRINKER_WEAPON;
         else
         {
             k += j;
@@ -3652,10 +3643,7 @@ int P_NextWeapon(DukePlayer_t* p, int k, int j)
                 }
                 if (l < 5)
                     return HANDBOMB_WEAPON;
-                if (!f)
-                    return HANDREMOTE_WEAPON;
-
-                continue;
+                return HANDREMOTE_WEAPON;
             }
         }
         if (p->gotweapon&(1<<k))

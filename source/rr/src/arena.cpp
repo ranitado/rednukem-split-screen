@@ -226,12 +226,12 @@ static ArenaSprite const Arena1Sprites[] = {
     { 245, 49, AS_MOVE, 258, -8704, 12288, 9216, 0, 0 },  // from (-13568,27840,-32768) sector 225, lotag 0 pal 0
     { 110, 41, AS_MOVE, 261, 5632, 24576, 9216, 0, 0 },  // from (-17792,27840,-32768) sector 229, lotag 0 pal 0
     { 668, 41, AS_MOVE, 260, 8704, 32768, 9216, 0, 0 },  // from (-64,12800,-29696) sector 31, lotag 0 pal 0
-    { -1, 24, AS_ITEM, 231, -6400, 10368, -1024, 0, 0 },  // plasma cannon, up on a ledge in the alley by the gun shop
-    { -1, 37, AS_ITEM, 404, -6400, 12160, -1024, 0, 0 },  // plasma ammo, on the next ledge
-    { -1, 29, AS_ITEM, 290, -4672, 23488, 3072, 0, 0 },  // missile launcher, on the ledge of Duke Burger's side room
-    { -1, 42, AS_ITEM, 291, -5500, 23500, 8192, 0, 0 },  // missiles, in that room
-    { -1, 25, AS_ITEM, 312, -7136, 30624, 3072, 0, 0 },  // shrinker, up behind Duke Burger's counter
-    { -1, 45, AS_ITEM, 310, -6432, 30560, 2048, 0, 0 },  // expander ammo, beside it
+    { -1, 24, AS_ITEM_ALL, 231, -6400, 10368, -1024, 0, 0 },  // plasma cannon, up on a ledge in the alley by the gun shop
+    { -1, 37, AS_ITEM_ALL, 404, -6400, 12160, -1024, 0, 0 },  // plasma ammo, on the next ledge
+    { -1, 29, AS_ITEM_ALL, 290, -4672, 23488, 3072, 0, 0 },  // missile launcher, on the ledge of Duke Burger's side room
+    { -1, 42, AS_ITEM_ALL, 291, -5500, 23500, 8192, 0, 0 },  // missiles, in that room
+    { -1, 25, AS_ITEM_ALL, 312, -7136, 30624, 3072, 0, 0 },  // shrinker, up behind Duke Burger's counter
+    { -1, 45, AS_ITEM_ALL, 310, -6432, 30560, 2048, 0, 0 },  // expander ammo, beside it
 };
 static int16_t const Arena1List[] = { 97, 130, 149, 154, 155, 171, 172, 173, 174, 175, 176, 177, 178, 179, 182, 192, 193, 194, 195, 231, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 310, 312, 313, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 327, 328, 329, 400, 401, 403, 404 };
 static int16_t const Arena1Ground[] = { 149, 154, 155, 178, 179, 258, 259, 260, 261, 262, 264, 265, 266, 267, 268, 270, 279, 280, 281, 282, 283, 286, 287, 291, 293, 294, 295, 296, 297, 298, 302, 303, 306, 315, 317, 318, 321, 322, 323, 324, 327, 329, 401, 403 };

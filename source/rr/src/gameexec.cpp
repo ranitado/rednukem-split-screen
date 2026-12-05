@@ -4238,9 +4238,14 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
                 continue;
 
             case RT_CON_IFSPRITEPAL:
+            {
                 insptr++;
-                RT_VM_CONDITIONAL(vm.pSprite->pal == *insptr);
+                // Survival: the Assault Captain never cloaks (rt_captainCloak).
+                int const at = (int)(insptr - apScript);
+                bool const noCloak = g_survivalMode && (at == rt_captainCloak[0] || at == rt_captainCloak[1]);
+                RT_VM_CONDITIONAL(vm.pSprite->pal == *insptr && !noCloak);
                 continue;
+            }
 
             case RT_CON_IFANGDIFFL:
                 insptr++;
@@ -4268,10 +4273,10 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
 // runs away and gets stomped), so while shrunk it rolls them here every tick, at three times the rate
 // a full-size one says them, as measured in play: about 1.3 times in 256 ticks for a trooper, 2 for a
 // pig cop or a fighting enforcer (Octabrains and Commanders roll theirs while shrunk too, see
-// RT_VM_ShrunkChance).
+// RT_VM_ShrunkChance). Survival only.
 static void RT_ShrunkRoam(int const spriteNum)
 {
-    if (sprite[spriteNum].extra <= 0 || !S_IsShrunk(spriteNum))
+    if (!g_survivalMode || sprite[spriteNum].extra <= 0 || !S_IsShrunk(spriteNum))
         return;
 
     int soundNum = -1;

@@ -3900,7 +3900,7 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
         else if (life && m.here)
             Bstrncpyz(text, "LIFE HERE", sizeof(text));
         else
-            Bsnprintf(text, sizeof(text), "%s%d M%s", life ? "LIFE " : "", m.dist, m.height > 0 ? " UP" : m.height < 0 ? " DOWN" : "");
+            Bsnprintf(text, sizeof(text), "%s%d M", life ? "LIFE " : "", m.dist);  // (the arrow shows up or down)
         float const textUnit = (float)min(RedSplit_ViewWidth(textView), RedSplit_ViewHeight(textView));
         // (A short "P2" has no narrow space in it: a little more room, so it never touches a label beside it.)
         float const halfTextW = ((float)strlen(text) + (ally ? 0.5f : 0.f)) * 0.02f * textUnit, halfTextH = 0.025f * textUnit;
@@ -4225,10 +4225,6 @@ static void RedSplit_DrawSurvivalHudForPlayer(int32_t const playerNum, RedSplitV
             cornerWidth = max(cornerWidth, RedSplit_HudTextWidth(lines[i], smallZoom, charSpacing, space));
         int32_t bannerTop = banner ? bannerY - 2 : INT32_MIN, bannerEnd = bannerBottom;  // (full screen: above 0 once shifted)
         int32_t cornerLeft = layout.ammoTextX - cornerWidth - 2, cornerBottom = 5 + lineCount * lineHeight + 2;
-        // In a quarter of the screen a big weapon reaches up behind the corner block: a faint
-        // plate keeps its parts from showing between the words.
-        if (RedSplit_IsQuarterViewport(view) && lineCount > 0)
-            RedSplit_DrawBlackRectangle(view, cornerLeft - 2, 3, layout.ammoTextX - cornerLeft + 5, lineCount * lineHeight + 3, 30);
         if (fullScreen || tall)
         {
             // view is the top half of the screen, labelView a band across the middle: the

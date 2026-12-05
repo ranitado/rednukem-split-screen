@@ -127,6 +127,7 @@ enum SvKind_t
     SVK_MINIOVERLORD,
     SVK_OVERLORD,
     SVK_EMPEROR,
+    SVK_RECON,
     SVK_COUNT
 };
 
@@ -154,6 +155,7 @@ static SvKindInfo_t const s_kinds[SVK_COUNT] = {
     { "Mini Overlord",     SV_CLASS_WALK, 21, 1, 0, 0 },
     { "Overlord",          SV_CLASS_BIG,  0,  1, 1, 4500 },
     { "Cycloid Emperor",   SV_CLASS_BIG,  0,  1, 1, 6000 },
+    { "Recon Patrol Vehicle", SV_CLASS_FLY, 0, 0, 0, 0 },  // flies by its own code (Sv_SteerRecon)
 };
 
 static int32_t Sv_KindTile(int32_t const kind)
@@ -173,6 +175,7 @@ static int32_t Sv_KindTile(int32_t const kind)
         case SVK_MINIOVERLORD:
         case SVK_OVERLORD: return BOSS3;
         case SVK_EMPEROR: return BOSS2;
+        case SVK_RECON: return RECON;
     }
     return LIZTROOP;
 }
@@ -186,25 +189,60 @@ struct SvWaveEntry_t
 struct SvWaveDef_t
 {
     char const   *name;
-    SvWaveEntry_t entries[5];
+    SvWaveEntry_t entries[7];
     uint8_t       extraLife;  // an extra life shows up on the map during the rest after this wave
 };
 
-// Base counts (before the player count factor, see Sv_CountPercent) on "Let's Rock". Wave 6 is
-// the breather: fewer and weaker enemies than wave 5, all rushing in at once.
+// Base counts (before the difficulty and player count factors, see Sv_CountPercent), from Let's
+// Rock up (Piece Of Cake: s_easyWaves). The waves grow step by step: wave 5 brings the first
+// boss, wave 6 is the rest (about as many enemies as wave 5 but no boss, a little easier), and
+// waves 7 to 10 go past wave 5. Pig Cops and Enforcers carry most waves from wave 4 on; each wave
+// keeps its own kind of enemy at its heart.
 static SvWaveDef_t const s_waves[SURVIVAL_WAVES] = {
     { "RECON SQUAD",   { { SVK_TROOPER, 10 } }, 0 },
     { "PIG PATROL",    { { SVK_PIGCOP, 7 }, { SVK_TROOPER, 6 } }, 0 },
-    { "AIR RAID",      { { SVK_OCTABRAIN, 5 }, { SVK_DRONE, 5 }, { SVK_TROOPER, 4 } }, 1 },
+    { "AIR RAID",      { { SVK_OCTABRAIN, 5 }, { SVK_DRONE, 4 }, { SVK_RECON, 1 }, { SVK_TROOPER, 6 } }, 1 },
+    { "LIZARD PACK",   { { SVK_ENFORCER, 11 }, { SVK_CAPTAIN, 4 }, { SVK_PIGCOP, 3 } }, 0 },
+    { "HEAVY METAL",   { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 4 }, { SVK_TROOPER, 7 } }, 0 },
+    { "SWARM",         { { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 6 }, { SVK_CAPTAIN, 3 }, { SVK_TROOPER, 3 }, { SVK_DRONE, 2 } }, 1 },
+    { "COMMAND POST",  { { SVK_COMMANDER, 3 }, { SVK_OCTABRAIN, 4 }, { SVK_ENFORCER, 7 }, { SVK_PIGCOP, 4 }, { SVK_TROOPER, 3 }, { SVK_RECON, 1 } }, 0 },
+    { "PROTECTORS",    { { SVK_PROTECTOR, 6 }, { SVK_PIGCOP, 9 }, { SVK_ENFORCER, 5 }, { SVK_CAPTAIN, 2 }, { SVK_TROOPER, 3 } }, 0 },
+    { "OVERLORD",      { { SVK_OVERLORD, 1 }, { SVK_COMMANDER, 3 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 5 }, { SVK_TROOPER, 10 } }, 1 },
+    { "FINAL ASSAULT", { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 8 }, { SVK_TROOPER, 6 }, { SVK_CAPTAIN, 3 }, { SVK_OCTABRAIN, 2 } }, 0 },
+};
+
+// Piece Of Cake keeps the waves it had up to 0.12.0.14: smaller from wave 3 on, and wave 6 a
+// breather (fewer and weaker enemies than wave 5, see Sv_CountPercent).
+static SvWaveDef_t const s_easyWaves[SURVIVAL_WAVES] = {
+    { "RECON SQUAD",   { { SVK_TROOPER, 10 } }, 0 },
+    { "PIG PATROL",    { { SVK_PIGCOP, 7 }, { SVK_TROOPER, 6 } }, 0 },
+    { "AIR RAID",      { { SVK_OCTABRAIN, 5 }, { SVK_DRONE, 4 }, { SVK_RECON, 1 }, { SVK_TROOPER, 4 } }, 1 },
     { "LIZARD PACK",   { { SVK_ENFORCER, 8 }, { SVK_CAPTAIN, 4 } }, 0 },
     { "HEAVY METAL",   { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 3 }, { SVK_TROOPER, 5 } }, 0 },
     { "SWARM",         { { SVK_TROOPER, 8 }, { SVK_CAPTAIN, 2 }, { SVK_DRONE, 2 } }, 1 },
-    { "COMMAND POST",  { { SVK_COMMANDER, 3 }, { SVK_OCTABRAIN, 4 }, { SVK_ENFORCER, 6 } }, 0 },
+    { "COMMAND POST",  { { SVK_COMMANDER, 3 }, { SVK_OCTABRAIN, 3 }, { SVK_ENFORCER, 6 }, { SVK_RECON, 1 } }, 0 },
     { "PROTECTORS",    { { SVK_PROTECTOR, 5 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 4 } }, 0 },
     { "OVERLORD",      { { SVK_OVERLORD, 1 }, { SVK_COMMANDER, 2 }, { SVK_TROOPER, 10 } }, 1 },
     { "FINAL ASSAULT", { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_PIGCOP, 6 }, { SVK_ENFORCER, 6 }, { SVK_TROOPER, 4 } }, 0 },
 };
 #define SV_BREATHER_WAVE 6
+
+// Damn I'm Good: the big aliens come from earlier waves, one at a time (bosses: not multiplied by
+// the player count). "replaces": that wave's own boss comes as this one (HEAVY METAL's Mini
+// Battlelord full size).
+struct SvHardBoss_t
+{
+    uint8_t wave;
+    uint8_t kind;
+    uint8_t replaces;  // SVK_COUNT: none, it comes as well
+};
+
+static SvHardBoss_t const s_hardBosses[] = {
+    { 4, SVK_MINILORD, SVK_COUNT },
+    { 5, SVK_BATTLELORD, SVK_MINILORD },
+    { 7, SVK_MINIOVERLORD, SVK_COUNT },
+    { 9, SVK_BATTLELORD, SVK_COUNT },
+};
 
 // Each map adds a few enemies that suit it (base counts, scaled like the waves').
 struct SvMapExtra_t
@@ -233,11 +271,15 @@ static SvMapExtra_t const s_mapExtras[] = {
     { 33, 10, SVK_DRONE, 3 },       // Noctis Labyrinthus: drones over the canyons
 };
 
-// Difficulty 0..3 (the game's four skills).
-static int32_t const s_countPercent[4]  = { 70, 100, 130, 170 };
-static int32_t const s_healthPercent[4] = { 70, 100, 120, 145 };
-static int32_t const s_damagePercent[4] = { 25, 45, 65, 90 };
-static int32_t const s_aimPercent[4]    = { 200, 150, 115, 100 };  // enemy bullet spread: wider is easier
+// Difficulty 0..3 (the game's four skills). Piece Of Cake is what it was up to 0.12.0.14 (with
+// its own waves, s_easyWaves); from Let's Rock up, each one is about 2 to 3 times the one before
+// in enemies x health x damage x hits (to Come Get Some 2.6, to Damn I'm Good 1.8 and its early
+// bosses). Come Get Some is what Damn I'm Good was up to 0.12.0.14; Damn I'm Good brings a third
+// more enemies, a little tougher and hitting harder, and the big aliens from wave 4 (s_hardBosses).
+static int32_t const s_countPercent[4]  = { 70, 125, 170, 230 };
+static int32_t const s_healthPercent[4] = { 70, 115, 145, 160 };
+static int32_t const s_damagePercent[4] = { 25, 65, 90, 110 };
+static int32_t const s_aimPercent[4]    = { 200, 115, 100, 100 };  // enemy bullet spread: wider is easier
 static char const   *s_difficultyNames[4] = { "Piece Of Cake", "Let's Rock", "Come Get Some", "Damn I'm Good" };
 static char const   *s_difficultyHud[4] = { "PIECE OF CAKE", "LET'S ROCK", "COME GET SOME", "DAMN I'M GOOD" };
 
@@ -245,6 +287,10 @@ static char const   *s_difficultyHud[4] = { "PIECE OF CAKE", "LET'S ROCK", "COME
 // enemies than a plain "one per player" scale (and take a little less damage, see
 // s_smallTeamDamage); three or four players get fewer each but tougher ones (see Sv_StartWave).
 static int32_t const s_playersCountPercent[SV_MAX_HUMANS] = { 140, 210, 230, 250 };
+#define SV_WAVE_CAP_34 120  // three or four players: at most this many ordinary enemies, the rest as health
+
+// Long waves: the items picked up come back during a wave too (as when it ends), every this many kills.
+#define SV_SUPPLY_KILLS 40
 static int32_t const s_smallTeamDamage = 80;  // percent of the difficulty's damage for 1-2 players
 
 // Sounds (DN64 sound numbers).
@@ -320,6 +366,7 @@ static int32_t s_allDownTic;       // when the last player standing went down (0
 static int32_t s_lastKillTic;
 static int32_t s_lastSeenTic;      // the last tic a player had an enemy in view
 static int32_t s_waveHealthBonus;  // percent: 3-4 players get fewer, tougher enemies in big waves
+static int32_t s_supplyKills;      // s_kills when the items last came back (SV_SUPPLY_KILLS)
 static int32_t s_recycled;         // enemies taken off the map and sent back this wave (hopelessly stuck)
 static int32_t s_spawnFailures;    // spawns the engine refused this wave (out of sprites)
 static int32_t s_reserveNotBefore; // reinforcements wait after a refused spawn
@@ -2620,7 +2667,6 @@ struct SvEnemy_t
     int32_t noProgress;      // seconds without getting closer (by the way, not in a straight line)
     int32_t directBest;      // seeing its target far away: the closest it has got (straight line)
     int32_t spawnCost;       // its way to a player when it came in (or was last moved)
-    int32_t cloakNear;       // seconds a cloaked captain has been right next to a player
     vec2_t  wp;              // where it crosses the next opening (or a corner on the way there)
     int32_t wpWall, wpSect, wpTic, wpCorner;
     vec2_t  badCorner;       // a corner it got stuck at, avoided for a while
@@ -2643,9 +2689,7 @@ struct SvEnemy_t
     int32_t loopSect;
     uint8_t loopVoid;        // ... and it saw its target, or had none, at some check: that time says nothing
     uint8_t looping;         // the last 30 s it went round in circles
-    uint8_t cloaked;         // a captain: cloaked at the last check (logged when that changes)
     uint8_t queued;          // at the last check: held up by others ahead of it that get on (Sv_Queued)
-    int32_t jetOffTic;       // when Survival last turned its jetpack off (0: never; Sv_JetpackOff)
     int32_t relocTic[3];     // its last relocations
     int32_t relocNext;
     int32_t failLogTic;      // the last "relocation failed" line for it
@@ -2659,6 +2703,7 @@ struct SvEnemy_t
     int32_t squishSect;
     uint8_t squishPending;   // caught out of everyone's sight: moved out at its next update
     uint8_t squishFailed;    // ... and no spot was free: the sector may crush it
+    int16_t locator;         // a Recon Patrol Vehicle: the locator it flies to (Sv_SteerRecon); -1: none
     int32_t bumpTic;         // the last time Sv_HelpFire nudged it (the enemy fire rate block)
     int32_t plainTic[SV_MAX_HUMANS];  // the last check that found it in plain view of that player (markers)
     uint8_t plainRun[SV_MAX_HUMANS];  // ... and how many checks in a row did
@@ -2756,6 +2801,10 @@ static int32_t Sv_EnemyAlive(SvEnemy_t const &e)
         return 0;
     if (s->picnum != e.picnum)
         return 0;
+    // A Recon Patrol Vehicle shot down falls, then crashes and its pilot comes out (a Pig Cop that
+    // joins the wave, Survival_ReconPilot): it counts until then, so the wave doesn't end before.
+    if (e.kind == SVK_RECON)
+        return 1;
     // Frozen enemies (pal 1, no health) still count until somebody shatters them.
     return s->extra > 0 || s->pal == 1;
 }
@@ -2773,8 +2822,11 @@ static int32_t Sv_EnemiesLeft(void)
     return s_enemyCount + Sv_PendingEnemies();
 }
 
+static void Sv_DropLocator(SvEnemy_t &e);
+
 static void Sv_RemoveEnemy(int32_t const index)
 {
+    Sv_DropLocator(s_enemy[index]);
     s_enemySlot[s_enemy[index].sprite] = -1;
     s_enemy[index] = s_enemy[--s_enemyCount];
     if (index < s_enemyCount)
@@ -2933,6 +2985,7 @@ static void Sv_TrackEnemy(int32_t const spriteNum, int32_t const kind, int32_t c
     e.stuckSect = -1;
     e.lastPos = s->xyz;
     e.lastSect = s->sectnum;
+    e.locator = -1;
     for (int32_t k = 0; k < 3; ++k)
         e.relocTic[k] = e.teleTic[k] = INT32_MIN / 2;
     s_enemySlot[spriteNum] = s_enemyCount++;
@@ -2940,6 +2993,70 @@ static void Sv_TrackEnemy(int32_t const spriteNum, int32_t const kind, int32_t c
     s_hitBy[spriteNum] = -1;
     s_countedPic[spriteNum] = -1;
     s_zeroPic[spriteNum] = -1;
+}
+
+//////////////////////////////////////////////////////////////////////////////
+// The Recon Patrol Vehicle
+//
+// It flies by its own code (actors.cpp, as in the campaign), from locator to locator: the campaign
+// maps lay out its route with locator sprites, and with none it vanishes on its first tic. That is
+// why it never came in Survival (no Survival map has any). Here each one gets a locator of its own,
+// which Survival moves ahead of it every tic along its way to the player it chases (the other
+// flyers' way), at a height it can fly through. Its code does the rest as in the campaign: once it
+// has flown 4 seconds and a player is within about 17 m, it stops to fire its lasers, or fires on
+// the move; shot down, it falls, crashes and its pilot, a Pig Cop, comes out (Survival_ReconPilot).
+//////////////////////////////////////////////////////////////////////////////
+#define SV_RECON_TAG    16384  // its locator's tag: this plus its sprite number (fits a tag; the maps' own are small)
+#define SV_RECON_REPEAT 40     // its size and clipdist 32: the campaign maps'
+#define SV_RECON_AHEAD  2048   // the locator stays this far ahead of it (its code slows down within 1524)
+
+static void Sv_DropLocator(SvEnemy_t &e)
+{
+    int32_t const l = e.locator;
+    e.locator = -1;
+    if (l >= 0 && sprite[l].statnum == STAT_LOCATOR && sprite[l].picnum == LOCATORS && sprite[l].lotag == SV_RECON_TAG + e.sprite)
+        A_DeleteSprite(l);
+}
+
+// Its size and its own locator, right after A_Spawn (0: no sprite left for the locator).
+static int32_t Sv_ReconSetUp(int32_t const spriteNum)
+{
+    spritetype *const s = &sprite[spriteNum];
+    int32_t const l = A_InsertSprite(s->sectnum, s->x, s->y, s->z, LOCATORS, 0, 0, 0, 0, 0, 0, spriteNum, STAT_LOCATOR);
+    if (l < 0)
+        return 0;
+    sprite[l].cstat = 32768;
+    sprite[l].lotag = (int16_t)(SV_RECON_TAG + spriteNum);
+    s->xrepeat = s->yrepeat = SV_RECON_REPEAT;
+    s->clipdist = 32;
+    s->hitag = sprite[l].lotag;
+    s->owner = l;
+    actor[spriteNum].t_data[5] = sprite[l].lotag;  // (its code goes back to this tag when the next is missing)
+    return 1;
+}
+
+// A Recon Patrol Vehicle crashed (its code): the Pig Cop that flew it comes out, as in the
+// campaign, and joins the wave with its health scaled as any Pig Cop's. (Spawned here: Survival
+// keeps the maps' own enemies out with monsters_off, which would keep it out too.)
+void Survival_ReconPilot(int32_t const reconSprite)
+{
+    if (!g_survivalMode || (unsigned)reconSprite >= MAXSPRITES || s_state != SV_STATE_WAVE)
+        return;
+    int32_t const savedMonstersOff = ud.monsters_off;
+    ud.monsters_off = 0;
+    int32_t const spriteNum = A_Spawn(reconSprite, PIGCOP);
+    ud.monsters_off = savedMonstersOff;
+    // (If it can't be counted here, Sv_AdoptStrays counts it.)
+    if ((unsigned)spriteNum >= MAXSPRITES || s_enemySlot[spriteNum] >= 0 || s_enemyCount >= SV_MAX_ENEMIES)
+        return;
+    spritetype const *const s = &sprite[spriteNum];
+    if (s->picnum != PIGCOP || (s->statnum != STAT_ACTOR && s->statnum != STAT_ZOMBIEACTOR))
+        return;
+    if (s->statnum == STAT_ZOMBIEACTOR)
+        changespritestat(spriteNum, STAT_ACTOR);
+    actor[spriteNum].timetosleep = 0;
+    Sv_TrackEnemy(spriteNum, SVK_PIGCOP, Sv_KindClass(SVK_PIGCOP), 0, -1);
+    SVLOG(1, "the Pig Cop that flew a Recon Patrol Vehicle (now sprite %d, sect %d) joins the wave\n", spriteNum, (int32_t)s->sectnum);
 }
 
 static uint8_t s_announcedBig[SVK_COUNT];  // this wave's big bosses announced full size, not come yet
@@ -3003,6 +3120,11 @@ static int32_t Sv_SpawnEnemy(int32_t kind, int32_t const candIndex, int32_t cons
         int32_t const ceilZ = getceilzofslope(c.sect, pos.x, pos.y);
         s->z = max<int32_t>(ceilZ + s_classInfo[SV_CLASS_FLY].halfH * 2 + 1024, z - (40 << 8));
     }
+    if (kind == SVK_RECON && !Sv_ReconSetUp(spriteNum))
+    {
+        A_DeleteSprite(spriteNum);
+        return -1;
+    }
 
     changespritestat(spriteNum, STAT_ACTOR);
     actor[spriteNum].timetosleep = 0;
@@ -3014,6 +3136,8 @@ static int32_t Sv_SpawnEnemy(int32_t kind, int32_t const candIndex, int32_t cons
 
     Sv_TrackEnemy(spriteNum, kind, cls, healthBase, candIndex);
     s_enemy[s_enemySlot[spriteNum]].standIn = standIn;
+    if (kind == SVK_RECON)
+        s_enemy[s_enemySlot[spriteNum]].locator = s->owner;  // (Sv_ReconSetUp)
 
     SVLOG(2, "spawned %s (sprite %d) at candidate sect %d (%d,%d)\n", s_kinds[kind].name, spriteNum, c.sect, pos.x, pos.y);
     return spriteNum;
@@ -5550,6 +5674,69 @@ static void Sv_SteerToward(SvEnemy_t &e, spritetype *const s, int32_t const slot
     Sv_FlyerHeight(e, s);
 }
 
+// The height it flies at: the eyes of the player it chases (else halfway), within what its code
+// keeps (32 << 8 under the ceiling, 16 << 8 over the floor in Survival), here and through the
+// opening ahead, with room for the 1024 its code goes up and down each tic around the locator.
+static int32_t Sv_ReconHeight(SvEnemy_t const &e, spritetype const *const s, int32_t const target)
+{
+    int32_t const sectNum = s->sectnum;
+    int32_t top = getceilzofslope(sectNum, s->x, s->y) + ZOFFSET5 + 1024;
+    int32_t bottom = getflorzofslope(sectNum, s->x, s->y) - (16 << 8) - 1024;
+    if (e.lastWall >= 0 && (unsigned)wall[e.lastWall].nextsector < (unsigned)numsectors)
+    {
+        int32_t const nextSect = wall[e.lastWall].nextsector;
+        vec2_t const mid = Sv_WallMid(e.lastWall);
+        top = max(top, max(getceilzofslope(nextSect, mid.x, mid.y), getceilzofslope(sectNum, mid.x, mid.y)) + ZOFFSET5 + 1024);
+        bottom = min(bottom, min(getflorzofslope(nextSect, mid.x, mid.y), getflorzofslope(sectNum, mid.x, mid.y)) - (16 << 8) - 1024);
+    }
+    if (top >= bottom)
+        return (top + bottom) / 2;
+    int32_t const want = target >= 0 ? g_player[target].ps->pos.z : (top + bottom) / 2;
+    return clamp(want, top, bottom);
+}
+
+static void Sv_SteerRecon(SvEnemy_t &e)
+{
+    spritetype *const s = &sprite[e.sprite];
+    int32_t const l = e.locator;
+    if (l < 0 || sprite[l].statnum != STAT_LOCATOR || sprite[l].lotag != SV_RECON_TAG + e.sprite)
+        return;
+    s->hitag = sprite[l].lotag;  // (its code counts the tag up at each locator it reaches)
+
+    int32_t const target = Sv_RefreshTarget(e, 0);
+    vec2_t point = { s->x, s->y };
+    if (s_tic < e.unstickUntil)
+    {
+        point = e.unstickPoint;
+        if (FindDistance2D(point.x - s->x, point.y - s->y) < 256)
+            e.unstickUntil = 0;
+    }
+    else if (target >= 0 && (e.direct || !Sv_Waypoint(e, target, &point)))
+        point = { g_player[target].ps->pos.x, g_player[target].ps->pos.y };
+    else if (target < 0)
+        Sv_WaitWaypoint(e, &point);
+
+    // Its code turns it an eighth of the way each tic at full speed: too wide for a corner or a
+    // door, and it would circle a point it can't turn onto. The sharper the turn ahead, the slower
+    // it flies (at a campaign locator it all but stops, then turns). (Not while it stops to fire.)
+    int32_t const turn = klabs(G_GetAngleDelta(s->ang, getangle(point.x - s->x, point.y - s->y)));
+    int32_t const mode = actor[e.sprite].t_data[0];
+    if (turn > 128 && mode != 2 && mode != 3)
+        s->xvel = min<int32_t>(s->xvel, max<int32_t>(0, 256 - turn / 2));
+
+    int32_t const d = FindDistance2D(point.x - s->x, point.y - s->y);
+    if (d < SV_RECON_AHEAD)
+    {
+        if (d > 0)
+            point = { s->x + (point.x - s->x) * SV_RECON_AHEAD / d, s->y + (point.y - s->y) * SV_RECON_AHEAD / d };
+        else
+            point = { s->x + mulscale14(SV_RECON_AHEAD, sintable[(s->ang + 512) & 2047]), s->y + mulscale14(SV_RECON_AHEAD, sintable[s->ang & 2047]) };
+    }
+    sprite[l].x = point.x;
+    sprite[l].y = point.y;
+    sprite[l].z = Sv_ReconHeight(e, s, target);
+}
+
 // While Survival steers an enemy along its way, the script's own turns toward the player
 // (face_player and the like) would pull it off; VM_Move skips them then.
 int32_t Survival_SteeringOwnsAngle(int32_t const spriteNum)
@@ -5566,7 +5753,8 @@ int32_t Survival_SteeringOwnsAngle(int32_t const spriteNum)
         return Sv_WaitWall(e, &sprite[spriteNum]) >= 0;  // on its way to where it waits
     if (e.cls != SV_CLASS_FLY && e.direct && s_tic >= e.unstickUntil && !Sv_ScriptMoves(spriteNum))
         return 0;  // standing (to shoot) in sight of its target: it faces them
-    return s_tic < e.unstickUntil || !e.direct || s_tic < e.pathUntil;
+    // (No way to its target: no way to steer it along either, the script turns it.)
+    return s_tic < e.unstickUntil || (e.pathCost < SV_UNREACHABLE && (!e.direct || s_tic < e.pathUntil));
 }
 
 // The script goes for the nearest player in a straight line. When that one can't be reached
@@ -5950,7 +6138,6 @@ static void Sv_JetpackOff(SvEnemy_t &e, char const *const why)
     AC_ACTION_COUNT(a->t_data) = 0;
     AC_CURFRAME(a->t_data) = 0;
     s->zvel = 0;
-    e.jetOffTic = s_tic;
     int32_t const above = (unsigned)s->sectnum < (unsigned)numsectors ? getflorzofslope(s->sectnum, s->x, s->y) - s->z : 0;
     SVLOG(1, "%s (sprite %d) turns its jetpack off (%s) in sect %d, %.1f m above the floor\n", s_kinds[e.kind].name, e.sprite, why,
           (int32_t)s->sectnum, above / (16.0 * SV_METER));
@@ -6444,6 +6631,9 @@ static void Sv_UpdateEnemies(void)
         if (s->extra <= 0)
             continue;
 
+        if (e.kind == SVK_RECON)
+            Sv_SteerRecon(e);  // (it flies by its own code, to the locator moved here)
+
         Sv_ReopenDoorOnEnemy(e);
 
         // On a transporter its way goes through: across.
@@ -6494,12 +6684,13 @@ static void Sv_UpdateEnemies(void)
                     SVLOG(2, "%s (sprite %d) sees player %d: chases them instead of player %d\n", s_kinds[e.kind].name, e.sprite, seen + 1,
                           e.target + 1);
                     ++s_aim.sightSwitch[seen];
-                    e.target = seen;
-                    e.targetTic = s_tic;
-                    e.targetSeenTic = s_tic;
-                    e.pathCost = Sv_FlowCost(seen, e.cls, s->sectnum);
-                    e.wpWall = -1;
                 }
+                // (One that waits, with no way to any player, fights the one it sees as well.)
+                e.target = seen;
+                e.targetTic = s_tic;
+                e.targetSeenTic = s_tic;
+                e.pathCost = Sv_FlowCost(seen, e.cls, s->sectnum);
+                e.wpWall = -1;
             }
             e.direct = sees;
         }
@@ -6524,7 +6715,8 @@ static void Sv_UpdateEnemies(void)
         }
         int32_t const moved = FindDistance2D(s->x - e.checkPos.x, s->y - e.checkPos.y);
         int32_t const moveId = AC_MOVE_ID(a->t_data);
-        int32_t const wantsToMove = moveId > 0 && moveId < g_scriptSize - 1 && apScript[moveId] > 0;
+        int32_t const wantsToMove = e.kind == SVK_RECON ? a->t_data[0] != 2 && a->t_data[0] != 3  // (not stopped to fire)
+                                                        : moveId > 0 && moveId < g_scriptSize - 1 && apScript[moveId] > 0;
         e.checkPos.x = s->x;
         e.checkPos.y = s->y;
         // How far it is from the player it chases, for the close fight rules: the way's cost is
@@ -6556,12 +6748,11 @@ static void Sv_UpdateEnemies(void)
             if ((e.stuck % 2) == 0)
             {
                 // Every 2 seconds stuck: a step aside, the door ahead, and (every 4) the opening
-                // it can't get through costs more for its kind (not when it only waits its turn
-                // behind others that get on).
+                // it can't get through costs more for its kind.
                 ++s_stuckEvents;
                 if (e.direct && e.pathCost >= 6 * SV_METER)
                     e.pathUntil = s_tic + 4 * SV_TICS;  // sees the player but can't walk there
-                if ((e.stuck % 4) == 0 && !e.queued)
+                if ((e.stuck % 4) == 0)
                     Sv_HeldAtOpening(e, s);
                 if (e.wpCorner)
                 {
@@ -6603,13 +6794,6 @@ static void Sv_UpdateEnemies(void)
         }
         if (e.spawnCost == 0 && e.pathCost < SV_UNREACHABLE)
             e.spawnCost = max<int32_t>(1, e.pathCost);
-
-        // A cloaked captain right next to a player stays cloaked (its script only shows it a
-        // few metres away) and can't be hurt: counted here, moved away below.
-        if (e.kind == SVK_CAPTAIN && (s->cstat & 32768) && Sv_NearestPlayerDist(s->x, s->y, s->z) < 1280)
-            ++e.cloakNear;
-        else
-            e.cloakNear = 0;
 
         // Getting closer along its way? (Walking back and forth doesn't count as moving.) Measured
         // on the same paths only: when they change (the player went to another sector) the measure
@@ -6741,23 +6925,6 @@ static void Sv_UpdateEnemies(void)
         e.unseen = seen ? 0 : e.unseen + 1;
         Sv_UpdateTrapped(e, s, seen, fightDist);
 
-        // Trapped on its jetpack (can't move, going round in circles: up against the ceiling of a
-        // tall sector, above every way out of it, Piracy's quay), an Assault Trooper turns it off,
-        // drops to the ground and walks its way, in sight or not: no move.
-        if ((e.trapped == 'E' || e.trapped == 'F') && Sv_OnJetpack(e))
-        {
-            char why[40];
-            Bsnprintf(why, sizeof(why), "trapped: %s", Sv_TrappedName(e.trapped));
-            Sv_JetpackOff(e, why);
-            e.trapped = 0;
-            e.stuck = e.noProgress = e.unstickTries = 0;
-            e.loopTic = 0;
-            e.looping = 0;
-            e.bestCost = SV_UNREACHABLE;
-            e.flowStamp = -1;
-            e.hopFailTic = 0;
-        }
-
         if (e.kind == SVK_EMPEROR)
             continue;
 
@@ -6805,26 +6972,6 @@ static void Sv_UpdateEnemies(void)
         if (!underWater && !waterStuck && !teleLoop && !e.trapped)
             e.hopFailTic = 0;  // nothing to get out of (any more)
 
-        // An Assault Captain's own cloak (its script, from the ROM): logged, to tell it apart from
-        // Survival's moves.
-        if (e.kind == SVK_CAPTAIN && !!(s->cstat & 32768) != e.cloaked)
-        {
-            e.cloaked = !!(s->cstat & 32768);
-            int32_t const d = Sv_NearestPlayerDist(s->x, s->y, s->z);
-            SVLOG(1, "%s (sprite %d) %s, %d m from the nearest player, %s\n", s_kinds[e.kind].name, e.sprite,
-                  e.cloaked ? "cloaks itself" : "shows itself again", d < INT32_MAX ? d / SV_METER : -1, seen ? "in sight" : "out of sight");
-        }
-        if (e.cloakNear >= 3)
-        {
-            SVLOG(1, "%s (sprite %d) cloaked right next to a player: it shows itself\n", s_kinds[e.kind].name, e.sprite);
-            AC_ACTION_ID(actor[e.sprite].t_data) = 6990;
-            AC_ACTION_COUNT(actor[e.sprite].t_data) = 0;
-            AC_CURFRAME(actor[e.sprite].t_data) = 0;
-            sprite[e.sprite].cstat = 257;
-            e.cloakNear = 0;
-            e.cloaked = 0;
-        }
-
         if (!reason)
             continue;
         if (Sv_AlivePlayers() == 0 && sector[s->sectnum].lotag != ST_2_UNDERWATER)
@@ -6869,20 +7016,40 @@ static void Sv_UpdateEnemies(void)
 // Waves
 //////////////////////////////////////////////////////////////////////////////
 
-static void Sv_FreezeItemRespawns(int32_t const release)
+static int32_t Sv_FreezeItemRespawns(int32_t const release)
 {
     // Picked up items wait (hidden, move 910) until their count reaches 768 (25.6 s); during a
     // wave the count is held back, and when the wave ends all of them come back at once.
+    // (Returns how many it brings back.)
+    int32_t released = 0;
     for (int32_t i = headspritestat[STAT_ACTOR]; i >= 0; i = nextspritestat[i])
     {
         actor_t *const a = &actor[i];
         if ((sprite[i].cstat & 32768) == 0 || AC_MOVE_ID(a->t_data) != 910 || A_CheckEnemySprite(&sprite[i]))
             continue;
         if (release)
+        {
+            released += AC_COUNT(a->t_data) < 768;
             AC_COUNT(a->t_data) = max<int32_t>(AC_COUNT(a->t_data), 768);
+        }
         else if (AC_COUNT(a->t_data) > 640)
             AC_COUNT(a->t_data) = 640;
     }
+    return released;
+}
+
+// SV_SUPPLY_KILLS: in a long wave the picked up items come back every that many kills. Released
+// here, after this tic's hold (Sv_FreezeItemRespawns), they show up as the items move this tic.
+static void Sv_UpdateSupply(void)
+{
+    if (s_kills - s_supplyKills < SV_SUPPLY_KILLS)
+        return;
+    s_supplyKills = s_kills;
+    int32_t const released = Sv_FreezeItemRespawns(1);
+    if (released <= 0)
+        return;
+    Sv_Banner("ITEMS ARE BACK", "", 2);
+    SVLOG(1, "the picked up items come back (%d of them, %d kills so far)\n", released, s_kills);
 }
 
 // The extra life's symbol (not an Atomic Health: that looked like an ordinary pickup). Its whole
@@ -7426,12 +7593,18 @@ static void Sv_UpdateEnemyNear(void)
     Sv_UpdateMarks();
 }
 
+// A wave's definition on this difficulty.
+static SvWaveDef_t const &Sv_WaveDef(int32_t const wave)
+{
+    return (s_difficulty == 0 ? s_easyWaves : s_waves)[wave - 1];
+}
+
 // The bosses of a wave, in the order they are announced.
 static int32_t Sv_WaveBosses(int32_t const wave, uint8_t *const bosses, int32_t const maxBosses)
 {
     int32_t n = 0;
     int32_t const humans = Sv_ActiveHumanCount();
-    SvWaveDef_t const &def = s_waves[wave - 1];
+    SvWaveDef_t const &def = Sv_WaveDef(wave);
 
     for (SvWaveEntry_t const &entry : def.entries)
         if (entry.count > 0 && s_kinds[entry.kind].boss && (entry.kind != SVK_EMPEROR || s_level == 27))
@@ -7442,6 +7615,20 @@ static int32_t Sv_WaveBosses(int32_t const wave, uint8_t *const bosses, int32_t 
         if (extra.level == s_level && extra.wave == wave && s_kinds[extra.kind].boss)
             for (int32_t i = 0; i < extra.count && n < maxBosses; ++i)
                 bosses[n++] = extra.kind;
+
+    if (s_difficulty >= 3)
+        for (SvHardBoss_t const &hard : s_hardBosses)
+        {
+            if (hard.wave != wave)
+                continue;
+            int32_t i = 0;
+            while (i < n && bosses[i] != hard.replaces)
+                ++i;
+            if (i < n)
+                bosses[i] = hard.kind;
+            else if (n < maxBosses)
+                bosses[n++] = hard.kind;
+        }
 
     // The final wave: the Cycloid Emperor in Stadium, more small bosses with more players (and
     // one for a team of one or two elsewhere, so it clearly outclasses wave 9).
@@ -7627,8 +7814,8 @@ static int32_t Sv_CountPercent(int32_t const wave)
 {
     int32_t const humans = Sv_ActiveHumanCount();
     int32_t players = s_playersCountPercent[humans - 1];
-    // The breather wave grows by a quarter per extra player instead.
-    if (wave == SV_BREATHER_WAVE)
+    // Piece Of Cake's breather wave grows by a quarter per extra player instead.
+    if (s_difficulty == 0 && wave == SV_BREATHER_WAVE)
         players = s_playersCountPercent[0] * (100 + 25 * (humans - 1)) / 100;
     return s_countPercent[s_difficulty] * players / 100;
 }
@@ -7655,7 +7842,7 @@ static void Sv_StartWave(int32_t const wave)
     for (int32_t p = 0; p < MAXPLAYERS; ++p)
         s_enemyNearTic[p] = s_tic + 12 * SV_TICS;
 
-    SvWaveDef_t const &def = s_waves[s_wave - 1];
+    SvWaveDef_t const &def = Sv_WaveDef(s_wave);
     int32_t const humans = Sv_ActiveHumanCount();
     int32_t const countScale = Sv_CountPercent(s_wave);
 
@@ -7692,14 +7879,16 @@ static void Sv_StartWave(int32_t const wave)
         kinds[j] = t;
     }
 
-    // Three or four players: a big wave stays near the alive limit; the rest becomes health.
+    // Three or four players: a very big wave brings SV_WAVE_CAP_34 ordinary enemies (Piece Of
+    // Cake: a dozen more than the alive limit); the rest becomes health.
     s_waveHealthBonus = 100;
-    int32_t const cap = s_maxAlive + 12;
+    int32_t const cap = s_difficulty == 0 ? s_maxAlive + 12 : SV_WAVE_CAP_34;
     if (humans >= 3 && count - bossCount > cap)
     {
         s_waveHealthBonus = 100 * (count - bossCount) / cap;
         count = bossCount + cap;
     }
+    s_supplyKills = s_kills;
 
     s_reserveCount = 0;
     s_bossBackCount = 0;
@@ -7929,7 +8118,7 @@ static void Sv_WaveCleared(void)
     // An extra life after waves 3, 6 and 9: unless the last one is still lying there, or lives are full.
     char const *lifeLine = nullptr;
     s_extraLifePending = 0;
-    if (s_waves[s_wave - 1].extraLife)
+    if (Sv_WaveDef(s_wave).extraLife)
     {
         if (Sv_ExtraLifePresent())
             lifeLine = "THE EXTRA LIFE IS STILL WAITING";
@@ -9043,8 +9232,8 @@ void Survival_OnLevelEntered(void)
     Sv_LogLevelExits();
 }
 
-// sv_killall: every enemy is hit every tic for a second; whatever still stands then (a cloaked
-// captain, a drone that ignores the hit) is taken off and counted as killed.
+// sv_killall: every enemy is hit every tic for a second; whatever still stands then (a drone that
+// ignores the hit) is taken off and counted as killed.
 static void Sv_UpdateKillAll(void)
 {
     if (!s_killAllUntil)
@@ -9172,6 +9361,7 @@ void Survival_Tick(void)
         case SV_STATE_WAVE:
         {
             Sv_FreezeItemRespawns(0);
+            Sv_UpdateSupply();
             Sv_UpdateBattalions();
 
             // Enemies still to come but none on the map for a while: their plan got stuck.
@@ -9373,6 +9563,7 @@ static uint8_t const s_shrinkHitsNeeded[SVK_COUNT] = {
     0,  // Protector Drone (300, does not shrink)
     9,  // Assault Commander (350)
     0, 0, 0, 0, 0,  // Mini Battlelord, Battlelord, Mini Overlord, Overlord, Cycloid Emperor
+    0,  // Recon Patrol Vehicle (130, its own code: the shrinker does nothing to it)
 };
 
 // The sound the enemy's own script plays when it is hit (its pain cry, before the blood): a hit
@@ -10232,7 +10423,7 @@ static void Sv_NextShortLine(char *const out, int32_t const size)
     else if (count > 1)
         Bsnprintf(out, size, "NEXT: %d BOSSES", count);
     else
-        Bsnprintf(out, size, "NEXT: %s", s_waves[wave - 1].name);
+        Bsnprintf(out, size, "NEXT: %s", Sv_WaveDef(wave).name);
 }
 
 // "OVERLORD ON ITS WAY" for the corner while a boss of this wave waits for a spot (the enemy
@@ -10332,7 +10523,7 @@ static void Sv_NextWaveLine(char *const line, int32_t const size)
             Bstrncpyz(line, line1, size);
     }
     else
-        Bstrncpyz(line, s_waves[wave - 1].name, size);
+        Bstrncpyz(line, Sv_WaveDef(wave).name, size);
 }
 
 // The button that is Open for this player: X on a pad, the key bound to Open on the keyboard.
@@ -10360,7 +10551,7 @@ static void Sv_NextLifeLine(char *const out, int32_t const size)
         return;
     }
     for (int32_t w = max<int32_t>(s_wave, 1); w < SURVIVAL_WAVES; ++w)
-        if (s_waves[w - 1].extraLife && (w > s_wave || s_state == SV_STATE_WAVE || s_state == SV_STATE_PREGAME))
+        if (Sv_WaveDef(w).extraLife && (w > s_wave || s_state == SV_STATE_WAVE || s_state == SV_STATE_PREGAME))
         {
             Bsnprintf(out, size, "EXTRA LIFE AFTER WAVE %d", w);
             return;
@@ -10688,8 +10879,7 @@ static void Sv_TestKill(void)
             continue;
         if (e.testKilled)
         {
-            // Still standing a second after the hit (a cloaked captain, pending damage): taken
-            // off and counted.
+            // Still standing a second after the hit (pending damage): taken off and counted.
             if (s_tic - e.testKillTic >= SV_TICS)
             {
                 SVLOG(1, "test kill: %s (sprite %d) ignored the hit: taken off\n", s_kinds[e.kind].name, e.sprite);
@@ -11009,7 +11199,7 @@ static int osdcmd_sv_trapinfo(osdcmdptr_t UNUSED(parm))
         int32_t const queued = Sv_Queued(e, s, &nearCount);
         OSD_Printf("SV: trapinfo %s spr=%d sect=%d lotag=%d at %d,%d,%d hp=%d stat=%d target=%d way=%dm straight=%dm pathCost=%dm direct=%d seen=%d "
                    "hidden=%d stuck=%d tries=%d noprog=%d unreach=%d trapped=%c queued=%d/%d edge=%d looping=%d loopFar=%dm loopSects=%d void=%d "
-                   "classReach=%d wantsMove=%d move=%d ai=%d act=%d xvel=%d pathUntil=%d unstickUntil=%d lastWall=%d wp=%d,%d hopFail=%ds jetOff=%ds\n",
+                   "classReach=%d wantsMove=%d move=%d ai=%d act=%d xvel=%d pathUntil=%d unstickUntil=%d lastWall=%d wp=%d,%d hopFail=%ds\n",
                    s_kinds[e.kind].name, e.sprite, (int32_t)s->sectnum, (unsigned)s->sectnum < (unsigned)numsectors ? (int32_t)sector[s->sectnum].lotag : -1,
                    s->x, s->y, s->z, (int32_t)s->extra, (int32_t)s->statnum, e.target, way < SV_UNREACHABLE ? way / SV_METER : -1,
                    straight < INT32_MAX ? straight / SV_METER : -1, e.pathCost < SV_UNREACHABLE ? e.pathCost / SV_METER : -1, e.direct,
@@ -11017,7 +11207,7 @@ static int osdcmd_sv_trapinfo(osdcmdptr_t UNUSED(parm))
                    e.trapped ? e.trapped : '-', queued, nearCount, Sv_WaitingAtEdge(e, s), e.looping, e.loopFar / SV_METER,
                    e.loopSects, e.loopVoid, Sv_ClassReachable(e.cls), wantsToMove, moveId, (int32_t)AC_AI_ID(a->t_data), (int32_t)AC_ACTION_ID(a->t_data),
                    (int32_t)s->xvel, max<int32_t>(0, e.pathUntil - s_tic), max<int32_t>(0, e.unstickUntil - s_tic), e.lastWall, e.wp.x, e.wp.y,
-                   e.hopFailTic ? (s_tic - e.hopFailTic) / SV_TICS : -1, e.jetOffTic ? (s_tic - e.jetOffTic) / SV_TICS : -1);
+                   e.hopFailTic ? (s_tic - e.hopFailTic) / SV_TICS : -1);
     }
     return OSDCMD_OK;
 }

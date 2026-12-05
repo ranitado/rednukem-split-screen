@@ -737,10 +737,11 @@ int S_IsShrunk(int const spriteNum)
 }
 
 // Whether a sound is this sprite's voice while it is shrunk: a shrunk player's Duke voice, or a shrunk
-// enemy's own voice (so not Duke's lines when an enemy plays them).
+// enemy's own voice (so not Duke's lines when an enemy plays them). Survival only: the campaign and
+// Duke Match keep the original voices.
 int S_IsShrunkVoice(int const soundNum, int const spriteNum)
 {
-    if (!REALITY || (unsigned)spriteNum >= MAXSPRITES || (unsigned)soundNum > (unsigned)g_highestSoundIdx
+    if (!REALITY || !g_survivalMode || (unsigned)spriteNum >= MAXSPRITES || (unsigned)soundNum > (unsigned)g_highestSoundIdx
         || sprite[spriteNum].statnum == MAXSTATUS || !S_IsShrunk(spriteNum))
         return 0;
 
