@@ -1,0 +1,372 @@
+TOTAL sectors 374, walls 2862, sprites 1000
+
+area                                  sect  walls |  wall floor  face  other
+plaza + the walk along the annex        19    210 |    22    20    23      1
+garden west of the plaza                 6     46 |     5     0    11      0
+parking lot                              8     95 |    51    12    26     11
+garage exit ramp (trench)                3     19 |     0     0     0      0
+bus stop, street, boundary              13     95 |     8     4    19      0
+garage                                  45    317 |    53    28    27     18
+the atrium                              18    106 |     0     3     0      0
+arcades and galleries                   12    233 |    46   156     0      0
+escalators                              10     46 |     1     0     3      0
+atrium props                             3     16 |    31    11     7      0
+SPIN CITY                               13    102 |     4     0     3      0
+TOY BUNKER                               8     53 |     4     0     4      0
+ZAP ZONE                                 7     49 |     2     2     2      1
+back stair                              16     65 |     0     0     1      0
+IRON PUMP                               10     70 |     5     0    10      3
+VIDEO VAULT                             13    100 |     5     0    11      3
+AMMO DEPOT                               9     80 |     1     0     4      0
+BRANDT'S                                11     74 |     2     0    13      0
+PET PANIC                                8     70 |     2     0    10      0
+GAME OVER                                8     55 |    17     1     5      0
+lobby                                    8     54 |     7     0    10      0
+the blue door                            1      4 |     2     0     0      4
+auditorium                               8     48 |    10     0     6      8
+backstage                                4     24 |     1     0     1      4
+the roof                                 7     77 |     4     0    12      0
+SUGAR RUSH                               8     58 |     1     0     6      0
+BYTE SHACK                              10     79 |     4     0     3      0
+kitchen                                  6     58 |     3     0     8      6
+service stair behind the kitchen        16     68 |     0     0     1      3
+FOOD COURT                              21    183 |    22    13    33      2
+entrance hall                           45    308 |    20    10    28     18
+fight and items                          0      0 |     0     0     9      0
+starts                                   0      0 |     0     0    11     18
+SUM                                    374   2862 |   333   260   307    100
+
+PROPS (sprites over 256 units, not decals): 731  (wall 317, face 245, floor above the floor 169)
+area                                 tile                     pic type        w x h    n
+plaza + the walk along the annex     22311                  22311 wall    448x672      1
+plaza + the walk along the annex     22312                  22312 wall    448x672      1
+plaza + the walk along the annex     22313                  22313 wall    448x672      1
+plaza + the walk along the annex     22314                  22314 wall    448x672      1
+plaza + the walk along the annex     22315                  22315 wall    448x672      1
+plaza + the walk along the annex     AWNING_BAND            22060 wall   1024x192      7
+plaza + the walk along the annex     AWNING_TOP             22061 floor  1024x1024     5
+plaza + the walk along the annex     BENCH                  22210 wall    768x352      2
+plaza + the walk along the annex     BLIMP                  22380 wall   4608x1152     1
+plaza + the walk along the annex     CEIL                   22010 floor  1024x1024     3
+plaza + the walk along the annex     CEIL_LIGHT             22013 floor  1024x1024     2
+plaza + the walk along the annex     FOUNTAIN_JET           22216 face    192x320      4
+plaza + the walk along the annex     FOUNTAIN_JET           22216 face    320x768      1
+plaza + the walk along the annex     LAMP_POST              22209 face    224x1792     5
+plaza + the walk along the annex     NEWS_BOX               22227 face    192x384      1
+plaza + the walk along the annex     PALM                   22211 face   1280x2560     2
+plaza + the walk along the annex     SHRUB                  22383 face    384x192      4
+plaza + the walk along the annex     SIGN_LAMP              22464 wall    384x384      4
+plaza + the walk along the annex     SIGN_PARKING           22048 wall    640x640      1
+plaza + the walk along the annex     SIGN_STARLIGHT         22207 wall   4096x1024     1
+plaza + the walk along the annex     SIGN_STARLIGHT6        22310 wall   2560x640      1
+plaza + the walk along the annex     TRASH_EXT              22226 face    192x384      2
+plaza + the walk along the annex     TREE_ROUND             22212 face   1280x1280     3
+garden west of the plaza             BEAM                   22102 wall    640x2560     1
+garden west of the plaza             BEAM                   22102 wall   2560x1280     1
+garden west of the plaza             BENCH                  22210 wall    768x352      1
+garden west of the plaza             BILLBOARD_OBEY         22223 wall   2560x1280     1
+garden west of the plaza             PALM                   22211 face   1152x2304     1
+garden west of the plaza             PALM                   22211 face   1280x2560     1
+garden west of the plaza             PYLON                  22208 wall    640x2560     1
+garden west of the plaza             SHRUB                  22383 face    384x192      5
+garden west of the plaza             T.TREE1                  908 face   1408x1520     1
+garden west of the plaza             TRASH_EXT              22226 face    192x384      1
+garden west of the plaza             TREE_ROUND             22212 face   1152x1152     1
+garden west of the plaza             TREE_ROUND             22212 face   1408x1408     1
+parking lot                          22228                  22228 wall   1792x560      2
+parking lot                          22241                  22241 wall    896x560      4
+parking lot                          22242                  22242 wall    896x560      4
+parking lot                          22245                  22245 wall    896x560      3
+parking lot                          22246                  22246 wall    896x560      3
+parking lot                          22249                  22249 wall    896x560      2
+parking lot                          22250                  22250 wall    896x560      2
+parking lot                          22253                  22253 wall    896x560      1
+parking lot                          22254                  22254 wall    896x560      1
+parking lot                          22257                  22257 wall    896x560      1
+parking lot                          22258                  22258 wall    896x560      1
+parking lot                          BARRIER_ARM            22386 wall    512x64       1
+parking lot                          BEAM                   22102 wall    768x384      1
+parking lot                          CART                   22121 face    352x352      4
+parking lot                          CAR_BLUE               22244 wall   1792x560      6
+parking lot                          CAR_COPS               22248 wall   1792x560      2
+parking lot                          CAR_GULLWING           22256 wall   1792x560      2
+parking lot                          CAR_RED                22240 wall   1792x560      8
+parking lot                          CAR_WRECK              22252 wall   1792x560      2
+parking lot                          FENCE                  22219 wall    640x160      3
+parking lot                          FIRE                    2271 face    192x336      3
+parking lot                          GENERIC_POLE             977 face     48x640      2
+parking lot                          LAMP_POST              22209 face    224x1792     5
+parking lot                          PALM                   22211 face   1152x2304     1
+parking lot                          PALM                   22211 face   1280x2560     1
+parking lot                          SHRUB                  22383 face    384x192      8
+parking lot                          SIGN_LONE_PINE         22225 wall    768x384      1
+parking lot                          SIGN_RETURN_CARTS      22384 wall    640x320      1
+parking lot                          TREE_ROUND             22212 face   1280x1280     1
+parking lot                          TREE_ROUND             22212 face   1408x1408     1
+bus stop, street, boundary           22391                  22391 wall   1024x1280     1
+bus stop, street, boundary           22392                  22392 wall   1024x1280     1
+bus stop, street, boundary           22393                  22393 floor  1024x2560     1
+bus stop, street, boundary           AWNING_TOP             22061 floor  2048x576      1
+bus stop, street, boundary           BENCH                  22210 wall    768x352      1
+bus stop, street, boundary           BILLBOARD_DOLLAR       22381 wall   2560x1280     1
+bus stop, street, boundary           BUS_AD                 22213 wall    448x896      1
+bus stop, street, boundary           BUS_SIGN               22214 face    320x1280     1
+bus stop, street, boundary           CEIL                   22010 floor  2048x576      1
+bus stop, street, boundary           EXT_GLASS              22206 wall   2048x640      1
+bus stop, street, boundary           NEWS_BOX               22227 face    192x384      1
+bus stop, street, boundary           T.FIRSTAID                53 face    416x320      1
+bus stop, street, boundary           T.LIZTROOP              1680 face    544x784      2
+bus stop, street, boundary           T.PIGCOP                2000 face    656x784      2
+bus stop, street, boundary           TRASH_EXT              22226 face    192x384      1
+bus stop, street, boundary           TREE_ROUND             22212 face   1408x1408     5
+bus stop, street, boundary           TRUCK                  22390 wall   2560x1280     1
+bus stop, street, boundary           TRUCK_L                22394 wall   2560x1280     1
+garage                               22228                  22228 wall   1792x560      1
+garage                               22241                  22241 wall    896x560      2
+garage                               22242                  22242 wall    896x560      2
+garage                               22245                  22245 wall    896x560      2
+garage                               22246                  22246 wall    896x560      2
+garage                               22249                  22249 wall    896x560      1
+garage                               22250                  22250 wall    896x560      1
+garage                               22253                  22253 wall    896x560      2
+garage                               22254                  22254 wall    896x560      2
+garage                               CAR_BLUE               22244 wall   1792x560      4
+garage                               CAR_COPS               22248 wall   1792x560      1
+garage                               CAR_RED                22240 wall   1792x560      4
+garage                               CAR_WRECK              22252 wall   1792x560      4
+garage                               CCTV                   22263 wall   1152x576      1
+garage                               COFFEE_MACHINE          4372 face    224x368      1
+garage                               EXIT_SIGN                961 wall    288x144      1
+garage                               FALLOUT_SIGN           22488 wall    384x384      1
+garage                               GARAGE_ARROW           22261 wall    640x640      1
+garage                               LOCKER                 22264 wall    352x704      3
+garage                               NO_LOITERING           22267 wall    320x160      1
+garage                               OUT_OF_ORDER            1042 wall    336x320      1
+garage                               PAY_STATION            22450 wall    192x384      1
+garage                               ROADSTER               22446 wall   1792x560      2
+garage                               ROADSTER_F             22447 wall    896x560      1
+garage                               ROADSTER_R             22448 wall    896x560      1
+garage                               SIGN_ELEVATORS         22454 wall    320x160      1
+garage                               SIGN_FRYE              22445 wall    448x224      1
+garage                               SIGN_SECURITY          22262 wall    512x128      1
+garage                               T.ACCESSCARD              60 face    384x192      1
+garage                               T.BOX                    951 face    320x192      2
+garage                               T.CRACK1                 546 wall    384x544      1
+garage                               T.FIREEXT                916 wall    192x384      1
+garage                               T.FIRSTAID                53 face    416x320      2
+garage                               T.HBOMBAMMO               47 face    512x224      1
+garage                               T.HEAVYHBOMB              26 face    768x320      1
+garage                               T.LIZMAN                2120 face    768x768      1
+garage                               T.LIZTROOP              1680 face    544x784      2
+garage                               T.PIGCOP                2000 face    656x784      3
+garage                               T.SEENINE               1247 face    192x416      1
+garage                               VIEWSCREEN               502 wall    432x432      1
+arcades and galleries                CEIL                   22010 floor   736x736     52
+arcades and galleries                CEIL                   22010 floor   736x544      2
+arcades and galleries                CEIL                   22010 floor   896x736      5
+arcades and galleries                CEIL                   22010 floor   928x736      6
+arcades and galleries                CEIL_LIGHT             22013 floor   736x736      8
+arcades and galleries                CEIL_LIGHT             22013 floor   736x544      2
+arcades and galleries                CEIL_LIGHT             22013 floor   896x736      1
+arcades and galleries                CEIL_LIGHT             22013 floor   928x736      2
+arcades and galleries                ESC_LANDING            22092 floor   896x736      3
+arcades and galleries                FLOOR_CHK_D            22001 floor   736x736     60
+arcades and galleries                FLOOR_CHK_D            22001 floor   736x544      4
+arcades and galleries                FLOOR_CHK_D            22001 floor   896x736      3
+arcades and galleries                FLOOR_CHK_D            22001 floor   928x736      8
+arcades and galleries                GALLERY_EDGE           22082 wall    464x1024     8
+arcades and galleries                GALLERY_EDGE           22082 wall    496x1024    24
+arcades and galleries                GALLERY_EDGE           22082 wall    512x1024    14
+escalators                           OUT_OF_ORDER            1042 face    304x288      1
+escalators                           SIGN_UPPER             22049 wall   1024x256      1
+atrium props                         AFRAME                 22120 face    352x352      1
+atrium props                         AWNING_BAND            22060 wall    576x256      8
+atrium props                         BANNER                 22044 wall    576x1152     4
+atrium props                         CART                   22121 face    352x352      1
+atrium props                         PLANT_BUSH             22110 face    640x640      1
+atrium props                         PLANT_TALL             22111 face    576x576      1
+atrium props                         ROSE_BOX               22355 face    448x224      1
+atrium props                         SIGN_BIGBITE           22043 wall    768x192      2
+atrium props                         VINES_LONG             22112 wall    192x768     10
+atrium props                         VINES_SHORT            22113 wall    192x384      7
+SPIN CITY                            BANNER_EMPIRE          22415 wall   1536x384      1
+SPIN CITY                            EXIT_SIGN                961 wall    384x192      1
+SPIN CITY                            GUITAR_WALL            22413 wall   1280x640      1
+SPIN CITY                            SIGN_NO_STAIRWAY       22414 wall    512x256      1
+SPIN CITY                            T.BOX                    951 face    320x192      1
+SPIN CITY                            T.LIZTROOP              1680 face    544x784      1
+TOY BUNKER                           CARBONITE              22353 wall    448x896      1
+TOY BUNKER                           GOOD_GUYS              22421 wall    448x896      1
+TOY BUNKER                           SIGN_TOY               22042 wall   1792x288      1
+TOY BUNKER                           SIGN_TURBO             22422 wall    640x320      1
+TOY BUNKER                           T.BOX                    951 face    320x192      1
+TOY BUNKER                           T.FIRSTAID                53 face    416x320      1
+TOY BUNKER                           T.LIZTROOP              1680 face    544x784      1
+ZAP ZONE                             872                      872 wall    384x384      2
+ZAP ZONE                             T.LIZTROOP              1680 face    544x784      1
+back stair                           T.FIRSTAID                53 face    416x320      1
+IRON PUMP                            BENCH                  22210 wall    768x352      3
+IRON PUMP                            SIGN_IRON_PUMP         22356 wall   1536x384      1
+IRON PUMP                            SIGN_IRON_PUMP         22356 wall   1792x448      1
+IRON PUMP                            T.BOX                    951 face    320x192      1
+IRON PUMP                            T.LIZTROOP              1680 face    544x784      1
+IRON PUMP                            T.PIGCOP                2000 face    656x784      1
+IRON PUMP                            T.STEROIDS                55 face    208x320      1
+IRON PUMP                            WEIGHT_RACK            22357 face    448x448      3
+VIDEO VAULT                          22313                  22313 wall    384x576      1
+VIDEO VAULT                          22314                  22314 wall    384x576      1
+VIDEO VAULT                          BANNER_ASSURE          22368 wall   1024x256      1
+VIDEO VAULT                          SIGN_BE_KIND           22365 wall    512x128      1
+VIDEO VAULT                          SIGN_VIDEO_VAULT       22360 wall   1024x256      1
+VIDEO VAULT                          STANDEE_DAWN           22367 face    352x704      1
+VIDEO VAULT                          T.BOX                    951 face    272x160      1
+VIDEO VAULT                          T.BOX                    951 face    320x192      1
+VIDEO VAULT                          T.FREEZEAMMO              37 face    224x304      1
+VIDEO VAULT                          T.FREEZESPRITE            24 face    480x176      1
+VIDEO VAULT                          T.LIZTROOP              1680 face    544x784      1
+VIDEO VAULT                          T.PIGCOP                2000 face    656x784      1
+VIDEO VAULT                          TV_CURSED              22369 face    448x448      1
+AMMO DEPOT                           SIGN_PLASMA            22418 wall   1280x320      1
+AMMO DEPOT                           T.BOX                    951 face    320x192      1
+AMMO DEPOT                           T.HEAVYHBOMB              26 face    768x320      1
+AMMO DEPOT                           T.PIGCOP                2000 face    656x784      1
+BRANDT'S                             CLOTHES_RACK           22424 face    512x512      4
+BRANDT'S                             MANNEQUIN              22122 face    192x768      6
+BRANDT'S                             SIGN_SHOP_SMART        22352 wall   1536x384      1
+BRANDT'S                             T.FIRSTAID                53 face    416x320      1
+BRANDT'S                             T.PIGCOP                2000 face    656x784      1
+BRANDT'S                             WINDOW_CARD            22490 wall    352x176      1
+PET PANIC                            ALIEN_EGG_CAGE         22344 face    448x448      1
+PET PANIC                            BIRD_CAGE              22345 face    192x384      3
+PET PANIC                            SIGN_BIGGER_TANK       22343 wall    768x192      1
+PET PANIC                            SIGN_PET_PANIC         22340 wall   1536x384      1
+PET PANIC                            T.FIRSTAID                53 face    416x320      1
+PET PANIC                            T.LIZTROOP              1680 face    544x784      2
+PET PANIC                            T.OCTABRAIN             1820 face    624x912      1
+PET PANIC                            T.SHRINKERSPRITE          25 face    544x352      1
+GAME OVER                            CAB1                   22331 wall    352x704      4
+GAME OVER                            CAB2                   22332 wall    352x704      3
+GAME OVER                            CAB3                   22333 wall    352x704      3
+GAME OVER                            CAB4                   22334 wall    352x704      3
+GAME OVER                            CLAW                   22335 face    384x768      1
+GAME OVER                            POSTER_PARANOIDS       22407 wall    384x576      1
+GAME OVER                            SIGN_ARCADE_NEON        3679 wall    768x416      1
+GAME OVER                            SIGN_GAME_OVER         22330 wall   1280x320      1
+GAME OVER                            T.HOLODUKE              1348 face    384x480      1
+GAME OVER                            T.LIZTROOP              1680 face    544x784      1
+GAME OVER                            T.PIGCOP                2000 face    656x784      1
+GAME OVER                            ZOLTAR                 22408 wall    448x896      1
+lobby                                22311                  22311 wall    384x576      1
+lobby                                22312                  22312 wall    384x576      1
+lobby                                22313                  22313 wall    384x576      1
+lobby                                22314                  22314 wall    384x576      1
+lobby                                22315                  22315 wall    384x576      1
+lobby                                22316                  22316 wall    384x576      1
+lobby                                POPCORN                22319 face    192x384      2
+lobby                                SIGN_STARLIGHT6        22310 wall   2048x512      1
+lobby                                T.LIZTROOP              1680 face    544x784      1
+lobby                                T.PIGCOP                2000 face    656x784      2
+the blue door                        T.ACCESSSWITCH           130 wall    512x256      1
+auditorium                           MOVIE_SCREEN           22324 wall   3328x1664     1
+auditorium                           PROJECTOR              22326 wall    512x512      1
+auditorium                           SEAT_BACKS             22323 wall   3968x192      5
+auditorium                           T.FIRSTAID                53 face    416x320      1
+auditorium                           T.LIZMAN                2120 face    768x768      1
+auditorium                           T.LIZTROOP              1680 face    544x784      2
+auditorium                           T.OCTABRAIN             1820 face    624x912      1
+auditorium                           T.RPGSPRITE               23 face    640x256      1
+backstage                            EMPLOYEES_ONLY          4607 wall    384x96       1
+the roof                             EXIT_SIGN                961 wall    384x192      1
+the roof                             GRAFFITI_LIVE          22463 wall    512x512      1
+the roof                             GRAFFITI_WOLV          22462 wall    768x192      1
+the roof                             T.FIRSTAID                53 face    416x320      1
+the roof                             T.LIZMAN                2120 face    768x768      1
+the roof                             T.LIZTROOP              1680 face    544x784      2
+the roof                             T.NUKEBUTTON             142 wall    448x368      1
+the roof                             T.OCTABRAIN             1820 face    624x912      1
+the roof                             WATER_TOWER            22460 face   1024x2048     1
+SUGAR RUSH                           GUMBALL                22282 face    192x384      2
+SUGAR RUSH                           GUMBALL_EMPTY          22283 face    192x384      1
+SUGAR RUSH                           SIGN_SUGAR_RUSH        22280 wall   1536x384      1
+SUGAR RUSH                           STAY_PUFFY             22285 face    384x768      1
+SUGAR RUSH                           T.LIZTROOP              1680 face    544x784      1
+SUGAR RUSH                           T.STEROIDS                55 face    208x320      1
+BYTE SHACK                           BOOMBOX                22295 face    384x192      1
+BYTE SHACK                           CRT_MAGIC              22293 wall    320x320      1
+BYTE SHACK                           POSTER_MAGIC_EYE       22351 wall    448x672      1
+BYTE SHACK                           POSTER_MOBILE          22296 wall    448x672      1
+BYTE SHACK                           SIGN_BYTE_SHACK        22290 wall   1280x320      1
+BYTE SHACK                           T.PIGCOP                2000 face    656x784      1
+BYTE SHACK                           T.TRIPBOMBSPRITE          27 face    288x112      1
+kitchen                              EMPLOYEES_ONLY          4607 wall    384x96       1
+kitchen                              GRILL                   4249 wall    512x512      2
+kitchen                              T.BOX                    951 face    320x192      3
+kitchen                              T.CHAINGUNSPRITE          22 face    480x352      1
+kitchen                              T.LIZTROOP              1680 face    544x784      2
+kitchen                              T.SEENINE               1247 face    176x384      2
+service stair behind the kitchen     T.FIRSTAID                53 face    416x320      1
+FOOD COURT                           3585                    3585 wall    512x800      2
+FOOD COURT                           BURGER_GRILL           22433 wall   1280x400      1
+FOOD COURT                           CHAIR3                   680 face    224x336     16
+FOOD COURT                           DUKEBURGER              4570 face    384x720      1
+FOOD COURT                           DUKEBURGER_MENU         4246 wall    768x768      1
+FOOD COURT                           KAHUNA_BAG             22437 wall    288x192      1
+FOOD COURT                           MENU_CROOK             22404 wall   1024x512      1
+FOOD COURT                           MENU_PIZZA             22303 wall   1024x512      1
+FOOD COURT                           MENU_TACO              22304 wall   1024x512      1
+FOOD COURT                           MENU_WOK               22402 wall   1024x512      1
+FOOD COURT                           NEON_OPEN              22308 wall    512x256      1
+FOOD COURT                           PALM                   22211 face    640x1280     1
+FOOD COURT                           PIZZA_BOXES            22436 wall    320x160      1
+FOOD COURT                           PIZZA_OVEN             22431 wall    640x480      1
+FOOD COURT                           PLANT_BUSH             22110 face    448x448      1
+FOOD COURT                           SIGN_CROOK             22403 wall   1280x320      1
+FOOD COURT                           SIGN_FOOD_COURT        22300 wall   2048x512      1
+FOOD COURT                           SIGN_PIZZA             22301 wall   1536x384      1
+FOOD COURT                           SIGN_TACO              22302 wall   1536x384      1
+FOOD COURT                           SIGN_WOK               22401 wall   1280x320      1
+FOOD COURT                           SODA_FOUNTAIN          22434 wall    384x288      1
+FOOD COURT                           T.OCTABRAIN             1820 face    624x912      1
+FOOD COURT                           T.PIGCOP                2000 face    656x784      2
+FOOD COURT                           TABLE                   1037 face    352x288      8
+FOOD COURT                           TACO_LINE              22432 wall   1280x400      1
+entrance hall                        ATM                      867 wall    384x384      1
+entrance hall                        CART                   22121 face    352x352      2
+entrance hall                        EMPLOYEES_ONLY          4607 wall    384x96       1
+entrance hall                        EXIT_SIGN                961 wall    384x192      1
+entrance hall                        GRAND_OPENING           4553 wall    336x432      1
+entrance hall                        LIZ_ON_TOILET           1741 face    576x704      1
+entrance hall                        MANNEQUIN              22122 face    192x768      2
+entrance hall                        MIRROR_REDRUM          22350 wall    512x512      1
+entrance hall                        OUT_OF_BUSINESS        22045 wall    544x544      1
+entrance hall                        PAYPHONE                 967 wall    192x384      1
+entrance hall                        PHONE_SCAR             22489 wall    384x768      1
+entrance hall                        PLANT_BUSH             22110 face    640x640      1
+entrance hall                        PLANT_BUSH             22110 face    704x704      1
+entrance hall                        PLANT_TALL             22111 face    576x576      1
+entrance hall                        POSTER_SALE            22046 wall    384x384      1
+entrance hall                        POWER_LACES            22426 face    384x576      1
+entrance hall                        SHOE_BOXES             22427 face    384x384      2
+entrance hall                        SIGN_KICKZ             22041 wall   2048x512      1
+entrance hall                        SIGN_MEGAVOLT          22040 wall   2816x704      1
+entrance hall                        SIGN_PARKING           22048 wall    512x512      1
+entrance hall                        STALL                    571 wall    256x464      2
+entrance hall                        T.BOX                    951 face    320x192      3
+entrance hall                        T.DRONE                 1880 face    528x384      1
+entrance hall                        T.FIREEXT                916 wall    192x384      2
+entrance hall                        T.FIRSTAID                53 face    416x320      1
+entrance hall                        T.HEAVYHBOMB              26 face    768x320      1
+entrance hall                        T.LIZTROOP              1680 face    544x784      2
+entrance hall                        T.RUBBERCAN             1062 face    272x320      1
+entrance hall                        T.SHOTGUNSPRITE           28 face    672x160      1
+entrance hall                        TOILET                   569 face    256x416      1
+entrance hall                        WATERFOUNTAIN            563 face    320x224      1
+fight and items                      T.FIRSTAID                53 face    416x320      1
+fight and items                      T.HEAVYHBOMB              26 face    768x320      1
+fight and items                      T.LIZTROOP              1680 face    544x784      1
+fight and items                      T.PIGCOP                2000 face    656x784      3
+starts                               T.BATTERYAMMO             41 face    400x176      2
+starts                               T.CHAINGUNSPRITE          22 face    480x352      2
+starts                               T.FIRSTAID                53 face    416x320      1
+starts                               T.RPGAMMO                 44 face    288x192      1
+starts                               T.SHOTGUNSPRITE           28 face    672x160      2

@@ -7,6 +7,7 @@ import os
 from . import geometry as G
 from . import mapfile
 from .builder import PLAYER_HEIGHT
+from .tileinfo import U_MAX, wall_u
 
 MAX_TRIS = 255          # DN64 renderer: triangles per floor/ceiling (uint8)
 MAX_COORD = 65534       # DN64 vertices are int16 world/2
@@ -37,6 +38,9 @@ def known_tiles():
     return tiles, custom
 
 
+SKY_TILE = 89           # tiles.SKY
+
+
 def _grid_edges(walls):
     CELL = 2048
     grid = {}
@@ -62,12 +66,17 @@ def validate(m, check_tiles=True, quiet=False):
     for n in getattr(m, 'infos', ()):
         add('info', n)
     # limits
-    if len(sectors) > mapfile.MAXSECTORS:
-        add('error', '%d sectors (max %d)' % (len(sectors), mapfile.MAXSECTORS))
-    if len(walls) > mapfile.MAXWALLS:
-        add('error', '%d walls (max %d)' % (len(walls), mapfile.MAXWALLS))
-    if len(sprites) > mapfile.MAXSPRITES - 64:
-        add('error', '%d sprites (max %d, keep 64 free for the game)' % (len(sprites), mapfile.MAXSPRITES - 64))
+    ver = getattr(m, 'version', mapfile.MAPVERSION)
+    if ver not in mapfile.LIMITS:
+        add('error', 'map version %r: only 7 and 8 are written' % (ver,))
+        ver = mapfile.MAPVERSION
+    maxs, maxw, maxp = mapfile.LIMITS[ver]
+    if len(sectors) > maxs:
+        add('error', '%d sectors (max %d in v%d)' % (len(sectors), maxs, ver))
+    if len(walls) > maxw:
+        add('error', '%d walls (max %d in v%d)' % (len(walls), maxw, ver))
+    if len(sprites) > maxp - 64:
+        add('error', '%d sprites (max %d in v%d, keep 64 free for the game)' % (len(sprites), maxp - 64, ver))
     for w in walls:
         if abs(w['x']) > MAX_COORD or abs(w['y']) > MAX_COORD:
             add('error', 'vertex (%d, %d) out of range (|x|, |y| <= %d)' % (w['x'], w['y'], MAX_COORD))
@@ -163,6 +172,30 @@ def validate(m, check_tiles=True, quiet=False):
             add('error', '%s: floor above ceiling (by %d z units)' % (s.name, -lo))
         elif lo < PLAYER_HEIGHT + 1024 and s.lotag not in (20, 21, 22, 23, 25, 26, 29) and lo > 0:
             add('info', '%s: only %d z units high: too low to walk in (player needs %d)' % (s.name, lo, PLAYER_HEIGHT + 1024))
+
+    # sky ceilings: tile SKY (89) without the parallax flag is drawn as a solid tile-89 ceiling (an explicit
+    # picnum turns off the kit's automatic sky, so a prop given Surface(z, picnum=T.SKY) needs stat=PARALLAX)
+    nosky = [secs[i].name for i, sct in enumerate(sectors)
+             if sct['ceilingpicnum'] == SKY_TILE and not sct['ceilingstat'] & 1]
+    if nosky:
+        add('error', '%d sector(s) with a SKY ceiling but no PARALLAX flag (drawn as a solid ceiling): %s'
+            % (len(nosky), ', '.join(nosky[:8])))
+
+    # wall texture U overflow: the DN64 renderer stores U = 32 * (xpanning + 8 * xrepeat) / tilescale in an int16
+    # (reality_render.cpp RT_SetWallGlobals, rt_vertex_t), so (xpanning + 8 * xrepeat) / tilescale must stay
+    # <= 1023 or the texture smears along the wall.  tilescale = Build width / stored width (1 for our tiles).
+    over = []
+    for i, w in enumerate(walls):
+        u = wall_u(walls, i)
+        if u > U_MAX:
+            over.append((i, secs[sect_of[i]].name, w['picnum'], w['xrepeat'], w['xpanning'], u))
+    for (i, name, pic, xr, xp, u) in over[:12]:
+        bb = walls[walls[i]['point2']]
+        add('error', '%s: wall %d (%d,%d)->(%d,%d) tile %d xrepeat %d xpanning %d: texture U %.0f > %d '
+                     '(split the wall or use bigger units)' % (name, i, walls[i]['x'], walls[i]['y'], bb['x'],
+                                                             bb['y'], pic, xr, xp, u, U_MAX))
+    if len(over) > 12:
+        add('error', '... %d more walls with texture U overflow' % (len(over) - 12))
 
     # sprites
     for k, sp in enumerate(sprites):

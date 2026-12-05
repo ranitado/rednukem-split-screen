@@ -14,7 +14,7 @@ import math
 from . import geometry as G
 from . import mapfile
 from . import tiles as T
-from .tileinfo import tile_size
+from .tileinfo import U_MAX, tile_size, u_scale, wall_u
 
 # ---- surface flags (sector floorstat / ceilingstat) ----
 PARALLAX = 1
@@ -324,6 +324,8 @@ class Map(object):
         self.built = None
         self.notes = []     # warnings (validate)
         self.infos = []     # information (validate)
+        self.split_long_walls = True    # split walls whose texture U would overflow (see _split_u_overflow)
+        self.version = mapfile.MAPVERSION   # 7, or 8 for the bigger limits (4096 sectors, 16384 walls)
 
     # ---- content ----
     def sector(self, outline, floor, ceil, **kw):
@@ -375,13 +377,20 @@ class Map(object):
         secs = self.sectors
         if not secs:
             raise BuildError('no sectors')
-        for s in secs:
-            s.auto_holes = []
-        _split_t_junctions(secs)
-        _auto_holes(self, secs)
-        sectors, walls, wall_src = _emit(self, secs)
-        _link(walls, wall_src, secs, self)
-        _apply_styles(self, secs, walls, wall_src)
+        nnotes, ninfos = len(self.notes), len(self.infos)
+        for attempt in range(4):
+            del self.notes[nnotes:], self.infos[ninfos:]
+            for s in secs:
+                s.auto_holes = []
+            _split_t_junctions(secs)
+            _auto_holes(self, secs)
+            sectors, walls, wall_src = _emit(self, secs)
+            _link(walls, wall_src, secs, self)
+            _apply_styles(self, secs, walls, wall_src)
+            # walls too long for the renderer's int16 texture U: split them and build again (the T-junction
+            # pass splits the sector on the other side to match; the running panning keeps the texture whole)
+            if not self.split_long_walls or not _split_u_overflow(secs, walls):
+                break
         sprites = _emit_sprites(self, secs)
         sx, sy, sz, ssect = self._start(secs)
         self.built = dict(sectors=sectors, walls=walls, sprites=sprites, wall_src=wall_src,
@@ -433,7 +442,8 @@ class Map(object):
                 sprites.append(_raw_sprite(Sprite(b['start'][0], b['start'][1], b['start'][2], T.MAPINFO,
                                                   lotag=i + 1, xvel=c[0], yvel=c[1], zvel=c[2],
                                                   cstat=S_INVISIBLE, sectnum=b['sectnum'])))
-        return mapfile.write_map(path, b['sectors'], b['walls'], sprites, b['start'], b['ang'], b['sectnum'])
+        return mapfile.write_map(path, b['sectors'], b['walls'], sprites, b['start'], b['ang'], b['sectnum'],
+                                 version=self.version)
 
     def validate(self, **kw):
         from .validate import validate
@@ -451,6 +461,57 @@ def _all_loops(secs):
         yield s, s.outer
         for h in s.holes:
             yield s, h
+
+
+def _lattice_points(a, b, n):
+    """n - 1 integer points exactly on segment a-b, spread as evenly as the integer lattice allows."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    g = math.gcd(abs(dx), abs(dy))
+    if g < 2:
+        return []
+    sx, sy = dx // g, dy // g
+    js = sorted(set(max(1, min(g - 1, int(round(k * g / float(n))))) for k in range(1, n)))
+    return [(a[0] + j * sx, a[1] + j * sy) for j in js]
+
+
+def _split_u_overflow(secs, walls):
+    """Insert points into every sector loop edge carrying a wall whose texture U overflows (tileinfo.wall_u):
+    enough pieces that each stays under U_MAX even with the largest running panning (255).  Returns the number
+    of edges split."""
+    cut = {}
+    for i, w in enumerate(walls):
+        u = wall_u(walls, i)
+        if u <= U_MAX:
+            continue
+        b = walls[w['point2']]
+        a2, b2 = (w['x'], w['y']), (b['x'], b['y'])
+        pics = [w['picnum']] + ([w['overpicnum']] if w['cstat'] & 16 else [])
+        sc = min(u_scale(p) for p in pics)
+        per = max(1.0, (U_MAX * sc - 255) / 8.0)          # largest xrepeat per piece
+        n = int(math.ceil(w['xrepeat'] / per)) + (1 if w['xrepeat'] >= 255 else 0)
+        key = (min(a2, b2), max(a2, b2))
+        cut[key] = max(cut.get(key, 2), n, 2)
+    if not cut:
+        return 0
+    done = [0]
+
+    def split_loop(loop):
+        out = []
+        for k in range(len(loop)):
+            a, c = loop[k], loop[(k + 1) % len(loop)]
+            out.append(a)
+            n = cut.get((min(a, c), max(a, c)))
+            if n:
+                pts = _lattice_points(a, c, n)
+                if pts:
+                    out.extend(pts)
+                    done[0] += 1
+        return out
+
+    for s in secs:
+        s.outer = split_loop(s.outer)
+        s.holes = [split_loop(h) for h in s.holes]
+    return done[0]
 
 
 def _split_t_junctions(secs):

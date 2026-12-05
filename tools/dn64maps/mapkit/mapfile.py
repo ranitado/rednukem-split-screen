@@ -1,7 +1,8 @@
-"""Build map v7 files: raw records, writer and reader.
+"""Build map v7 / v8 files: raw records, writer and reader.
 
 The records are plain dicts with the field names of Build's sectortype/walltype/spritetype (v7 layout,
-the one mapster32 and the DN64 .map loader read).
+the one mapster32 and the DN64 .map loader read).  v8 has the same records and only raises the limits; the
+game reads it because it is built with MAXSECTORS == MAXSECTORSV8 (engine.cpp engineLoadBoard).
 """
 import struct
 
@@ -9,6 +10,7 @@ MAPVERSION = 7
 MAXSECTORS = 1024
 MAXWALLS = 8192
 MAXSPRITES = 4096
+LIMITS = {7: (1024, 8192, 4096), 8: (4096, 16384, 16384)}     # sectors, walls, sprites
 
 SECTOR = struct.Struct('<hhiihhhhbBBBhhbBBBBBhhh')
 SECTOR_FIELDS = ('wallptr', 'wallnum', 'ceilingz', 'floorz', 'ceilingstat', 'floorstat',
@@ -40,12 +42,13 @@ def _pack(st, fields, rec):
     return st.pack(*vals)
 
 
-def write_map(path, sectors, walls, sprites, start, start_ang, start_sect):
-    """start = (x, y, z)."""
-    if len(sectors) > MAXSECTORS or len(walls) > MAXWALLS or len(sprites) > MAXSPRITES:
-        raise ValueError('map too big for v7: %d sectors (max %d), %d walls (max %d), %d sprites (max %d)'
-                         % (len(sectors), MAXSECTORS, len(walls), MAXWALLS, len(sprites), MAXSPRITES))
-    out = [struct.pack('<iiiihhH', MAPVERSION, int(start[0]), int(start[1]), int(start[2]),
+def write_map(path, sectors, walls, sprites, start, start_ang, start_sect, version=MAPVERSION):
+    """start = (x, y, z).  version 7 or 8 (same records, bigger limits)."""
+    ms, mw, mp = LIMITS[version]
+    if len(sectors) > ms or len(walls) > mw or len(sprites) > mp:
+        raise ValueError('map too big for v%d: %d sectors (max %d), %d walls (max %d), %d sprites (max %d)'
+                         % (version, len(sectors), ms, len(walls), mw, len(sprites), mp))
+    out = [struct.pack('<iiiihhH', version, int(start[0]), int(start[1]), int(start[2]),
                        int(start_ang) & 2047, int(start_sect), len(sectors))]
     out += [_pack(SECTOR, SECTOR_FIELDS, s) for s in sectors]
     out.append(struct.pack('<H', len(walls)))
@@ -59,11 +62,11 @@ def write_map(path, sectors, walls, sprites, start, start_ang, start_sect):
 
 
 def read_map(path):
-    """Returns dict(version, start=(x,y,z), ang, sectnum, sectors, walls, sprites). v7 only."""
+    """Returns dict(version, start=(x,y,z), ang, sectnum, sectors, walls, sprites). v7 and v8."""
     b = open(path, 'rb').read()
     version, x, y, z, ang, sect, nsec = struct.unpack_from('<iiiihhH', b, 0)
-    if version != 7:
-        raise ValueError('%s: map version %d, only v7 is read' % (path, version))
+    if version not in LIMITS:
+        raise ValueError('%s: map version %d, only v7 and v8 are read' % (path, version))
     p = 22
     sectors = []
     for i in range(nsec):

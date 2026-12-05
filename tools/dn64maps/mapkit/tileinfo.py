@@ -52,3 +52,42 @@ def sizes():
 
 def tile_size(picnum, default=(64, 64)):
     return sizes().get(picnum, default)
+
+
+_uscale = None
+
+
+def u_scale(picnum):
+    """The DN64 renderer's horizontal tile scale (globaltilescale.x in RT_SetTileGlobals): Build width / width
+    stored in the ROM for ROM tiles (from the catalogue); 1 for new-episode tiles (20000 and up) and unknown
+    tiles.  Wall texture U = 32 * (xpanning + 8 * xrepeat) / u_scale is stored in an int16."""
+    global _uscale
+    if _uscale is None:
+        _uscale = {}
+        if os.path.exists(CATALOGUE):
+            with open(CATALOGUE) as f:
+                for r in csv.DictReader(f):
+                    try:
+                        w, rw = int(r['width']), int(r['rom_width'])
+                    except (KeyError, ValueError):
+                        continue
+                    if w > 0 and rw > 0:
+                        _uscale[int(r['picnum'])] = w / float(rw)
+    if picnum >= 20000:
+        return 1.0
+    return _uscale.get(picnum, 1.0)
+
+
+U_MAX = 1023        # (xpanning + 8 * xrepeat) / u_scale must stay at or below this (int16 U = 32 * that)
+
+
+def wall_u(walls, i):
+    """Largest (xpanning + 8 * xrepeat) / u_scale over the textures drawn on wall i (built wall records)."""
+    w = walls[i]
+    checks = [(w['picnum'], w['xpanning'])]
+    if w['cstat'] & 16:
+        checks.append((w['overpicnum'], w['xpanning']))
+    if w['cstat'] & 2 and w['nextwall'] >= 0:
+        nw = walls[w['nextwall']]
+        checks.append((nw['picnum'], nw['xpanning']))
+    return max((xpan + 8 * w['xrepeat']) / u_scale(pic) for pic, xpan in checks)

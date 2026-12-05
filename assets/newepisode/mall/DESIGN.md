@@ -877,6 +877,100 @@ juego nuevo.
   vistas de la ronda 13, medidas en la misma sesión, dan 128, así que la bajada desde 240 es del PC de
   hoy, no del mapa. Capturas 180-192.
 
+## Revisión gráfica, ronda 0: preparación
+
+El plan está en `newepisode-shared/newep-mall-overhaul-brief.md`. El objetivo es menos dibujo animado y más
+3D: coches, recreativas y estanterías hechos con sectores, un exterior grande con edificios de verdad, y
+texturas más sobrias. Esta ronda no cambia el aspecto del nivel. Deja preparadas las herramientas, las
+medidas de partida y las piezas nuevas, todas probadas en el juego. El juego no se toca (ni el código ni el
+motor). El recorrido, los 6 secretos, los 50 enemigos y las salidas de multijugador siguen igual.
+
+- **Herramientas** (`tools/dn64maps/overhaul/`, con su README). Todas escriben solo números, nunca píxeles
+  de la ROM:
+  - `texmetrics.py` y `gates.py`: miden cada textura y dicen cuáles pasan los «filtros» del plan (sin
+    contorno negro, sin colores planos, contraste moderado).
+  - `make_grp.py`: asigna a cada una de las 311 texturas su grupo (superficie, letrero o sprite), guardado
+    en `textures.json` (el campo `grp`; `pack.py` lo ignora).
+  - `inventory.py`: el presupuesto de sectores, paredes y sprites por zona, y la lista de sprites grandes
+    que deberían pasar a ser 3D.
+  - `recipes_check.py`: lo que cuesta cada pieza nueva.
+  - `stress_map.py`: el mapa de estrés.
+  - En `out/` queda la medida de partida, para comparar en cada ronda.
+- **Punto de partida de las texturas** (lo que pasa los filtros):
+
+  | grupo | nuestras | DN64 | objetivo |
+  | --- | --- | --- | --- |
+  | superficies | 14 de 97 (14 %) | 48 de 59 | 80 % |
+  | letreros | 36 de 89 (40 %) | 19 de 25 | 75 % |
+  | sprites | 24 de 125 (19 %) | 18 de 25 | 70 % |
+
+  En conjunto, las superficies tienen demasiado contraste, y los sprites demasiado brillo y saturación. Las
+  peores son la pared del acuario, la puerta de entrada, las estanterías de juegos y de PC y las paredes de
+  cintas del videoclub. Se rehacen en las rondas de cada zona.
+- **Inventario**: 731 sprites grandes que no son calcomanías (317 de pared, 245 de cara a la cámara y 169
+  tumbados por encima del suelo). Son los candidatos a convertirse en 3D.
+- **Piezas nuevas** (`mapkit/recipes.py`). Están hechas con sectores, no con sprites:
+  - un sedán (4 sectores y 32 paredes), el sedán destrozado, el coche volcado;
+  - la recreativa, el pinball, la cabina de piloto, la góndola de supermercado, la estantería de pared y el
+    mostrador con caja;
+  - el quiosco, la cabina de teléfono, el contenedor, la farola y la valla de obra;
+  - escombros, la valla publicitaria, el aparato de aire acondicionado, el depósito de agua y la fuente;
+  - el edificio abierto con tejado de verdad (5 sectores) y la torre cerrada del horizonte (1 sector y 8
+    paredes).
+
+  `recipes_check.py` pone 20 copias de cada una dentro y fuera: 0 errores. También dice cuántas caben en un
+  mismo sector antes del límite de triángulos del suelo: 27 coches, 16 góndolas, 8 edificios o 34 torres.
+- **Lo que descubrí probando el coche** (el motor de DN64 lo hace así, y las piezas ya lo tienen en cuenta):
+  - Una pared baja (un escalón) con «alinear abajo» engancha la textura al cielo del sector. Fuera, eso hace
+    que la textura se deslice: la matrícula salía cortada por la mitad.
+  - Las caras de las piezas se alinean arriba, y cada cara empieza su textura desde cero, para que la
+    matrícula y los faros queden centrados.
+- **El validador** avisa de dos fallos nuevos:
+  - un techo con la textura del cielo pero sin «parallax»;
+  - una pared tan larga que su textura se sale del rango del motor.
+
+  El motor guarda la coordenada horizontal de la textura en 16 bits: (desplazamiento + 8 × repetición) ÷
+  escala no puede pasar de 1023. En el nivel había 14 paredes así: el parapeto de la azotea, la pared de la
+  plaza y los bordillos del aparcamiento y de la calle. Ahora el kit las parte solo en trozos más cortos
+  (22 paredes más). Quedan 0.
+- **Formato v8**. El mapa se guarda ahora en v8, que permite hasta 4096 sectores y 16384 paredes y sprites
+  (el v7 se quedaba en 1024 sectores). Los registros son los mismos y el juego ya lo carga: probado.
+- **Paleta C** (la del plan): cielo pizarra, con los colores de niebla del cielo `(60, 64, 96)` y
+  `(88, 92, 126)`.
+- **Probado en el juego** (capturas 199-204):
+  - un bloque más alto que el cielo de la calle se dibuja entero;
+  - el coche de sectores, de frente, de lado y por detrás;
+  - las torres cerradas se dibujan hasta arriba, sin cortes por el cielo, y las lejanas se vuelven siluetas
+    oscuras;
+  - los edificios abiertos con tejado.
+- **Mapa de estrés** (`stress_map.py`; no va en el pk3: se copia junto al juego y se carga con
+  `-map stress.map`). Tiene:
+  - 14 coches de sectores (8 enteros, 3 destrozados, 2 volcados y 1 quemado);
+  - una calle con el bloque alto;
+  - 6 edificios con tejado;
+  - 40 torres cerradas en cuatro anillos, dentro de un vacío más bajo que el suelo y sin salirse de la
+    distancia de dibujo.
+
+  Los puntos de cámara se imprimen al final.
+- **Puntos fijos de medida** (`dn64cam x y z ángulo horiz`). Son para comparar en cada ronda, aquí en el PC
+  y en la Xbox:
+
+  | punto | dónde | cámara |
+  | --- | --- | --- |
+  | 1 | aparcamiento, mirando al mall | `2500 16500 -9032 1536 100` |
+  | 2 | calle, hacia el oeste | `13800 18944 -9032 1024 100` |
+  | 3 | la autopista elevada | (aún no existe) |
+  | 4 | atrio, desde el sur | `-2700 3800 -9800 1580 100` |
+  | 5 | food court | `0 -7900 -34376 1536 100` |
+  | 6 | GAME OVER | `4900 3360 -9800 0 100` |
+- **fps en el PC** (4 jugadores, `-q4 -c2 -m`). En el nivel: 240 en los puntos 1, 2, 4, 5 y 6. En el mapa de
+  estrés: 240 con las cuatro vistas, con las cuatro mirando a las torres y con las cuatro mirando a los
+  edificios. 240 es el tope del juego, así que en el PC no se ve diferencia; la medida que cuenta es la de
+  la Xbox, que hace el coordinador.
+- **Medido**: 374 sectores, 2862 paredes y 1000 sprites; 0 errores. Regresión de principio a fin: 6 de 6
+  secretos y 50 enemigos. Capturas 193-209, con cuatro pares lado a lado (nuestro frente a DN64 o la
+  referencia).
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales

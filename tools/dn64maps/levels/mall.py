@@ -1898,7 +1898,11 @@ def build():
                             (12700, -8000, T.BATTERYAMMO, dict(layer=3))):
         item(m, x, y, pic, pal=1, **kw)
 
-    m.sky_colors((86, 98, 122), (176, 180, 186))
+    # overhaul palette C, "reference slate" (brief 1.5): a dim slate-blue sky until the towers are built and
+    # the dusk palettes A / B are compared (round 5)
+    m.sky_colors((60, 64, 96), (88, 92, 126))
+    # map format v8 (4096 sectors / 16384 walls; same records as v7, the game reads it): room for the overhaul
+    m.version = 8
     return m
 
 
