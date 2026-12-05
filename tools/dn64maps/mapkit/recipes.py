@@ -20,7 +20,7 @@ import math
 from . import geometry as G
 from . import tiles as T
 from .builder import PARALLAX, RELATIVE, SMOOSH, XFLIP, YFLIP, S_BLOCK, S_FLOOR, S_ONESIDED, S_TRANS, S_WALL, S_YFLIP, \
-    Surface, W, W_BLOCK, W_MASKED, W_XFLIP, W_YFLIP
+    Surface, W, W_ALIGNBOTTOM, W_BLOCK, W_MASKED, W_XFLIP, W_YFLIP
 from .constructs import ramp
 
 CAR_GLASS = 4166        # cracked glass (the DN64 car's windscreens)
@@ -521,46 +521,73 @@ def _edge_index(pts, a, b):
 
 
 def arcade_cab(m, cont, cx, cy, ang, Wd=352, screen=CAB_SCREEN, marquee=None, smashed=False, shade=None,
-               screen_shade=-12):
+               screen_shade=-12, side_pic=CAB_SIDE, back_pic=CAB_SIDE, side_units=(480, 704), back_units=None,
+               screen_pan=(0, 0), marquee_style=None, cheek=0):
     """An upright arcade cabinet of sectors standing in cont, centred at (cx, cy), its front toward ang (any
     angle), 480 deep: the control panel (4146, sloped 5376 at the front -> 5888), the screen (160 deep, steep,
     glowing; smashed: a broken one, dark), the top 192 deep at 11264 with the marquee on its step face above
-    the screen (marquee: a cabinet picture whose top band is a marquee, drawn at units (Wd, 704) so the step
+    the screen (marquee: a cabinet picture whose top band is a marquee, drawn at units (Wd, 576) so the step
     shows that band; default the ROM backglass 3615), the coin door front (874) and side art (873) hung from
-    the cabinet's top.  Returns [panel, screen, top]."""
+    the cabinet's top; side_pic / back_pic (and their units) for other side and back panels; marquee_style: the step face's
+    whole style (units and panning that frame the marquee band of the picture); cheek: side panels that
+    thick, to the cabinet's top, along the screen and the panel (the screen and the marquee between them are
+    then Wd - 2 cheek wide; DN64 draws nothing where it looks into the screen sector from the side over the
+    slope, so open sides showed black).  Returns [panel, screen, top]."""
     P = frame(cx, cy, ang)
     h = Wd // 2
     sh = cont.floor.shade if shade is None else shade
     if smashed:
         screen = CAB_SMASHED[(abs(cx) // 64 + abs(cy) // 64) % 2]
         screen_shade = sh + 4
-    panel = sloped(m, cont, _rr(P, 112, -h, 240, h), 1, 5376, 5888, CAB_PANEL, shade=sh, name='cab_panel')
-    scr = sloped(m, cont, _rr(P, -48, -h, 112, h), 1, 6144, 9472, screen, shade=screen_shade, name='cab_screen')
+    hs = h - cheek
+    panel = sloped(m, cont, _rr(P, 112, -hs, 240, hs), 1, 5376, 5888, CAB_PANEL, shade=sh, name='cab_panel')
+    scr = sloped(m, cont, _rr(P, -48, -hs, 112, hs), 1, 6144, 9472, screen, shade=screen_shade, name='cab_screen')
+    cheeks = []
+    if cheek:
+        inner = W(side_pic, units=(288, 704), shade=sh + 4, restart=True, cstat_remove=W_ALIGNBOTTOM)
+        for (v0, v1) in ((-h, -hs), (hs, h)):
+            c = blk(m, cont, _rr(P, -48, v0, 240, v1), 11264, CAB_SIDE, shade=sh, name='cab_cheek')
+            m.style_between(scr, c, inner)
+            m.style_between(panel, c, inner)
+            cheeks.append(c)
     # 8 units a texel (the 64-px screen picture fits the tube, not one third of it), turned so its top is the
     # high end of the slope (relative alignment puts the picture's top at the hinge by the panel)
     scr.floor.stat |= SMOOSH | XFLIP | YFLIP
+    scr.floor.xpan, scr.floor.ypan = screen_pan        # (1/4 texel: centres the picture in the tube)
     top = blk(m, cont, _rr(P, -240, -h, -48, h), 11264, CAB_SIDE, shade=sh, name='cab_top')
-    mq = W(marquee, units=(Wd, 704), restart=True) if marquee else W(CAB_MARQUEE, units=(Wd, 112), restart=True)
+    if marquee_style is not None:
+        mq = marquee_style
+    elif marquee:
+        mq = W(marquee, units=(Wd, 576), restart=True)
+    else:
+        mq = W(CAB_MARQUEE, units=(Wd, 112), restart=True)
     m.style_between(scr, top, mq.merged(W(shade=min(sh, 0))))
     m.style_between(panel, scr, W(CAB_SIDE, units=(Wd, 256), shade=sh + 4, restart=True))
-    side = W(CAB_SIDE, units=(480, 704), shade=sh + 2, restart=True)
+    side = W(side_pic, units=side_units, shade=sh + 2, restart=True)
     for (u0, u1) in ((112, 240), (-48, 112), (-240, -48)):
         cont.set_wall(P(u0, -h), P(u1, -h), side)
         cont.set_wall(P(u0, h), P(u1, h), side)
     cont.set_wall(P(240, -h), P(240, h), W(CAB_FRONT, units=(Wd, 336), shade=sh, restart=True))
-    cont.set_wall(P(-240, -h), P(-240, h), W(CAB_SIDE, units=(Wd, 704), shade=sh + 4, restart=True))
+    if cheek:
+        cont.set_wall(P(240, -hs), P(240, hs), W(CAB_FRONT, units=(2 * hs, 336), shade=sh, restart=True))
+        for (v0, v1) in ((-h, -hs), (hs, h)):
+            cont.set_wall(P(240, v0), P(240, v1), W(side_pic, units=(cheek * 4, 704), shade=sh + 2, restart=True))
+    cont.set_wall(P(-240, -h), P(-240, h), W(back_pic, units=back_units or (Wd, 704), shade=sh + 4, restart=True))
     return [panel, scr, top]
 
 
-def arcade_tipped(m, cont, cx, cy, ang, Wd=352, marquee=None, shade=None):
-    """A cabinet knocked over onto its back, lying along ang (its top end toward ang): one block 704 long,
-    Wd wide, 480 high (7680), the smashed screen face up, the side art along both long sides, the coin door at
-    the base end and the marquee at the top end."""
+def arcade_tipped(m, cont, cx, cy, ang, Wd=352, marquee=None, shade=None, side_pic=CAB_SIDE):
+    """A cabinet knocked over onto its back, lying along ang (its top end toward ang): 704 long, Wd wide, 480
+    high (7680), its front face up in three blocks (the coin door, the control panel, the smashed screen: a
+    cabinet, not a black slab), the side art along both long sides, the coin door at the base end and the
+    marquee at the top end."""
     P = frame(cx, cy, ang)
     sh = cont.floor.shade if shade is None else shade
     hw = Wd // 2
-    b = blk(m, cont, _rr(P, -352, -hw, 352, hw), 7680, CAB_SMASHED[1], shade=sh + 4, name='cab_tipped')
-    sideart = W(CAB_SIDE, units=(704, 480), shade=sh + 2, restart=True)
+    b = blk(m, cont, _rr(P, -352, -hw, -112, hw), 7680, CAB_FRONT, shade=sh, name='cab_tipped')
+    blk(m, cont, _rr(P, -112, -hw, 32, hw), 7680, CAB_PANEL, shade=sh, name='cab_tipped')
+    blk(m, cont, _rr(P, 32, -hw, 352, hw), 7680, CAB_SMASHED[1], shade=sh, name='cab_tipped')
+    sideart = W(side_pic, units=(704, 480), shade=sh + 2, restart=True)
     cont.set_wall(P(-352, -hw), P(352, -hw), sideart)
     cont.set_wall(P(-352, hw), P(352, hw), sideart)
     cont.set_wall(P(352, -hw), P(352, hw), W(marquee or CAB_MARQUEE, units=(Wd, 480 if marquee else 112),
@@ -649,19 +676,22 @@ def octagon(cx, cy, r):
     return _cw(pts)
 
 
-def bin_gondola(m, cont, cx, cy, ang, L=1536, D=512, bins=4230, side=SHELF_WOOD, shade=None):
+def bin_gondola(m, cont, cx, cy, ang, L=1536, D=512, bins=4230, side=SHELF_WOOD, shade=None, top=None,
+                spine=SHELF_TOP, bin_units=(512, 512)):
     """A gravity-bin island along ang (any angle): a row of bins each side, their tops sloped 3584 at the aisle
-    -> 4608 at the middle, and a spine 64 wide to 9216 between them (brief 4.1).  Returns the sectors."""
+    -> 4608 at the middle (top: their loose-goods picture, default bins), and a spine 64 wide to 9216 between
+    them (brief 4.1).  bin_units: the bins picture's world size on the spine (the fronts take 7/8 of its
+    height); a 128-texel picture wants 768 to stay at 6 world units a texel.  Returns the sectors."""
     P = frame(cx, cy, ang)
     sh = cont.floor.shade if shade is None else shade
     hl, hd = L // 2, D // 2
-    a = sloped(m, cont, _rr(P, -hl, -hd, hl, -32), 0, 3584, 4608, bins, shade=sh, name='gondola')
-    sp = blk(m, cont, _rr(P, -hl, -32, hl, 32), 9216, SHELF_TOP, shade=sh, name='gondola')
-    c = sloped(m, cont, _rr(P, -hl, 32, hl, hd), 2, 3584, 4608, bins, shade=sh, name='gondola')
+    a = sloped(m, cont, _rr(P, -hl, -hd, hl, -32), 0, 3584, 4608, top or bins, shade=sh, name='gondola')
+    sp = blk(m, cont, _rr(P, -hl, -32, hl, 32), 9216, spine, shade=sh, name='gondola')
+    c = sloped(m, cont, _rr(P, -hl, 32, hl, hd), 2, 3584, 4608, top or bins, shade=sh, name='gondola')
     endw = W(side, units=(512, 512), shade=sh + 2, restart=True)
-    m.style_between(a, sp, W(bins, units=(512, 512), shade=sh + 2, restart=True))
-    m.style_between(c, sp, W(bins, units=(512, 512), shade=sh + 2, restart=True))
-    face = W(bins, units=(512, 448), shade=sh + 2, restart=True)
+    m.style_between(a, sp, W(bins, units=bin_units, shade=sh + 2, restart=True))
+    m.style_between(c, sp, W(bins, units=bin_units, shade=sh + 2, restart=True))
+    face = W(bins, units=(bin_units[0], bin_units[1] * 7 // 8), shade=sh + 2, restart=True)
     cont.set_wall(P(-hl, -hd), P(hl, -hd), face)
     cont.set_wall(P(-hl, hd), P(hl, hd), face)
     for u in (-hl, hl):

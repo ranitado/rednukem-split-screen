@@ -477,151 +477,6 @@ def _dirt(c, rng, lo=0.58, hi=0.85, amount=0.42, cells=6):
     c.mul(1 - amount * d)
 
 
-@tex(22040, 'sign_megavolt', kind='sign')
-def sign_megavolt():
-    """Electronics store: MEGAVOLT, white italic on blue with a red swoosh and a bolt."""
-    w, h = 256, 64
-    rng = R(40)
-    c = Canvas(w, h, bg=_panel_bg(w, h, (40, 62, 128), (22, 34, 82), rng, 0.45))
-    # red swoosh under the name
-    pts_top = [(26 + i * 2.2, 47 - 34 * math.sin(i / 100 * math.pi)) for i in range(101)]
-    pts_bot = [(26 + i * 2.2, 52 - 31 * math.sin(i / 100 * math.pi)) for i in range(100, -1, -1)]
-    c.over((176, 40, 34), c.mask().poly(pts_top + pts_bot).arr())
-    bolt = c.mask().poly([(22, 7), (35, 7), (28, 26), (37, 26), (15, 58), (21, 33), (12, 33)]).arr()
-    c.over((16, 16, 26), shift_mask(bolt, 6, 6) * 0.8)
-    c.over((232, 196, 60), bolt)
-    c.over((255, 240, 160), c.mask().poly([(23, 8), (34, 8), (33, 10), (24, 10)]).arr() * 0.8)
-    draw_text(c, 'MEGAVOLT', 146, 8, 4.3, 5.4, width=1.15, italic=0.2, align='center',
-              shadow=(10, 12, 30), sd=(2, 2), grad=((250, 250, 246), (172, 178, 196)))
-    draw_text(c, 'ELECTRONICS', 248 - text_size('ELECTRONICS', 1.55, 1.2)[0], 51, 1.55, 1.2, (236, 232, 220),
-              shadow=(10, 12, 30), sd=(0.6, 0.6))
-    _frame(c, w, h, (74, 74, 78), 3)
-    _dirt(c, rng)
-    return c.result()
-
-
-@tex(22041, 'sign_kickz', kind='sign')
-def sign_kickz():
-    """Shoe store: KICKZ, orange block letters on charcoal with a running stripe."""
-    w, h = 256, 64
-    rng = R(41)
-    c = Canvas(w, h, bg=_panel_bg(w, h, (52, 50, 50), (30, 28, 30), rng, 0.4))
-    c.over((210, 210, 200), c.mask().poly([(0, 42), (256, 26), (256, 32), (0, 48)]).arr() * 0.8)
-    c.over((200, 96, 30), c.mask().poly([(0, 50), (256, 34), (256, 37), (0, 53)]).arr())
-    draw_text(c, 'KICKZ', 112, 7, 6.2, 5.2, width=1.2, italic=0.12, align='center', outline=(240, 236, 226),
-              ow=1.6, shadow=(8, 8, 8), sd=(2.5, 2.5), grad=((252, 160, 56), (204, 80, 22)))
-    draw_text(c, 'SHOES & SPORT', 248 - text_size('SHOES & SPORT', 1.3, 1.1)[0], 52, 1.3, 1.1, (224, 220, 210))
-    _frame(c, w, h, (60, 58, 58), 3)
-    _dirt(c, rng, 0.6)
-    return c.result()
-
-
-@tex(22042, 'sign_toybunker', kind='sign')
-def sign_toybunker():
-    """Toy store: TOY BUNKER, army-stencil yellow on a camouflage band."""
-    w, h = 256, 64
-    rng = R(42)
-    c = Canvas(w, h, bg=_panel_bg(w, h, (214, 180, 60), (180, 140, 40), rng, 0.5))
-    cam = stretch(fbm(w, h, 6, 3, rng))
-    camrgb = ramp(np.round(cam * 3) / 3, [(0, (60, 72, 40)), (0.34, (92, 104, 56)), (0.67, (124, 116, 76)), (1, (54, 50, 36))])
-    c.over(np.repeat(np.repeat(camrgb, 4, 0), 4, 1), c.mask().rect(0, 12, 256, 52).arr())
-    c.over((40, 40, 24), c.mask().rect(0, 12, 256, 13).rect(0, 51, 256, 52).arr())
-    for sx in (15, 241):
-        pts = []
-        for i in range(10):
-            r = 10 if i % 2 == 0 else 4
-            a = -math.pi / 2 + i * math.pi / 5
-            pts.append((sx + r * math.cos(a), 32 + r * math.sin(a)))
-        c.over((236, 228, 200), c.mask().poly(pts).arr())
-    draw_text(c, 'TOY BUNKER', 128, 14, 3.4, 5.0, (246, 226, 110), width=1.25, align='center',
-              outline=(34, 38, 22), ow=1.3, shadow=(20, 20, 12), sd=(1.5, 1.5))
-    _frame(c, w, h, (80, 74, 50), 3)
-    _dirt(c, rng, 0.56, amount=0.45)
-    return c.result()
-
-
-@tex(22043, 'sign_bigbite', kind='sign')
-def sign_bigbite():
-    """Food kiosk: BIG BITE with a hot dog, red on cream."""
-    w, h = 128, 32
-    rng = R(43)
-    c = Canvas(w, h, bg=_panel_bg(w, h, (226, 214, 186), (196, 182, 150), rng, 0.4))
-    c.over((210, 160, 90), c.mask().ellipse(5, 9, 29, 23).arr())
-    c.over((150, 60, 40), c.mask().ellipse(4, 13, 30, 19).arr())
-    c.over((230, 200, 60), c.mask().line([(8, 15), (12, 17), (16, 15), (20, 17), (24, 15), (27, 17)], 1.0).arr())
-    draw_text(c, 'BIG BITE', 78, 6, 1.95, 2.8, (190, 36, 30), width=1.2, align='center',
-              outline=(250, 240, 220), ow=0.8, shadow=(90, 60, 40), sd=(1, 1))
-    _frame(c, w, h, (150, 34, 30), 2)
-    _dirt(c, rng, 0.6, 0.88, 0.4)
-    return c.result()
-
-
-@tex(22044, 'banner_starlight', kind='sprite')
-def banner_starlight():
-    """Red hanging banner: STARLIGHT MALL with the star logo; swallowtail bottom."""
-    w, h = 64, 128
-    rng = R(44)
-    c = Canvas(w, h)
-    y, x = yy_xx(w, h)
-    folds = 0.86 + 0.14 * np.sin(x / 64.0 * 2 * math.pi * 2.5 + 0.6) + 0.05 * fbm(w, h, 4, 2, rng)
-    cloth = ramp(fbm(w, h, 4, 3, rng), [(0, (128, 26, 28)), (1, (160, 36, 34))]) * folds[..., None]
-    body = c.mask().poly([(4, 4), (60, 4), (60, 124), (32, 108), (4, 124)]).arr()
-    c.over(cloth, body)
-    c.over((200, 170, 120), c.mask().rect(7, 8, 57, 9).rect(7, 98, 57, 99).arr() * body * 0.7)
-    cream = (236, 220, 190)
-    pts = []
-    for i in range(10):
-        r = 9 if i % 2 == 0 else 3.8
-        a = -math.pi / 2 + i * math.pi / 5
-        pts.append((32 + r * math.cos(a), 26 + r * math.sin(a)))
-    arc = c.mask().ellipse(12, 28, 52, 60).arr() - c.mask().ellipse(15, 31, 49, 60).arr()
-    arc *= c.mask().rect(0, 0, 64, 41).arr()
-    c.over(cream, np.clip(arc, 0, 1))
-    c.over(cream, c.mask().poly(pts).arr())
-    draw_text(c, 'STARLIGHT', 32, 48, 0.94, 1.6, cream, width=1.1, align='center', shadow=(70, 10, 12), sd=(0.5, 0.5))
-    draw_text(c, 'MALL', 32, 64, 2.1, 3.3, cream, width=1.15, align='center', shadow=(70, 10, 12), sd=(0.75, 0.75))
-    c.mul(np.clip(folds, 0.8, 1.1))
-    c.over((60, 58, 56), c.mask().rect(1, 1, 63, 5).arr())
-    c.over((130, 126, 120), c.mask().rect(1, 1, 63, 2).arr())
-    _dirt(c, rng, 0.6, 0.85, 0.35, 4)
-    return c.result()
-
-
-@tex(22045, 'sign_out_of_business', kind='sprite')
-def sign_out_of_business():
-    """Hand-lettered paper sign taped to the shutter."""
-    w = h = 64
-    rng = R(45)
-    c = Canvas(w, h)
-    paper = ramp(fbm(w, h, 4, 3, rng), [(0, (196, 190, 172)), (1, (232, 228, 214))])
-    paper = shade(paper, 0.9 + 0.15 * fbm(w, h, 6, 2, rng))
-    pm = c.mask().poly([(7, 5), (57, 3), (59, 60), (6, 61)]).arr()
-    c.over(paper, pm)
-    red = (176, 30, 28)
-    draw_text(c, 'OUT', 32, 8, 3.1, 2.4, red, width=0.75, align='center', jitter=0.07, seed=1, clip=pm)
-    draw_text(c, 'OF', 31, 26, 3.1, 2.4, red, width=0.75, align='center', jitter=0.07, seed=2, clip=pm)
-    draw_text(c, 'BUSINESS', 32.5, 45, 1.08, 1.55, red, width=0.95, align='center', jitter=0.08, seed=3, clip=pm)
-    c.over((210, 200, 150), c.mask().poly([(3, 3), (14, 1), (15, 6), (4, 8)]).poly([(51, 1), (62, 3), (61, 8), (50, 6)]).arr() * 0.8)
-    _dirt(c, rng, 0.6, 0.85, 0.3, 4)
-    return c.result()
-
-
-@tex(22046, 'poster_closing_sale', kind='sign')
-def poster_closing_sale():
-    w = h = 64
-    rng = R(46)
-    c = Canvas(w, h, bg=_panel_bg(w, h, (236, 204, 70), (214, 170, 50), rng, 0.4))
-    c.over((180, 34, 30), c.mask().rect(0, 0, 64, 18).arr())
-    draw_text(c, 'CLOSING', 32, 4, 1.4, 1.5, (250, 240, 200), width=1.1, align='center')
-    draw_text(c, 'SALE', 32, 21, 2.6, 2.5, (176, 30, 28), width=1.15, align='center', shadow=(120, 84, 20), sd=(0.8, 0.8))
-    draw_text(c, '70% OFF', 32, 41, 1.3, 1.3, (30, 30, 30), width=1.1, align='center')
-    draw_text(c, 'ALL MUST GO', 30, 53, 0.82, 0.9, (176, 30, 28), width=1.2, align='center')
-    tear = c.mask().poly([(52, 64), (64, 50), (64, 64)]).arr()
-    c.a *= 1 - tear
-    _dirt(c, rng, 0.56, 0.85, 0.4, 4)
-    return c.result()
-
-
 @tex(22047, 'mall_directory', kind='sign')
 def mall_directory():
     """Mall directory board with the floor map and YOU ARE HERE."""
@@ -649,28 +504,29 @@ def mall_directory():
     return c.result()
 
 
-@tex(22048, 'sign_parking', kind='sign')
-def sign_parking():
-    w = h = 64
-    rng = R(48)
-    c = Canvas(w, h, bg=_panel_bg(w, h, (40, 80, 150), (30, 62, 120), rng, 0.4))
-    _frame(c, w, h, (210, 210, 206), 2)
-    draw_text(c, 'P', 32, 5, 5.0, 4.6, (240, 240, 236), width=1.1, align='center')
-    draw_text(c, 'PARKING', 32, 41, 1.1, 1.1, (240, 240, 236), width=1.1, align='center')
-    c.over((240, 240, 236), c.mask().poly([(26, 54), (38, 54), (32, 61)]).rect(30, 51, 34, 55).arr())
-    _dirt(c, rng, 0.58, 0.85, 0.4, 4)
-    return c.result()
-
-
 @tex(22049, 'sign_upper_level', kind='sign')
 def sign_upper_level():
-    """Hanging wayfinding sign: UPPER LEVEL / CINEMA - FOOD COURT."""
+    """Hanging wayfinding sign: UPPER LEVEL / CINEMA - FOOD COURT; the vinyl letters faded and flaking, the
+    panel scratched and grimy, rust from the frame corners, dust along the top."""
+    from tex_remake import wash, streaks, rust_runs, nz, _dirt_soft
     w, h = 128, 32
     rng = R(49)
     c = Canvas(w, h, bg=_panel_bg(w, h, (54, 52, 56), (36, 34, 38), rng, 0.3))
-    draw_text(c, '^ UPPER LEVEL', 64, 4, 1.4, 1.45, (236, 226, 196), width=1.1, align='center')
-    draw_text(c, 'CINEMA - FOOD COURT', 64, 19, 0.95, 1.0, (220, 170, 70), width=1.15, align='center')
-    _frame(c, w, h, (90, 88, 86), 2)
+    m1 = draw_text(c, '^ UPPER LEVEL', 64, 4, 1.4, 1.45, (198, 190, 168), width=1.1, align='center')
+    m2 = draw_text(c, 'CINEMA - FOOD COURT', 64, 19, 0.95, 1.0, (170, 140, 84), width=1.15, align='center')
+    flake = (nz(c, 30, 3, rng) > 0.7).astype(float) * np.clip(m1 + m2, 0, 1)
+    c.over((50, 48, 52), flake * 0.85)                          # the vinyl flaked off in spots
+    sc = c.mask()
+    for _ in range(14):                                        # scratches
+        sx, sy = rng.uniform(4, w - 4), rng.uniform(3, h - 3)
+        sc.line([(sx, sy), (sx + rng.uniform(-10, 10), sy + rng.uniform(-2, 2))], 0.3)
+    c.over((96, 94, 92), sc.arr() * 0.45)
+    _frame(c, w, h, (84, 80, 76), 2)
+    rust_runs(c, rng, [(2, 2), (126, 2), (2, 30), (126, 30), (64, 2)], length=8, k=0.4, width=0.7)
+    wash(c, 0.18 * (0.6 + 0.6 * nz(c, 3, 2, rng)), (120, 118, 112))
+    streaks(c, rng, 0.35, 24, colour=(0.74, 0.72, 0.68), top=0)
+    _dirt_soft(c, rng, 0.3, 5)
+    _dirt(c, rng, 0.6, 0.9, 0.3, 6)
     return c.result()
 
 
@@ -944,11 +800,6 @@ def skylight_glass():
     return _skylight(R(100), False)
 
 
-@tex(22101, 'skylight_broken')
-def skylight_broken():
-    return _skylight(R(100), True)
-
-
 @tex(22102, 'steel_beam')
 def steel_beam():
     """Painted steel of the skylight frame and gable: plates, rivets, rust streaks."""
@@ -1154,68 +1005,6 @@ def dead_leaves():
     return _scatter(117, 32, 32, [('leaf', 22)])
 
 
-@tex(22118, 'puddle', kind='sprite')
-def puddle():
-    """Dark water puddle under the broken skylight (floor sprite, best translucent)."""
-    w, h = 64, 32
-    rng = R(118)
-    c = Canvas(w, h)
-    pts = []
-    for k in range(18):
-        a = k * 2 * math.pi / 18
-        r = 1.0 + 0.25 * math.sin(a * 3 + 1) + rng.uniform(-0.08, 0.08)
-        pts.append((32 + 28 * r * math.cos(a), 16 + 13 * r * math.sin(a)))
-    m = c.mask().poly(pts).arr()
-    y, x = yy_xx(w, h)
-    water = ramp(fbm(w, h, 4, 2, rng), [(0, (38, 46, 56)), (1, (70, 82, 96))])
-    c.over(water, m)
-    rim = np.clip(m - shift_mask(m, 0, 6), 0, 1)
-    c.over((120, 134, 150), rim * 0.6)
-    c.over((170, 184, 200), c.mask().ellipse(18, 9, 34, 12).arr() * m * 0.5)
-    return c.result()
-
-
-@tex(22120, 'aframe_sign', kind='sprite')
-def aframe_sign():
-    """Toppled sandwich board with a cartoon mascot poster (BIG BITE's grinning hot dog)."""
-    w = h = 64
-    rng = R(120)
-    c = Canvas(w, h)
-    ang = math.radians(-24)
-    cx, cy = 32, 36
-
-    def rot(px, py):
-        px, py = px - cx, py - cy
-        return (cx + px * math.cos(ang) - py * math.sin(ang), cy + px * math.sin(ang) + py * math.cos(ang))
-
-    leg = c.mask().line([rot(12, 54), rot(4, 62)], 2.0).line([rot(52, 54), rot(60, 62)], 2.0).arr()
-    c.over((40, 34, 28), leg)
-    board = c.mask().poly([rot(10, 10), rot(54, 10), rot(54, 58), rot(10, 58)]).arr()
-    c.over((60, 48, 36), board)
-    inner = c.mask().poly([rot(13, 13), rot(51, 13), rot(51, 55), rot(13, 55)]).arr()
-    c.over((222, 196, 120), inner)
-    # mascot: a round bun face with a sausage grin and a cap
-    face = c.mask().ellipse(*rot(20, 20), *rot(20, 20)).arr()  # placeholder, replaced below
-    fm = c.mask()
-    pts = [rot(32 + 11 * math.cos(t * 2 * math.pi / 24), 33 + 10 * math.sin(t * 2 * math.pi / 24)) for t in range(24)]
-    fm.poly(pts)
-    c.over((214, 150, 80), fm.arr())
-    cap = c.mask().poly([rot(21, 27), rot(43, 27), rot(40, 19), rot(24, 19)]).poly([rot(40, 26), rot(50, 27), rot(50, 29), rot(40, 29)]).arr()
-    c.over((190, 40, 34), cap)
-    for ex in (27, 37):
-        c.over((250, 250, 246), c.mask().poly([rot(ex - 2.5, 30), rot(ex + 2.5, 30), rot(ex + 2.5, 35), rot(ex - 2.5, 35)]).arr())
-        c.over((20, 20, 20), c.mask().poly([rot(ex - 1, 31.5), rot(ex + 1.2, 31.5), rot(ex + 1.2, 34.5), rot(ex - 1, 34.5)]).arr())
-    grin = c.mask().poly([rot(25, 37), rot(39, 37), rot(36, 42), rot(28, 42)]).arr()
-    c.over((150, 50, 40), grin)
-    c.over((246, 240, 230), c.mask().poly([rot(26, 37), rot(38, 37), rot(37, 38.5), rot(27, 38.5)]).arr())
-    _ = face
-    # text strip
-    c.over((176, 32, 28), c.mask().poly([rot(13, 46), rot(51, 46), rot(51, 54), rot(13, 54)]).arr())
-    grime = stretch(fbm(w * 4, h * 4, 4, 3, rng), 0.55, 0.85)
-    c.mul(1 - 0.35 * grime)
-    return c.result()
-
-
 @tex(22121, 'shopping_cart', kind='sprite')
 def shopping_cart():
     """Abandoned shopping cart, side view."""
@@ -1239,34 +1028,6 @@ def shopping_cart():
     for wx in (15, 47):
         c.over((30, 30, 30), c.mask().circle(wx, 58, 3.5).arr())
         c.over((120, 120, 120), c.mask().circle(wx, 58, 1.2).arr())
-    return c.result()
-
-
-@tex(22122, 'mannequin', kind='sprite')
-def mannequin():
-    """Faceless shop mannequin in a faded top; one arm missing."""
-    w, h = 32, 128
-    c = Canvas(w, h)
-    skin = (196, 178, 150)
-    skin_d = (150, 132, 108)
-    c.over(skin_d, c.mask().rect(15, 112, 17, 124).arr())
-    c.over((70, 66, 60), c.mask().ellipse(8, 122, 24, 127).arr())
-    # legs
-    c.over(skin_d, c.mask().poly([(11, 68), (16, 68), (15.5, 114), (12.5, 114)]).arr())
-    c.over(skin, c.mask().poly([(16, 68), (21, 68), (19.5, 114), (16.5, 114)]).arr())
-    # skirt / shorts
-    c.over((60, 70, 110), c.mask().poly([(10, 58), (22, 58), (23, 74), (9, 74)]).arr())
-    # torso with a faded red top
-    c.over((150, 60, 60), c.mask().poly([(9, 24), (23, 24), (21, 44), (22, 60), (10, 60), (11, 44)]).arr())
-    c.over((120, 44, 46), c.mask().poly([(9, 24), (14, 24), (13, 60), (10, 60), (11, 44)]).arr() * 0.6)
-    # right arm (left one missing: a stub)
-    c.over(skin, c.mask().poly([(22, 25), (25, 27), (25, 56), (23, 58), (22, 40)]).arr())
-    c.over(skin_d, c.mask().ellipse(6.5, 24, 10.5, 30).arr())
-    # neck and head (faceless egg)
-    c.over(skin, c.mask().rect(14, 16, 18, 25).arr())
-    c.over(skin, c.mask().ellipse(10.5, 2, 21.5, 18).arr())
-    c.over(skin_d, c.mask().ellipse(10.5, 8, 14, 18).arr() * 0.6)
-    c.over((230, 216, 190), c.mask().ellipse(16, 4, 19.5, 9).arr() * 0.6)
     return c.result()
 
 
@@ -1653,7 +1414,7 @@ def gallery_edge():
 NCOL = {t[0]: 24 for t in TWO_STOREY}
 
 # more tiles, drawn in their own modules with the same @tex decorator (they may add to NCOL)
-for _mod in ('tex_outdoor', 'tex_shops', 'tex_video', 'tex_exterior', 'tex_court', 'tex_records', 'tex_toys', 'tex_kitchen', 'tex_garage', 'tex_roof', 'tex_baynums', 'tex_extras', 'tex_vehicles'):
+for _mod in ('tex_outdoor', 'tex_shops', 'tex_video', 'tex_exterior', 'tex_court', 'tex_records', 'tex_toys', 'tex_kitchen', 'tex_garage', 'tex_roof', 'tex_baynums', 'tex_extras', 'tex_vehicles', 'tex_remake', 'tex_remake_b'):
     if os.path.exists(os.path.join(HERE, _mod + '.py')):
         __import__(_mod)
 

@@ -85,24 +85,6 @@ def _pillar(letter, colr, seed):
     return c.result()
 
 
-@tex(22441, 'pillar_a')
-def pillar_a():
-    """Section A pillar (red)."""
-    return _pillar('A', (190, 40, 36), 441)
-
-
-@tex(22442, 'pillar_b')
-def pillar_b():
-    """Section B pillar (blue)."""
-    return _pillar('B', (40, 90, 180), 442)
-
-
-@tex(22443, 'pillar_c')
-def pillar_c():
-    """Section C pillar (green)."""
-    return _pillar('C', (40, 140, 70), 443)
-
-
 def _arrow(c, x, y, d, colr, s=1.0):
     """A chunky arrow centred at x, y pointing right (d=1), left (-1) or up (d=0)."""
     if d == 0:
@@ -116,35 +98,37 @@ def _arrow(c, x, y, d, colr, s=1.0):
 
 @tex(22444, 'sign_exit_garage', kind='sign')
 def sign_exit_garage():
-    """A hanging garage sign, 64x32: EXIT and an arrow on green, TO STREET below."""
+    """A hanging garage sign, 64x32: EXIT and an arrow on green, TO STREET below; years of exhaust and damp:
+    the green sun-faded and chalky, the white gone grey, enamel chipped to rust at the edges and the hanger
+    holes, rust running down, soot along the top."""
+    from tex_remake import wash, streaks, rust_runs, nz, _dirt_soft
     w, h = 64, 32
     rng = R(444)
-    c = Canvas(w, h, bg=(30, 120, 60))
-    rect(c, (240, 240, 236), 1, 1, 63, 2)
-    rect(c, (240, 240, 236), 1, 30, 63, 31)
-    rect(c, (240, 240, 236), 1, 1, 2, 31)
-    rect(c, (240, 240, 236), 62, 1, 63, 31)
-    draw_text(c, 'EXIT', 26, 5, 1.1, 1.3, (255, 255, 255), width=2.0, align='center')
-    _arrow(c, 52, 12, 1, (255, 255, 255), 1.3)
-    ptext(c, 'TO STREET', 32, 22, (220, 240, 220), align='center')
-    _dirt(c, rng, 0.66, 0.92, 0.14)
-    return c.result()
-
-
-@tex(22445, 'sign_reserved_frye', kind='sign')
-def sign_reserved_frye():
-    """A bay sign, 64x32: RESERVED in red over MR. FRYE (Ferris Bueller's Day Off), a no-parking roundel."""
-    w, h = 64, 32
-    rng = R(445)
-    c = Canvas(w, h, bg=(236, 236, 230))
-    rect(c, (40, 60, 140), 0, 0, w, 2)
-    rect(c, (40, 60, 140), 0, 30, w, 32)
-    draw_text(c, 'RESERVED', 36, 5, 0.75, 1.1, (190, 30, 30), width=1.5, align='center')
-    ptext(c, 'MR. FRYE', 36, 19, (30, 40, 90), align='center')
-    circ(c, (190, 30, 30), 8, 16, 6)
-    circ(c, (40, 60, 140), 8, 16, 4.6)
-    line(c, (190, 30, 30), [(4.4, 12.4), (11.6, 19.6)], 1.4)
-    _dirt(c, rng, 0.66, 0.92, 0.16)
+    c = Canvas(w, h, bg=(44, 100, 64))
+    c.mul(0.9 + 0.2 * fbm(c.W, c.H, 6, 2, rng))
+    wh = (206, 206, 196)
+    rect(c, wh, 1, 1, 63, 2)
+    rect(c, wh, 1, 30, 63, 31)
+    rect(c, wh, 1, 1, 2, 31)
+    rect(c, wh, 62, 1, 63, 31)
+    draw_text(c, 'EXIT', 26, 5, 1.1, 1.3, (214, 214, 204), width=2.0, align='center')
+    _arrow(c, 52, 12, 1, (214, 214, 204), 1.3)
+    ptext(c, 'TO STREET', 32, 22, (186, 196, 182), align='center')
+    Y = np.arange(c.H)[:, None] / c.ss * np.ones((1, c.W))
+    X = np.arange(c.W)[None, :] / c.ss * np.ones((c.H, 1))
+    edge = np.clip(1 - np.minimum(np.minimum(X, w - X), np.minimum(Y, h - Y)) / 3.0, 0, 1)
+    chip = (nz(c, 28, 3, rng) > 0.62).astype(float) * edge
+    for hx in (8, 56):
+        chip = np.maximum(chip, c.mask().circle(hx, 3.5, 2.0).arr() * (nz(c, 28, 3, rng) > 0.45))
+    c.over((110, 74, 48), chip)
+    for hx in (8, 56):
+        circ(c, (30, 26, 24), hx, 3.5, 0.9)
+    rust_runs(c, rng, [(8, 4.5), (56, 4.5), (2, 30), (62, 30)], length=9, k=0.45, width=0.7)
+    wash(c, 0.3 * (0.6 + 0.6 * nz(c, 3, 2, rng)), (160, 168, 156))
+    streaks(c, rng, 0.35, 20, colour=(0.72, 0.7, 0.64), top=0)
+    c.mul(1 - 0.3 * np.clip(1 - Y / 6, 0, 1) * (0.6 + 0.4 * nz(c, 10, 2, rng)))  # exhaust soot along the top
+    _dirt_soft(c, rng, 0.3, 5)
+    _dirt(c, rng, 0.62, 0.9, 0.25)
     return c.result()
 
 
@@ -164,54 +148,6 @@ def sign_elevators():
 
 
 # ------------------------------------------------------------------------------------------------ exit and floor
-@tex(22450, 'pay_station', kind='sprite')
-def pay_station():
-    """The exit's pay station, 32x64: a yellow pillar box with PAY HERE, a lit screen, a ticket slot, buttons."""
-    w, h = 32, 64
-    rng = R(450)
-    c = Canvas(w, h)
-    rect(c, (60, 60, 64), 8, 58, 24, 64)
-    rrect(c, (226, 186, 40), 4, 4, 28, 60, 3)
-    rect(c, (150, 120, 20), 4, 56, 28, 60)
-    rect(c, (30, 30, 34), 4, 4, 28, 17)
-    ptext(c, 'PAY', 16, 5, (250, 230, 120), align='center')
-    ptext(c, 'HERE', 16, 11, (250, 230, 120), align='center')
-    rect(c, (30, 40, 30), 8, 18.6, 24, 24.6)
-    m = c.mask().rect(8, 18.6, 24, 24.6).arr()
-    glow(c, m, (120, 255, 140), 2, 0.5)
-    ptext(c, '$3', 16, 19.4, (140, 255, 150), align='center')
-    rect(c, (30, 30, 34), 9, 27, 23, 29)                       # the ticket slot
-    rect(c, (240, 240, 236), 13, 26, 19, 27.4)
-    for r in range(3):
-        for k in range(3):
-            rect(c, (60, 60, 64), 10 + k * 4.4, 32 + r * 4, 12.6 + k * 4.4, 34.4 + r * 4)
-    rect(c, (30, 30, 34), 9, 46, 23, 50)                       # the coin and card mouths
-    rect(c, (200, 40, 30), 12, 52, 20, 54)
-    _dirt(c, rng, 0.66, 0.92, 0.16, 4)
-    return px_outline(hard_alpha(c.result()), (30, 26, 14))
-
-
-@tex(22451, 'oil_stain', kind='sprite')
-def oil_stain():
-    """An oil stain for the floor, 64x64 (drawn flat): a dark blotch with drips and a faint rainbow sheen."""
-    w, h = 64, 64
-    rng = R(451)
-    c = Canvas(w, h)
-    n = fbm(w, h, 3, 3, rng)
-    yy, xx = np.mgrid[0:h, 0:w]
-    d = np.hypot((xx - 32) / 26.0, (yy - 32) / 20.0)
-    m = np.clip((1.0 - d) * 2.2 + (n - 0.5) * 1.6, 0, 1)
-    sheen = ramp(fbm(w, h, 2, 2, R(452)), [(0, (40, 30, 60)), (0.5, (30, 50, 40)), (1, (60, 46, 24))])
-    base = np.ones((h, w, 3)) * col((16, 14, 14))
-    rgb = mix(base, sheen, np.clip(m - 0.6, 0, 1) * 0.8)
-    big = np.repeat(np.repeat(m, c.ss, 0), c.ss, 1)
-    c.over(rgb, big)
-    for (x, y, r) in ((10, 16, 3), (54, 48, 2.4), (50, 12, 2), (8, 50, 1.6)):
-        circ(c, (16, 14, 14), x, y, r)
-    out = c.result()
-    out[..., 3] = np.where(out[..., 3] >= 100, 255, 0)
-    return out
-
 
 # ------------------------------------------------------------------------------------------------ cinema lobby
 @tex(22452, 'deco_ceiling')

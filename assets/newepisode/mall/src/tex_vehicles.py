@@ -384,7 +384,7 @@ def car_door_inner():
 
 def _truck_box(left):
     """The box side, 256x80 (2048 long, beltline to roof 6144..16000 z): faded cream with a red band, the
-    DUKE DOGS name, a hot dog, the closed serving hatch with its counter, menu boards."""
+    DUKE DOGS name (lettering only) over SINCE 1979, the closed serving hatch with its counter."""
     rng = R(22590 + left)
     w, h = 256, 80
     base = col((198, 186, 150)) * (0.88 + 0.16 * fbm(w, h, 4, 3, rng))[..., None] * np.ones((h, w, 1))
@@ -399,11 +399,7 @@ def _truck_box(left):
     tx = 60 if not left else w - 60
     draw_text(c, 'DUKE', tx, 7, 3.2, 2.3, (176, 40, 32), width=1.25, align='center', shadow=(60, 30, 20), sd=(1, 1))
     draw_text(c, 'DOGS', tx, 25, 3.2, 2.3, (176, 40, 32), width=1.25, align='center', shadow=(60, 30, 20), sd=(1, 1))
-    # the hot dog
-    bx = tx
-    c.over((176, 116, 60), c.mask().ellipse(bx - 26, 42, bx + 26, 52).arr())
-    c.over((150, 60, 40), c.mask().ellipse(bx - 30, 44, bx + 30, 49).arr())
-    c.over((210, 180, 50), c.mask().line([(bx - 22, 46), (bx - 12, 45), (bx - 2, 47), (bx + 8, 45), (bx + 20, 46)], 0.9).arr())
+    draw_text(c, 'SINCE 1979', tx, 45, 1.1, 1.0, (120, 60, 40), width=0.9, align='center')
     draw_text(c, 'HOT DOGS - CHILI - SODA', w / 2, 70, 0.9, 0.8, (60, 30, 24), align='center')
     _wear(c, rng, w, h, amount=1.3, rust=0.5)
     c.mul(0.8, c.mask().rect(0, 0, w, 3).arr())

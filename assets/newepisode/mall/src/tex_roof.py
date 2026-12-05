@@ -136,37 +136,23 @@ def graffiti_wolverines():
     return out
 
 
-@tex(22463, 'graffiti_they_live', kind='sprite')
-def graffiti_they_live():
-    """A black spray-paint tag, 64x64: THEY LIVE over WE SLEEP (They Live), with a crude staring eye."""
-    w, h = 64, 64
-    c = Canvas(w, h)
-    k = (24, 22, 24)
-    _spray(c, 'THEY LIVE', 32, 5, 1.1, 1.5, k, 463, drips=5)
-    _spray(c, 'WE SLEEP', 32, 20, 1.1, 1.5, k, 464, drips=5)
-    ell(c, k, 16, 40, 48, 58)
-    ell(c, (220, 216, 200), 18.4, 42.4, 45.6, 55.6)
-    circ(c, k, 32, 49, 5.4)
-    circ(c, (220, 216, 200), 30.4, 47.4, 1.4)
-    out = c.result()
-    out[..., 3] = np.where(out[..., 3] >= 96, 255, 0)
-    return out
-
-
 @tex(22464, 'sign_lamp', kind='sprite')
 def sign_lamp():
-    """A gooseneck sign lamp, 32x32 (seen from the front): a dark green shade on a curved arm, its bulb lit."""
+    """A gooseneck sign lamp, 32x32 (seen from the front): a faded green enamel shade on a curved arm, rust at
+    its rim, and under it only the dull, dusty inside of the shade and a dead grey bulb (nothing lit)."""
     w, h = 32, 32
     rng = R(464)
     c = Canvas(w, h)
-    line(c, (40, 60, 44), [(16, 0), (16, 8), (16.6, 13)], 2.2)                 # the arm from the wall above
-    poly(c, (40, 70, 50), [(6, 22), (10, 13), (22, 13), (26, 22)])              # the shade
-    rect(c, (70, 104, 80), 10, 13, 22, 14.4)
-    ell(c, (60, 90, 66), 6, 20, 26, 24)
-    ell(c, (255, 246, 200), 9, 21, 23, 24)                                   # the lit rim and bulb
-    m = c.mask().ellipse(9, 21, 23, 24).arr()
-    glow(c, m, (255, 230, 150), 3, 0.7)
-    _dirt(c, rng, 0.7, 0.94, 0.1, 4)
+    line(c, (52, 64, 54), [(16, 0), (16, 8), (16.6, 13)], 2.2)                 # the arm from the wall above
+    poly(c, (58, 76, 62), [(6, 22), (10, 13), (22, 13), (26, 22)])              # the shade, chalky
+    rect(c, (84, 104, 88), 10, 13, 22, 14.4)
+    c.mul(0.9 + 0.2 * fbm(c.W, c.H, 6, 2, rng), c.mask().poly([(6, 22), (10, 13), (22, 13), (26, 22)]).arr())
+    ell(c, (74, 72, 64), 6, 20, 26, 24)                                      # the rim, rusty
+    ell(c, (100, 72, 48), 6, 20, 26, 24, 0.35)
+    ell(c, (50, 50, 46), 9, 21, 23, 24)                                      # the dull, dusty inside
+    ell(c, (96, 94, 88), 13.5, 21.4, 18.5, 23.6)                             # the dead bulb
+    ell(c, (120, 116, 106), 14.5, 21.6, 16.5, 22.6, 0.5)
+    _dirt(c, rng, 0.62, 0.9, 0.2, 4)
     out = c.result()
     out[..., 3] = np.where(out[..., 3] >= 110, 255, 0)
     return px_outline(out, (18, 24, 18))

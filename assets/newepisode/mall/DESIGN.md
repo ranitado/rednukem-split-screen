@@ -1237,6 +1237,172 @@ motor). El recorrido, los 6 secretos, los 50 enemigos y las salidas de multijuga
 - **Ronda 5**: la furgoneta blanca (su caja MAIL de la ROM, 4096, sale en el aviso de densidad) y los objetos
   que siguen siendo sprites (la pared de guitarras, las pilas de cajas de zapatos).
 
+## Revisión gráfica, ronda 2b: la luz y fuera los dibujos
+
+El coordinador pidió esta ronda antes de la 3: la luz de la ronda 2 había quedado demasiado oscura y muchas
+texturas seguían pareciendo de dibujos animados. Se queda lo que ya funcionaba: el cielo y la niebla, el corral de
+carritos en vóxeles, las palmeras de la entrada, las máquinas y las estanterías de sectores, el mobiliario de la
+calle, B1 a 4 jugadores y la regresión.
+
+### Las dos reglas nuevas del brief
+
+- **§1.4, la luz.** Cada captura fija de dentro tiene que dar una luminancia media de 32 a 55 (de 0 a 255). La cara
+  iluminada de un objeto grande, por encima de 25. Las caras de lado, como mucho 4 a 6 pasos más oscuras, nunca
+  negras. La oscuridad sale de charcos de luz y rincones muertos, no de bajar todo por igual. Tabla de tonos:
+  atrio y pasillos 8-12; charcos 0-4; tramos muertos 14-18; tiendas abandonadas 8-12 con un charco de 0-4;
+  trastiendas 14-20; B1 con sus charcos y su parpadeo. Donde hay enemigos, 14 como mucho o un charco de 2-6.
+  Luz fingida por cara: norte 0, este y oeste +4, sur +8, la parte de arriba de los objetos −4. Nada del mundo
+  por debajo de 0; el tono negativo, solo para lo que da luz.
+- **§1.3, sin dibujos.** Letreros, carteles, productos y pantallas sin personajes, mascotas, caras ni iconos de
+  clip-art: letras (llenas, desvaídas, con alguna que falta), imágenes sacadas de fotos CC0, o tiles de la ROM por
+  número. En un centro cerrado hace años nada parece nuevo ni encendido, salvo la luz o la pantalla que el nivel
+  deja a propósito. Cada ronda, una hoja con todas las texturas 22000-22999 que usa el mapa, por grupo, y un
+  agente que no ha visto el trabajo la mira a ojo.
+
+### Lo hecho
+
+- **La luz (`light_pass` en `levels/mall.py`), rehecha.** Antes se quedaba con el tono más oscuro entre el suyo y
+  el que ponía el constructor, y por eso las tiendas acababan en 16-22. Ahora, dentro, la pasada decide cada
+  tono:
+  - Zonas: el atrio y los pasillos 10-11, las tiendas 12, los recreativos 8, las trastiendas 16 (14 donde hay un
+    enemigo), el auditorio 16 hasta que se encienden sus luces.
+  - Un charco de luz en cada tienda (bajo un agujero del techo o junto al escaparate roto): 2 en el suelo y 4 en
+    lo que hay dentro. Rincones muertos al final de los pasillos: 16.
+  - Luz fingida por cara: norte 0, este y oeste +4, sur +8. La parte de arriba de los objetos, 4 menos que su
+    zona; el suelo bajo el tragaluz, 2 menos; los techos, 4 más.
+  - `DARK_TILE_LIFT` sube unos pasos las texturas mucho más oscuras que sus vecinas (la pared del food court,
+    los pilares, las caras de las estanterías de golosinas), para que no parezcan un agujero.
+  - `ROOM_Z` da su propia zona a las salas de materiales mucho más claros u oscuros (KICKZ y BRANDT'S 14, el
+    vestíbulo del cine 8), para que su captura caiga en 32-55.
+  - B1, los sectores que parpadean y el hueco sobre una placa del techo que falta conservan su tono.
+  - Nada del mundo por debajo de 0. Solo dan luz las lámparas que funcionan, el cristal del tragaluz y, en GAME
+    OVER (la única tienda con corriente, la luz que el nivel deja a propósito), su neón y la máquina con la demo;
+    y los monitores de seguridad de B1. El neón OPEN del food court, las señales de salida y la pantalla del cine
+    se apagan.
+- **Fuera los dibujos (§1.3).** El agente de texturas rehízo los letreros, carteles, menús, productos y
+  pantallas con letras (llenas, desvaídas, con letras que faltan), sin mascotas, caras ni iconos, y todo con
+  años de polvo. Después, un agente que no había visto el trabajo miró la hoja de contacto de las texturas
+  22000-22999 que usa el mapa, por grupo, y señaló lo que quedaba (ver «La revisión»).
+- **Las tiendas.**
+  - GAME OVER: techo de placas con dos que faltan y una colgando, los fluorescentes de la ROM (encendidos solo
+    los dos que caen sobre el LIZTROOP y el PIGCOP), paredes pintadas sobre un zócalo y el mural en la pared del
+    fondo.
+  - SUGAR RUSH: tarros polvorientos y cubetas a granel en las estanterías, la isla con caramelos sueltos y la otra
+    volcada en el pasillo de delante, con los caramelos por el suelo hacia la puerta.
+  - SPIN CITY: las cubetas de discos con su marco de madera y los discos de canto dentro.
+  - TOY BUNKER: osos y cajas tirados por el suelo, huecos en las baldas, y las dos islas de góndola con
+    cajas de juguetes rotuladas solo con letras (22429) en vez de la estantería de la ROM.
+  - BRANDT'S: maniquíes en parejas cruzadas (se ven desde cualquier lado), uno de cada pareja caído.
+  - KICKZ: la vitrina de las POWER LACES es un pedestal con su caja de cristal rota y vacía.
+  - MEGAVOLT: la persiana tapada con tableros, uno caído delante y tablas clavadas en el hueco.
+  - ZAP ZONE: los pinballs con laterales de laminado negro y la puerta de monedas; uno con el cristal roto.
+  - El food court: la palmera con tronco de corteza, una falda de hojas secas y siete hojas caídas hacia abajo.
+
+### La revisión (antes de dar la ronda por cerrada)
+
+Dos agentes nuevos miraron el trabajo sin haberlo visto antes:
+
+- **Las capturas**, frente a las de DN64 y las del mall abandonado. La luz ya está bien: las medias de dentro
+  pasan de 17-25 a 36-54. Lo que señaló, y cómo quedó:
+  - Las marquesinas de las máquinas tenían franjas negras a los lados. No era la textura: DN64 no dibuja nada
+    donde mira dentro del sector de la pantalla por el lado, por encima de la pendiente. Las máquinas tienen
+    ahora laterales de 16 unidades hasta arriba (`arcade_cab(cheek=16)`), como las de verdad, y la marquesina
+    muestra solo su banda (paneo `xpanning`/`ypanning`, sin los márgenes transparentes ni el texto cortado).
+  - La máquina tirada parecía una losa negra: ahora se ven la puerta de monedas, el panel y la pantalla rota.
+  - El OCTABRAIN de PET PANIC flotaba delante del letrero visto desde la puerta: lo he movido un poco.
+  - La palmera parecía una antena: hojas de largo y caída distintas, de 35 a 60 grados, todas dentro del
+    tragaluz; el tronco, 2048 más bajo.
+  - Los huecos del techo eran negro puro: ahora el hormigón se lee (tonos 20 y 18).
+  - SUGAR RUSH: fuera el garabato blanco de la ROM sobre el mostrador; caramelos sueltos en las baldas que
+    estaban vacías; las manchas rojas de envoltorios cambiadas por caramelos.
+  - Las dos máquinas con estática se apagan: queda una pantalla en marcha.
+  - La hoja trasera del caballete caído, en madera oscura (era lo más claro del suelo del atrio).
+- **La hoja de texturas** (§1.3): señaló 20 dibujos y 36 dudosas. El agente de texturas las rehizo todas (ver la
+  lista en «Números»).
+- **La segunda mirada a la hoja.** Con las texturas ya rehechas, otro agente nuevo miró las 325 casillas: 5
+  fallos y 16 dudosas.
+  - Rehechas: la jaula sin el loro (vacía, con plumas y cáscaras), la caja de donuts aplastada con uno seco,
+    la bandeja con envoltorios y el vaso volcado, y la pantalla del cine en blanco con un desgarrón (antes
+    tenía dibujado un fotograma).
+  - Desgastadas: el proyector, el sombrero y las gafas, el soporte de pesas, el hockey de aire, las rosas
+    (secas), los discos de los pilares de B1 y el mosaico de la fuente.
+  - Se quedan como están: el maletín que brilla (el guiño a Pulp Fiction, escondido en B1), el skyline (la
+    ronda 3 quita la ciudad pintada), los monitores de B1, el arbusto, ZOLTAR, la jaula del huevo y el fuego.
+- **Tres cámaras recolocadas**: GAME OVER desde el noreste (estaba pegada a una máquina), MEGAVOLT (la tapaba
+  una planta) y el corral (no salía).
+
+### Números
+
+- **Mapa**: 0 errores y los mismos 7 avisos de densidad de la ronda 2: el skyline (22218), las libreas del
+  coche rojo y del descapotable (22500/22501, 22570/22571), la caja MAIL de la furgoneta (4096) y el aire
+  acondicionado de la azotea (4176). 706 sectores (+90), 5534 paredes (+746), 1122 sprites (+99).
+- **La luz**: luminancia media de las 23 capturas fijas de dentro, con los enemigos, de 0 a 255 (objetivo
+  32-55; en la ronda 2, 17-25):
+
+  | sitio | media | sitio | media |
+  | --- | --- | --- | --- |
+  | atrio (punto 4) | 48,8 | BRANDT'S | 47,1 |
+  | food court (punto 5) | 53,6 | PET PANIC | 46,5 |
+  | GAME OVER (punto 6) | 46,6 | BYTE SHACK | 43,1 |
+  | GAME OVER desde la puerta | 42,8 | KICKZ | 51,9 |
+  | GAME OVER desde el noreste | 41,2 | MEGAVOLT, los tableros | 48,9 |
+  | SUGAR RUSH desde la puerta | 47,0 | atrio, los cristales | 50,8 |
+  | SUGAR RUSH desde el fondo | 49,2 | la garra y el hockey | 40,2 |
+  | ZAP ZONE | 41,6 | pasillo norte hacia el oeste | 52,3 |
+  | SPIN CITY | 52,8 | la galería hacia el oeste | 51,2 |
+  | TOY BUNKER | 46,1 | vestíbulo del cine | 36,0 |
+  | VIDEO VAULT | 45,7 | IRON PUMP | 48,9 |
+  | AMMO DEPOT | 49,1 | | |
+
+  El food court daba 55,6 y tiene ahora su propia zona (`ROOM_Z`, 12). Captura 265.
+- **Inventario** (contra el principio de la 2b): la palmera del food court con 7 hojas y la falda (+13 sprites
+  de pared), los maniquíes en parejas cruzadas, los tableros de MEGAVOLT, los cristales de la garra, los
+  cristales del tragaluz caídos, el caballete caído con su hoja de madera, y los árboles de la calle y del
+  aparcamiento a su tamaño (de 1360×1536 a 784×896).
+- **Filtros** (las texturas que usa el mapa; filtros duros más como mucho un blando fallado):
+
+  | grupo | ronda 2 | ronda 2b | objetivo |
+  | --- | --- | --- | --- |
+  | superficies | 81 de 81 (100 %) | 91 de 91 (100 %) | 80 % |
+  | letreros | 133 de 142 (94 %) | 138 de 144 (96 %) | 75 % |
+  | sprites | 68 de 94 (72 %) | 74 de 102 (73 %) | 70 % |
+
+  Los que fallan son los de antes: los morros de los coches (6 letreros) y las imágenes de los vóxeles, que
+  el juego no dibuja nunca. Las cinco medianas, dentro del objetivo.
+- **Las texturas rehechas** por el agente de texturas en esta ronda: los letreros de las tiendas y del poste
+  (22040-22049, 22207, 22208), los carteles (22044, 22046, 22313, 22380, 22407, 22422), los menús y precios
+  del food court (22302-22304, 22402, 22404, 22590, 22591), los escaparates de las tiendas por dentro
+  (22150-22165, oscuros y sin luz), las pantallas (22291, 22297), las cintas y los discos (22361-22364, 22412),
+  los de B1 (22445, 22488) y los objetos que señaló la segunda mirada. Nuevas (22): la góndola de juguetes
+  (22429), las golosinas (22287, 22288, 22446, 22465), la palmera (22466-22469), los cristales de la garra y
+  del tragaluz (22372, 22373, 22456, 22457), los pinballs (22374, 22375), el mural de las recreativas (22371),
+  la parte de atrás de las máquinas (22448), fichas y tickets (22449), el frente del estanque de PET PANIC
+  (22348), la nota de cerrado (22447), la segunda pared de discos (22458) y el folleto del gimnasio (22459).
+- **Regresión**, como en la ronda 2: 6 de 6 secretos y 50 enemigos (1 muerto y 49 restantes), y la ruta
+  entera hasta la pantalla de resultados (el interruptor y la persiana, la tarjeta azul, el montacargas y la
+  salida por la azotea). Captura 293. Dos tramos de prueba de la ruta se paran antes que en la ronda 2: un
+  PIGCOP y un LIZTROOP se cruzan en el camino (al cambiar el mapa, los enemigos se mueven distinto). Sin
+  monstruos, los dos llegan igual que antes.
+- **fps en el PC**: de 30 a 31,5 a 1 jugador en las 9 vistas medidas y 32,5 a 4 jugadores. Es el tope de esta
+  sesión del PC (el modo de pruebas en segundo plano), el mismo en todas las vistas, no la carga del mapa. La
+  cifra que cuenta es la de la Xbox, que mide el coordinador.
+- **Capturas 261-293.** Los pares son las 261-263:
+  - GAME OVER frente a la sala de recreativas de Hollywood Holocaust;
+  - SUGAR RUSH frente a la tienda de Hollywood Holocaust;
+  - el inicio de la ronda 2 frente al de ahora.
+
+  La 264 es el inicio, la 265 la tabla de luminancia, de la 266 a la 272 las hojas de texturas por grupo, de la
+  273 a la 292 las tiendas, el food court, el atrio y fuera, y la 293 la pantalla de resultados.
+
+### Queda para más adelante
+
+- **Ronda 3** (la siguiente): fuera la ciudad pintada y un final de verdad para la calle (paso elevado o
+  barricada y edificios de sectores), la marquesina de la entrada sobre columnas, el muro de contención con
+  musgo, las carrocerías de chapa pintada con suciedad y óxido y los pasos de rueda, y las aceras, los
+  laterales, los charcos de luz de fuera y el cristal negro.
+- **Ronda 5**: EXT-2, EXT-5, INT-65 a INT-68 e INT-70 (como dijo el coordinador).
+- **Menor**: el cristal del mostrador de AMMO DEPOT.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales

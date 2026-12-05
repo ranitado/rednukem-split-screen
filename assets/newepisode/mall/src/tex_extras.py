@@ -14,34 +14,6 @@ YELLOW, BLACK = (232, 190, 40), (24, 22, 20)
 GOLD, GOLD_D = (214, 176, 84), (130, 98, 40)
 
 
-@tex(22488, 'sign_fallout_shelter', kind='sign')
-def sign_fallout_shelter():
-    """A 1950s civil-defence sign, 64x64: three yellow triangles in a black disc on yellow, FALLOUT over SHELTER in
-    black bands; old, rust-streaked."""
-    w, h = 64, 64
-    rng = R(488)
-    c = Canvas(w, h, bg=YELLOW)
-    rect(c, BLACK, 0, 0, w, 2)
-    rect(c, BLACK, 0, h - 2, w, h)
-    circ(c, BLACK, 32, 22, 18)
-    for k in range(3):                                   # the trefoil: three triangles pointing at the middle
-        a0 = math.radians(-90 + 120 * k)
-        pts = [(32 + 2.5 * math.cos(a0), 22 + 2.5 * math.sin(a0))]
-        for da in (-30, 30):
-            a = a0 + math.radians(da)
-            pts.append((32 + 16 * math.cos(a), 22 + 16 * math.sin(a)))
-        poly(c, YELLOW, pts)
-    rect(c, BLACK, 2, 42, 62, 51)
-    ptext(c, 'FALLOUT', 32, 43, YELLOW, font='big', align='center')
-    ptext(c, 'SHELTER', 32, 53, BLACK, font='big', align='center')
-    # rust: streaks running down from the four screw holes, and a bloom of age
-    for (x, y) in ((4, 4), (59, 4), (4, 59), (59, 59)):
-        circ(c, (60, 40, 24), x, y, 1.2)
-        line(c, (120, 64, 30), [(x, y + 1), (x + rng.uniform(-1, 1), y + 6 + rng.uniform(0, 6))], 1.0, a=0.45)
-    _dirt(c, rng, 0.6, 0.9, 0.3)
-    return c.result()
-
-
 @tex(22489, 'phone_booth_scar', kind='sprite')
 def phone_booth_scar():
     """Where a phone booth was torn off the wall, 64x128 (a wall decal): the clean, paler rectangle the booth

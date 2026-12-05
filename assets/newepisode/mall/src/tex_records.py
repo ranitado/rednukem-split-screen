@@ -12,72 +12,6 @@ from texlib import *  # noqa: F401,F403
 from tex_shops import rect, ell, circ, poly, line, rrect, ptext, ptw, px_outline, hard_alpha, vgrad, star_pts
 
 WOOD, WOOD_D, WOOD_L = (120, 74, 40), (70, 42, 24), (168, 112, 64)
-SLEEVES = [(220, 40, 40), (240, 200, 40), (40, 120, 200), (30, 30, 34), (240, 236, 220), (60, 170, 90),
-           (200, 80, 180), (250, 130, 40), (110, 70, 150), (150, 150, 156), (20, 160, 170), (180, 30, 60)]
-
-
-def _cover(c, x, y, s, kind):
-    """A face-out LP sleeve, s pixels square."""
-    bgs = ((250, 210, 50), (24, 22, 26), (250, 120, 180), (190, 30, 30))
-    rect(c, (20, 18, 20), x - 0.5, y - 0.5, x + s + 0.5, y + s + 0.5)
-    rect(c, bgs[kind], x, y, x + s, y + s)
-    m = x + s / 2
-    if kind == 0:     # a face in sunglasses
-        circ(c, (220, 160, 120), m, y + s * 0.5, s * 0.3)
-        rect(c, (20, 20, 20), m - s * 0.3, y + s * 0.42, m + s * 0.3, y + s * 0.52)
-        rect(c, (60, 30, 20), m - s * 0.3, y + s * 0.18, m + s * 0.3, y + s * 0.3)
-    elif kind == 1:   # metal: a lightning bolt
-        poly(c, (240, 240, 250), [(m + 1, y + 1), (m - 3, y + s * 0.55), (m, y + s * 0.55), (m - 1.5, y + s - 1),
-                                  (m + 3, y + s * 0.42), (m, y + s * 0.42)])
-    elif kind == 2:   # synth-pop: shapes
-        circ(c, (30, 200, 210), x + s * 0.35, y + s * 0.4, s * 0.22)
-        poly(c, (40, 30, 60), [(x + s * 0.5, y + s * 0.9), (x + s * 0.9, y + s * 0.9), (x + s * 0.7, y + s * 0.45)])
-    else:             # punk: a skull
-        circ(c, (240, 236, 220), m, y + s * 0.42, s * 0.28)
-        rect(c, (240, 236, 220), m - s * 0.15, y + s * 0.6, m + s * 0.15, y + s * 0.78)
-        circ(c, (20, 20, 20), m - s * 0.11, y + s * 0.42, s * 0.08)
-        circ(c, (20, 20, 20), m + s * 0.11, y + s * 0.42, s * 0.08)
-
-
-@tex(22410, 'lp_wall')
-def lp_wall():
-    """SPIN CITY's wall, 64x128 from the ceiling to the floor (512 x 1024 units), seamless across: a purple band,
-    two ledges of face-out sleeves, three shelves of LP spines, a wooden cabinet below."""
-    w, h = 64, 128
-    rng = R(410)
-    c = Canvas(w, h, bg=ramp(fbm(w, h, 4, 3, rng), [(0, (54, 46, 60)), (1, (74, 64, 80))]))
-    rect(c, (24, 20, 28), 0, 0, w, 5)
-    rect(c, (110, 40, 150), 0, 5, w, 9)
-    rect(c, (200, 120, 240), 0, 5, w, 5.8)
-    kinds = (0, 1, 2, 3, 2, 0, 3, 1)
-    for row, y in enumerate((12, 30)):
-        for k in range(4):
-            _cover(c, 2.5 + k * 16, y, 13, kinds[row * 4 + k])
-        rect(c, WOOD_L, 0, y + 13, w, y + 14.2)
-        rect(c, WOOD_D, 0, y + 14.2, w, y + 15.5)
-    # shelves of spines
-    for y0 in (50, 70, 90):
-        rect(c, (20, 16, 20), 0, y0, w, y0 + 18)
-        x = 0.0
-        while x < w:
-            wd = rng.choice([0.8, 1.0, 1.2])
-            colr = SLEEVES[int(rng.integers(0, len(SLEEVES)))]
-            hgt = rng.uniform(15.0, 17.2)
-            rect(c, colr, x, y0 + 18 - hgt, min(w, x + wd), y0 + 18)
-            x += wd + 0.15
-        for dx in (14, 41):          # divider cards
-            rect(c, (240, 240, 232), dx, y0 - 1.5, dx + 1.4, y0 + 18)
-        rect(c, WOOD_L, 0, y0 + 18, w, y0 + 19)
-        rect(c, WOOD_D, 0, y0 + 19, w, y0 + 20)
-    # the cabinet
-    rect(c, WOOD, 0, 110, w, 126)
-    for x in (0, 32):
-        rect(c, WOOD_D, x, 110, x + 0.8, 126)
-        rect(c, (200, 180, 120), x + 14, 117, x + 18, 118)
-    rect(c, WOOD_D, 0, 110, w, 111)
-    rect(c, (20, 16, 18), 0, 126, w, 128)
-    _dirt(c, rng, 0.62, 0.9, 0.18, 4)
-    return c.result()
 
 
 @tex(22411, 'bin_front')
@@ -98,29 +32,6 @@ def bin_front():
         ptext(c, label, cx, 9.5, (30, 24, 24), align='center')
     rect(c, (30, 22, 18), 0, 29, w, 32)
     _dirt(c, rng, 0.6, 0.88, 0.25, 4)
-    return c.result()
-
-
-@tex(22412, 'bin_top')
-def bin_top():
-    """Records standing in a bin, seen from above (64x64 floor): sleeve tops in rows, white divider cards."""
-    w, h = 64, 64
-    rng = R(412)
-    c = Canvas(w, h, bg=(16, 12, 14))
-    y = 0.0
-    k = 0
-    while y < h:
-        if k % 9 == 4:                  # a divider card sticking up
-            rect(c, (244, 242, 236), 0, y, w, y + 1.4)
-            y += 1.8
-        else:
-            colr = SLEEVES[int(rng.integers(0, len(SLEEVES)))]
-            rect(c, colr, 0, y, w, y + 1.1)
-            rect(c, tuple(min(255, v + 40) for v in colr), 0, y, w, y + 0.35)
-            y += 1.5
-        k += 1
-    shade_n = stretch(fbm(c.W, c.H, 4, 2, rng), 0.4, 0.9)
-    c.mul(1 - 0.25 * shade_n)
     return c.result()
 
 
@@ -159,44 +70,6 @@ def _guitar(c, x, y, kind, body, guard=(240, 236, 226)):
     rect(c, (190, 190, 196), x - 2, by + 10, x + 2, by + 11)
     for k in range(3):
         circ(c, (230, 220, 190), x + 4 - k * 1.2, by + 9 + k * 1.4, 0.6)
-
-
-@tex(22413, 'guitar_wall', kind='sign')
-def guitar_wall():
-    """Five guitars hanging on a dark slatwall panel."""
-    w, h = 128, 64
-    rng = R(413)
-    c = Canvas(w, h, bg=ramp(fbm(w, h, 3, 2, rng), [(0, (36, 30, 34)), (1, (52, 44, 48))]))
-    for y in range(4, h, 5):
-        rect(c, (18, 14, 16), 0, y, w, y + 0.8)
-    for i, (kind, body) in enumerate(((0, (200, 30, 30)), (1, (240, 240, 236)), (2, (230, 160, 40)),
-                                      (3, (30, 30, 34)), (0, (40, 110, 200)))):
-        x = 14 + i * 25
-        _guitar(c, x, 6, kind, body, guard=(240, 236, 226) if body != (240, 240, 236) else (30, 30, 34))
-    _frame(c, w, h, (24, 20, 22), 1)
-    _dirt(c, rng, 0.62, 0.9, 0.2)
-    return c.result()
-
-
-@tex(22414, 'sign_no_stairway', kind='sign')
-def sign_no_stairway():
-    """The guitar shop's card: NO STAIRWAY TO HEAVEN in marker, a red DENIED! stamp, a crossed-out guitar."""
-    w, h = 64, 32
-    rng = R(414)
-    c = Canvas(w, h, bg=_card_bg(w, h, rng))
-    rect(c, (200, 30, 30), 1, 1, 63, 2)
-    rect(c, (200, 30, 30), 1, 30, 63, 31)
-    hand_text(c, 'NO', 9, 6, (20, 20, 24), rng, font='big', align='center')
-    hand_text(c, 'STAIRWAY', 19, 5, (20, 20, 24), rng, align='left')
-    hand_text(c, 'TO HEAVEN', 19, 11, (20, 20, 24), rng, align='left')
-    # the stamp, tilted
-    sm = c.mask()
-    sm.poly([(8, 25), (56, 19), (57, 27), (9, 33)], 255)
-    sm.poly([(9.5, 25.6), (54.6, 20), (55.5, 26.2), (10.4, 31.8)], 0)
-    c.over((210, 30, 30), sm.arr() * 0.9)
-    draw_text(c, 'DENIED!', 32, 20.6, 0.95, 0.95, (210, 30, 30), width=1.2, align='center', italic=0.0)
-    _dirt(c, rng, 0.62, 0.9, 0.18)
-    return c.result()
 
 
 def _card_bg(w, h, rng):
@@ -342,29 +215,6 @@ def gun_case():
     for x in (0, 32):
         rect(c, (150, 154, 162), x, 0, x + 1, 23)
     _dirt(c, rng, 0.62, 0.9, 0.16, 4)
-    return c.result()
-
-
-@tex(22418, 'sign_plasma', kind='sign')
-def sign_plasma():
-    """The gun shop's notice, after The Terminator: ONLY WHAT YOU SEE, PAL / NO PHASED PLASMA RIFLES / IN THE
-    40-WATT RANGE, on a yellow card with a crossed-out ray gun."""
-    w, h = 128, 32
-    rng = R(418)
-    c = Canvas(w, h, bg=ramp(fbm(w, h, 3, 2, rng), [(0, (226, 190, 40)), (1, (250, 214, 70))]))
-    rect(c, (30, 26, 24), 0, 0, w, 2)
-    rect(c, (30, 26, 24), 0, 30, w, 32)
-    # a ray gun, crossed out
-    poly(c, (60, 64, 72), [(6, 12), (20, 10), (22, 14), (14, 16), (12, 22), (8, 22), (9, 16), (6, 15)])
-    for k in range(3):
-        rect(c, (120, 200, 255), 20 + k * 2.4, 11, 21 + k * 2.4, 13)
-    circ(c, (200, 30, 30), 14, 16, 9.5)
-    circ(c, (238, 202, 56), 14, 16, 7.8)
-    poly(c, (200, 30, 30), [(7, 10.5), (8.5, 9), (21, 21.5), (19.5, 23)])
-    ptext(c, 'ONLY WHAT YOU SEE, PAL', 76, 4, (30, 26, 24), align='center')
-    ptext(c, 'NO PHASED PLASMA RIFLES', 76, 12, (180, 20, 20), align='center')
-    ptext(c, 'IN THE 40-WATT RANGE', 76, 20, (30, 26, 24), align='center')
-    _dirt(c, rng, 0.62, 0.9, 0.25)
     return c.result()
 
 

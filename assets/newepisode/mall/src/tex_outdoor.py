@@ -341,105 +341,6 @@ def exterior_glass():
     return to_u8(rgb)
 
 
-@tex(22207, 'sign_starlight_big', kind='sign')
-def sign_starlight_big():
-    """Facade sign: STARLIGHT MALL in red and white neon with the star, on a dark raceway.
-    The G is dead."""
-    w, h = 256, 64
-    rng = R(2207)
-    c = Canvas(w, h, bg=_panel_bg(w, h, (40, 36, 42), (22, 20, 26), rng, 0.5))
-    y, x = yy_xx(w, h)
-    for ry in (20, 44):
-        c.over((52, 50, 54), c.mask().rect(56, ry, 252, ry + 4).arr())
-        c.over((78, 76, 80), c.mask().rect(56, ry, 252, ry + 1).arr())
-    # star: halo, lit face, bright centre
-    st = c.mask().poly(_star(30, 33, 24, 10)).arr()
-    c.over((240, 200, 90), dilate(st, 6) * 0.25)
-    c.over((246, 214, 96), st)
-    c.over((255, 246, 200), c.mask().poly(_star(30, 33, 15, 6)).arr())
-    c.over((190, 120, 40), c.mask().line(_star(30, 33, 24, 10) + [_star(30, 33, 24, 10)[0]], 1.0).arr())
-    text = 'STARLIGHT MALL'
-    cw, chh, x0, y0 = 2.33, 6.1, 60, 10
-    for i, ch in enumerate(text):
-        if ch == ' ':
-            continue
-        lx = x0 + _char_x(text, i, cw)
-        if i < 9:
-            _neon(c, ch, lx, y0, cw, chh, (236, 40, 36), (255, 196, 180), 1.25, dead=(ch == 'G'))
-        else:
-            _neon(c, ch, lx, y0, cw, chh, (226, 226, 236), (255, 255, 255), 1.25, halo=0.22)
-    rust = stretch(fbm(w * 4, h * 4, 16, 3, rng, cy=2), 0.62, 0.9) * c.mask().rect(0, 52, 256, 64).arr()
-    c.over((96, 58, 36), rust * 0.6)
-    _frame(c, w, h, (64, 62, 66), 3)
-    _dirt(c, rng, 0.6, 0.9, 0.35)
-    return c.result()
-
-
-@tex(22208, 'pylon_sign', kind='sign')
-def pylon_sign():
-    """Freestanding pylon: STARLIGHT MALL cabinet at the top, then seven tenant panels (SPIN CITY's
-    face is smashed), stucco sides with teal bands, a plinth."""
-    w, h = 64, 256
-    rng = R(2208)
-    stucco = ramp(fbm(w, h, 4, 6, rng), [(0, (178, 150, 126)), (1, (204, 178, 152))])
-    c = Canvas(w, h, bg=stucco)
-    teal = (62, 124, 120)
-    c.over(teal, c.mask().rect(0, 0, 64, 6).rect(0, 74, 64, 79).arr())
-    c.over((116, 170, 160), c.mask().rect(0, 0, 64, 1).rect(0, 74, 64, 75).arr())
-    # top cabinet
-    c.over((40, 20, 20), c.mask().rect(3, 7, 61, 73).arr())
-    c.over(_panel_bg(w, h, (166, 38, 34), (122, 26, 26), rng, 0.3), c.mask().rect(4, 8, 60, 72).arr())
-    cream = (240, 224, 192)
-    c.over(cream, c.mask().poly(_star(32, 21, 11, 4.6)).arr())
-    arc = np.clip(c.mask().ellipse(12, 22, 52, 48).arr() - c.mask().ellipse(15, 25, 49, 48).arr(), 0, 1)
-    c.over(cream, arc * c.mask().rect(0, 0, 64, 33).arr())
-    draw_text(c, 'STARLIGHT', 6, 35, 1.0, 1.35, cream, width=1.0, shadow=(70, 12, 12), sd=(0.5, 0.5))
-    draw_text(c, 'MALL', 32, 48, 2.15, 2.9, cream, width=1.1, align='center', shadow=(70, 12, 12), sd=(1, 1))
-    # tenant panels
-    panels = [('MEGAVOLT', (40, 64, 132), (244, 244, 240)), ('KICKZ', (46, 44, 46), (246, 140, 40)),
-              ('TOY BUNKER', (110, 112, 60), (246, 222, 100)), ("BRANDT'S", (226, 214, 186), (130, 30, 40)),
-              ('SPIN CITY', (24, 22, 26), (236, 56, 50)), ('GAME OVER', (74, 34, 112), (250, 220, 70)),
-              ('STARLIGHT 6', (150, 32, 30), (244, 230, 196))]
-    for i, (name, bg, fg) in enumerate(panels):
-        py = 81 + i * 23
-        c.over((44, 42, 42), c.mask().rect(3, py, 61, py + 21).arr())
-        face = _panel_bg(w, h, tuple(min(255, v + 18) for v in bg), bg, R(2280 + i), 0.3)
-        c.over(face, c.mask().rect(4, py + 1, 60, py + 20).arr())
-        if name == 'TOY BUNKER':
-            _btext(c, 'TOY', 32, py + 3, fg, False, align='center', shadow=(40, 40, 20))
-            _btext(c, 'BUNKER', 32, py + 11, fg, False, align='center', shadow=(40, 40, 20))
-        elif name == 'STARLIGHT 6':
-            _btext(c, 'STARLIGHT', 32, py + 3, fg, False, align='center')
-            _btext(c, '6', 32, py + 11, (250, 210, 90), False, align='center')
-            for fx in (14, 42):
-                c.over((30, 26, 24), c.mask().rect(fx, py + 12, fx + 8, py + 17).arr())
-                for k in range(3):
-                    c.over((200, 190, 160), c.mask().rect(fx + 1 + k * 2.6, py + 13, fx + 2.6 + k * 2.6, py + 14).arr())
-        elif name == 'KICKZ':
-            c.over((220, 220, 210), c.mask().poly([(4, py + 17), (60, py + 12), (60, py + 14), (4, py + 19)]).arr() * 0.8)
-            draw_text(c, 'KICKZ', 32, py + 3, 1.5, 1.85, fg, width=1.1, align='center', italic=0.1, shadow=(10, 10, 10))
-        else:
-            _btext(c, name, 32, py + 7, fg, False, align='center',
-                   shadow=(20, 20, 30) if name != "BRANDT'S" else None)
-            if name == 'MEGAVOLT':
-                c.over((190, 44, 38), c.mask().rect(8, py + 16, 56, py + 18).arr())
-        if name == 'SPIN CITY':
-            hole = c.mask().poly([(31, py + 1), (60, py + 1), (60, py + 20), (44, py + 20), (40, py + 14),
-                                  (35, py + 16), (37, py + 9), (33, py + 6)]).arr()
-            c.over((16, 14, 16), hole)
-            c.over((150, 150, 140), c.mask().rect(34, py + 5, 60, py + 7).arr() * hole)
-            c.over((120, 120, 112), c.mask().rect(46, py + 13, 60, py + 15).arr() * hole)
-            c.over((200, 200, 196), np.clip(dilate(hole, 3) - hole, 0, 1) * c.mask().rect(4, py + 1, 60, py + 20).arr())
-            cr = c.mask().line([(33, py + 6), (24, py + 3)], 0.5).line([(35, py + 16), (26, py + 19)], 0.5).arr()
-            c.over((210, 210, 206), cr)
-    # plinth
-    c.over((96, 90, 84), c.mask().rect(0, 243, 64, 256).arr())
-    c.over((130, 124, 116), c.mask().rect(0, 243, 64, 245).arr())
-    c.over(teal, c.mask().rect(0, 247, 64, 250).arr())
-    _dirt(c, rng, 0.58, 0.88, 0.4, 4)
-    return c.result()
-
-
 NCOL[22208] = 24
 
 
@@ -617,97 +518,13 @@ def tree_round():
     return _outline(out, 0.55)
 
 
-@tex(22213, 'bus_ad', kind='sign')
-def bus_ad():
-    """Backlit bus-shelter poster for a made-up film: BACK TO THE PAST. A silver sports car rushes
-    out of a lightning night between two fire trails. COMING SOON."""
-    w, h = 64, 128
-    rng = R(2213)
-    y, x = yy_xx(w, h)
-    sky = ramp(np.clip(y / 80.0, 0, 1), [(0, (16, 14, 44)), (0.55, (70, 34, 92)), (0.85, (190, 90, 70)), (1, (236, 150, 80))])
-    sky = mix(sky, col((120, 100, 160)), stretch(fbm(w, h, 4, 3, rng), 0.6, 0.85) * 0.5 * (y < 70))
-    c = Canvas(w, h, bg=sky)
-    # horizon: town silhouette with a clock tower
-    sil = c.mask().rect(3, 74, 61, 81).rect(8, 70, 18, 81).rect(40, 71, 52, 81).rect(25, 60, 33, 81)
-    sil.poly([(24, 60), (29, 53), (34, 60)])
-    c.over((26, 18, 38), sil.arr())
-    c.over((236, 220, 160), c.mask().circle(29, 64, 2.2).arr())
-    # road with fire trails to the vanishing point
-    road = ramp(np.clip((y - 80) / 40.0, 0, 1), [(0, (40, 30, 46)), (1, (24, 20, 26))])
-    c.over(road, c.mask().rect(3, 80, 61, 118).arr())
-    for sx in (-1, 1):
-        pts = [(32 + sx * 2, 81), (32 + sx * 26, 118)]
-        c.over((120, 30, 16), c.mask().line(pts, 3.5).arr())
-        c.over((240, 120, 30), c.mask().line(pts, 2.0).arr())
-        fl = c.mask()
-        for k in range(9):
-            t = (k + 0.5) / 9
-            fx, fy = 32 + sx * (2 + 24 * t), 81 + 37 * t
-            fh, fw = 2 + 9 * t, 0.8 + 1.8 * t
-            fl.poly([(fx - fw, fy), (fx + sx * fw * 0.4, fy - fh), (fx + fw, fy)])
-        c.over((250, 170, 50), fl.arr())
-        c.over((255, 240, 160), c.mask().line([(32 + sx * 2.5, 82), (32 + sx * 24, 116)], 0.7).arr())
-    # lightning
-    bolt = [(50, 38), (44, 48), (48, 50), (38, 62), (42, 63), (33, 76)]
-    c.over((150, 170, 255), c.mask().line(bolt, 3.0).arr() * 0.5)
-    c.over((250, 250, 255), c.mask().line(bolt, 1.1).arr())
-    # the car, front view
-    c.over((18, 18, 22), c.mask().rect(17, 108, 23, 116).rect(41, 108, 47, 116).arr())
-    c.over((150, 154, 160), c.mask().poly([(16, 102), (48, 102), (49, 111), (15, 111)]).arr())
-    c.over((206, 210, 214), c.mask().poly([(19, 99), (45, 99), (48, 102), (16, 102)]).arr())
-    c.over((40, 44, 56), c.mask().poly([(22, 94), (42, 94), (45, 99), (19, 99)]).arr())
-    c.over((130, 134, 140), c.mask().rect(22, 93, 42, 94).arr())
-    c.over((255, 250, 210), c.mask().rect(17, 104, 23, 106).rect(41, 104, 47, 106).arr())
-    c.over((30, 30, 34), c.mask().rect(25, 104, 39, 108).arr())
-    c.over((80, 80, 86), c.mask().rect(15, 110, 49, 112).arr())
-    # title
-    draw_text(c, 'BACK TO', 32, 6, 1.3, 1.75, width=1.25, italic=0.12, align='center', outline=(60, 10, 10), ow=0.9,
-              grad=((255, 240, 150), (240, 90, 30)))
-    draw_text(c, 'THE PAST', 32, 21, 1.2, 2.1, width=1.25, italic=0.12, align='center', outline=(60, 10, 10), ow=0.9,
-              grad=((255, 240, 150), (240, 90, 30)))
-    c.over((10, 8, 12), c.mask().rect(3, 117, 61, 125).arr())
-    _btext(c, 'COMING SOON', 32, 119, (250, 220, 90), align='center')
-    # backlight hot spot, frame
-    g = np.exp(-((x - 32) ** 2) / 900.0 - ((y - 64) ** 2) / 3000.0)
-    c.mul(0.9 + 0.25 * g)
-    c.over((210, 220, 230), c.mask().poly([(6, 4), (14, 4), (4, 40), (4, 26)]).arr() * 0.12)
-    _frame(c, w, h, (150, 152, 156), 3)
-    _dirt(c, rng, 0.62, 0.9, 0.3, 4)
-    return c.result()
-
-
 NCOL[22213] = 24
-
-
-@tex(22214, 'bus_stop_sign', kind='sprite')
-def bus_stop_sign():
-    """Bus stop pole with a BUS plate and a bus pictogram."""
-    w, h = 32, 128
-    rng = R(2214)
-    c = Canvas(w, h)
-    c.over((128, 132, 136), c.mask().rect(14, 30, 18, 128).arr())
-    c.over((196, 200, 204), c.mask().rect(15, 30, 16, 128).arr())
-    c.over((40, 40, 44), c.mask().rect(3, 1, 29, 37).arr())
-    c.over((236, 234, 226), c.mask().rect(4, 2, 28, 36).arr())
-    c.over((30, 66, 140), c.mask().rect(4, 2, 28, 15).arr())
-    draw_text(c, 'BUS', 16, 4.5, 1.25, 1.2, (250, 250, 246), width=1.1, align='center')
-    bus = c.mask().poly(_rrect(6.5, 18, 25.5, 30, 2))
-    c.over((30, 66, 140), bus.arr())
-    win = c.mask()
-    for k in range(4):
-        win.rect(8 + k * 4, 20, 11 + k * 4, 24)
-    win.rect(23, 20, 25, 27)
-    c.over((236, 234, 226), win.arr())
-    c.over((236, 234, 226), c.mask().circle(10.5, 30, 2.2).circle(21.5, 30, 2.2).arr())
-    c.over((30, 66, 140), c.mask().circle(10.5, 30, 1.6).circle(21.5, 30, 1.6).arr())
-    c.over((90, 90, 96), c.mask().rect(13, 37, 19, 39).arr())
-    _dirt(c, rng, 0.6, 0.9, 0.3, 4)
-    return _outline(c.result(), 0.6)
 
 
 @tex(22215, 'fountain_stone')
 def fountain_stone():
-    """Fountain basin rim: polished stone coping over a band of glazed Spanish tiles."""
+    """Fountain basin rim: stone coping over a band of glazed Spanish tiles, years dry: the coping chipped, the
+    glaze dulled, tesserae missing down to the grey mortar bed, grime packed into the joints."""
     w, h = 64, 32
     rng = R(2215)
     c = Canvas(w, h)
@@ -736,9 +553,26 @@ def fountain_stone():
     grout = c.mask().rect(0, 9, 64, 9.6).rect(0, 24.4, 64, 25)
     for k in range(5):
         grout.rect(k * 16 - 0.3, 9, k * 16 + 0.3, 25)
-    c.over((210, 200, 180), grout.arr())
+    c.over((112, 102, 86), grout.arr())                                   # grime packed into the joints
     c.over(stone * 0.8, c.mask().rect(0, 25, 64, 32).arr())
     c.over((90, 80, 66), c.mask().rect(0, 25, 64, 26).arr())
+    from tex_remake import desat, wash, nz
+    band = c.mask().rect(0, 9, 64, 25).arr()
+    desat(c, 0.3, band)
+    wash(c, 0.22 * (0.5 + 0.7 * nz(c, 4, 3, rng)) * band, (150, 140, 120))
+    gone = c.mask()
+    for (gx, gy, gw, gh) in ((3, 12, 3.5, 3), (19, 18.5, 3, 4), (29, 10, 4, 2.6), (45, 15, 2.6, 3.2), (52, 20, 4, 3.4),
+                             (60, 11, 3, 3)):
+        gone.poly([(gx, gy), (gx + gw, gy + 0.3), (gx + gw - 0.4, gy + gh), (gx + 0.3, gy + gh - 0.2)])
+    gm = gone.arr() * band
+    c.over(ramp(fbm(w, h, 12, 2, rng), [(0, (112, 108, 98)), (1, (134, 128, 116))]), gm)   # the mortar bed
+    c.over((0, 0, 0), np.clip(gm - shift_mask(gm, 0, c.ss), 0, 1) * 0.35)
+    chips = c.mask()
+    for cx in (6, 21, 37, 50, 58):
+        chips.poly([(cx, 0), (cx + 3, 0), (cx + 2, 1.8), (cx + 0.6, 1.4)])
+    for cx in (12, 33, 46):
+        chips.poly([(cx, 8.5), (cx + 2.5, 8.5), (cx + 1.8, 6.8), (cx + 0.5, 7.4)])
+    c.over((150, 138, 116), chips.arr())
     wet = stretch(fbm(c.W, c.H, 8, 3, rng), 0.45, 0.8) * np.clip((np.arange(c.H)[:, None] / c.ss - 20) / 12, 0, 1)
     c.over((70, 90, 70), wet * 0.6)
     c.mul(1 - 0.25 * stretch(fbm(c.W, c.H, 6, 3, rng), 0.55, 0.85))
@@ -1054,40 +888,6 @@ def entrance_door():
     return c.result()
 
 
-@tex(22225, 'sign_lone_pine', kind='sign')
-def sign_lone_pine():
-    """Weathered roadside sign: LONE PINE MALL with a single pine, peeling paint, rust, holes."""
-    w, h = 128, 64
-    rng = R(2225)
-    c = Canvas(w, h, bg=_panel_bg(w, h, (222, 212, 180), (200, 188, 156), rng, 0.4))
-    green = (40, 84, 54)
-    c.over(green, c.mask().rect(0, 0, 128, 5).rect(0, 59, 128, 64).rect(0, 0, 5, 64).rect(123, 0, 128, 64).arr())
-    c.over((176, 60, 40), c.mask().rect(6, 6, 122, 7).rect(6, 57, 122, 58).arr())
-    tree = c.mask()
-    for k, (ty, tw) in enumerate(((14, 6), (21, 9), (28, 12), (35, 15))):
-        tree.poly([(21, ty - 6), (21 + tw, ty + 6), (21 - tw, ty + 6)])
-    c.over(green, tree.arr())
-    c.over((70, 120, 76), c.mask().poly([(21, 8), (24, 13), (21, 13)]).poly([(21, 15), (26, 22), (21, 22)]).arr() * 0.8)
-    c.over((96, 64, 40), c.mask().rect(19, 41, 23, 50).arr())
-    c.over((120, 100, 70), c.mask().rect(10, 50, 33, 52).arr())
-    peel = stretch(fbm(c.W, c.H, 12, 3, rng), 0.71, 0.73)
-    primer = ramp(fbm(w, h, 16, 2, rng, cy=2), [(0, (176, 170, 150)), (1, (204, 196, 172))])
-    c.over(primer, peel)
-    c.over((90, 84, 72), np.clip(dilate(peel, 2) - peel, 0, 1) * 0.5)
-    draw_text(c, 'LONE PINE', 39, 9, 1.55, 2.6, green, width=1.2, shadow=(150, 140, 110), sd=(0.8, 0.8))
-    draw_text(c, 'MALL', 81, 31, 2.6, 2.4, (176, 60, 40), width=1.2, align='center', shadow=(150, 140, 110), sd=(0.8, 0.8))
-    _btext(c, 'EST 1955', 81, 51, (90, 80, 60), align='center')
-    c.over(primer, peel * (stretch(fbm(c.W, c.H, 24, 2, rng), 0.6, 0.62)))
-    for bx, by in ((9, 9), (119, 9), (9, 55), (119, 55)):
-        c.over((80, 76, 70), c.mask().circle(bx, by, 1.5).arr())
-        c.over((120, 64, 32), c.mask().poly([(bx - 1, by + 1), (bx + 1, by + 1), (bx + 1.5, by + 14), (bx - 0.5, by + 10)]).arr() * 0.6)
-    for hx, hy in ((60, 20), (98, 44), (105, 16)):
-        c.over((170, 160, 140), c.mask().circle(hx, hy, 1.8).arr())
-        c.over((16, 14, 12), c.mask().circle(hx, hy, 1.0).arr())
-    _dirt(c, rng, 0.56, 0.86, 0.45, 4)
-    return c.result()
-
-
 @tex(22226, 'trash_can_ext', kind='sprite')
 def trash_can_ext():
     """Outdoor trash can: domed lid with a mouth, green metal slats, steel bands."""
@@ -1114,34 +914,6 @@ def trash_can_ext():
     c.over((220, 216, 200), c.mask().poly([(13, 13), (18, 11), (19, 14)]).arr())
     c.over((50, 50, 52), c.mask().rect(5, 55, 9, 63).rect(23, 55, 27, 63).arr())
     c.mul(1 - 0.35 * stretch(fbm(c.W, c.H, 4, 3, rng), 0.55, 0.85))
-    return _outline(c.result(), 0.55)
-
-
-@tex(22227, 'newspaper_box', kind='sprite')
-def newspaper_box():
-    """Blue newspaper vending box: DAILY NUKE on the front, window with the paper, coin slot."""
-    w, h = 32, 64
-    rng = R(2227)
-    c = Canvas(w, h)
-    blue = _panel_bg(w, h, (52, 92, 170), (34, 64, 130), rng, 0.4)
-    c.over(blue, c.mask().rect(1, 4, 31, 46).arr())
-    c.over((80, 120, 196), c.mask().rect(1, 4, 31, 6).arr())
-    c.over((24, 44, 96), c.mask().rect(1, 3, 31, 4).arr())
-    _btext(c, 'DAILY', 2, 7, (250, 248, 236), False)
-    _btext(c, 'NUKE', 16, 15, (250, 210, 60), False, align='center')
-    c.over((30, 34, 40), c.mask().rect(3, 24, 24, 39).arr())
-    c.over((214, 210, 196), c.mask().rect(5, 26, 22, 39).arr())
-    _btext(c, 'UFO!', 14, 27, (20, 20, 20), align='center')
-    c.over((110, 110, 110), c.mask().rect(6, 33, 21, 34).rect(6, 35, 18, 36).arr())
-    c.over((160, 180, 200), c.mask().poly([(4, 25), (8, 25), (4, 32)]).arr() * 0.35)
-    c.over((180, 184, 190), c.mask().rect(8, 40, 20, 42).arr())
-    c.over((40, 40, 44), c.mask().rect(25, 25, 30, 33).arr())
-    c.over((180, 180, 186), c.mask().rect(27, 26, 28, 29).arr())
-    c.over((150, 150, 156), c.mask().rect(26, 30, 29, 32).arr())
-    c.over((70, 72, 76), c.mask().rect(13, 46, 19, 60).arr())
-    c.over((110, 112, 116), c.mask().rect(13, 46, 14, 60).arr())
-    c.over((60, 62, 66), c.mask().rect(7, 60, 25, 64).arr())
-    _dirt(c, rng, 0.6, 0.88, 0.35, 4)
     return _outline(c.result(), 0.55)
 
 
@@ -1180,26 +952,6 @@ def garage_arrow():
     arrow = c.mask().poly([(32, 7), (47, 26), (37, 26), (37, 57), (27, 57), (27, 26), (17, 26)]).arr()
     worn = stretch(fbm(c.W, c.H, 8, 3, rng), 0.3, 0.42) * (0.75 + 0.25 * (rng.random((c.H, c.W)) > 0.3))
     c.over((222, 222, 214), arrow * worn * 0.92)
-    return c.result()
-
-
-@tex(22262, 'sign_security', kind='sign')
-def sign_security():
-    """MALL SECURITY door plate: navy, gold rule, a gold badge with a star."""
-    w, h = 128, 32
-    rng = R(2262)
-    c = Canvas(w, h, bg=_panel_bg(w, h, (34, 46, 92), (20, 28, 62), rng, 0.35))
-    gold = (222, 180, 70)
-    shield = [(8, 6), (16, 4), (24, 6), (24, 16), (16, 28), (8, 16)]
-    c.over((90, 64, 20), c.mask().poly([(px + 1, py + 1) for px, py in shield]).arr())
-    c.over(gold, c.mask().poly(shield).arr())
-    c.over((250, 224, 130), c.mask().poly([(8, 6), (16, 4), (16, 28), (8, 16)]).arr() * 0.5)
-    c.over((30, 40, 84), c.mask().poly(_star(16, 14, 6, 2.6)).arr())
-    draw_text(c, 'MALL SECURITY', 31, 5, 1.2, 1.55, (240, 236, 224), width=1.1, shadow=(8, 10, 24), sd=(0.7, 0.7))
-    c.over(gold, c.mask().rect(31, 18.5, 123, 19.5).arr())
-    _btext(c, 'AUTHORIZED STAFF ONLY', 77, 22, gold, align='center')
-    _frame(c, w, h, (150, 120, 50), 2)
-    _dirt(c, rng, 0.6, 0.9, 0.3, 4)
     return c.result()
 
 
@@ -1249,39 +1001,6 @@ def _cctv_view(kind, rng):
     if kind == 'dark':
         out *= 0.25
     return np.clip(out + rng.normal(0, 0.06, out.shape), 0, 1)
-
-
-@tex(22263, 'cctv_monitors', kind='sign')
-def cctv_monitors():
-    """Security office monitor wall: 4x2 beige CRTs with green CCTV views of the mall, camera
-    labels, one screen full of static, one with a lurking figure."""
-    w, h = 128, 64
-    rng = R(2263)
-    c = Canvas(w, h, bg=(34, 34, 36))
-    views = ['corridor', 'escalator', 'static', 'parking', 'atrium', 'figure', 'corridor', 'dark']
-    phos = [(0, (14, 26, 18)), (0.5, (70, 116, 82)), (1, (178, 226, 176))]
-    for i, kind in enumerate(views):
-        cx, cy = (i % 4) * 32, (i // 4) * 32
-        c.over((24, 24, 26), c.mask().rect(cx, cy, cx + 32, cy + 32).arr())
-        c.over(_panel_bg(w, h, (166, 160, 146), (130, 124, 112), R(2290 + i), 0.3), c.mask().rect(cx + 1, cy + 1, cx + 31, cy + 31).arr())
-        c.over((190, 186, 172), c.mask().rect(cx + 1, cy + 1, cx + 31, cy + 2).arr())
-        c.over((20, 22, 20), c.mask().poly(_rrect(cx + 3, cy + 3, cx + 29, cy + 25, 2.5)).arr())
-        img = ramp(_cctv_view(kind, R(2270 + i)), phos)
-        img[1::2] *= 0.72
-        full = np.zeros((h, w, 3))
-        full[cy + 4:cy + 24, cx + 4:cx + 28] = img
-        scr = c.mask().poly(_rrect(cx + 4, cy + 4, cx + 28, cy + 24, 2)).arr()
-        c.over(full, scr)
-        if kind != 'static':
-            _btext(c, f'CAM{i + 1}', cx + 5, cy + 5, (200, 240, 200), alpha=0.9)
-        c.over((220, 240, 230), c.mask().poly([(cx + 6, cy + 5), (cx + 11, cy + 5), (cx + 5, cy + 13)]).arr() * scr * 0.18)
-        c.over((60, 58, 54), c.mask().rect(cx + 5, cy + 26, cx + 20, cy + 29).arr())
-        for b in range(3):
-            c.over((40, 40, 40), c.mask().rect(cx + 6 + b * 4.5, cy + 27, cx + 8.5 + b * 4.5, cy + 28.5).arr())
-        c.over((60, 230, 80) if kind != 'dark' else (60, 40, 30), c.mask().rect(cx + 25, cy + 27, cx + 27, cy + 28.5).arr())
-    c.over((230, 40, 30), c.mask().circle(56, 39, 1.2).arr())   # REC dot on CAM6
-    _dirt(c, rng, 0.6, 0.9, 0.3, 4)
-    return c.result()
 
 
 NCOL[22263] = 24
@@ -1338,90 +1057,6 @@ def locker():
     rust = stretch(fbm(c.W, c.H, 8, 3, rng), 0.62, 0.85) * np.clip((np.arange(c.H)[:, None] / c.ss - 90) / 30, 0, 1)
     c.over((110, 70, 44), rust * 0.7)
     c.mul(1 - 0.3 * stretch(fbm(c.W, c.H, 6, 3, rng), 0.55, 0.85))
-    return c.result()
-
-
-@tex(22265, 'security_desk')
-def security_desk():
-    """Front of the security counter: grey laminate top lip, dark wood-grain laminate, gold badge
-    emblem, black kick plate."""
-    w = h = 64
-    rng = R(2265)
-    y, x = yy_xx(w, h)
-    grain = ramp(fbm(w, h, 2, 4, rng, cy=8) * 0.7 + fbm(w, h, 32, 1, rng, cy=2) * 0.3,
-                 [(0, (48, 40, 36)), (1, (76, 64, 56))])
-    c = Canvas(w, h, bg=grain)
-    c.over((150, 148, 142), c.mask().rect(0, 0, 64, 6).arr())
-    c.over((190, 188, 182), c.mask().rect(0, 0, 64, 1.5).arr())
-    c.over((60, 58, 56), c.mask().rect(0, 5, 64, 6).arr())
-    c.over((24, 20, 18), c.mask().rect(0, 6, 64, 7.5).arr())
-    c.over((30, 24, 22), c.mask().rect(0, 0, 1, 56).arr() * 0.8)
-    gold = (214, 172, 64)
-    c.over((30, 26, 22), c.mask().circle(32.8, 31.8, 12).arr())
-    c.over(gold, c.mask().circle(32, 31, 12).arr())
-    c.over((52, 44, 38), c.mask().circle(32, 31, 9.8).arr())
-    c.over(gold, c.mask().poly(_star(32, 31.5, 8.5, 3.6)).arr())
-    c.over((250, 220, 130), c.mask().poly(_star(32, 31.5, 8.5, 3.6)).arr() * c.mask().rect(0, 0, 32, 64).arr() * 0.5)
-    c.over((16, 16, 18), c.mask().rect(0, 56, 64, 64).arr())
-    c.over((50, 50, 52), c.mask().rect(0, 56, 64, 57).arr())
-    scuff = stretch(fbm(c.W, c.H, 12, 3, rng), 0.6, 0.8) * c.mask().rect(0, 44, 64, 56).arr()
-    c.over((120, 110, 100), scuff * 0.35)
-    c.mul(1 - 0.25 * stretch(fbm(c.W, c.H, 6, 3, rng), 0.55, 0.85))
-    return c.result()
-
-
-@tex(22266, 'donut_box', kind='sprite')
-def donut_box():
-    """Open pink donut box seen from a little above: lid up, five donuts left, one half eaten."""
-    w, h = 32, 32
-    rng = R(2266)
-    c = Canvas(w, h)
-    pink, pink_d = (232, 140, 172), (180, 92, 124)
-    c.over(pink, c.mask().poly([(2.5, 1.5), (29.5, 1.5), (29, 14), (3, 14)]).arr())
-    c.over(pink_d, c.mask().rect(3, 12, 29, 14).arr())
-    _btext(c, 'DONUTS', 16, 5, (250, 236, 240), align='center')
-    c.over((244, 228, 220), c.mask().poly([(4, 14), (28, 14), (30.5, 27), (1.5, 27)]).arr())
-    c.over((214, 196, 190), c.mask().poly([(4, 14), (28, 14), (28.5, 16), (3.6, 16)]).arr())
-    icings = [(240, 116, 168), (104, 62, 40), (238, 228, 200), (240, 116, 168), (104, 62, 40), None]
-    spots = [(9, 17.5, 3.4, 2.4), (16, 17.5, 3.4, 2.4), (23, 17.5, 3.4, 2.4), (8, 23, 4, 2.9), (16, 23, 4, 2.9), (24, 23, 4, 2.9)]
-    for k, ((dx, dy, rx, ry), ice) in enumerate(zip(spots, icings)):
-        if ice is None:
-            c.over((226, 206, 196), c.mask().ellipse(dx - rx * 0.8, dy - ry * 0.6, dx + rx * 0.8, dy + ry * 0.6).arr() * 0.5)
-            continue
-        ring = c.mask().ellipse(dx - rx, dy - ry + 0.6, dx + rx, dy + ry + 0.6).arr()
-        c.over((176, 116, 60), ring)
-        c.over(ice, c.mask().ellipse(dx - rx * 0.92, dy - ry, dx + rx * 0.92, dy + ry * 0.8).arr())
-        c.over((70, 44, 30), c.mask().ellipse(dx - rx * 0.3, dy - ry * 0.3, dx + rx * 0.3, dy + ry * 0.25).arr())
-        if ice[0] == 240:
-            sp = c.mask()
-            for s in range(6):
-                a = rng.uniform(0, 2 * math.pi)
-                sp.rect(dx + math.cos(a) * rx * 0.62, dy + math.sin(a) * ry * 0.55, dx + math.cos(a) * rx * 0.62 + 0.8, dy + math.sin(a) * ry * 0.55 + 0.8)
-            c.over([(250, 240, 90), (90, 200, 240), (250, 250, 250)][k % 3], sp.arr())
-        if k == 4:
-            bite = c.mask().circle(dx + rx * 0.9, dy - 0.5, 2.4).circle(dx + rx * 0.5, dy + ry * 0.9, 1.8).arr()
-            c.over((244, 228, 220), bite * ring)
-    c.over(pink, c.mask().poly([(1.5, 27), (30.5, 27), (30.5, 31), (1.5, 31)]).arr())
-    c.over(pink_d, c.mask().rect(1.5, 30, 30.5, 31).arr())
-    c.over((250, 190, 210), c.mask().rect(1.5, 27, 30.5, 27.8).arr())
-    return _outline(c.result(), 0.6)
-
-
-@tex(22267, 'sign_no_loitering', kind='sign')
-def sign_no_loitering():
-    """NO LOITERING - VIOLATORS WILL BE EATEN!"""
-    w, h = 64, 32
-    rng = R(2267)
-    c = Canvas(w, h, bg=_panel_bg(w, h, (236, 232, 218), (214, 208, 192), rng, 0.4))
-    red = (186, 30, 28)
-    c.over(red, c.mask().rect(1, 1, 63, 12).arr())
-    _btext(c, 'NO LOITERING', 32, 2, (250, 246, 236), sy=2, align='center')
-    _btext(c, 'VIOLATORS WILL', 32, 14, (24, 22, 22), align='center')
-    _btext(c, 'BE EATEN!', 32, 21, red, False, align='center')
-    for bx, by in ((3, 29), (60, 29)):
-        c.over((120, 116, 108), c.mask().rect(bx, by, bx + 1, by + 1).arr())
-    _frame(c, w, h, (60, 58, 56), 1)
-    _dirt(c, rng, 0.6, 0.88, 0.35, 4)
     return c.result()
 
 
