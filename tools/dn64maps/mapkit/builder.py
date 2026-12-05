@@ -429,14 +429,14 @@ class Map(object):
         # map info: this map follows the map kit rules (walk-through silent SE 7, sectors on several layers)
         sprites.append(_raw_sprite(Sprite(b['start'][0], b['start'][1], b['start'][2], T.MAPINFO, lotag=3,
                                           xvel=1, cstat=S_INVISIBLE, sectnum=b['sectnum'])))
+        for kw in self.map_info:
+            sprites.append(_raw_sprite(Sprite(b['start'][0], b['start'][1], b['start'][2], T.MAPINFO,
+                                              cstat=S_INVISIBLE, sectnum=b['sectnum'], **kw)))
         if self.sky is not None:
             for i, c in enumerate(self.sky):
                 sprites.append(_raw_sprite(Sprite(b['start'][0], b['start'][1], b['start'][2], T.MAPINFO,
                                                   lotag=i + 1, xvel=c[0], yvel=c[1], zvel=c[2],
                                                   cstat=S_INVISIBLE, sectnum=b['sectnum'])))
-        for kw in self.map_info:
-            sprites.append(_raw_sprite(Sprite(b['start'][0], b['start'][1], b['start'][2], T.MAPINFO,
-                                              cstat=S_INVISIBLE, sectnum=b['sectnum'], **kw)))
         return mapfile.write_map(path, b['sectors'], b['walls'], sprites, b['start'], b['ang'], b['sectnum'])
 
     def validate(self, **kw):
