@@ -493,21 +493,19 @@ void RT_P_DisplayWeapon(void)
         int const halfLookAng = pPlayer->look_ang >> 1;
 
         // 2P Split Vertical: weapons sit closer to the middle of the view, at 1080p: 55 pixels for the
-        // pistol, 50 for each of the chainguns, 47 for the shotgun (also 2 pixels up), 40 for the
-        // grenade launcher and the shrinker, 20 for the pipebomb and the detonator; the rocket
-        // launcher instead goes 35 pixels right. A unit is about 4.5 pixels at 1080p in this view.
-        // The alternate ammos (Dum Dum pistol, explosive shells, heat-seekers) go with their weapon;
-        // the expander has its own case.
+        // pistol and the shotgun, 50 for each of the chainguns, 40 for the grenade launcher and the
+        // shrinker, 20 for the pipebomb and the detonator; the rocket launcher instead goes 35 pixels
+        // right. A unit is about 4.5 pixels at 1080p in this view. The alternate ammos (Dum Dum
+        // pistol, explosive shells, heat-seekers) go with their weapon; the expander has its own case.
         if (RedSplit_HudIsTall())
         {
             float const px = 1.f / 4.54f;
-            int const tuningWeapon = RedSplit_WeaponTuningID(currentWeapon);
 
-            switch (DYNAMICWEAPONMAP(tuningWeapon))
+            switch (DYNAMICWEAPONMAP(RedSplit_WeaponTuningID(currentWeapon)))
             {
-            case PISTOL_WEAPON__STATIC:     rt_weaponNudgeX = -55.f * px; break;
+            case PISTOL_WEAPON__STATIC:
+            case SHOTGUN_WEAPON__STATIC:    rt_weaponNudgeX = -55.f * px; break;
             case CHAINGUN_WEAPON__STATIC:   rt_weaponNudgeX = -50.f * px; break;
-            case SHOTGUN_WEAPON__STATIC:    rt_weaponNudgeX = -47.f * px; break;
             case DEVISTATOR_WEAPON__STATIC:
             case GROW_WEAPON__STATIC:
             case SHRINKER_WEAPON__STATIC:   rt_weaponNudgeX = -40.f * px; break;
@@ -515,9 +513,6 @@ void RT_P_DisplayWeapon(void)
             case HANDREMOTE_WEAPON__STATIC: rt_weaponNudgeX = 20.f * px; break;
             case RPG_WEAPON__STATIC:        rt_weaponNudgeX = 35.f * px; break;
             }
-
-            if (tuningWeapon == SHOTGUN_WEAPON)
-                rt_weaponNudgeY = -2.f * px;
         }
 
         switch (DYNAMICWEAPONMAP(currentWeapon))
