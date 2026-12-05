@@ -648,6 +648,42 @@ Lo que pidió la revisión, más dos huevos de pascua.
 - **Medido**: 355 sectores, 2668 paredes, 894 sprites; 0 errores, 0 avisos. A 4 jugadores, 242 fps en el
   PC, con las tres tiendas nuevas y ZAP ZONE a la vez.
 
+## Fase 3, ronda 11: cocinas en el food court y un vestíbulo de cine de verdad
+
+- **Los tres mostradores del norte del food court tienen cocina.**
+  - Cada mostrador es ahora una barra de 192 de fondo, con vueltas en los extremos. Detrás queda una
+    cocina de 320 de fondo, con suelo de baldosa. El equipo está contra la pared del fondo:
+    - PIZZA PALACE: un **horno de leña** de ladrillo con el fuego encendido y una pala (22431).
+    - TACO TERROR: la **línea de tacos**, con salsas picantes de calavera y bandejas de relleno (22432).
+    - DUKE BURGER: la **plancha** con llamas y hamburguesas, la **freidora** con patatas y el pase bajo la
+      lámpara de calor (22433).
+  - Sobre las barras hay cajas registradoras (22435) y una fuente de refrescos (22434).
+  - Dos huevos más:
+    - una pila de cajas de pizza **LITTLE NEROS** (*Solo en casa*) (22436);
+    - una bolsa de **BIG KAHUNA BURGER** con su refresco (*Pulp Fiction*) (22437).
+  - Los menús y los letreros han subido para dejar ver el equipo: los menús empiezan a 7680 sobre el
+    suelo y los letreros a 16128. El food court es alto (22528), así que caben.
+  - La cocina es más estrecha que el jugador (320 frente a 328), así que nadie puede bajar a ella. Quien
+    sube a la barra (3072, menos que el escalón automático) se queda en el borde y vuelve a bajar sin
+    problema; lo he probado.
+- **Vestíbulo del cine STARLIGHT 6.**
+  - La piedra gris es ahora una pared art déco (22430): una cornisa dorada con soles, paneles de tela
+    burdeos entre pilastras doradas acanaladas, un aplique de abanico encendido en cada panel, una moldura
+    dorada y un zócalo de madera oscura.
+  - La lleva todo el vestíbulo, también el frente de los escaparates y la pared detrás de las palomitas.
+  - Con esto ya no queda yeso en ningún frente salvo en IRON PUMP, el gimnasio.
+- **Nombre del nivel.** No hace falta tocar nada:
+  - `dn64newepisode.txt` ya dice `level "newep1.map" "STARLIGHT MALL" "gotham.mid"`.
+  - La pantalla de resultados ponía "NEWEP1" porque las pruebas cargan el mapa suelto con `-map
+    newep1.map`, y un mapa suelto toma el nombre de su fichero.
+  - Empezando el nivel como primer nivel del episodio (`-v1 -l35`, o desde New Game), la pantalla dice
+    **"STARLIGHT MALL COMPLETED"** (captura 152).
+  - Para la integración: el nombre vive en `dn64newepisode.txt`, no en el mapa.
+- **Capturas sin el aviso "CHEEET!!!"**: ahora las hago sin el modo dios (`--god none`), así que se ven
+  como una partida normal.
+- **Medido**: 358 sectores, 2698 paredes, 903 sprites; 0 errores, 0 avisos. A 4 jugadores, 242 fps en el
+  PC, con las cocinas y el vestíbulo del cine a la vez.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales

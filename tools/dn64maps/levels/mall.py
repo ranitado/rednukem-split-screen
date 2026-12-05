@@ -112,6 +112,8 @@ BLIMP, BILLBOARD_DOLLAR, FLOWER_BED, SHRUB, SIGN_RETURN_CARTS, BOOTH_WALL, BARRI
  SIGN_PLASMA) = range(22410, 22419)
 (TOY_WALL, GOOD_GUYS, SIGN_TURBO, CLOTHES_WALL, CLOTHES_RACK, SHOE_WALL, POWER_LACES,
  SHOE_BOXES) = range(22420, 22428)
+(CINEMA_WALL, PIZZA_OVEN, TACO_LINE, BURGER_GRILL, SODA_FOUNTAIN, REGISTER, PIZZA_BOXES,
+ KAHUNA_BAG) = range(22430, 22438)
 TRUCK, TRUCK_L = 22390, 22394          # DUKE DOGS food truck: side, front, rear, top; the left side
 
 # ---------------------------------------------------------------------------------------- ROM tiles (by number)
@@ -893,7 +895,7 @@ def build():
 
     # ==================================================================================== shops (two floors)
     # Inside, a shop's front wall takes the shop's own wall (bottom-aligned: the picture's bands meet above and
-    # below the windows); front_in (plaster) is left only where the room is plain stone anyway.
+    # below the windows); front_in (plaster) is left only in IRON PUMP.
     # Ground shops (layer 0, floor 0, ceiling -16384) under upper shops (layer 1, floor L2).  Each opens on
     # its own piece of the arcade's back wall; where a shop of the other floor fronts the arcade, the ground
     # shop stops 64 units back (x -4800 / 4800) so that wall belongs to the upper shop's openings only.
@@ -1206,9 +1208,9 @@ def build():
     dark = W(CINEMA_CARPET, units=1024, shade=18)
 
     # --- lobby: box office, concession stand, posters, a queue line
+    deco = W(CINEMA_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=2)    # burgundy and gold, the front too
     lobby = m.sector(rect(4736, -7616, 7744, -4928), Surface(L2, picnum=CINEMA_CARPET, shade=4),
-                     Surface(L2C, picnum=CEIL, shade=4), wall=W(STONE_PANEL, units=1024, shade=4),
-                     walls={3: front_in}, layer=1, name='cinema_lobby')
+                     Surface(L2C, picnum=CEIL, shade=4), wall=deco, layer=1, name='cinema_lobby')
     for (lx, ly) in ((5504, -6144), (6912, -5632)):
         ceiling_light(m, lx, ly, L2C, L2, CINEMA_CARPET, shade=-8, floor_shade=4, layer=1)
     openings(LX, LX + 64, [(-6024, -5704, 'win'), (-5704, -5304, 'door'), (-5304, -4984, 'win')], 1, 'cinema',
@@ -1217,7 +1219,7 @@ def build():
              wall=W(BOX_OFFICE, units=(768, 768), cstat=W_ALIGNBOTTOM), layer=1, name='box_office')
     m.sector(rect(6016, -7616, 7488, -7168), Surface(L2 - 3072, picnum=KIOSK_WOOD, shade=2),
              Surface(L2C, picnum=CEIL, shade=4), wall=W(CONCESSION, units=(512, 192), cstat=W_ALIGNBOTTOM),
-             walls={0: W(STONE_PANEL, units=1024, shade=4)}, layer=1, name='concession')
+             walls={0: deco}, layer=1, name='concession')
     xr, yr = fit(POPCORN, 192, 384)
     for x in (6272, 7232):
         m.sprite(x, -7424, POPCORN, z=L2 - 3072, xrepeat=xr, yrepeat=yr, shade=-4, layer=1)
@@ -1458,18 +1460,37 @@ def build():
                1, 'fc', FOODCOURT_FLOOR)
     cf = W(COUNTER_FRONT, units=(512, 192), cstat=W_ALIGNBOTTOM)
     cf_out = W(COUNTER_FRONT, units=(512, 192))      # the court's side of a counter: pegged to the counter top
+    # the three north counters: a counter (192 deep, returns at the ends) round a kitchen (320 deep) whose gear stands
+    # against the back wall: PIZZA PALACE's brick oven, TACO TERROR's line, DUKE BURGER's grill and fryer.  On the
+    # counters: registers, a soda fountain, LITTLE NEROS boxes (Home Alone), a BIG KAHUNA bag (Pulp Fiction).
+    # The menus and signs sit above the gear.
+    KD = 320
+    gear = {'pizza': [(PIZZA_OVEN, -3584, 640)], 'taco': [(TACO_LINE, 0, 1280)], 'burger': [(BURGER_GRILL, 3520, 1280)]}
+    on_top = {'pizza': [(PIZZA_BOXES, -3776, 320), (REGISTER, -2880, 224)],
+              'taco': [(SODA_FOUNTAIN, -640, 384), (REGISTER, 576, 224)],
+              'burger': [(KAHUNA_BAG, 3008, 288), (REGISTER, 3968, 224)]}
     for (x1, x2, menu, sign, name) in ((-4160, -2368, MENU_PIZZA, SIGN_PIZZA, 'pizza'),
                                        (-1024, 1024, MENU_TACO, SIGN_TACO, 'taco'),
                                        (2688, 4352, DUKEBURGER_MENU, None, 'burger')):
         ctr = m.sector(rect(x1, NK, x2, NK + 512), Surface(L2 - 3072, picnum=KIOSK_WOOD, shade=2),
                        Surface(FCC, picnum=CEIL, shade=0), wall=cf, walls={0: fc_w_top}, layer=1, name=name + '_counter')
         m.style_between(fc, ctr, cf_out)
+        kit = m.sector(rect(x1 + 128, NK, x2 - 128, NK + KD), Surface(L2, picnum=TILE_FLOOR, shade=4),
+                       Surface(FCC, picnum=CEIL, shade=0), wall=fc_w_top, layer=1, name=name + '_kitchen')
+        m.style_between(kit, ctr, W(KIOSK_WOOD, units=(512, 192), shade=8))
+        for (pic, x, wd) in gear[name]:
+            xr, yr = fit(pic, wd)
+            wsprite(m, x, NK + 8, 512, pic, z=L2, xr=xr, yr=yr, cstat=S_WALL | S_ONESIDED, shade=-2, layer=1)
+        for (pic, x, wd) in on_top[name]:
+            xr, yr = fit(pic, wd)
+            wsprite(m, x, NK + 416, 512, pic, z=L2 - 3072, xr=xr, yr=yr, cstat=S_WALL | S_ONESIDED, shade=-2,
+                    layer=1)
         cx = (x1 + x2) // 2
         xr, yr = fit(menu, 1024 if menu != DUKEBURGER_MENU else 768)
-        wsprite(m, cx, NK + 8, 512, menu, z=L2 - 4608, xr=xr, yr=yr, shade=-6, layer=1)
+        wsprite(m, cx, NK + 8, 512, menu, z=L2 - 7680, xr=xr, yr=yr, shade=-6, layer=1)
         if sign is not None:
             xr, yr = fit(sign, 1536)
-            wsprite(m, cx, NK + 8, 512, sign, z=L2 - 13312, xr=xr, yr=yr, shade=-12, layer=1)
+            wsprite(m, cx, NK + 8, 512, sign, z=L2 - 16128, xr=xr, yr=yr, shade=-12, layer=1)
     m.sprite(4448, -9984, DUKEBURGER, z=L2, xrepeat=24, yrepeat=24, ang=512, cstat=S_BLOCK, clipdist=20, layer=1)
     # two more counters in the south corners: WOK THIS WAY, and CAPTAIN CROOK's fish and chips (the pirate-hat
     # fish bar in Fast Times at Ridgemont High's mall)
