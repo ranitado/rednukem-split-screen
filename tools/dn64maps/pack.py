@@ -16,6 +16,8 @@ Per-texture options (optional): assets/newepisode/<group>/textures.json, e.g.
   ROM's 128x128 walls stored at 64x64).  anim: picanm animation over the tile range (type oscil,
   fwd or back; speed 0-15, higher = slower).  Textures are true colour (hightile "texture").
 Extra def lines (optional): assets/newepisode/<group>/extra.def, appended as they are.
+Levels screen picture (optional): tile 20334 + the level's place in dn64newepisode.txt (20334 for the
+first level line, 20335 for the second...), e.g. assets/newepisode/mall/textures/20334_thumb.png.
 
 The zip is deterministic (sorted names, fixed dates), so rebuilding unchanged assets gives the same bytes.
 Usage: python tools/dn64maps/pack.py [output.pk3]
@@ -34,6 +36,9 @@ OUTPUT = os.path.join(REPO, 'dn64newepisode.pk3')
 DEF_NAME = 'dn64newepisode.def'
 INFO_NAME = 'dn64newepisode.txt'
 TILE_RANGES = {'kit': (21000, 21999), 'mall': (22000, 22999), 'jungle': (23000, 23999)}
+# The Levels screen's picture of a level is tile 20300 + its level number: the new episode's levels
+# 34-41 (in dn64newepisode.txt order) use 20334-20341, from any group.
+THUMB_RANGE = (20334, 20341)
 NAME_RE = re.compile(r'^(\d+)_([A-Za-z0-9_\-]+)\.png$')
 
 
@@ -62,7 +67,7 @@ def collect():
                 continue
             tile = int(mt.group(1))
             rng = TILE_RANGES.get(group)
-            if rng and not (rng[0] <= tile <= rng[1]):
+            if rng and not (rng[0] <= tile <= rng[1]) and not (THUMB_RANGE[0] <= tile <= THUMB_RANGE[1]):
                 errors.append('%s/%s: tile %d outside the %s range %d-%d' % (group, fn, tile, group, rng[0], rng[1]))
             if tile in tiles:
                 errors.append('%s/%s: tile %d already used by %s' % (group, fn, tile, tiles[tile]))
@@ -93,7 +98,7 @@ def collect():
     files[DEF_NAME] = '\n'.join(deflines).encode('ascii')
     info = os.path.join(ASSETS, INFO_NAME)
     if os.path.exists(info):
-        files[INFO_NAME] = open(info, 'rb').read()
+        files[INFO_NAME] = open(info, 'rb').read().replace(b'\r\n', b'\n')  # same bytes with autocrlf
     mdir = os.path.join(ASSETS, 'maps')
     if os.path.isdir(mdir):
         for fn in sorted(os.listdir(mdir)):

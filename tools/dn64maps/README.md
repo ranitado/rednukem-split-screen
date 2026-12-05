@@ -37,7 +37,14 @@ levels. Savegames hold the whole level, so they work as for ROM levels.
 * episode levels are game levels 34-41 (from `dn64newepisode.txt`), a user map is level 63;
 * `-map file.map` on the command line, or `map file.map` in the console, plays any map (from the game
   folder or a pk3); split-screen players stay in the game;
-* the level end (nuke button) goes to the next episode level; after the last one the episode ends.
+* the level end (nuke button) goes to the next episode level; after the last one the episode ends
+  and the game goes back to the main menu (also in split-screen co-op);
+* New Game: once at least one map of `dn64newepisode.txt` is in the pk3, Single Player and the co-op
+  player count go on to "Select An Episode" (Duke Nukem 64 / the episode name) before the skill;
+  without any of its maps New Game is as before. Levels whose map is missing are skipped;
+* the in-game Levels screen of the new episode lists its levels reached so far (episode name, Level 1,
+  2...; secrets, babes, best time); its picture is tile 20334 + the level's place in
+  `dn64newepisode.txt` (20334 = first `level` line), from any texture group (optional).
 
 ## Units and conventions (Build)
 
