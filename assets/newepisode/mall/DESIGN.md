@@ -430,6 +430,25 @@ Detrás de la arcada norte (y de -7680 a -10752) hay ahora un bloque de tres hue
   se abre; con tarjeta el interruptor la abre y se baja andando hasta el escenario; escenario →
   bastidores; el montacargas sube a la azotea; el botón termina el nivel (pantalla de resultados).
 
+## Fase 3, ronda 4: gimnasio, túnel de mantenimiento, secretos y huevos de pascua
+
+- **IRON PUMP** (planta baja, noroeste, detrás del extremo norte de la arcada oeste, que antes era una
+  farmacia cerrada): suelo de goma (22359), una pared entera de **espejo** (22358), estantes de pesas,
+  bancos, letrero "NO PAIN NO GAIN" fuera y dentro. Pig cop y trooper. **Secreto**: una parte del
+  espejo es una puerta; detrás, el escondite del bar de batidos (esteroides, armadura, cartuchos).
+- **Lavabos**: el espejo con **REDRUM** (*El resplandor*) y el **trooper sentado en el váter** (1741),
+  que se levanta al verte. **Secreto**: un panel de azulejos de la pared oeste se abre a un **túnel de
+  mantenimiento** (hormigón, charcos, luz rota) que rodea hasta un boquete en la pared de **MEGAVOLT**,
+  la tienda cerrada con reja del vestíbulo: dentro hay **salud atómica**, una bomba y un **dron de
+  seguridad** (*Chopping Mall*), que se ve desde el vestíbulo a través de la reja.
+- Más huevos: cartel **SHOP SMART** en BRANDT'S (*El ejército de las tinieblas*), el bloque de
+  **carbonita** en TOY BUNKER (*Star Wars*), la **caja de rosas** con cartuchos junto a la jardinera
+  del atrio (*Terminator 2*), el póster de **ojo mágico "IT'S A SAILBOAT!"** en BYTE SHACK (*Mallrats*).
+- Ahora hay **4 secretos** (tejado del quiosco, callejón They Live, escondite del gimnasio, túnel).
+- **Medido**: 325 sectores, 2430 paredes, 809 sprites; 0 errores, 0 avisos.
+- **Comprobado en el juego**: arcada → gimnasio; el espejo se abre y cuenta el secreto; el panel del
+  lavabo se abre, el túnel lleva hasta MEGAVOLT y cuenta el secreto.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales

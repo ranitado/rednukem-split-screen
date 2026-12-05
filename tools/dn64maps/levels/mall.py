@@ -622,7 +622,7 @@ def build():
     arc_w = m.sector([(-LX, VN), (-VX, VN), (-VX, LS), (-LX, LS), (-LX, 2688), (-LX, 128), (-LX, -3712)],
                      arc_floor, arc_ceil, wall=pillar_w,
                      walls={0: beam, 1: beam, 2: bays(BAYS_LIT_DARK, LX - VX, 1), 3: bays(BAYS_ZAPZONE),
-                            4: bays(BAYS_SPINCITY), 5: bays(BAYS_OPTICS), 6: bays(BAYS_PHARMACY, -3712 - VN, 2)},
+                            4: bays(BAYS_SPINCITY), 5: bays(BAYS_OPTICS), 6: bays(BAYS_LIT_DARK, -3712 - VN, 2)},
                      holes=[pillar(-3392, y) for y in (-4928, -2368, 192, 2752)], name='arcade_w')
     arc_e = m.sector([(VX, VN), (LX, VN), (LX, -4864), (LX, -1024), (LX, 1536), (LX, 2752), (LX, LS), (VX, LS)],
                      arc_floor, arc_ceil, wall=pillar_w,
@@ -772,6 +772,9 @@ def build():
     # fallen A-frame sign, shopping cart, litter
     m.sprite(300, 1800, AFRAME, z=None, xrepeat=22, yrepeat=22, ang=1700)
     m.sprite(-600, 3300, CART, z=None, xrepeat=22, yrepeat=22, cstat=S_XFLIP)
+    xr, yr = fit(ROSE_BOX, 448)
+    m.sprite(-2300, -400, ROSE_BOX, z=None, xrepeat=xr, yrepeat=yr, ang=300)
+    item(m, -2050, -300, T.SHOTGUNAMMO)
     for (x, y, pic, s, a) in ((600, 2300, LITTER_PAPER, 30, 100), (-300, 1300, LITTER_CANS, 28, 600),
                               (1200, -400, LITTER_PAPER, 28, 1500), (-1200, -2800, LITTER_CANS, 26, 300),
                               (2400, -1600, LEAVES, 30, 900), (-2700, 2900, LEAVES, 34, 1200),
@@ -828,6 +831,9 @@ def build():
     item(m, -6800, -3400, T.FIRSTAID, layer=1)
     item(m, -6800, -400, T.AMMO, layer=1)
     m.sprite(-5300, -3300, T.BOX, z=None, xrepeat=32, yrepeat=32, layer=1)
+    xr, yr = fit(CARBONITE, 448, 896)                       # Star Wars
+    wsprite(m, -7232 + 8, -2304, 0, CARBONITE, z=L2, xr=xr, yr=yr, cstat=S_WALL | S_ONESIDED | S_BLOCK, shade=-2,
+            layer=1)
 
     # --- ZAP ZONE (upper, west): dark arcade above SPIN CITY's south end, pinball tables
     zz = m.sector(rect(-7232, 2688, -4736, 3968), Surface(L2, picnum=CARPET, shade=12),
@@ -859,6 +865,40 @@ def build():
              wall=jamb, layer=1, name='stair_door_high')
     item(m, -7840, -3200, T.FIRSTAID)
 
+    # --- IRON PUMP (ground, north-west): a gym behind the west arcade's north end; a secret behind its mirror
+    gym = m.sector(rect(-7232, -7616, -4736, -3776), Surface(0, picnum=RUBBER_FLOOR, shade=4),
+                   Surface(-16384, picnum=CEIL, shade=4), wall=W(STONE_PANEL, units=1024, shade=6),
+                   walls={1: front_in, 3: W(GYM_MIRROR, units=(1024, 1024), shade=-2)}, name='iron_pump')
+    for (lx, ly) in ((-6400, -6912), (-5632, -4864)):
+        ceiling_light(m, lx, ly, -16384, 0, RUBBER_FLOOR, shade=-10, floor_shade=4, layer=0)
+    openings(-LX - 64, -LX, [(-6030, -5726, 'win'), (-5726, -5346, 'door'), (-5346, -5042, 'win'),
+                             (-4814, -3826, 'win')], 0, 'gym', RUBBER_FLOOR)
+    xr, yr = fit(SIGN_IRON_PUMP, 1536)
+    wsprite(m, -LX + 8, -4928, 0, SIGN_IRON_PUMP, z=-14336, xr=xr, yr=yr, shade=-8, layer=0)
+    xr, yr = fit(SIGN_IRON_PUMP, 1792)
+    wsprite(m, -5984, -7616 + 8, 512, SIGN_IRON_PUMP, z=-8704, xr=xr, yr=yr, shade=-6, layer=0)
+    xr, yr = fit(WEIGHT_RACK, 448)
+    for x in (-6912, -6336, -5760):
+        m.sprite(x, -4160, WEIGHT_RACK, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=24, layer=0)
+    for (x, y, a) in ((-6400, -5888, 0), (-5888, -6656, 512), (-6656, -5120, 0)):
+        bench(m, x, y, a, layer=0)
+    enemy(m, -6000, -5600, T.PIGCOP, ang=0, layer=0)
+    enemy(m, -6600, -7100, T.LIZTROOP, ang=0, layer=0)
+    item(m, -5200, -7300, T.AMMO, layer=0)
+    # behind the mirror: the juice bar's stash (secret)
+    gdoor = door(m, rect(-7296, -6656, -7232, -6144), floor_z=0, tex=GYM_MIRROR, track=TRIM, name='gym_secret_door')
+    stash = m.sector(rect(-8320, -7104, -7296, -5632), Surface(0, picnum=T.CONCRETE, shade=14),
+                     Surface(-14336, picnum=CEIL_CONC, shade=14), wall=W(CONC_WALL, units=1024, shade=14),
+                     name='gym_stash')
+    secret(stash)
+    m.style_between(gym, gdoor, W(GYM_MIRROR, units=(1024, 1024), shade=-2))
+    m.style_between(stash, gdoor, W(CONC_WALL, units=1024, shade=14))
+    ceiling_light(m, -8064, -6656, -14336, 0, T.CONCRETE, pic=CEIL_LIGHT_BROKEN, shade=8, floor_shade=14, size=448)
+    item(m, -7900, -6900, T.STEROIDS)
+    item(m, -7600, -6900, T.SHIELD)
+    item(m, -7900, -5900, T.SHOTGUNAMMO)
+    m.sprite(-8100, -5800, T.BOX, z=None, xrepeat=32, yrepeat=32, shade=14)
+
     # --- AMMO DEPOT (ground, east): under BRANDT'S
     ammo = m.sector([(4736, -1024), (4800, -1024), (4800, -4864), (7744, -4864), (7744, 1536), (4736, 1536)],
                     Surface(0, picnum=TILE_FLOOR, shade=4), Surface(-16384, picnum=CEIL, shade=4),
@@ -889,6 +929,9 @@ def build():
             m.sprite(sx + dx, sy + dy, MANNEQUIN, z=L2 - 1024, xrepeat=24, yrepeat=24, ang=a, layer=1)
     enemy(m, 6200, -3000, T.PIGCOP, ang=1024, layer=1)
     item(m, 7400, -1400, T.FIRSTAID, layer=1)
+    xr, yr = fit(SIGN_SHOP_SMART, 1536)                     # Army of Darkness
+    wsprite(m, 6240, -4864 + 8, 512, SIGN_SHOP_SMART, z=L2 - 8192, xr=xr, yr=yr, shade=-6, layer=1)
+    item(m, 6240, -4500, T.SHOTGUNAMMO, layer=1)
     # --- PET PANIC (upper, east): above AMMO DEPOT's south part and GAME OVER; tanks, kennels, the shark tank
     pet = m.sector(rect(4736, -960, 7744, 2752), Surface(L2, picnum=PET_FLOOR, shade=2), Surface(L2C, picnum=CEIL, shade=2),
                    wall=W(KENNEL_WALL, units=(512, 512), shade=2),
@@ -1147,6 +1190,8 @@ def build():
     xr, yr = fit(BOOMBOX, 384)
     m.sprite(2816, -9216, BOOMBOX, z=-6144, xrepeat=xr, yrepeat=yr, ang=512, layer=0)
     enemy(m, 3300, -8000, T.PIGCOP, ang=512, layer=0)
+    xr, yr = fit(POSTER_MAGIC_EYE, 448)
+    wsprite(m, 2112 + 8, -8704, 0, POSTER_MAGIC_EYE, z=-4096, xr=xr, yr=yr, layer=0)
     item(m, 2400, -10400, T.TRIPBOMBSPRITE, layer=0)
 
     # --- kitchen (ground, between them): the restaurants' back room, a back door from each shop
@@ -1282,6 +1327,9 @@ def build():
     for (x, y) in ((-5000, 5200), (-5600, 6600), (-4300, 6900)):
         m.sprite(x, y, T.BOX, z=None, xrepeat=32, yrepeat=32, shade=10)
     m.sprite(-4600, 5800, CART, z=None, xrepeat=22, yrepeat=22, shade=10)
+    item(m, -5700, 4700, T.ATOMICHEALTH)
+    item(m, -5400, 4700, T.HEAVYHBOMB)
+    enemy(m, -4800, 6200, T.DRONE, ang=0, z=-6144)
     floor_sprite(m, -4200, 5000, LITTER_PAPER, 30, 30, ang=300, shade=10)
 
     # restrooms: header, service door, small room
@@ -1295,9 +1343,29 @@ def build():
     for nb in (wc, hall_hdr):
         m.style_between(nb, wcd, W(SERVICE_DOOR, units=(512, 1024)))
     wsprite(m, HALL_W + 6, 7860, 0, RESTROOM_SIGN, z=-11264, xr=32, yr=32)
-    m.sprite(-4900, 8800, TOILET, z=None, xrepeat=32, yrepeat=32, ang=0)
+    enemy(m, -4900, 8800, LIZ_ON_TOILET, ang=0)
+    m.sprite(-4400, 8850, TOILET, z=None, xrepeat=32, yrepeat=32, ang=0)
     item(m, -4400, 7950, T.FIRSTAID)
-    wsprite(m, -5120 + 6, 8300, 0, T.FIREEXT, z=-4096, xr=32, yr=32)
+    wsprite(m, -5120 + 6, 7900, 0, T.FIREEXT, z=-4096, xr=32, yr=32)
+    xr, yr = fit(MIRROR_REDRUM, 512)                        # The Shining
+    wsprite(m, -4352, 7680 + 8, 512, MIRROR_REDRUM, z=-5120, xr=xr, yr=yr, shade=-2)
+    # a tiled panel in the west wall opens (secret): a maintenance tunnel round to MEGAVOLT's back wall
+    tile_w = W(T.TILED_WALL, units=1024, shade=10)
+    sdoor = door(m, rect(-5184, 8192, -5120, 8576), floor_z=0, tex=T.TILED_WALL, track=T.TILED_WALL,
+                 name='wc_secret_door')
+    tun = m.sector(rect(-6656, 8064, -5184, 8704), Surface(0, picnum=T.CONCRETE, shade=16),
+                   Surface(-12288, picnum=CEIL_CONC, shade=16), wall=W(CONC_WALL, units=1024, shade=16),
+                   name='maintenance_tunnel')
+    secret(tun)
+    m.style_between(wc, sdoor, tile_w)
+    m.style_between(tun, sdoor, W(CONC_WALL, units=1024, shade=16))
+    m.sector(rect(-6656, 6400, -6208, 8064), Surface(0, picnum=T.CONCRETE, shade=16),
+             Surface(-12288, picnum=CEIL_CONC, shade=16), wall=W(CONC_WALL, units=1024, shade=16), name='maintenance_tunnel')
+    m.sector(rect(-6208, 6528, -6144, 7040), Surface(0, picnum=FLOOR_CHK_D, shade=14), Surface(-12288, picnum=CEIL_CONC, shade=14),
+             wall=W(CONC_WALL, units=512, shade=14), name='megavolt_hole')
+    ceiling_light(m, -5888, 8192, -12288, 0, T.CONCRETE, pic=CEIL_LIGHT_BROKEN, shade=10, floor_shade=16, size=384)
+    for (x, y) in ((-6450, 7700), (-6400, 6900)):
+        floor_sprite(m, x, y, PUDDLE, 36, 30, shade=14)
 
     # south wall: vending machines, glass entrance doors, ATM, payphone, EXIT sign
     wsprite(m, -3300, HALL_S - 24, 1536, COLA_MACHINE, z=None, xr=20, yr=22, cstat=S_WALL | S_ONESIDED | S_BLOCK)
