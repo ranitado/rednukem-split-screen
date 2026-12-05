@@ -7,7 +7,7 @@ import os
 from . import geometry as G
 from . import mapfile
 from .builder import PLAYER_HEIGHT
-from .tileinfo import U_MAX, wall_u
+from .tileinfo import U_MAX, category, stored_scale, wall_u
 
 MAX_TRIS = 255          # DN64 renderer: triangles per floor/ceiling (uint8)
 MAX_COORD = 65534       # DN64 vertices are int16 world/2
@@ -196,6 +196,56 @@ def validate(m, check_tiles=True, quiet=False):
                                                              bb['y'], pic, xr, xp, u, U_MAX))
     if len(over) > 12:
         add('error', '... %d more walls with texture U overflow' % (len(over) - 12))
+
+    # texel density (overhaul brief 1.3): world units per STORED texel, against DN64's own mapping of a full-size
+    # tile (16 units per texel: walls at square texels, floors and ceilings by default).  The ROM's walls and
+    # floors sit at 16-32; liveries, goods and signs may go to 8.  A surface 2x coarser than the norm (>= 32 units
+    # per texel: big blurry pixel blocks) or well over 2x finer (< 6: a cartoon-fine drawing next to ROM tiles)
+    # is listed once per tile, with how many surfaces and one sector that has it.  Surfaces under 512 x 512 units
+    # (car glass, door jambs) are left out, and so are the ROM's whole-object pictures (catalogue category prop or
+    # screen: a vending machine front drawn whole, as the ROM draws it) when they are only finer.
+    dens = {}
+
+    def note_density(kind, pic, d, name):
+        if d < 6 and category(pic) in ('prop', 'screen'):
+            return
+        if d >= 32 or d < 6:
+            e = dens.setdefault((kind, pic), [d, d, 0, name])
+            e[0], e[1], e[2] = min(e[0], d), max(e[1], d), e[2] + 1
+    for i, w in enumerate(walls):
+        sct = sectors[sect_of[i]]
+        parts = []
+        if w['nextsector'] < 0:
+            parts.append((w['picnum'], sct['floorz'] - sct['ceilingz']))
+        else:
+            ns = sectors[w['nextsector']]
+            if ns['floorz'] < sct['floorz']:
+                parts.append((w['picnum'], sct['floorz'] - ns['floorz']))
+            if ns['ceilingz'] > sct['ceilingz'] and not (sct['ceilingstat'] & 1 and ns['ceilingstat'] & 1):
+                parts.append((w['picnum'], ns['ceilingz'] - sct['ceilingz']))
+            if w['cstat'] & 16:
+                parts.append((w['overpicnum'], 4096))
+        bb = walls[w['point2']]
+        L = math.hypot(bb['x'] - w['x'], bb['y'] - w['y'])
+        for pic, h in parts:
+            if L * h / 16.0 < 262144 or pic == SKY_TILE:        # (small faces: car glass, jambs)
+                continue
+            sx, sy = stored_scale(pic)
+            du = L / (8.0 * max(1, w['xrepeat'])) * sx
+            dv = 128.0 / max(1, w['yrepeat']) * sy
+            note_density('wall', pic, max(du, dv) if max(du, dv) >= 32 else min(du, dv), secs[sect_of[i]].name)
+    for si, sct in enumerate(sectors):
+        for which, stat, pic in (('floor', sct['floorstat'], sct['floorpicnum']),
+                                 ('ceiling', sct['ceilingstat'], sct['ceilingpicnum'])):
+            if stat & 1 or pic == SKY_TILE or secs[si].area < 262144:
+                continue
+            sx, sy = stored_scale(pic)
+            d = 16.0 * max(sx, sy) / (2.0 if stat & 8 else 1.0)
+            note_density(which, pic, d, secs[si].name)
+    for (kind, pic), (lo, hi, n, name) in sorted(dens.items(), key=lambda kv: -max(kv[1][1], 64.0 / kv[1][0])):
+        add('warning', 'texel density: %s tile %d at %.0f-%.0f world units per stored texel on %d surface(s), e.g. %s '
+                       '(DN64 norm 16-32; use W(units=...) / a finer tile, or a coarser texture)' % (kind, pic, lo, hi,
+                                                                                                  n, name))
 
     # sprites
     for k, sp in enumerate(sprites):

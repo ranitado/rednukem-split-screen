@@ -19,8 +19,8 @@ import math
 
 from . import geometry as G
 from . import tiles as T
-from .builder import PARALLAX, RELATIVE, S_BLOCK, S_FLOOR, S_ONESIDED, S_TRANS, S_WALL, S_YFLIP, \
-    Surface, W, W_BLOCK, W_MASKED, W_YFLIP
+from .builder import PARALLAX, RELATIVE, SMOOSH, XFLIP, YFLIP, S_BLOCK, S_FLOOR, S_ONESIDED, S_TRANS, S_WALL, S_YFLIP, \
+    Surface, W, W_BLOCK, W_MASKED, W_XFLIP, W_YFLIP
 from .constructs import ramp
 
 CAR_GLASS = 4166        # cracked glass (the DN64 car's windscreens)
@@ -198,7 +198,7 @@ WHEEL_XR, WHEEL_YR = 22, 26          # 3952 at this size: a wheel 308 wide, 318 
 
 def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=7680, roof=11264, shade=0,
           glass=CAR_GLASS, wheels=None, nose_drop=0, side_drop=0, roof_drop=0, door=None, lightbar=None,
-          interior=None, liner=4282, box=None, box_rear=None):
+          interior=None, liner=395, box=None, box_rear=None):
     """A car of sectors standing in cont, centred at (cx, cy), nose toward ang (any angle).
 
     kind: 'sedan' (body block to the beltline, cabin of rear glass | roof | windscreen set 64 in from the sides),
@@ -337,7 +337,7 @@ def _car_door(m, cont, P, u1, v0, v1, L, belt, liv, shade, which):
 def _car_flipped3d(m, cont, P, u0, u1, v0, v1, liv, shade, h=4096):
     """A car on its roof: one block (the crushed cabin hidden), underbody 4282 on top, the sides upside down,
     the wheels in the air (floor sprites on the underbody)."""
-    b = blk(m, cont, _rr(P, u0, v0, u1, v1), h, 4282, shade=shade + 6, name='car_flipped')
+    b = blk(m, cont, _rr(P, u0, v0, u1, v1), h, 395, shade=shade + 6, name='car_flipped')
     hu = h // 16
     full = liv.get('repeat') is None
     su = (u1 - u0 if full else liv['repeat'], hu)
@@ -358,7 +358,7 @@ def _car_flipped3d(m, cont, P, u0, u1, v0, v1, liv, shade, h=4096):
 
 def food_truck(m, cont, cx, cy, ang, L=2816, Wd=1024, belt=6144, box_top=16000, cab_roof=11776, shade=0,
                side=(22590, 22591), rear=22592, cab_side=22593, front=22594, top=CAR_TOP, glass=CAR_GLASS,
-               awning=22595):
+               awning=22595, skirt_tile=CAR_TOP):
     """A box food truck (DUKE DOGS): chassis block to the beltline, the box (inset 24) behind a cab with a
     sloped windscreen and a short hood; side = (right, left) box tiles; the awning over the serving hatch is
     a sprite slab on the right-hand side.  Returns the sectors made."""
@@ -366,9 +366,9 @@ def food_truck(m, cont, cx, cy, ang, L=2816, Wd=1024, belt=6144, box_top=16000, 
     u0, u1 = -(L // 2), L - L // 2
     v0, v1 = -(Wd // 2), Wd - Wd // 2
     zt = cont.floor.z
-    body = blk(m, cont, [P(u0, v0), P(u1, v0), P(u1, 0), P(u1, v1), P(u0, v1), P(u0, 0)], belt, top,
-               shade=shade + 2, name='truck_chassis')
     ub = u1 - 768                     # box front
+    body = blk(m, cont, [P(u0, v0), P(ub, v0), P(u1, v0), P(u1, 0), P(u1, v1), P(ub, v1), P(u0, v1), P(u0, 0)], belt,
+               top, shade=shade + 2, name='truck_chassis')
     vA, vB = v0 + 24, v1 - 24
     bx = blk(m, cont, _rr(P, u0 + 24, vA, ub, vB), box_top, top, shade=shade + 8, name='truck_box')
     cabb = blk(m, cont, _rr(P, ub, vA, u1 - 448, vB), cab_roof, top, shade=shade + 8, name='truck_cab')
@@ -377,15 +377,20 @@ def food_truck(m, cont, cx, cy, ang, L=2816, Wd=1024, belt=6144, box_top=16000, 
     body.set_wall(P(u0 + 24, vB), P(ub, vB), W(side[0], units=(ub - u0 - 24, bh), shade=shade + 6, restart=True))
     body.set_wall(P(u0 + 24, vA), P(ub, vA), W(side[1], units=(ub - u0 - 24, bh), shade=shade + 4, restart=True))
     body.set_wall(P(u0 + 24, vA), P(u0 + 24, vB), W(rear, units=(vB - vA, bh), shade=shade + 6, restart=True))
-    m.style_between(body, cabb, W(CAR_GLASS, units=(512, 256), shade=shade + 16))
-    m.style_between(body, ws, W(CAR_GLASS, units=(512, 256), shade=shade + 16))
+    m.style_between(body, cabb, W(CAR_GLASS, units=(512, 512), shade=shade + 16))
+    m.style_between(body, ws, W(CAR_GLASS, units=(512, 512), shade=shade + 16))
     m.style_between(cabb, bx, W(side[0], units=(ub - u0 - 24, bh), shade=shade + 8))
+    # the chassis: a dark painted skirt under the box and at the back (bumper), the cab's doors under the cab
     hu = belt // 16
-    cont.set_wall(P(u0, v0), P(u1, v0), W(cab_side, units=(384, hu), shade=shade + 4))
-    cont.set_wall(P(u0, v1), P(u1, v1), W(cab_side, units=(384, hu), shade=shade + 8))
+    skirt = W(skirt_tile, units=(512, 512), shade=shade + 12, restart=True)
+    cont.set_wall(P(u0, v0), P(ub, v0), skirt)
+    cont.set_wall(P(u0, v1), P(ub, v1), skirt)
+    cont.set_wall(P(ub, v0), P(u1, v0), W(cab_side, units=(u1 - ub, hu), shade=shade + 4, restart=True))
+    cont.set_wall(P(ub, v1), P(u1, v1), W(cab_side, units=(u1 - ub, hu), shade=shade + 8, restart=True, cstat_add=W_XFLIP))
     cont.set_wall(P(u1, v0), P(u1, 0), W(front, units=(Wd, hu), shade=shade + 4))
     cont.set_wall(P(u1, 0), P(u1, v1), W(front, units=(Wd, hu), shade=shade + 4))
-    cont.set_wall(P(u0, v0), P(u0, v1), W(rear, units=(Wd, hu), shade=shade + 6))
+    cont.set_wall(P(u0, v0), P(u0, 0), skirt)
+    cont.set_wall(P(u0, 0), P(u0, v1), skirt)
     for u in (u0 + 512, u1 - 480):
         for v, a in ((v0 - 1, 1536), (v1 + 1, 512)):
             x, y = P(u, v)
@@ -494,6 +499,190 @@ def cockpit(m, cont, x0, y0):
     s4 = blk(m, cont, G.rect(x0, y0 + 896, x0 + 640, y0 + 1152), 8192, 873)
     m.style_between(s2, s1, W(268, units=(640, 256)))
     return [s1, s2, s3, s4]
+
+
+
+# ---------------------------------------------------------------- shop fittings at any angle (overhaul round 2)
+CAB_SIDE, CAB_FRONT, CAB_PANEL, CAB_SCREEN, CAB_ATTRACT = 873, 874, 4146, 268, 3602
+CAB_SMASHED = (357, 501)
+CAB_MARQUEE = 3615
+SHELF_WOOD = 880                     # dark wood planks (shelf ends, bases, kick plates)
+SHELF_TOP = 395                      # dark slats: the shelves' and gondolas' tops (880 is stored at half height)
+GLOW_FLOORS = {CAB_SCREEN, CAB_ATTRACT}   # floors that glow (a level's shade pass should keep their shade)
+
+
+def _edge_index(pts, a, b):
+    """Index of the outline edge joining points a and b (either way round)."""
+    n = len(pts)
+    for i in range(n):
+        if {pts[i], pts[(i + 1) % n]} == {a, b}:
+            return i
+    raise ValueError('no edge %r-%r in %r' % (a, b, pts))
+
+
+def arcade_cab(m, cont, cx, cy, ang, Wd=352, screen=CAB_SCREEN, marquee=None, smashed=False, shade=None,
+               screen_shade=-12):
+    """An upright arcade cabinet of sectors standing in cont, centred at (cx, cy), its front toward ang (any
+    angle), 480 deep: the control panel (4146, sloped 5376 at the front -> 5888), the screen (160 deep, steep,
+    glowing; smashed: a broken one, dark), the top 192 deep at 11264 with the marquee on its step face above
+    the screen (marquee: a cabinet picture whose top band is a marquee, drawn at units (Wd, 704) so the step
+    shows that band; default the ROM backglass 3615), the coin door front (874) and side art (873) hung from
+    the cabinet's top.  Returns [panel, screen, top]."""
+    P = frame(cx, cy, ang)
+    h = Wd // 2
+    sh = cont.floor.shade if shade is None else shade
+    if smashed:
+        screen = CAB_SMASHED[(abs(cx) // 64 + abs(cy) // 64) % 2]
+        screen_shade = sh + 4
+    panel = sloped(m, cont, _rr(P, 112, -h, 240, h), 1, 5376, 5888, CAB_PANEL, shade=sh, name='cab_panel')
+    scr = sloped(m, cont, _rr(P, -48, -h, 112, h), 1, 6144, 9472, screen, shade=screen_shade, name='cab_screen')
+    # 8 units a texel (the 64-px screen picture fits the tube, not one third of it), turned so its top is the
+    # high end of the slope (relative alignment puts the picture's top at the hinge by the panel)
+    scr.floor.stat |= SMOOSH | XFLIP | YFLIP
+    top = blk(m, cont, _rr(P, -240, -h, -48, h), 11264, CAB_SIDE, shade=sh, name='cab_top')
+    mq = W(marquee, units=(Wd, 704), restart=True) if marquee else W(CAB_MARQUEE, units=(Wd, 112), restart=True)
+    m.style_between(scr, top, mq.merged(W(shade=min(sh, 0))))
+    m.style_between(panel, scr, W(CAB_SIDE, units=(Wd, 256), shade=sh + 4, restart=True))
+    side = W(CAB_SIDE, units=(480, 704), shade=sh + 2, restart=True)
+    for (u0, u1) in ((112, 240), (-48, 112), (-240, -48)):
+        cont.set_wall(P(u0, -h), P(u1, -h), side)
+        cont.set_wall(P(u0, h), P(u1, h), side)
+    cont.set_wall(P(240, -h), P(240, h), W(CAB_FRONT, units=(Wd, 336), shade=sh, restart=True))
+    cont.set_wall(P(-240, -h), P(-240, h), W(CAB_SIDE, units=(Wd, 704), shade=sh + 4, restart=True))
+    return [panel, scr, top]
+
+
+def arcade_tipped(m, cont, cx, cy, ang, Wd=352, marquee=None, shade=None):
+    """A cabinet knocked over onto its back, lying along ang (its top end toward ang): one block 704 long,
+    Wd wide, 480 high (7680), the smashed screen face up, the side art along both long sides, the coin door at
+    the base end and the marquee at the top end."""
+    P = frame(cx, cy, ang)
+    sh = cont.floor.shade if shade is None else shade
+    hw = Wd // 2
+    b = blk(m, cont, _rr(P, -352, -hw, 352, hw), 7680, CAB_SMASHED[1], shade=sh + 4, name='cab_tipped')
+    sideart = W(CAB_SIDE, units=(704, 480), shade=sh + 2, restart=True)
+    cont.set_wall(P(-352, -hw), P(352, -hw), sideart)
+    cont.set_wall(P(-352, hw), P(352, hw), sideart)
+    cont.set_wall(P(352, -hw), P(352, hw), W(marquee or CAB_MARQUEE, units=(Wd, 480 if marquee else 112),
+                                             shade=sh + 2, restart=True))
+    cont.set_wall(P(-352, -hw), P(-352, hw), W(CAB_FRONT, units=(Wd, 480), shade=sh + 2, restart=True))
+    return [b]
+
+
+def _inward(cont, a, b):
+    """Unit normal of segment a-b pointing into cont (tested a little off the segment's middle)."""
+    nx, ny = G.inward_normal(a, b)
+    mx, my = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
+    if cont.contains((mx + nx * 40, my + ny * 40)):
+        return nx, ny
+    return -nx, -ny
+
+
+def shelf_run(m, cont, a, b, goods, goods_low=None, top=10240, gap=16, shade=None, goods_units=(512, 512),
+              wood=SHELF_WOOD, tiers=2, back=128, goods_shade=None, top_pic=SHELF_TOP):
+    """Shelving against a wall of cont, from a to b along the wall line (gap units off it, so the blocks stay
+    holes of cont): a back unit `back` deep to `top`, and in front of it, sloped toward the room, tiers=2: a
+    shelf 192 deep at 4864 -> 5376 and one 256 deep at 2304 -> 2816; tiers=1: the low one only; tiers=0: none
+    (a ledge or a notch: the goods face is the unit's front).  The goods picture (goods_low for the lower step,
+    default goods) is on the step faces, hung from each step's top, so a floor-to-ceiling goods picture shows a
+    shelf or two, not a painted wall; wood on the ends and the kick plate.  Returns the sectors."""
+    nx, ny = _inward(cont, a, b)
+    L = math.hypot(b[0] - a[0], b[1] - a[1])
+    ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+
+    def Q(u, v):
+        return (int(round(a[0] + ux * u + nx * v)), int(round(a[1] + uy * u + ny * v)))
+
+    def piece(v0, v1, z0, z1=None):
+        pts = _cw([Q(0, v0), Q(L, v0), Q(L, v1), Q(0, v1)])
+        if z1 is None:
+            return blk(m, cont, pts, z0, top_pic, shade=sh, name='shelf')
+        return sloped(m, cont, pts, _edge_index(pts, Q(0, v1), Q(L, v1)), z0, z1, top_pic, shade=sh, name='shelf')
+    sh = cont.floor.shade if shade is None else shade
+    low = goods_low or goods
+    woodw = W(wood, units=(512, 512), shade=sh + 2, restart=True)
+    gsh = sh + 2 if goods_shade is None else goods_shade
+    gw = W(goods, units=goods_units, shade=gsh, restart=True)
+    lw = W(low, units=goods_units, shade=gsh, restart=True)
+    v = gap + back
+    unit = piece(gap, v, top)
+    out = [unit]
+    ends = [(gap, v)]
+    prev = unit
+    steps = ((192, 4864, 5376), (256, 2304, 2816))[2 - tiers:] if tiers else ()
+    for k, (d, z0, z1) in enumerate(steps):
+        t = piece(v, v + d, z0, z1)
+        m.style_between(t, prev, gw if prev is unit else lw)
+        ends.append((v, v + d))
+        out.append(t)
+        prev = t
+        v += d
+    cont.set_wall(Q(0, v), Q(L, v), woodw if tiers else gw)
+    for (v0, v1) in ends:
+        cont.set_wall(Q(0, v0), Q(0, v1), woodw)
+        cont.set_wall(Q(L, v0), Q(L, v1), woodw)
+    cont.set_wall(Q(0, gap), Q(L, gap), woodw)
+    return out
+
+
+def shelf_bays(m, cont, a, b, bay=1024, pilaster=128, **kw):
+    """shelf_run bays bay long along a wall from a to b, pilaster apart (the wall shows between them)."""
+    L = math.hypot(b[0] - a[0], b[1] - a[1])
+    ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+    n = max(1, int((L + pilaster) // (bay + pilaster)))
+    bl = (L - pilaster * (n - 1)) / n
+    out = []
+    for i in range(n):
+        u0 = i * (bl + pilaster)
+        p0 = (int(round(a[0] + ux * u0)), int(round(a[1] + uy * u0)))
+        p1 = (int(round(a[0] + ux * (u0 + bl))), int(round(a[1] + uy * (u0 + bl))))
+        out += shelf_run(m, cont, p0, p1, **kw)
+    return out
+
+
+def octagon(cx, cy, r):
+    """A regular 8-sided outline of radius r (Build orientation)."""
+    pts = []
+    for k in range(8):
+        a = (k + 0.5) * math.pi / 4
+        pts.append((int(round(cx + r * math.cos(a))), int(round(cy + r * math.sin(a)))))
+    return _cw(pts)
+
+
+def bin_gondola(m, cont, cx, cy, ang, L=1536, D=512, bins=4230, side=SHELF_WOOD, shade=None):
+    """A gravity-bin island along ang (any angle): a row of bins each side, their tops sloped 3584 at the aisle
+    -> 4608 at the middle, and a spine 64 wide to 9216 between them (brief 4.1).  Returns the sectors."""
+    P = frame(cx, cy, ang)
+    sh = cont.floor.shade if shade is None else shade
+    hl, hd = L // 2, D // 2
+    a = sloped(m, cont, _rr(P, -hl, -hd, hl, -32), 0, 3584, 4608, bins, shade=sh, name='gondola')
+    sp = blk(m, cont, _rr(P, -hl, -32, hl, 32), 9216, SHELF_TOP, shade=sh, name='gondola')
+    c = sloped(m, cont, _rr(P, -hl, 32, hl, hd), 2, 3584, 4608, bins, shade=sh, name='gondola')
+    endw = W(side, units=(512, 512), shade=sh + 2, restart=True)
+    m.style_between(a, sp, W(bins, units=(512, 512), shade=sh + 2, restart=True))
+    m.style_between(c, sp, W(bins, units=(512, 512), shade=sh + 2, restart=True))
+    face = W(bins, units=(512, 448), shade=sh + 2, restart=True)
+    cont.set_wall(P(-hl, -hd), P(hl, -hd), face)
+    cont.set_wall(P(-hl, hd), P(hl, hd), face)
+    for u in (-hl, hl):
+        for (v0, v1) in ((-hd, -32), (-32, 32), (32, hd)):
+            cont.set_wall(P(u, v0), P(u, v1), endw)
+    return [a, sp, c]
+
+
+def toppled_gondola(m, cont, cx, cy, ang, L=1536, D=448, bins=4230, side=SHELF_WOOD, shade=None):
+    """A gondola knocked over: one block lying along ang, its top sloped across from 1024 (the spilled bins'
+    side, v0) to 4096 (the back panel, v1), wood on top.  Returns the sector."""
+    P = frame(cx, cy, ang)
+    sh = cont.floor.shade if shade is None else shade
+    hl = L // 2
+    s = sloped(m, cont, _rr(P, -hl, -D, hl, D), 0, 1024, 4096, SHELF_TOP, shade=sh + 2, name='gondola_down')
+    cont.set_wall(P(-hl, -D), P(hl, -D), W(bins, units=(512, 256), shade=sh + 4, restart=True))
+    endw = W(side, units=(512, 512), shade=sh + 4, restart=True)
+    cont.set_wall(P(-hl, -D), P(-hl, D), endw)
+    cont.set_wall(P(hl, -D), P(hl, D), endw)
+    cont.set_wall(P(-hl, D), P(hl, D), W(side, units=(512, 512), shade=sh + 6, restart=True))
+    return [s]
 
 
 # ---------------------------------------------------------------- street furniture

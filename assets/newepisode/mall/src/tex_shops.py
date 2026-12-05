@@ -284,39 +284,52 @@ CANDY = [(232, 40, 52), (252, 204, 40), (56, 120, 232), (64, 190, 76), (250, 132
 
 @tex(22280, 'sign_sugar_rush', kind='sign')
 def sign_sugar_rush():
-    """SUGAR RUSH: bubbly pink letters outlined in white, a swirl lollipop, candy-striped border."""
+    """SUGAR RUSH, sun-faded: rounded raspberry letters (bleached to a dusty pink, the paint flaking) and CANDY *
+    SWEETS * TREATS in faded mint on a weathered dusty-rose panel, a small faded swirl lollipop; the paint chipped
+    to the grey primer, rust run from the screws, grime along the bottom."""
     w, h = 256, 64
     rng = R(280)
-    c = Canvas(w, h, bg=_panel_bg(w, h, (118, 26, 90), (70, 12, 58), rng, 0.3))
-    md = c.mask()
-    for i in range(50):
-        md.circle(rng.uniform(8, 248), rng.uniform(8, 56), rng.uniform(1.0, 1.9))
-    c.over((160, 56, 126), md.arr() * 0.8)
-    Y, X = np.mgrid[0:c.H, 0:c.W]
-    stripes = np.where((((X + Y) // (5 * c.ss)) % 2 == 0)[..., None], col((250, 244, 246)), col((236, 60, 140)))
-    border = c.mask().rect(0, 0, w, 5).rect(0, h - 5, w, h).rect(0, 0, 5, h).rect(w - 5, 0, w, h).arr()
-    c.over(stripes, border)
-    c.over((50, 6, 36), c.mask().rect(5, 5, w - 5, 6).rect(5, 5, 6, h - 5).arr() * 0.7)
-    # lollipop
-    cx, cy, rr = 31, 27, 17
-    rect(c, (90, 20, 60), cx - 0.6, cy + 10, cx + 3.6, 59.5)
-    rect(c, (240, 232, 220), cx - 1.8, cy + 10, cx + 1.8, 59)
-    circ(c, (46, 6, 34), cx + 2, cy + 2, rr + 1)
-    circ(c, (250, 246, 250), cx, cy, rr)
-    md = c.mask()
+    c = Canvas(w, h)
+    Y, X = np.mgrid[0:c.H, 0:c.W] / c.ss
+    bleach = np.clip(0.35 + 0.4 * fbm(c.W, c.H, 5, 3, rng) + 0.25 * np.clip(1 - Y / 40, 0, 1), 0, 1)
+    paint = mix(np.ones((c.H, c.W, 3)) * col((178, 124, 138)), np.ones((c.H, c.W, 3)) * col((214, 190, 184)), bleach)
+    c.put_rgb(shade(paint, (0.9 + 0.14 * fbm(c.W, c.H, 40, 3, rng, cy=8))[..., None]))
+    # a faded painted keyline inset from the edge, in a lighter pastel
+    key = np.clip(c.mask().rect(4, 4, w - 4, h - 4).arr() - c.mask().rect(5.2, 5.2, w - 5.2, h - 5.2).arr(), 0, 1)
+    c.over((226, 214, 200), key * 0.7)
+    # the small lollipop, printed and faded: a soft shaded disc, a pale swirl, the stick
+    cx, cy, rr = 28, 27, 13
+    _soft(c, c.mask().rect(cx - 1.4, cy + 8, cx + 1.4, 56).arr(), (222, 214, 200), rng, r=4, light=0.4, tex=0.1)
+    disc = c.mask().circle(cx, cy, rr).arr()
+    _soft(c, disc, (200, 110, 140), rng, r=24, k=6, light=0.5, tex=0.12, hi=(226, 168, 180))
+    sw = c.mask()
     for arm in (0, math.pi):
-        md.line([(cx + rr * t * math.cos(arm + t * 3 * math.pi), cy + rr * t * math.sin(arm + t * 3 * math.pi))
-                 for t in np.linspace(0, 1, 90)], 3.0)
-    c.over((232, 36, 128), md.arr() * c.mask().circle(cx, cy, rr).arr())
-    c.over((84, 8, 56), np.clip(c.mask().circle(cx, cy, rr + 1.2).arr() - c.mask().circle(cx, cy, rr).arr(), 0, 1))
-    ell(c, (255, 255, 255), cx - 11, cy - 12, cx - 4, cy - 7, 0.85)
-    poly(c, (80, 200, 230), [(cx, cy + 20), (cx - 7, cy + 16), (cx - 7, cy + 24)])
-    poly(c, (80, 200, 230), [(cx, cy + 20), (cx + 7, cy + 16), (cx + 7, cy + 24)])
-    circ(c, (40, 150, 190), cx, cy + 20, 1.6)
-    draw_text(c, 'SUGAR RUSH', 152, 5, 3.0, 5.0, width=1.5, align='center', outline=(255, 250, 252), ow=1.7,
-              shadow=(40, 4, 30), sd=(2.5, 2.5), grad=((255, 160, 214), (226, 44, 136)))
-    ptext(c, 'CANDY * SWEETS * TREATS', 152, 49, (255, 228, 120), font='big', align='center', shadow=(40, 4, 30))
-    _dirt(c, rng, 0.6, 0.88, 0.35)
+        sw.line([(cx + rr * t * math.cos(arm + t * 3 * math.pi), cy + rr * t * math.sin(arm + t * 3 * math.pi))
+                 for t in np.linspace(0, 1, 90)], 2.6)
+    c.over((232, 214, 206), blur(sw.arr(), 2) * disc * 0.75)
+    c.over((250, 244, 236), blur(c.mask().ellipse(cx - 9, cy - 10, cx - 3, cy - 6).arr(), 4) * 0.45)
+    # the name: rounded letters, a soft faded shadow, a lighter gloss band, the paint flaking
+    tx = 150 - text_size('SUGAR RUSH', 3.0, 5.0)[0] / 2
+    m = stroke_text(c, 'SUGAR RUSH', tx, 6, 3.0, 5.0, 1.55)
+    flake = 1 - 0.8 * (fbm(c.W, c.H, 90, 2, rng) > 0.64) * (fbm(c.W, c.H, 10, 2, rng) > 0.42)
+    c.over((150, 108, 116), blur(shift_mask(m, 2 * c.ss, 2 * c.ss), 4) * 0.5)
+    t = np.clip((Y - 6) / 35, 0, 1)
+    c.over(ramp(t, [(0, (214, 132, 156)), (0.5, (190, 98, 126)), (1, (170, 82, 110))]), m * flake)
+    c.over((236, 196, 206), m * flake * blur(c.mask().rect(0, 10, w, 15).arr(), 6) * 0.5)
+    ptext(c, 'CANDY * SWEETS * TREATS', 150, 48, (108, 156, 146), font='big', align='center', a=0.85)
+    # chipped paint down to the grey primer, rust from the screws, water streaks, grime at the foot
+    chips = (fbm(c.W, c.H, 26, 3, rng) > 0.68).astype(float) * stretch(fbm(c.W, c.H, 6, 2, rng), 0.45, 0.7)
+    c.over((150, 148, 140), blur(chips, 1))
+    c.over((236, 228, 216), np.clip(dilate(chips > 0.5, 2).astype(float) - (chips > 0.5), 0, 1) * 0.4)
+    rust = np.zeros((c.H, c.W))
+    for (sx, sy) in ((8, 8), (248, 8), (8, 56), (248, 56), (128, 8)):
+        circ(c, (110, 100, 92), sx, sy, 1.1)
+        rust += np.exp(-((X - sx) / 1.1) ** 2) * np.clip(1 - (Y - sy) / 22, 0, 1) * (Y > sy)
+    c.over((140, 84, 56), np.clip(rust, 0, 1) * (0.5 + 0.5 * fbm(c.W, c.H, 8, 2, rng, cy=20)) * 0.55)
+    c.mul(1 - 0.18 * stretch(fbm(c.W, c.H, 30, 3, rng, cy=2), 0.5, 0.9))
+    c.mul(1 - 0.3 * np.clip((Y - 48) / 16, 0, 1) * stretch(fbm(c.W, c.H, 12, 3, rng), 0.3, 0.8))
+    _frame(c, w, h, (112, 104, 100), 2)
+    _dirt(c, rng, 0.6, 0.88, 0.22)
     return c.result()
 
 
@@ -402,21 +415,41 @@ def _shelf_plank(c, y, w, top=(240, 222, 230), edge=(200, 150, 176)):
 
 @tex(22281, 'candy_wall')
 def candy_wall():
-    """Candy shop wall: jars of gumballs, jelly beans, lollipops and rock candy over bins of loose sweets."""
+    """SUGAR RUSH upper wall, seamless: faded wallpaper in dusty-rose and cream vertical stripes with a thin pinstripe,
+    tide-marked water stains, and a corner of the paper peeled back to the plaster."""
     w = h = 64
     rng = R(281)
-    y, x = yy_xx(w, h)
-    paper = np.where(((x // 4) % 2 == 0)[..., None], col((176, 92, 132)), col((160, 78, 118)))
-    paper = shade(paper, 0.9 + 0.15 * fbm(w, h, 4, 3, rng))
-    c = Canvas(w, h, bg=paper)
-    for i, kind in enumerate(('balls', 'beans', 'pops', 'sticks')):
-        _jar(c, rng, i * 16 + 2, i * 16 + 14, 6 if kind != 'pops' else 9, 28, kind,
-             lid=[(200, 40, 40), (210, 210, 216), None, (60, 160, 220)][i])
-    _shelf_plank(c, 28, w)
-    _bin(c, rng, 2, 30, 38, 60, [CANDY[0], CANDY[1], CANDY[3], CANDY[4], CANDY[6]], 'SOUR')
-    _bin(c, rng, 34, 62, 38, 60, [(250, 250, 250), (232, 40, 52), (60, 170, 230), (250, 200, 40)], 'TAFFY', wrapped=True)
-    _shelf_plank(c, 60, w)
-    _dirt(c, rng, 0.6, 0.88, 0.35, 4)
+    c = Canvas(w, h)
+    Y, X = np.mgrid[0:c.H, 0:c.W] / c.ss
+    ph = (X % 16) / 16
+    rose, cream = col((170, 128, 128)), col((204, 188, 166))
+    t = np.clip(np.abs(ph - 0.5) * 8 - 1.2, 0, 1)
+    paper = mix(np.ones((c.H, c.W, 3)) * rose, np.ones((c.H, c.W, 3)) * cream, t)
+    paper = shade(paper, (0.92 + 0.12 * fbm(c.W, c.H, 16, 3, rng))[..., None])
+    c.put_rgb(paper)
+    pin = np.clip(1 - np.abs(((X + 8) % 16) - 8) * 2.5, 0, 1)
+    c.over((214, 190, 160), np.clip(1 - np.abs(((X + 4) % 8) - 4) * 3, 0, 1) * 0.35)
+    c.over((150, 100, 104), pin * 0.25)
+    # sun fade and grime, tileable
+    c.mul(1 + 0.08 * (fbm(c.W, c.H, 4, 3, rng) - 0.5))
+    # water stains: pale blooms with darker tide lines at their edges
+    st = fbm(c.W, c.H, 3, 4, rng)
+    bloom = stretch(st, 0.55, 0.7)
+    c.over((176, 150, 116), bloom * 0.35)
+    tide = np.clip(1 - np.abs(st - 0.56) * 40, 0, 1) + 0.7 * np.clip(1 - np.abs(st - 0.64) * 50, 0, 1)
+    c.over((128, 100, 76), np.clip(tide, 0, 1) * 0.4)
+    # the strip's edge at the seam peeling back near the top: plaster showing, the pale curl, a soft shadow (wrapped)
+    for dx in (0, 64):
+        hole = c.mask().poly([(dx - 0.2, 6), (dx + 4.5, 7), (dx + 6, 14), (dx + 3, 21), (dx - 0.2, 22)]).arr()
+        c.over(ramp(fbm(c.W, c.H, 20, 3, rng), [(0, (160, 154, 140)), (1, (196, 190, 176))]), hole)
+        flap = c.mask().poly([(dx + 3, 21), (dx + 6, 14), (dx + 9, 18), (dx + 6.5, 24)]).arr()
+        c.over((60, 50, 44), blur(shift_mask(flap, 4, 4), 4) * 0.35)
+        c.over((222, 214, 196), flap)
+        c.over((190, 180, 160), flap * c.mask().poly([(dx + 6.5, 24), (dx + 9, 18), (dx + 8, 17), (dx + 5.5, 22)]).arr() * 0.7)
+    # the strip seam at the tile edge, very slightly lifted
+    c.over((214, 200, 180), c.mask().rect(0, 0, 0.6, h).arr() * 0.5)
+    c.over((110, 90, 80), c.mask().rect(0.6, 0, 1.2, h).arr() * 0.2)
+    _dirt(c, rng, 0.6, 0.88, 0.18, 4)
     return c.result()
 
 
@@ -914,6 +947,36 @@ def crt_magic_word():
     return c.result()
 
 
+@tex(22297, 'crt_dead', kind='sign')
+def crt_dead():
+    """A switched-off arcade monitor seen on the cabinet's sloped screen: a dark tube in its black bezel, a faint
+    burned-in score and maze from years of attract mode, a dull reflection of the room and the dust on it."""
+    w = h = 64
+    rng = R(297)
+    y, x = yy_xx(w, h)
+    c = Canvas(w, h, bg=_panel_bg(w, h, (22, 21, 24), (13, 12, 14), rng, 0.2))
+    scr = rr_mask(c, 5, 4, 59, 58, 7)
+    r = np.hypot((x - 31.5) / 30.0, (y - 30.5) / 30.0)
+    glass = ramp(np.clip(r, 0, 1), [(0, (40, 48, 45)), (0.7, (27, 32, 31)), (1, (12, 14, 14))])
+    glass = shade(glass, 0.92 + 0.16 * fbm(w, h, 3, 3, rng))
+    c.over(glass, scr)
+    ghost = (52, 70, 58)                                     # burn-in: the score line and the maze walls
+    tm = ptext(c, 'HI 98450', 10, 8, ghost)
+    for (x0, y0, x1, y1) in ((10, 18, 54, 19), (10, 18, 11, 50), (53, 18, 54, 50), (10, 49, 54, 50),
+                             (18, 26, 30, 27), (34, 26, 46, 27), (18, 34, 24, 35), (40, 34, 46, 35),
+                             (26, 34, 38, 42), (18, 42, 30, 43), (34, 42, 46, 43)):
+        rect(c, ghost, x0, y0, x1, y1, 0.35)
+    Y = np.arange(c.H)[:, None] / c.ss * np.ones((1, c.W))
+    c.mul(np.where((Y.astype(int) % 2) == 1, 0.86, 1.0), scr)
+    poly(c, (200, 210, 205), [(9, 6), (30, 6), (8, 30)], 0.16)        # the room's light on the glass
+    poly(c, (200, 210, 205), [(40, 56), (56, 40), (57, 46), (46, 57)], 0.05)
+    for _ in range(5):                                           # scratches and finger smears
+        x0, y0 = rng.integers(8, 56, 2)
+        line(c, (120, 128, 124), [(x0, y0), (x0 + rng.integers(-9, 10), y0 + rng.integers(-4, 5))], 0.6, 0.18)
+    _dirt(c, rng, 0.55, 0.9, 0.3, 5)
+    return c.result()
+
+
 @tex(22294, 'games_shelf', kind='wall')
 def games_shelf():
     """Video game shelf: NINTENDUKE 64 boxes and carts, PLAYSTAYSHUN and a SEGUE console box."""
@@ -1111,173 +1174,420 @@ def sign_food_court():
     return c.result()
 
 
+# ---------------------------------------------------------------- the counters' worn look
+# Shared by the four food-court counters (PIZZA PALACE and TACO TERROR here, WOK THIS WAY and CAPTAIN CROOK in
+# tex_court.py): dark fascias carrying dusty backlit plastic letters or dimmed neon, and backlit menu boards whose
+# food "photos" are soft shaded shapes (lit from the top left, mottled, out of focus), faded and yellowed, with
+# grime, a dead lamp and a taped note.  No ink outlines, no flat clip-art.
+
+def _fascia(w, h, rng, top, bottom, grime=0.45):
+    """Dark painted sign fascia (h, w, 3): a top-to-bottom ramp, blotches, rain-run streaks."""
+    rgb = vgrad(w, h, [(0, top), (1, bottom)])
+    rgb = shade(rgb, 0.8 + 0.35 * fbm(w, h, 8, 4, rng))
+    run = stretch(fbm(w, h, 32, 3, rng, cy=2), 0.45, 0.9)
+    rgb = mix(rgb, rgb * col((0.62, 0.6, 0.58)), run * grime)
+    return rgb + rng.normal(0, 2.5, (h, w, 1))
+
+
+def _cap_strip(c, rng, y0, y1, colour=(104, 100, 94)):
+    """A dull aluminium cap strip along the fascia (top or bottom), dented and dirty."""
+    m = c.mask().rect(0, y0, c.w, y1).arr()
+    n = fbm(c.W, c.H, 40, 3, rng, cy=2)
+    c.over(col(colour)[None, None, :] * (0.78 + 0.4 * n)[..., None], m)
+    c.over((170, 166, 156), c.mask().rect(0, y0, c.w, y0 + 0.5).arr() * 0.5)
+
+
+def _letter_masks(c, text, x, y, cw, chh, width, spacing=1, align='center'):
+    """One stroke mask per character of `text` (None for spaces), laid out like stroke_text."""
+    if align == 'center':
+        x -= text_size(text, cw, chh, spacing)[0] / 2
+    return [None if ch == ' ' else stroke_text(c, ch, x + px * cw, y, cw, chh, width)
+            for px, ch in zip(pixfont._positions(text, spacing), text)]
+
+
+def _box_letters(c, text, x, y, cw, chh, face, rng, width=1.3, dead=(), dim=(), lit=1.0, spill=0.5, spill_r=10,
+                 ret=(2, 3), spacing=1, align='center', hot=0.55):
+    """Dusty backlit plastic channel letters: a soft spill of light on the fascia, the letter's unlit return on
+    its lower right (depth, not an ink line), the face lit from inside (a hot streak down the middle of each
+    stroke, brighter across the tubes), grime blotches, dust on the top edges, dead bugs collected along the
+    bottom.  `dead` letters (indices) are unlit grey plastic, `dim` ones on a dying tube."""
+    ms = _letter_masks(c, text, x, y, cw, chh, width, spacing, align)
+    cs = _letter_masks(c, text, x, y, cw, chh, width * 0.4, spacing, align)
+    lm, dm, wm, lc = (blank_mask(c) for _ in range(4))
+    for i, (m, k) in enumerate(zip(ms, cs)):
+        if m is None:
+            continue
+        if i in dead:
+            dm = np.maximum(dm, m)
+        elif i in dim:
+            wm = np.maximum(wm, m)
+            lc = np.maximum(lc, k * 0.4)
+        else:
+            lm = np.maximum(lm, m)
+            lc = np.maximum(lc, k)
+    am = np.maximum(np.maximum(lm, dm), wm)
+    f = col(face)
+    if spill:
+        glow(c, lm + 0.4 * wm, tuple(f * 0.75 * lit), spill_r, spill * lit)
+    c.over(tuple(f * 0.3 + 20), np.clip(shift_mask(am, ret[0], ret[1]) - am, 0, 1))
+    s = c.ss
+    t = np.clip((np.arange(c.H)[:, None] / s - y) / (7 * chh), 0, 1)
+    inner = 0.84 + 0.22 * np.exp(-((t - 0.45) / 0.3) ** 2)
+    n = fbm(c.W, c.H, 48, 3, rng)
+    tone = (inner * (0.84 + 0.26 * n) * lit)[..., None]
+    c.over(f[None, None, :] * tone, lm)
+    c.over(f[None, None, :] * tone * 0.5 + 12, wm)
+    c.over(np.minimum(f * 1.08 + col((34, 56, 36)), 255)[None, None, :] * tone, blur(lc, 3) * hot * (lm + wm))
+    c.over((f * 0.22 + 30)[None, None, :] * (0.9 + 0.2 * n)[..., None], dm)
+    c.mul(1 - 0.25 * stretch(fbm(c.W, c.H, 20, 3, rng), 0.55, 0.85), am)
+    c.over((128, 120, 104), np.clip(am - shift_mask(am, 0, s), 0, 1) * 0.45)
+    bot = np.clip(am - shift_mask(am, 0, -2 * s), 0, 1) * speckle(c.W, c.H, 0.08, rng)
+    c.over((60, 40, 30), blur(bot, 1) * 0.8)
+    return am
+
+
+def _neon_text(c, text, x, y, cw, chh, colour, rng, width=0.42, core=0.16, dead=(), dim=(), lit=1.0, halo=10,
+               halo_k=0.9, spacing=1, align='center'):
+    """Neon tubes in the shape of `text`: a halo on the fascia, the coloured glass and its hot core; dusty glass
+    in places.  `dead` letters are cold grey glass, `dim` ones flicker at half light."""
+    ms = _letter_masks(c, text, x, y, cw, chh, width, spacing, align)
+    cs = _letter_masks(c, text, x, y, cw, chh, core, spacing, align)
+    lm, dm, wm, lc, wc = (blank_mask(c) for _ in range(5))
+    for i, (m, k) in enumerate(zip(ms, cs)):
+        if m is None:
+            continue
+        if i in dead:
+            dm = np.maximum(dm, m)
+        elif i in dim:
+            wm, wc = np.maximum(wm, m), np.maximum(wc, k)
+        else:
+            lm, lc = np.maximum(lm, m), np.maximum(lc, k)
+    f = col(colour)
+    glow(c, lm + 0.45 * wm, tuple(f * 0.8 * lit), halo, halo_k * lit)
+    dust = (0.9 + 0.16 * fbm(c.W, c.H, 30, 3, rng))[..., None]
+    c.over(f[None, None, :] * dust * lit, lm)
+    c.over(f[None, None, :] * dust * lit * 0.55 + 10, wm)
+    c.over(tuple(f * 0.25 + 44), dm)
+    hot = f * 0.45 + 140
+    c.over(tuple(np.minimum(hot * lit, 255)), lc * 0.9)
+    c.over(tuple(np.minimum(hot * lit * 0.6, 255)), wc * 0.7)
+    return np.maximum(np.maximum(lm, dm), wm)
+
+
+def _lightbox(c, rng, cx, cy, r, draw, plastic=(222, 206, 170), lit=0.9, ring=(96, 92, 86)):
+    """A round backlit logo can on the fascia: a dull metal ring, a dusty plastic face lit brighter in the
+    middle, the logo printed on it by draw(c, face mask) (soft and faded), dust settled in the lower half."""
+    rm = c.mask().circle(cx, cy, r + 1.2).arr()
+    c.over(col(ring)[None, None, :] * (0.75 + 0.45 * fbm(c.W, c.H, 30, 2, rng))[..., None], rm)
+    fm = c.mask().circle(cx, cy, r).arr()
+    Y, X = np.mgrid[0:c.H, 0:c.W] / c.ss
+    d = np.sqrt((X - cx + r * 0.2) ** 2 + (Y - cy + r * 0.25) ** 2) / r
+    tone = (0.62 + 0.42 * np.clip(1 - d * d, 0, 1)) * (0.88 + 0.2 * fbm(c.W, c.H, 24, 3, rng))
+    c.over(col(plastic)[None, None, :] * (tone * lit)[..., None], fm)
+    draw(c, fm)
+    c.mul(1 - 0.3 * np.clip((Y - cy) / r, 0, 1) * stretch(fbm(c.W, c.H, 16, 3, rng), 0.4, 0.8), fm)
+    c.over(tuple(col(plastic) * 0.6 * lit), np.clip(blur(fm, 8) * 0.5 * lit, 0, 1) * (1 - fm))
+    return fm
+
+
+def _soft(c, m, base, rng, r=8, k=2, light=0.4, tex=0.18, cells=None, hi=None, spec=0.0, edge=2, a=1.0):
+    """A shaded, slightly out-of-focus shape for the food photos: lit from the top left (relief of its mask),
+    a mottled surface, the lit side drifting to `hi`, an optional greasy glint, a soft edge (no outline)."""
+    lit = relief(m, r, k)
+    n = fbm(c.W, c.H, cells or max(6, c.w // 2), 3, rng) - 0.5
+    tone = (0.8 + light * lit + tex * 2 * n)[..., None]
+    rgb = col(base)[None, None, :] * tone
+    if hi is not None:
+        rgb = mix(rgb, col(hi)[None, None, :] * tone, np.clip(lit, 0, 1) * 0.8)
+    c.over(rgb, blur(m, edge) * a)
+    if spec:
+        g = np.clip((lit - 0.35) * 2.5, 0, 1) * np.clip(n * 3 + 0.4, 0, 1) * m
+        c.over((255, 248, 228), blur(g, 2) * spec * a)
+    return lit
+
+
+def _blobs(c, rng, cx, cy, rx, ry, n, rmin, rmax, squash=1.0):
+    """Mask of n small round lumps scattered inside the ellipse (cx, cy, rx, ry), squashed for the 3/4 view."""
+    md = c.mask()
+    for _ in range(n):
+        a, d = rng.uniform(0, 2 * math.pi), math.sqrt(rng.random())
+        x, y, r = cx + d * rx * math.cos(a), cy + d * ry * math.sin(a), rng.uniform(rmin, rmax)
+        md.ellipse(x - r, y - r * squash, x + r, y + r * squash)
+    return md.arr()
+
+
+def _photo(pw, ph, rng, bg, draw, fade=0.2, sigma=0.5, cast=(1.0, 0.95, 0.8)):
+    """A faded menu photo (ph, pw, 3): draw(canvas) paints the food over the backdrop bg (two colours, top and
+    bottom, out of focus); then the print goes soft, fades toward its paper, yellows, and gets film grain."""
+    from scipy import ndimage
+    back = shade(vgrad(pw, ph, [(0, bg[0]), (1, bg[1])]), 0.84 + 0.3 * fbm(pw, ph, 3, 3, rng))
+    pc = Canvas(pw, ph, bg=back)
+    draw(pc)
+    rgb = pc.result()[..., :3].astype(float)
+    rgb = np.stack([ndimage.gaussian_filter(rgb[..., k], sigma) for k in range(3)], -1)
+    rgb = rgb * (1 - fade) + col((232, 220, 188)) * fade
+    rgb = rgb * col(cast) + rng.normal(0, 4, (ph, pw, 1)) + rng.normal(0, 2, (ph, pw, 3))
+    return np.clip(rgb, 0, 255)
+
+
+def _menu_light(c, panels, rng, dead=(), dim=()):
+    """Backlight of a menu board: each panel (x0, y0, x1, y1) brightest across its middle where the tubes are,
+    falling off to the edges, a dust shadow and dead bugs at its bottom; `dead` panels unlit (room light only,
+    colder), `dim` ones on a dying tube (dark at one end)."""
+    f = np.ones((c.h, c.w))
+    Y, X = np.mgrid[0:c.h, 0:c.w].astype(float)
+    tint = np.zeros((c.h, c.w))
+    for i, (x0, y0, x1, y1) in enumerate(panels):
+        m = (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
+        u = (X - (x0 + x1) / 2) / max(1, (x1 - x0) / 2)
+        v = (Y - (y0 + y1) / 2) / max(1, (y1 - y0) / 2)
+        g = (0.8 + 0.3 * np.exp(-(v / 0.6) ** 2)) * (1 - 0.2 * u ** 4)
+        g -= 0.12 * np.clip((Y - y1 + 4) / 4, 0, 1)
+        if i in dead:
+            g = g * 0.45
+            tint[m] = 1
+        elif i in dim:
+            g = g * (0.5 + 0.45 * np.clip((u + 1) / 2, 0, 1) ** 0.7)
+        f[m] = g[m]
+    c.mul(f)
+    c.mul(col((0.86, 0.92, 1.05)), np.repeat(np.repeat(tint, c.ss, 0), c.ss, 1))
+    for (x0, y0, x1, y1) in panels:
+        sp = speckle(c.w, c.h, 0.05, rng) & (Y >= y1 - 3) & (Y < y1) & (X >= x0) & (X < x1)
+        c.over((50, 40, 32), np.repeat(np.repeat(sp.astype(float), c.ss, 0), c.ss, 1) * 0.6)
+
+
+def _taped_note(c, rng, x, y, w, h, lines, ink=(70, 64, 96), paper=(222, 214, 182), tilt=0.04):
+    """A curled paper note taped on: a soft shadow, the slightly tilted sheet with hand lettering, its lower right
+    corner lifting and folding back, two strips of yellowed tape."""
+    cx, cy = x + w / 2, y + h / 2
+    ca, sa = math.cos(tilt), math.sin(tilt)
+
+    def P(px, py):
+        return (cx + (px - cx) * ca - (py - cy) * sa, cy + (px - cx) * sa + (py - cy) * ca)
+    k = min(w, h) * 0.26
+    sheet = [P(x, y), P(x + w, y), P(x + w, y + h - k), P(x + w - k, y + h), P(x, y + h)]
+    sm = c.mask().poly([(px + 0.8, py + 1.2) for px, py in sheet]).arr()
+    c.over((0, 0, 0), blur(sm, 3) * 0.4)
+    m = c.mask().poly(sheet).arr()
+    Y, X = np.mgrid[0:c.H, 0:c.W] / c.ss
+    t = np.clip(((X - x) / w + (Y - y) / h) / 2, 0, 1)
+    c.over(col(paper)[None, None, :] * (1.04 - 0.16 * t)[..., None] * (0.94 + 0.1 * fbm(c.W, c.H, 30, 2, rng))[..., None], m)
+    for i, ln in enumerate(lines):
+        hand_text(c, ln, int(round(cx)), int(round(y + 2 + i * 6)), ink, rng, align='center')
+    flap = c.mask().poly([P(x + w, y + h - k), P(x + w - k, y + h), P(x + w - k * 1.1, y + h - k * 1.1)]).arr()
+    c.over((0, 0, 0), blur(shift_mask(flap, -2, -2), 2) * 0.25 * m)
+    c.over(tuple(col(paper) * 0.8), flap)
+    c.over(tuple(col(paper) * 1.05), c.mask().line([P(x + w, y + h - k), P(x + w - k, y + h)], 0.5).arr() * 0.6)
+    for (tx, sgn) in ((x + 1, 1), (x + w - 1, -1)):
+        a = 0.7 * sgn
+        pts = [(tx + dx * math.cos(a) - dy * math.sin(a), y + dx * math.sin(a) + dy * math.cos(a))
+               for dx, dy in ((-3, -1.2), (3, -1.2), (3, 1.2), (-3, 1.2))]
+        c.over((236, 226, 176), c.mask().poly(pts).arr() * 0.55)
+
+
 @tex(22301, 'sign_pizza', kind='sign')
 def sign_pizza():
-    """PIZZA PALACE with a crown over a pepperoni slice; red, white and green."""
+    """PIZZA PALACE: dusty red backlit plastic letters (the last A on a dying tube) and PALACE in cream ones (the A
+    dead) on a dark oxblood fascia, a round logo can with a faded slice, a chipped tricolour pinstripe."""
     w, h = 128, 32
     rng = R(301)
-    c = Canvas(w, h, bg=_panel_bg(w, h, (246, 238, 220), (220, 208, 184), rng, 0.4))
-    rect(c, (30, 140, 60), 0, 0, w, 3)
-    rect(c, (200, 30, 30), 0, 29, w, 32)
-    poly(c, (120, 60, 20), [(3, 9), (21, 9), (12, 30)])
-    poly(c, (230, 150, 60), [(3, 9), (21, 9), (20.5, 12), (3.5, 12)])
-    poly(c, (250, 200, 60), [(5, 12), (19, 12), (12, 28)])
-    for (px, py) in ((9, 15), (15, 15), (12, 21)):
-        circ(c, (190, 30, 30), px, py, 1.8)
-        circ(c, (230, 70, 60), px - 0.5, py - 0.5, 0.7)
-    poly(c, (250, 200, 40), [(6, 8), (6, 3), (9, 6), (12, 2), (15, 6), (18, 3), (18, 8)])
-    draw_text(c, 'PIZZA', 74, 3.5, 2.5, 2.2, (206, 30, 30), width=1.3, align='center', outline=(255, 255, 255),
-              ow=0.8, shadow=(110, 70, 50), sd=(1.2, 1.2))
-    ptext(c, 'PALACE', 74, 21, (30, 120, 50), font='big', align='center', bold=True, spacing=2)
-    _frame(c, w, h, (60, 40, 30), 1)
-    _dirt(c, rng, 0.62, 0.9, 0.3)
+    c = Canvas(w, h, bg=_fascia(w, h, rng, (56, 38, 32), (38, 26, 22)))
+    _cap_strip(c, rng, 0, 2)
+    _cap_strip(c, rng, 30, 32, (84, 80, 74))
+    chip = stretch(fbm(c.W, c.H, 30, 3, rng), 0.3, 0.6)
+    for y0, colr in ((26.5, (70, 120, 70)), (27.5, (200, 190, 164)), (28.5, (160, 52, 42))):
+        c.over(colr, c.mask().rect(30, y0, 126, y0 + 1).arr() * chip * 0.8)
+
+    def slice_logo(cc, fm):
+        tri = cc.mask().poly([(8, 9), (22, 9), (15, 24)]).arr() * fm
+        _soft(cc, tri, (236, 196, 120), rng, r=10, k=3, light=0.35, tex=0.2)
+        _soft(cc, cc.mask().poly([(7, 7.5), (23, 7.5), (22.6, 10.5), (7.4, 10.5)]).arr() * fm, (200, 140, 80), rng,
+              r=4, light=0.45, hi=(236, 190, 130))
+        pep = cc.mask().ellipse(11, 12, 14.4, 15).ellipse(16, 12.5, 19.2, 15.5).ellipse(13.6, 17.5, 16.6, 20.3).arr()
+        _soft(cc, pep * fm, (150, 40, 30), rng, r=3, light=0.5, spec=0.3)
+    _lightbox(c, rng, 15, 15.5, 11, slice_logo, plastic=(200, 76, 52), lit=0.95)
+    _box_letters(c, 'PIZZA', 78, 2.5, 2.25, 2.05, (226, 78, 50), rng, width=1.35, dim=(4,), spill=0.6)
+    _box_letters(c, 'PALACE', 78, 18.5, 1.45, 0.98, (226, 214, 180), rng, width=1.3, spacing=2, dead=(3,),
+                 spill=0.35, spill_r=6, ret=(1, 2), hot=0.3)
+    for x in (30, 126):
+        circ(c, (92, 88, 82), x - 1.5, 15, 0.8)
+    _dirt(c, rng, 0.6, 0.9, 0.25)
     return c.result()
-
-
-def _skull(c, cx, cy, s=1.0, colr=(240, 236, 220), dark=(30, 20, 20)):
-    ell(c, colr, cx - 6 * s, cy - 6 * s, cx + 6 * s, cy + 4 * s)
-    rrect(c, colr, cx - 3.5 * s, cy + 1 * s, cx + 3.5 * s, cy + 7 * s, 1)
-    ell(c, dark, cx - 4.5 * s, cy - 2 * s, cx - 1 * s, cy + 1.8 * s)
-    ell(c, dark, cx + 1 * s, cy - 2 * s, cx + 4.5 * s, cy + 1.8 * s)
-    poly(c, dark, [(cx, cy + 2 * s), (cx - 1 * s, cy + 4 * s), (cx + 1 * s, cy + 4 * s)])
-    for k in range(-1, 2):
-        rect(c, dark, cx + k * 2 * s - 0.4, cy + 5 * s, cx + k * 2 * s + 0.4, cy + 7 * s)
-
-
-def _flames(c, rng, x0, x1, ybase, hmax, wrap=False):
-    w = x1 - x0
-    n = fbm(max(8, int(w)), 1, 4, 3, rng)[0] if not wrap else fbm(int(w), 1, 4, 3, rng)[0]
-    for layer, (colr, k) in enumerate((((200, 30, 10), 1.0), ((250, 120, 20), 0.7), ((255, 220, 60), 0.4))):
-        pts = [(x0, ybase)]
-        for i in range(int(w) + 1):
-            v = n[min(i, len(n) - 1)]
-            spike = (0.5 + 0.5 * math.sin(i * 1.3 + layer)) ** 2
-            pts.append((x0 + i, ybase - hmax * k * (0.35 + 0.65 * v) * (0.6 + 0.4 * spike)))
-        pts.append((x1, ybase))
-        poly(c, colr, pts)
 
 
 @tex(22302, 'sign_taco', kind='sign')
 def sign_taco():
-    """TACO TERROR: a grinning skull in a sombrero, letters over flames."""
+    """TACO TERROR: dimmed neon, TACO in amber and TERROR in red (the last R flickering, the O before it cold), on
+    a scorched dark fascia with faded painted flames along the bottom and a logo can with a faded sombrero skull."""
     w, h = 128, 32
     rng = R(302)
-    c = Canvas(w, h, bg=vgrad(w, h, [(0, (20, 10, 14)), (1, (60, 14, 10))]))
-    _flames(c, rng, 0, 128, 32, 12)
-    _skull(c, 16, 18, 1.2)
-    ell(c, (120, 60, 10), 1, 10, 31, 16)
-    ell(c, (230, 180, 40), 2, 9.5, 30, 14.5)
-    poly(c, (230, 180, 40), [(10, 11), (12, 3), (16, 1.5), (20, 3), (22, 11)])
-    rect(c, (200, 30, 30), 10.6, 8, 21.4, 10.5)
-    for k in range(5):
-        circ(c, (60, 170, 60), 4 + k * 6, 12, 0.8)
-    draw_text(c, 'TACO TERROR', 79, 6, 1.4, 2.4, (255, 220, 60), width=1.25, align='center', outline=(80, 10, 10),
-              ow=0.9, shadow=(0, 0, 0), sd=(1, 1), grad=((255, 240, 120), (250, 130, 20)))
-    _frame(c, w, h, (90, 30, 20), 1)
-    _dirt(c, rng, 0.6, 0.88, 0.35)
+    c = Canvas(w, h, bg=_fascia(w, h, rng, (44, 30, 26), (32, 20, 18), 0.5))
+    _cap_strip(c, rng, 0, 1.5, (90, 82, 76))
+    _painted_flames(c, rng, 0, 128, 32, 10, 0.7)
+
+    def skull_logo(cc, fm):
+        # a two-tone print, faded: the sombrero skull in brown ink on the amber plastic, the sockets left clear
+        ink = np.clip(cc.mask().ellipse(9, 11, 21, 22).rect(11.2, 19, 18.8, 25).ellipse(3, 8.5, 27, 13)
+                      .ellipse(10, 3, 20, 11).arr(), 0, 1)
+        holes = cc.mask().ellipse(10.4, 14, 14.4, 18.4).ellipse(15.6, 14, 19.6, 18.4).poly([(15, 18.8), (13.8, 21.2), (16.2, 21.2)])
+        holes = holes.rect(12.8, 22, 13.6, 25).rect(14.6, 22, 15.4, 25).rect(16.4, 22, 17.2, 25).arr()
+        band = cc.mask().rect(10.4, 9.4, 19.6, 10.8).arr()
+        m = blur(np.clip(ink - holes - band * 0.6, 0, 1), 2) * fm
+        cc.over((96, 46, 28), m * (0.78 + 0.18 * fbm(cc.W, cc.H, 30, 2, rng)))
+    _lightbox(c, rng, 15, 15, 11.5, skull_logo, plastic=(236, 164, 70), lit=0.95)
+    _neon_text(c, 'TACO', 50, 4.5, 1.55, 2.0, (250, 176, 70), rng, width=0.66, core=0.24, halo=12, halo_k=1.3)
+    _neon_text(c, 'TERROR', 98, 4.5, 1.45, 2.0, (240, 76, 56), rng, width=0.66, core=0.24, halo=12, halo_k=1.3,
+               dead=(4,), dim=(5,))
+    for x in (34, 66, 76, 120):
+        rect(c, (84, 80, 76), x, 20, x + 1, 21.5)
+    c.mul(1 + 0.13 * rng.standard_normal((h, w)))         # the fascia's rough, scorched paint
+    _dirt(c, rng, 0.6, 0.88, 0.25)
     return c.result()
 
 
-def _pizza_top(c, cx, cy, r, toppings, rng):
-    circ(c, (150, 80, 30), cx, cy, r + 0.6)
-    circ(c, (220, 150, 70), cx, cy, r)
-    circ(c, (200, 60, 30), cx, cy, r - 1.6)
-    md = c.mask()
-    for i in range(10):
-        a, d = rng.uniform(0, 2 * math.pi), rng.uniform(0, r - 2.5)
-        md.circle(cx + d * math.cos(a), cy + d * math.sin(a), rng.uniform(1.2, 2.2))
-    c.over((250, 210, 90), np.clip(md.arr() + c.mask().circle(cx, cy, r - 2.6).arr() * 0.0, 0, 1))
-    for colr, n, rad in toppings:
-        md = c.mask()
-        for i in range(n):
-            a, d = rng.uniform(0, 2 * math.pi), rng.uniform(0, r - 3)
-            md.circle(cx + d * math.cos(a), cy + d * math.sin(a), rad)
-        c.over(colr, md.arr())
-    for k in range(3):
-        a = k * math.pi / 3
-        line(c, (150, 80, 30), [(cx - r * math.cos(a), cy - r * math.sin(a)), (cx + r * math.cos(a), cy + r * math.sin(a))], 0.5, 0.7)
+def _painted_flames(c, rng, x0, x1, ybase, hmax, a=0.7):
+    """Flames painted along the foot of a sign or board, sun-faded and chipped: a soft ramp from dull red at the
+    foot to ochre tips, no outline."""
+    xs = np.arange(c.W) / c.ss
+    n = fbm(c.W, 1, 12, 3, rng)[0]
+    ht = hmax * (0.35 + 0.65 * n) * (0.55 + 0.45 * np.abs(np.sin(xs * 0.6))) ** 1.5
+    Y = np.arange(c.H)[:, None] / c.ss
+    inside = ((xs >= x0) & (xs < x1))[None, :] * (Y < ybase)
+    fl = blur(np.clip((Y - (ybase - ht[None, :])) * 1.2, 0, 1) * inside, 3)
+    tt = np.clip((ybase - Y) / np.maximum(ht[None, :], 1), 0, 1)
+    c.over(ramp(tt, [(0, (160, 50, 30)), (0.6, (196, 110, 46)), (1, (210, 170, 86))]),
+           fl * a * (1 - 0.5 * stretch(fbm(c.W, c.H, 26, 3, rng), 0.5, 0.75)))
+
+
+def _gingham(pw, ph, a=(196, 70, 60), b=(226, 214, 196), p=4.0):
+    """Red and white check tablecloth (ph, pw, 3), the rows foreshortened."""
+    Y, X = np.mgrid[0:ph, 0:pw].astype(float)
+    t = ((np.floor(X / p) % 2) + (np.floor(Y * 1.6 / p) % 2)) / 2
+    return ramp(t, [(0, b), (0.5, tuple(mix(col(a), col(b), 0.45))), (1, a)])
 
 
 @tex(22303, 'menu_pizza', kind='sign')
 def menu_pizza():
-    """Backlit PIZZA PALACE menu board: three pizza photos with names and prices (one lamp dying)."""
+    """Backlit PIZZA PALACE menu board: three faded pizza photos with names and prices (the SUPREME panel's lamp
+    is dead), SLICE + SODA along the bottom, a CASH ONLY note taped to the corner."""
     w, h = 128, 64
     rng = R(303)
-    c = Canvas(w, h, bg=(30, 26, 26))
-    rect(c, (200, 30, 30), 2, 2, 126, 11)
-    ptext(c, 'PIZZA PALACE', 64, 3, (255, 240, 200), font='big', align='center', shadow=(90, 10, 10))
-    items = (('CHEESE', '$1.99', [((250, 220, 110), 6, 1.2)]),
-             ('PEPPERONI', '$2.49', [((180, 30, 30), 9, 1.6)]),
-             ('SUPREME', '$2.99', [((180, 30, 30), 5, 1.4), ((50, 150, 50), 6, 1.0), ((30, 26, 30), 6, 0.8)]))
+    c = Canvas(w, h, bg=(40, 36, 34))
+    rect(c, (160, 50, 40), 2, 2, 126, 11)
+    ptext(c, 'PIZZA PALACE', 64, 3, (240, 226, 196), font='big', align='center')
+
+    def pie(top):
+        def draw(pc):
+            from scipy import ndimage
+            cl = _gingham(36, 21)
+            cl = np.stack([ndimage.gaussian_filter(cl[..., k], 0.7) for k in range(3)], -1)
+            pc.over(cl, pc.mask().rect(0, 8, 36, 21).arr())
+            cx, cy, rx, ry = 18, 11.5, 13, 7.2
+            pc.over((40, 20, 14), blur(pc.mask().ellipse(cx - rx + 1, cy - ry + 3, cx + rx + 1, cy + ry + 3).arr(), 6) * 0.6)
+            _soft(pc, pc.mask().ellipse(cx - rx, cy - ry + 1.6, cx + rx, cy + ry + 1.6).arr(), (130, 76, 36), rng, r=4)
+            _soft(pc, pc.mask().ellipse(cx - rx, cy - ry, cx + rx, cy + ry).arr(), (200, 136, 66), rng, r=12, k=3,
+                  light=0.6, hi=(240, 196, 124))
+            inner = pc.mask().ellipse(cx - rx + 2.2, cy - ry + 1.4, cx + rx - 2.2, cy + ry - 1.2).arr()
+            _soft(pc, inner, (196, 84, 40), rng, r=4, light=0.2, tex=0.3)
+            _soft(pc, _blobs(pc, rng, cx, cy, rx - 3.5, ry - 2.2, 18, 1.4, 2.4, 0.6) * inner, (244, 206, 120), rng,
+                  r=4, light=0.5, spec=0.4)
+            for colr, num, rad, sp in top:
+                _soft(pc, _blobs(pc, rng, cx, cy, rx - 4.2, ry - 2.6, num, rad * 0.85, rad, 0.6) * inner, colr, rng,
+                      r=3, light=0.6, spec=sp, tex=0.1)
+            for a in (0.4, 1.45, 2.5):
+                pc.over((110, 50, 24), pc.mask().line([(cx - rx * math.cos(a), cy - ry * math.sin(a)),
+                                                       (cx + rx * math.cos(a), cy + ry * math.sin(a))], 0.5).arr() * inner * 0.35)
+        return draw
+    items = (('CHEESE', '$1.99', []),
+             ('PEPPERONI', '$2.49', [((140, 30, 24), 8, 2.1, 0.45)]),
+             ('SUPREME', '$2.99', [((140, 30, 24), 5, 1.9, 0.35), ((60, 120, 44), 6, 1.2, 0.1), ((36, 30, 30), 6, 1.0, 0.25)]))
+    panels = []
     for i, (name, price, top) in enumerate(items):
         x0 = 3 + i * 41
-        dim = 0.55 if i == 2 else 1.0
-        rect(c, tuple(v * dim for v in (250, 244, 226)), x0, 13, x0 + 40, 52)
-        rect(c, tuple(v * dim for v in (60, 110, 60)), x0 + 2, 15, x0 + 38, 36)
-        _pizza_top(c, x0 + 20, 25.5, 9.5, top, rng)
-        if i == 2:
-            rect(c, (0, 0, 0), x0, 13, x0 + 40, 52, 0.45)
-        ptext(c, name, x0 + 20, 38, tuple(v * dim for v in (40, 30, 30)), align='center')
-        ptext(c, price, x0 + 20, 44, tuple(v * dim for v in (200, 30, 30)), font='big', align='center')
-    rect(c, (250, 200, 40), 2, 54, 126, 62)
-    ptext(c, 'SLICE + SODA  $2.99', 64, 56, (120, 20, 20), align='center')
-    _frame(c, w, h, (80, 76, 72), 2)
-    _dirt(c, rng, 0.6, 0.88, 0.35)
+        rect(c, (236, 228, 204), x0, 13, x0 + 40, 52)
+        sub(c, _photo(36, 21, rng, ((92, 64, 46), (60, 40, 30)), pie(top), fade=0.12), x0 + 2, 15)
+        ptext(c, name, x0 + 20, 38, (124, 96, 80), align='center')
+        ptext(c, price, x0 + 20, 44, (206, 52, 36), font='big', align='center')
+        panels.append((x0, 13, x0 + 40, 52))
+    rect(c, (206, 172, 80), 2, 54, 126, 62)
+    ptext(c, 'SLICE + SODA  $2.99', 64, 56, (150, 56, 36), align='center')
+    panels += [(2, 2, 126, 11), (2, 54, 126, 62)]
+    c.mul(col((1.0, 0.96, 0.84)))
+    _menu_light(c, panels, rng, dead=(2,))
+    _frame(c, w, h, (92, 88, 82), 2)
+    _taped_note(c, rng, 104, 4, 20, 13, ['CASH', 'ONLY'], tilt=0.06)
+    c.mul(1 - 0.2 * stretch(fbm(c.W, c.H, 6, 4, rng), 0.55, 0.9))
+    _dirt(c, rng, 0.62, 0.9, 0.18)
     return c.result()
 
 
 @tex(22304, 'menu_taco', kind='sign')
 def menu_taco():
-    """TACO TERROR menu: taco, burrito, nachos and chili with prices, flames along the bottom."""
+    """TACO TERROR menu: faded photos of a taco, a burrito, nachos and chili with prices, painted flames along the
+    bottom; the chili panel's lamp is dying and an OUT OF CHEESE note is taped by the nachos."""
     w, h = 128, 64
     rng = R(304)
-    c = Canvas(w, h, bg=vgrad(w, h, [(0, (34, 10, 10)), (1, (14, 6, 8))]))
-    _flames(c, rng, 2, 126, 62, 12)
-    ptext(c, 'MENU', 64, 3, (255, 220, 60), s=1, sy=1, font='big', align='center', shadow=(150, 20, 10))
-    _skull(c, 44, 6.5, 0.55)
-    _skull(c, 84, 6.5, 0.55)
+    c = Canvas(w, h, bg=(36, 24, 22))
+    rect(c, (120, 36, 26), 2, 2, 126, 11)
+    ptext(c, 'MENU', 64, 3, (240, 206, 120), font='big', align='center', spacing=2)
+    for x in (30, 82):
+        rect(c, (200, 130, 64), x, 6, x + 16, 7, 0.6)
 
-    def taco(x, y):
-        md = c.mask()
-        for k in range(6):
-            md.circle(x + 3 + k * 2.4, y + 6.5 + (k % 2) * 0.8, 1.8)
-        c.over((60, 170, 50), md.arr())
-        for k in range(4):
-            circ(c, (200, 40, 30), x + 4.5 + k * 3, y + 6, 1.1)
-        shell = c.mask().ellipse(x, y - 2, x + 18, y + 16).arr() * c.mask().rect(x, y + 7, x + 18, y + 17).arr()
-        c.over((150, 100, 30), dilate(shell, 3))
-        c.over((236, 190, 80), shell)
-        c.over((250, 220, 120), c.mask().ellipse(x + 2, y + 8, x + 16, y + 12).arr() * shell * 0.6)
+    def taco(pc):
+        pc.over((30, 14, 10), blur(pc.mask().ellipse(2, 13, 19, 17).arr(), 5) * 0.6)
+        _soft(pc, _blobs(pc, rng, 10.5, 6.5, 6.5, 2.5, 8, 1.4, 2.2), (120, 70, 40), rng, r=4, light=0.4, tex=0.3)
+        _soft(pc, _blobs(pc, rng, 10.5, 5.5, 7.5, 2.5, 12, 1.5, 2.4), (150, 186, 70), rng, r=4, light=0.6, tex=0.25)
+        _soft(pc, _blobs(pc, rng, 10.5, 6.5, 6, 2, 5, 1.0, 1.4), (200, 54, 36), rng, r=3, light=0.6, spec=0.3)
+        _soft(pc, _blobs(pc, rng, 10.5, 7.5, 6.5, 1.5, 6, 0.6, 1.0), (246, 196, 70), rng, r=3, light=0.4)
+        shell = pc.mask().ellipse(2, -0.5, 19, 16.5).arr() * pc.mask().rect(0, 8, 21, 17).arr()
+        _soft(pc, shell, (226, 170, 72), rng, r=10, k=3, light=0.6, tex=0.3, hi=(246, 214, 134), cells=14)
+        pc.over((150, 100, 40), blur(pc.mask().line([(3.5, 8.6), (17.5, 8.6)], 0.6).arr(), 2) * 0.5)
 
-    def burrito(x, y):
-        rrect(c, (220, 190, 140), x, y + 4, x + 18, y + 13, 4)
-        line(c, (180, 150, 100), [(x + 5, y + 5), (x + 7, y + 12)], 0.6)
-        line(c, (180, 150, 100), [(x + 11, y + 5), (x + 13, y + 12)], 0.6)
-        ell(c, (120, 60, 30), x + 14, y + 5, x + 19, y + 12)
-        circ(c, (60, 160, 50), x + 16.5, y + 7.5, 1.0)
+    def burrito(pc):
+        pc.over((30, 14, 10), blur(pc.mask().ellipse(1, 11, 20, 16).arr(), 5) * 0.6)
+        b = np.clip(pc.mask().poly([(2, 7), (15, 4), (18, 10), (5, 14)]).ellipse(1, 6.5, 6.5, 14.5).arr(), 0, 1)
+        _soft(pc, b, (220, 190, 142), rng, r=12, k=3, light=0.6, tex=0.25, hi=(244, 228, 194))
+        pc.over((150, 100, 56), np.clip(blur(speckle(pc.W, pc.H, 0.004, rng).astype(float), 3) * 3, 0, 1) * b)
+        end = pc.mask().ellipse(13.5, 3.5, 19, 10.5).arr()
+        _soft(pc, end, (130, 64, 36), rng, r=4, light=0.3, tex=0.35)
+        _soft(pc, _blobs(pc, rng, 16.2, 7, 1.8, 2.2, 5, 0.6, 1.0) * end, (206, 70, 40), rng, r=2, light=0.3)
 
-    def nachos(x, y):
-        for k in range(7):
-            px = x + 2 + k * 2.2
-            poly(c, (240, 190, 60), [(px, y + 13), (px + 3, y + 4 + (k % 3)), (px + 5, y + 13)])
-        ell(c, (250, 200, 30), x + 2, y + 8, x + 16, y + 12, 0.9)
-        rect(c, (160, 40, 30), x, y + 12, x + 18, y + 15)
+    def nachos(pc):
+        pc.over((30, 14, 10), blur(pc.mask().ellipse(1, 11, 20, 17).arr(), 5) * 0.6)
+        for k in range(9):
+            x, y = 3 + (k * 7.3) % 15, 5 + (k % 3) * 2.6
+            a = rng.uniform(0, 2 * math.pi)
+            tri = pc.mask().poly([(x + 4 * math.cos(a + j * 2.09), y + 3 * math.sin(a + j * 2.09)) for j in range(3)]).arr()
+            _soft(pc, tri, (226, 176, 74), rng, r=3, light=0.6, tex=0.2)
+        _soft(pc, _blobs(pc, rng, 10, 8, 6, 2.5, 7, 1.0, 1.8), (236, 170, 40), rng, r=4, light=0.5, spec=0.5)
 
-    def chili(x, y):
-        ell(c, (240, 236, 226), x, y + 6, x + 16, y + 15)
-        ell(c, (150, 30, 20), x + 1.5, y + 6.5, x + 14.5, y + 10)
-        for k in range(3):
-            line(c, (200, 200, 200), [(x + 4 + k * 4, y + 5), (x + 5 + k * 4, y + 2), (x + 4 + k * 4, y)], 0.5, 0.6)
+    def chili(pc):
+        pc.over((30, 14, 10), blur(pc.mask().ellipse(1, 12, 20, 17).arr(), 5) * 0.6)
+        bowl = np.clip(pc.mask().ellipse(1.5, 4, 19.5, 11).poly([(1.5, 7.5), (19.5, 7.5), (16, 15.5), (5, 15.5)]).arr(), 0, 1)
+        _soft(pc, bowl, (220, 214, 200), rng, r=10, k=3, light=0.5, spec=0.3)
+        top = pc.mask().ellipse(3, 4.8, 18, 9.8).arr()
+        _soft(pc, top, (136, 46, 28), rng, r=4, light=-0.3, tex=0.35, spec=0.3)
+        _soft(pc, _blobs(pc, rng, 10.5, 7.3, 5, 1.6, 6, 0.5, 0.9) * top, (236, 190, 80), rng, r=2, light=0.3)
+        for k in range(2):
+            pc.over((230, 226, 220), blur(pc.mask().line([(8 + k * 5, 4), (9 + k * 5, 1.5), (8 + k * 5, -1)], 0.8).arr(), 4) * 0.35)
 
     items = ((taco, 'TACO', '$.99'), (burrito, 'BURRITO', '$2.49'), (nachos, 'NACHOS', '$1.99'), (chili, 'CHILI', '$1.49'))
+    panels = []
     for i, (fn, name, price) in enumerate(items):
-        x0, y0 = 4 + (i % 2) * 62, 12 + (i // 2) * 21
-        rect(c, (60, 20, 18), x0, y0, x0 + 58, y0 + 19)
-        fn(x0 + 1, y0 + 1)
-        ptext(c, name, x0 + 22, y0 + 3, (255, 240, 220))
-        ptext(c, price, x0 + 22, y0 + 10, (255, 200, 40), font='big')
-    _frame(c, w, h, (70, 40, 30), 2)
-    _dirt(c, rng, 0.6, 0.88, 0.3)
+        x0, y0 = 4 + (i % 2) * 62, 13 + (i // 2) * 21
+        rect(c, (228, 212, 176), x0, y0, x0 + 58, y0 + 19)
+        sub(c, _photo(21, 17, rng, ((66, 38, 28), (34, 20, 16)), fn, fade=0.06), x0 + 1, y0 + 1)
+        ptext(c, name, x0 + 25, y0 + 3, (128, 84, 66))
+        ptext(c, price, x0 + 25, y0 + 10, (204, 60, 34), font='big')
+        panels.append((x0, y0, x0 + 58, y0 + 19))
+    _painted_flames(c, rng, 2, 126, 62, 8, 0.8)
+    panels += [(2, 2, 126, 11)]
+    c.mul(col((1.0, 0.96, 0.85)))
+    _menu_light(c, panels, rng, dim=(3,))
+    _frame(c, w, h, (84, 62, 50), 2)
+    _taped_note(c, rng, 2, 37, 26, 13, ['OUT OF', 'CHEESE'], tilt=-0.05)
+    c.mul(1 - 0.2 * stretch(fbm(c.W, c.H, 6, 4, rng), 0.55, 0.9))
+    _dirt(c, rng, 0.62, 0.9, 0.18)
     return c.result()
 
 

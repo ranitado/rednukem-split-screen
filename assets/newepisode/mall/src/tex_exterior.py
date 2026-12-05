@@ -10,7 +10,7 @@ import numpy as np
 from make_textures import tex, R, yy_xx, NCOL, _panel_bg, _frame, _dirt
 from texlib import *  # noqa: F401,F403
 from tex_shops import rect, ell, circ, poly, line, rrect, ptext, ptw, glow, px_outline, hard_alpha, vgrad, star_pts, \
-    blur, tiny_mask
+    blur, tiny_mask, relief
 
 
 @tex(22380, 'billboard_world', kind='sign')
@@ -68,50 +68,155 @@ def billboard_world():
 
 @tex(22381, 'billboard_dollar', kind='sign')
 def billboard_dollar():
-    """TV billboard: I'D BUY THAT FOR A DOLLAR! with a grinning host in big glasses, 8 PM channel 6.
-    Steel frame, catwalk with lamps along the bottom (like the OBEY board)."""
+    """TV billboard, sun-faded: I'D BUY THAT FOR A DOLLAR! in big condensed print over a half-tone photo of a grinning
+    host in big glasses, the WEEKNIGHTS 8 PM / ONLY ON CH 6 line by a channel 6 bug.  The paper went in six sheets
+    (slightly misregistered at the seams); reds and yellows have bleached, strips have torn or peeled away down to the
+    grey backing, rust runs from the bolts.  Steel frame, catwalk with lamps along the bottom (like the OBEY board)."""
     w, h = 256, 128
     rng = R(381)
     c = Canvas(w, h, bg=(40, 42, 40))
-    c.over(vgrad(w, h, [(0, (250, 220, 40)), (1, (250, 150, 30))], 5, 101), c.mask().rect(5, 5, 251, 101).arr())
-    for k in range(9):                        # sunburst behind the host
-        a0 = k * math.pi / 4.5 - math.pi / 2
-        poly(c, (255, 240, 120), [(52, 56), (52 + 70 * math.cos(a0), 56 + 70 * math.sin(a0)),
-                                  (52 + 70 * math.cos(a0 + 0.17), 56 + 70 * math.sin(a0 + 0.17))], 0.7)
-    c.over((250, 220, 40), c.mask().rect(0, 0, 5, 128).rect(251, 0, 256, 128).arr())
-    # the host: a big grinning head, slicked hair, huge glasses
-    skin, sd, ol = (240, 186, 140), (196, 130, 90), (40, 20, 14)
-    head = c.mask().ellipse(26, 20, 80, 84).arr()
-    c.over(ol, dilate(head, 4))
-    c.over(skin, head)
-    c.over(sd, head * c.mask().ellipse(48, 22, 92, 90).arr() * 0.45)
-    hair = c.mask().ellipse(24, 14, 82, 44).arr() * (1 - c.mask().ellipse(28, 30, 78, 70).arr())
-    c.over((40, 26, 18), np.clip(hair, 0, 1))
-    c.over((90, 60, 40), np.clip(hair, 0, 1) * c.mask().line([(34, 22), (60, 16), (76, 24)], 1.5).arr())
-    for gx in (38, 56):
-        rrect(c, (20, 20, 24), gx, 42, gx + 16, 54, 3)
-        rrect(c, (170, 220, 250), gx + 1.5, 43.5, gx + 14.5, 52.5, 2)
-        circ(c, (20, 20, 24), gx + 8, 48, 2)
-    line(c, (20, 20, 24), [(54, 47), (56, 47)], 1.4)
-    grin = c.mask().poly([(36, 62), (70, 62), (64, 76), (42, 76)]).arr()
-    c.over((120, 20, 30), grin)
-    c.over((250, 250, 244), grin * c.mask().rect(36, 62, 70, 67).arr())
-    for tx in range(40, 68, 4):
-        c.over((180, 170, 160), grin * c.mask().rect(tx, 62, tx + 0.6, 67).arr())
-    rect(c, (200, 20, 30), 40, 84, 66, 101)          # bow tie and jacket
-    poly(c, (230, 30, 40), [(44, 86), (53, 90), (44, 94)])
-    poly(c, (230, 30, 40), [(62, 86), (53, 90), (62, 94)])
-    # the line
-    draw_text(c, "I'D BUY THAT", 168, 12, 2.25, 3.4, (200, 20, 30), width=1.4, align='center', outline=(255, 255, 255),
-              ow=1.2, shadow=(90, 40, 0), sd=(2, 2))
-    draw_text(c, 'FOR A DOLLAR!', 168, 42, 2.0, 3.4, (200, 20, 30), width=1.4, align='center', outline=(255, 255, 255),
-              ow=1.2, shadow=(90, 40, 0), sd=(2, 2))
-    rect(c, (30, 30, 36), 106, 78, 232, 96)
-    ptext(c, 'WEEKNIGHTS 8 PM', 169, 80, (255, 255, 255), align='center')
-    ptext(c, 'ONLY ON CH 6', 169, 88, (250, 220, 40), align='center')
-    drip = stretch(fbm(c.W, c.H, 24, 3, rng, cy=2), 0.62, 0.9) * c.mask().rect(5, 5, 251, 101).arr()
-    c.over((150, 100, 50), drip * 0.25)
+    s = c.ss
+    Y, X = np.mgrid[0:c.H, 0:c.W] / s
+    face = c.mask().rect(5, 5, 251, 101).arr()
+    # ---- the print, on its own layer: faded yellow paper, the host's half-tone photo, the lettering
+    pc = Canvas(w, h)
+    bleach = np.clip(0.42 + 0.35 * fbm(c.W, c.H, 6, 3, rng) + 0.2 * np.clip(1 - (Y - 5) / 60, 0, 1), 0, 1)
+    pc.put_rgb(mix(np.ones((c.H, c.W, 3)) * col((238, 196, 76)), np.ones((c.H, c.W, 3)) * col((228, 216, 176)), bleach))
+    halo = np.exp(-(((X - 48) / 46) ** 2 + ((Y - 50) / 50) ** 2))
+    pc.over((226, 160, 96), halo * 0.35 * (1 - bleach * 0.6))
+    # tone of the photo (0 paper .. 1 full ink): round forms lit from the upper left, like a studio portrait
+    T = np.zeros((c.H, c.W))
+    L = np.array([-0.55, -0.6, 0.58])
+    L /= np.linalg.norm(L)
+
+    def ball(cx, cy, rx, ry):
+        nx, ny = (X - cx) / rx, (Y - cy) / ry
+        nz = np.sqrt(np.clip(1 - nx * nx - ny * ny, 0, 1))
+        return np.clip(nx * L[0] + ny * L[1] + nz * L[2], 0, 1)
+
+    def lay(m, tone):
+        nonlocal T
+        T = T * (1 - m) + tone * m
+    suit = c.mask().poly([(4, 101), (10, 84), (24, 74), (38, 70), (58, 70), (72, 74), (80, 80), (84, 101)]).arr()
+    lay(suit, 0.9 - 0.35 * ball(46, 100, 46, 34))
+    lay(c.mask().poly([(32, 70), (40, 70), (46, 92), (36, 94)]).poly([(64, 70), (56, 70), (50, 92), (60, 94)]).arr(),
+        0.8 - 0.3 * ball(46, 90, 22, 26))
+    lay(c.mask().poly([(39, 70), (57, 70), (52, 92), (44, 92)]).arr(), 0.12 + 0.2 * np.clip((X - 46) / 8, 0, 1))
+    lay(c.mask().poly([(41, 76), (48, 79), (41, 83)]).poly([(55, 76), (48, 79), (55, 83)]).circle(48, 79, 1.6).arr(), 0.88)
+    lay(c.mask().rect(40, 58, 56, 72).arr(), 0.7 - 0.3 * ball(46, 64, 10, 12))
+    # the thumbs-up: a sleeve up from the bottom right, the cuff, the fist and thumb
+    lay(c.mask().poly([(76, 101), (92, 101), (90, 80), (80, 76)]).arr(), 0.88 - 0.3 * ball(84, 90, 10, 16))
+    lay(c.mask().rect(78, 74, 91, 80).arr(), 0.1)
+    hand = np.clip(c.mask().ellipse(74, 58, 92, 76).arr() + c.mask().ellipse(79, 44, 86, 62).arr(), 0, 1)
+    lay(hand, 0.6 - 0.6 * np.maximum(ball(83, 67, 9, 9), ball(82.5, 53, 3.5, 9)) ** 0.7)
+    T = T + 0.2 * c.mask().line([(76, 64), (88, 64)], 0.8).line([(76, 68), (88, 68)], 0.8).line([(77, 72), (88, 72)], 0.8).arr() * hand
+    ears = c.mask().ellipse(27, 38, 33, 52).ellipse(63, 38, 69, 52).arr()
+    lay(ears, 0.6 - 0.5 * np.maximum(ball(30, 45, 3, 7), ball(66, 45, 3, 7)) ** 0.7)
+    head = c.mask().ellipse(30, 18, 66, 68).arr()
+    lay(head, 0.56 - 0.6 * ball(47, 42, 18, 25) ** 0.7)
+    hair = np.clip(c.mask().ellipse(29, 11, 67, 36).ellipse(30, 24, 33, 42).ellipse(63, 24, 66, 42).arr()
+                   - c.mask().ellipse(33, 23, 63, 64).arr(), 0, 1) * np.clip(head + c.mask().rect(0, 0, 256, 30).arr(), 0, 1)
+    lay(hair, 0.95 - 0.3 * ball(46, 22, 20, 12))
+    T = T + 0.18 * blur(c.mask().ellipse(33, 22, 63, 30).arr(), 6) * head * (1 - hair)
+    T = T - 0.3 * blur(c.mask().line([(35, 20), (44, 14), (56, 14.5), (62, 19)], 2.4).arr(), 4) * hair
+    T = T + 0.2 * blur(c.mask().ellipse(35, 37, 46, 48).ellipse(51, 37, 62, 48).arr(), 6) * head
+    brows = c.mask().line([(35.5, 33), (41, 30.5), (46, 32.5)], 1.6).line([(51, 32.5), (56, 30.5), (61.5, 33)], 1.6).arr()
+    T = np.maximum(T, brows * 0.8)
+    for gx in (34.5, 50.5):
+        rim = np.clip(c.mask().ellipse(gx, 36.5, gx + 13, 48.5).arr() - c.mask().ellipse(gx + 1.2, 37.7, gx + 11.8, 47.3).arr(), 0, 1)
+        lens = c.mask().ellipse(gx + 1.2, 37.7, gx + 11.8, 47.3).arr()
+        T = np.maximum(T, c.mask().circle(gx + 6.8, 42.8, 1.3).arr() * 0.9)
+        T = np.maximum(T, rim * 0.92)
+        T = T - 0.7 * lens * c.mask().poly([(gx + 3, 38.5), (gx + 5.5, 38.5), (gx + 3.4, 43), (gx + 2.2, 43)]).arr()
+    T = np.maximum(T, c.mask().line([(47.5, 40.5), (50.5, 40.5)], 1.3).arr() * 0.9)
+    T = T + 0.3 * blur(c.mask().poly([(49.5, 45), (53, 53), (48, 55)]).arr(), 5) * head
+    T = T - 0.15 * blur(c.mask().ellipse(34, 48, 42, 55).ellipse(54, 48, 62, 55).arr(), 6) * head
+    mouth = c.mask().ellipse(36, 47, 60, 65).arr() * (1 - c.mask().ellipse(33, 39, 63, 56.5).arr())
+    teeth = mouth * c.mask().ellipse(33, 39, 63, 60).arr()
+    lay(mouth, 0.97)
+    lay(teeth, 0.02 + 0.25 * np.clip((X - 50) / 10, 0, 1))
+    lay(mouth * c.mask().ellipse(42, 60, 54, 66).arr(), 0.6)
+    T = np.maximum(T, np.clip(c.mask().ellipse(33, 38.5, 63, 57.2).arr() - c.mask().ellipse(33, 39, 63, 56.5).arr(), 0, 1)
+                   * c.mask().ellipse(36, 47, 60, 65).arr() * 0.75)
+    T = T + 0.3 * blur(c.mask().line([(33.5, 50), (35, 57), (38.5, 63)], 1.4).line([(62.5, 50), (61, 57), (57.5, 63)], 1.4).arr(), 3) * head
+    T = T + 0.25 * blur(c.mask().ellipse(38, 66, 58, 72).arr(), 6) * head
+    T = blur(T, 3) + 0.08 * (fbm(c.W, c.H, 60, 3, rng) - 0.5)
+    T = np.clip(T, 0, 1)
+    sil = blur(np.clip(head + hair + suit + hand + c.mask().rect(40, 58, 56, 72).rect(76, 74, 92, 101).arr(), 0, 1), 3)
+    skin = blur(np.clip(head + hand - hair, 0, 1), 3) * (1 - mouth)
+    # a 45-degree half-tone screen, mixed with the continuous tone (a coarse print seen up close)
+    P = 2.4
+    u, v = (X + Y) / math.sqrt(2) / P, (X - Y) / math.sqrt(2) / P
+    d = np.sqrt((u - np.round(u)) ** 2 + (v - np.round(v)) ** 2) * P
+    dots = np.clip((P * np.sqrt(T / math.pi) * 1.1 - d) * s * 0.5 + 0.5, 0, 1)
+    ink = (0.15 * dots + 0.85 * T) * sil
+    pc.over((222, 176, 140), skin * 0.25)
+    pc.rgb = pc.rgb * (1 - ink[..., None] * (1 - col((60, 66, 86)) / 255.0))
+    # the lettering: sun-bleached red with a faded navy drop shadow, the ink flaking
+    flake = 1 - 0.75 * (fbm(c.W, c.H, 70, 2, rng) > 0.66) * (fbm(c.W, c.H, 8, 2, rng) > 0.45)
+    for txt, ty in (("I'D BUY THAT", 9), ('FOR A DOLLAR!', 38)):
+        x0 = 172 - text_size(txt, 1.9, 3.5)[0] / 2
+        m = stroke_text(c, txt, x0, ty, 1.9, 3.5, 1.5)
+        pc.over((86, 92, 120), shift_mask(m, 2 * s, 2 * s) * 0.55 * flake)
+        pc.over((198, 84, 70), m * flake)
+    band = c.mask().rect(102, 70, 246, 96).arr()
+    pc.over((70, 82, 112), band * 0.85)
+    pc.over((218, 196, 110), c.mask().circle(115, 83, 9.5).arr())
+    pc.over((70, 82, 112), stroke_text(c, '6', 115 - 4.5 * 1.8 / 2 - 0.5, 83 - 3.5 * 1.8, 1.8, 1.8, 1.5))
+    ptext(pc, 'WEEKNIGHTS 8 PM', 184, 73, (232, 224, 204), font='big', align='center')
+    ptext(pc, 'ONLY ON CH 6', 184, 84, (226, 200, 110), font='big', align='center')
+    # ---- the six paper sheets, each a little off register and faded its own way; seams
+    rgb = c.rgb.copy()
+    seams = [5, 46, 87, 128, 169, 210, 251]
+    for i in range(6):
+        dx, dy = int(rng.integers(-2, 3)), int(rng.integers(-2, 3))
+        sh = np.roll(np.roll(pc.rgb, dy, 0), dx, 1) * rng.uniform(0.94, 1.05)
+        x0, x1 = seams[i] * s, seams[i + 1] * s
+        rgb[:, x0:x1] = sh[:, x0:x1]
+    c.over(rgb, face)
+    c.mul(1 + 0.08 * stretch(fbm(c.W, c.H, 40, 3, rng, cy=2), 0.3, 0.8) * face)
+    sm = c.mask()
+    for x in seams[1:-1]:
+        sm.rect(x, 5, x + 0.5, 101)
+    c.over((236, 228, 206), sm.arr() * face * 0.4)
+    c.over((90, 84, 70), shift_mask(sm.arr(), s, 0) * face * 0.25)
+    # ---- torn and peeled patches down to the grey backing, a hanging strip, paper edges
+    backing = ramp(fbm(c.W, c.H, 30, 3, rng), [(0, (88, 88, 84)), (1, (126, 124, 116))])
+
+    def torn(cx, cy, rx, ry, seed):
+        tr = np.random.default_rng(seed)
+        pts = []
+        for k in range(28):
+            a = k / 28 * 2 * math.pi
+            f = 1 + 0.28 * math.sin(a * 3 + tr.uniform(0, 6)) + tr.uniform(-0.18, 0.18)
+            pts.append((cx + rx * f * math.cos(a), cy + ry * f * math.sin(a)))
+        return c.mask().poly(pts).arr() * face
+    holes = [torn(154, 7, 9, 6, 1), torn(246, 60, 9, 18, 2), torn(20, 97, 16, 7, 3), torn(96, 30, 5, 7, 4),
+             torn(206, 99, 12, 5, 5)]
+    hm = np.clip(sum(holes), 0, 1)
+    c.over((236, 230, 214), np.clip(dilate(hm, 3) - hm, 0, 1) * face * 0.9)
+    c.over(backing, hm)
+    c.over((70, 96, 140), holes[0] * stretch(fbm(c.W, c.H, 10, 2, rng), 0.45, 0.6) * 0.8)
+    strip = c.mask().poly([(7, 5), (18, 5), (20, 28), (23, 50), (15, 56), (10, 32)]).arr()
+    gone = c.mask().rect(7, 5, 18, 36).arr() * face
+    c.over(backing, gone)
+    c.over((0, 0, 0), blur(shift_mask(strip, 3 * s, 2 * s), 6) * face * 0.45)
+    lit_back = (0.86 + 0.14 * np.clip((Y - 5) / 55, 0, 1))[..., None]
+    c.over(col((214, 208, 194))[None, None, :] * lit_back, strip)
+    c.over((176, 168, 150), strip * c.mask().poly([(15, 56), (23, 50), (21, 43), (14, 48)]).arr() * 0.8)
+    # ---- rust runs from the frame bolts and the seams, grime streaks
+    rust = np.zeros((c.H, c.W))
+    for x in [rng.uniform(8, 248) for _ in range(9)] + [s_ + 0.5 for s_ in seams[1:-1:2]]:
+        ln = rng.uniform(20, 70)
+        rust += np.exp(-((X - x) / rng.uniform(0.6, 1.6)) ** 2) * np.clip(1 - (Y - 5) / ln, 0, 1)
+    rust = np.clip(rust, 0, 1) * (0.5 + 0.5 * fbm(c.W, c.H, 6, 3, rng, cy=30)) * face
+    c.over((132, 74, 40), rust * 0.6)
+    grime = stretch(fbm(c.W, c.H, 30, 3, rng, cy=2), 0.55, 0.9) * face
+    c.over((96, 86, 70), grime * 0.3)
+    # ---- frame and catwalk
     _frame(c, w, 106, (66, 70, 66), 5)
+    for bx in range(10, 250, 24):
+        circ(c, (96, 92, 84), bx, 2.5, 0.8)
     c.over((30, 32, 30), c.mask().rect(0, 106, 256, 128).arr())
     c.over((86, 88, 84), c.mask().rect(0, 106, 256, 112).arr())
     slots = c.mask()

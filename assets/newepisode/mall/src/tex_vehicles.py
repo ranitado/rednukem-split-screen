@@ -58,15 +58,24 @@ def _paint(L, w, h, rng, two_tone_row=None):
 
 
 def _burned(w, h, rng):
-    """A burned-out shell: charred metal, rust blooms, ash streaks, a few blisters of the old paint."""
-    base = ramp(fbm(w, h, 5, 4, rng), [(0, (22, 20, 20)), (0.6, (44, 40, 38)), (1, (64, 58, 54))])
-    rust = stretch(fbm(w, h, 7, 4, rng), 0.5, 0.72)
-    base = mix(base, ramp(fbm(w, h, 14, 2, rng), [(0, (88, 44, 24)), (1, (138, 76, 40))]), rust * 0.85)
-    ash = stretch(fbm(w, h, 9, 3, rng), 0.7, 0.82)
-    base = mix(base, col((118, 114, 108)), ash * 0.6)
-    paint = stretch(fbm(w, h, 11, 3, rng), 0.78, 0.86)
-    base = mix(base, col((108, 40, 32)), paint * 0.7)
-    return base
+    """A burned-out shell: charred metal, rust blooms with crisp flaking rims, ash streaks, a blue heat tint,
+    pitting and a few sharp-edged blisters of the old paint (round 2: finer and crisper, so it holds up close)."""
+    def F(cells, octaves):                      # square features on any tile shape
+        return fbm(w, h, cells, octaves, rng, cy=max(1, int(round(cells * h / w))))
+    base = ramp(F(9, 4), [(0, (24, 22, 22)), (0.6, (48, 44, 42)), (1, (70, 64, 58))])
+    rust_n = F(13, 4)
+    rust = stretch(rust_n, 0.52, 0.57)
+    base = mix(base, ramp(F(26, 2), [(0, (90, 46, 26)), (1, (146, 82, 44))]), rust * 0.9)
+    rim = np.clip(1 - np.abs(rust_n - 0.545) * 36, 0, 1)
+    base = mix(base, col((152, 98, 62)), rim * 0.45)
+    heat = stretch(F(6, 3), 0.62, 0.7)
+    base = mix(base, col((66, 70, 92)), heat * 0.3)
+    ash = stretch(F(18, 3), 0.7, 0.75)
+    base = mix(base, col((122, 118, 112)), ash * 0.55)
+    paint = stretch(F(20, 3), 0.79, 0.82)
+    base = mix(base, col((112, 42, 34)), paint * 0.8)
+    pits = (rng.random(base.shape[:2]) > 0.93).astype(float)
+    return base * (1 - 0.35 * pits)[..., None]
 
 
 def _wear(c, rng, w, h, amount=1.0, rust=0.3):

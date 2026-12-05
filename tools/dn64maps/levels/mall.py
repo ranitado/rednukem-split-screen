@@ -88,6 +88,8 @@ FIRE_TRACKS, BILLBOARD_OBEY, ENTRANCE_DOOR, SIGN_LONE_PINE, TRASH_EXT, NEWS_BOX 
  LIV_PICKUP) = range(22500, 22590, 10)
 LIGHTBAR, CAR_INTERIOR, CAR_INTERIOR_BURNED, CAR_DOOR_INNER = 22600, 22601, 22602, 22603
 ROM_WRECK = dict(R.ROM_CAR, side_r=R.CAR_CRUMPLED, side_l=R.CAR_CRUMPLED)   # the DN64 car kit, crumpled sides
+SKY_DUSK, SKY_ANG = 22990, 0                    # sky picture (true colour); ang 0 puts its afterglow in the west
+FOG_RGB, FOG_START, FOG_END = (62, 62, 76), 4096, 56000    # = the sky picture's horizon haze (make_sky.py HAZE)
 GARAGE_WALL_B1, GARAGE_ARROW, SIGN_SECURITY, CCTV = 22260, 22261, 22262, 22263
 LOCKER, SEC_DESK, DONUT_BOX, NO_LOITERING = 22264, 22265, 22266, 22267
 ROOF_GRAVEL, AC_UNIT, ROOF_VENT = 22270, 22271, 22272
@@ -126,18 +128,34 @@ BREACH, GAS_PAIR = 413, 414             # hitags: the B1 shelter's breach (crack
 # shutter, metal door, asphalt, tile paving, curb, overgrowth, glass, hedge, roof gravel, vent, terrazzo, carpets);
 # the originals stay only for what is branded or unique.  (The bus shelter's glass stays the original see-through
 # sprite; the steel beam and roof vents are sprites too, for a later round.)
-PLASTER, STONE_PANEL, PILLAR, CEIL_CONC, TRIM = 1191, 461, 4320, 241, 4154
+PLASTER, STONE_PANEL, PILLAR, CEIL_CONC = 1191, 461, 4320, 241
 SHUTTER, SERVICE_DOOR = 4206, 4158
 EXT_GLASS_PANE = EXT_GLASS
 ASPHALT, PAVING, SIDEWALK, CURB, GRASS, EXT_GLASS, HEDGE = 773, 1205, 241, 437, 803, 3397, 747
 ROOF_GRAVEL, AC_UNIT, HVAC_WALL = 741, 4176, 726
 FOODCOURT_FLOOR, CINEMA_CARPET, VIDEO_CARPET, ARCADE_CARPET, PET_FLOOR = 1204, 4277, 4171, 4277, 191
 FC_WALL, GARAGE_CEIL = 857, 757
+# round 2: CC0 photos (Poly Haven, assets/newepisode/mall/LICENSES.txt) made into 16-colour tiles by
+# src/cc0_tex.py, where they beat the ROM tile or the ROM tile's density is off (validate.py's texel density
+# check: 757 and 4206 are stored at half or a quarter of their size, 4154 too, so they turned into big blocks)
+CC0_ASPHALT, CC0_GARAGE_FLOOR, CC0_CONCRETE, CC0_PLASTER, CC0_TILES, CC0_CARPET, CC0_SHUTTER = range(22700, 22707)
+ASPHALT, PLASTER, SHUTTER, GARAGE_CEIL = CC0_ASPHALT, CC0_PLASTER, CC0_SHUTTER, CC0_CONCRETE
+GARAGE_FLOOR, CINEMA_CARPET, VIDEO_CARPET = CC0_GARAGE_FLOOR, CC0_CARPET, CC0_CARPET
+TRIM = 22024                        # (our metal trim again: ROM 4154 is stored 32 wide, 4x blocks on the jambs)
+# round 2: shop fittings of sectors (recipes.arcade_cab, shelf_run, bin_gondola) instead of painted walls
+ARC_SLATS, CANDY_JARS, WOOD_DARK, PRIZE_BEAR, GLASS_SHARDS = 395, 4230, 880, 4400, (1031, 1032, 1033)
+CRT_DEAD = 22297                     # a switched-off arcade tube (tex_shops.py)
+# round 2: small props as voxel models (assets/newepisode/mall/src/make_voxels.py, drawn where the map asks for
+# voxels: render_features below), and the ROM's trees by number instead of our cartoon palm and round tree
+(VOX_CART, VOX_CHAIR, VOX_TABLE, VOX_REGISTER, VOX_GUMBALL, VOX_CANDY_BINS, VOX_LITTER_BIN, VOX_BENCH, VOX_AGAVE,
+ VOX_STOOL, VOX_CHAIR_DOWN, VOX_CART_DOWN) = range(22800, 22812)
+VOX_REP = {VOX_REGISTER: 32, VOX_GUMBALL: 32, VOX_CANDY_BINS: 32, VOX_STOOL: 32}      # the others: 40
+ROM_TREE = {PALM: (T.TREE1, 1.6), TREE_ROUND: (T.TREE2, 1.1)}     # our tile -> ROM tile, size factor
 
 # ---------------------------------------------------------------------------------------- ROM tiles (by number)
 SHELF_GOODS = 866        # store shelves with boxes
 SHELF_EMPTY = 4196       # empty shelves
-CONC_WALL = 466
+CONC_WALL = CC0_CONCRETE      # (ROM 466 is stored 32 high: 4x blocks up the stair walls)
 TILE_FLOOR = 1205
 CARPET = 4279
 EXIT_SIGN = 961
@@ -232,6 +250,12 @@ def wsprite(m, x, y, ang, pic, z, xr, yr, cstat=S_WALL | S_ONESIDED, **kw):
     return m.sprite(x, y, pic, z=z, ang=ang, cstat=cstat, xrepeat=xr, yrepeat=yr, **kw)
 
 
+def faces(cont, pts, style):
+    """Give every edge of outline pts (a block standing in cont) the face style (the walls of cont round it)."""
+    for i in range(len(pts)):
+        cont.set_wall(pts[i], pts[(i + 1) % len(pts)], style)
+
+
 def floor_sprite(m, x, y, pic, xr=32, yr=32, ang=0, **kw):
     return m.sprite(x, y, pic, z=None, z_offset=-8, cstat=S_FLOOR, xrepeat=xr, yrepeat=yr, ang=ang, **kw)
 
@@ -254,12 +278,14 @@ def planter(m, x1, y1, x2, y2, ceil, plants, floor_tex=FLOOR_CHK, container=None
         return ceil(a, b) if callable(ceil) else Surface(ceil, picnum=CEIL)
     fw = 3 if callable(ceil) else 0
     rim = m.sector(rect(x1, y1, x2, y2), Surface(-5632, picnum=CEIL_CONC, shade=4), c(x1, x2),
-                   wall=W(PLANTER_SIDE, units=(512, 352), restart=True), first_wall=fw, name='planter_rim')
+                   wall=W(PLANTER_SIDE, units=(512, 512), restart=True), first_wall=fw, name='planter_rim')
     soil = m.sector(rect(x1 + 96, y1 + 96, x2 - 96, y2 - 96), Surface(-5120, picnum=PLANTER_SOIL, shade=6),
-                    c(x1 + 96, x2 - 96), wall=W(PLANTER_SIDE, units=(512, 352)), first_wall=fw, name='planter_soil')
+                    c(x1 + 96, x2 - 96), wall=W(PLANTER_SIDE, units=(512, 512)), first_wall=fw, name='planter_soil')
     if container is not None:
-        m.style_between(container, rim, W(PLANTER_SIDE, units=(512, 352), restart=True))
+        m.style_between(container, rim, W(PLANTER_SIDE, units=(512, 512), restart=True))
     for (px, py, pic, size, flip) in plants:
+        pic, k = ROM_TREE.get(pic, (pic, 1.0))
+        size = int(round(size * k))
         m.sprite(px, py, pic, z=None, xrepeat=size, yrepeat=size, cstat=S_XFLIP if flip else 0, shade=4, layer=layer)
     floor_sprite(m, x1 - 160, (y1 + y2) // 2, LEAVES, 28, 28, ang=300, layer=layer)
     return rim, soil
@@ -357,13 +383,23 @@ def lamp(m, x, y, layer=0, **kw):
 
 
 def tree(m, x, y, pic, size, layer=0, flip=False, **kw):
+    pic, k = ROM_TREE.get(pic, (pic, 1.0))
+    size = int(round(size * k))
     return m.sprite(x, y, pic, z=None, xrepeat=size, yrepeat=size, cstat=S_BLOCK | (S_XFLIP if flip else 0),
                     clipdist=20, layer=layer, **kw)
 
 
+def vox(m, x, y, tile, ang=0, z=None, block=True, layer=0, **kw):
+    """A voxel prop standing at (x, y) facing ang (z None: on the floor; it blocks at its picture's size)."""
+    r = VOX_REP.get(tile, 40)
+    kw.setdefault('clipdist', 16)
+    return m.sprite(x, y, tile, z=z, ang=int(ang) & 2047, xrepeat=r, yrepeat=r, cstat=S_BLOCK if block else 0,
+                    layer=layer, **kw)
+
+
 def bench(m, x, y, ang, layer=0, **kw):
-    """Bench: a two-sided blocking wall sprite."""
-    return m.sprite(x, y, BENCH, z=None, ang=ang, xrepeat=48, yrepeat=44, cstat=S_WALL | S_BLOCK, layer=layer, **kw)
+    """Bench: the voxel mall bench, its seat facing ang."""
+    return vox(m, x, y, VOX_BENCH, ang=ang, layer=layer, **kw)
 
 
 def flat_pair(m, x1, y1, x2, y2, z, top, under, cell=1024, top_shade=0, under_shade=8, lit=(), layer=0):
@@ -398,7 +434,7 @@ def outside(m, hall):
         kw.setdefault('z', None)
         return m.sprite(x, y, pic, **kw)
 
-    curb = W(CURB, units=(1024, 48), cstat=W_ALIGNBOTTOM)
+    curb = W(CURB, units=(1024, 512), cstat=W_ALIGNBOTTOM)
     facade = W(MALL_EXT, units=(1024, 1024), cstat=W_ALIGNBOTTOM)
     shopfronts = W(EXT_GLASS, units=(1024, 1024), cstat=W_ALIGNBOTTOM)
     conc = W(CONC_WALL, units=1024, shade=4)
@@ -453,8 +489,8 @@ def outside(m, hall):
     for (dx, dy, pic, a) in ((-420, -200, LEAVES, 300), (380, 260, 3819, 900), (150, -470, 3818, 1500),
                              (-300, 420, LITTER_CANS, 200), (470, -150, PUDDLE, 0)):
         floor_sprite(m, fx + dx, fy + dy, pic, 30, 30, ang=a, layer=0)
-    for (bx, ang) in ((fx - 1600, 0), (fx + 1600, 1024)):
-        bench(m, bx, fy, ang)
+    for (bx, ang) in ((fx - 1760, 0), (fx + 1760, 1024)):            # backs to the planters: the walk past
+        bench(m, bx, fy, ang)                                       # the fountain stays clear
     ambient(m, fx + 384, fy, SND_BUBBLES, 3000)
     camera(m, 1792, 10176, CAN_Z, 896, CAM_GROUP, sweep=160, tilt=-20)          # under the canopy, on the fountain
     # planters with palms either side of the fountain, tree pits along the annex
@@ -467,8 +503,8 @@ def outside(m, hall):
                 container=plaza, layer=0)
     for (x, y) in ((-3328, 12032), (2304, 12032), (5632, 12032), (8704, 12032), (11776, 12032)):
         lamp(m, x, y)
-    spr(-2880, 10560, TRASH_EXT, xrepeat=24, yrepeat=24, cstat=S_BLOCK, clipdist=12)
-    spr(1856, 10560, TRASH_EXT, xrepeat=24, yrepeat=24, cstat=S_BLOCK, clipdist=12)
+    vox(m, -2880, 10560, VOX_LITTER_BIN, ang=1600)
+    vox(m, 1856, 10560, VOX_LITTER_BIN, ang=1472)
     spr(3200, 11904, NEWS_BOX, xrepeat=24, yrepeat=24, cstat=S_BLOCK, clipdist=12)
     # STARLIGHT 6 now showing: poster cases on the annex face, the cinema's sign above them
     for i, x in enumerate((3712, 5248, 6784, 8320, 9856)):
@@ -497,7 +533,7 @@ def outside(m, hall):
                                  (-6848, 11712, TREE_ROUND, 36, True)):
         tree(m, x, y, pic, s, flip=flip)
     bench(m, -5120, 11520, 512)
-    spr(-4480, 11520, TRASH_EXT, xrepeat=24, yrepeat=24, cstat=S_BLOCK, clipdist=12)
+    vox(m, -4480, 11520, VOX_LITTER_BIN, ang=896)
     # pylon sign by the lot
     base = ext(rect(-4096, 11776, -3712, 12032), -1024, CEIL_CONC, wall=W(CONC_WALL, units=512), name='pylon_base')
     xr, yr = fit(PYLON, 640, 2560)
@@ -582,11 +618,10 @@ def outside(m, hall):
         shrub((x1 + x2) // 2, 13696)
         shrub((x1 + x2) // 2, 14976, True)
     # the cart corral by the walk from the bus stop
-    xr, yr = fit(FENCE, 640, 160)
-    for (x, y, ang) in ((-1536, 15680, 0), (-896, 15680, 0), (-1216, 16000, 512)):
-        m.sprite(x, y, FENCE, z=LOT_Z, ang=ang, xrepeat=xr, yrepeat=yr, cstat=S_WALL | S_BLOCK, layer=0)
+    # (its rail is gone: one section fell and leans on the carts, a sloped sprite)
+    ramp_sprite(m, (-1880, 15880, LOT_Z), (-1350, 15880, LOT_Z - 3072), 576, FENCE, layer=0)
     for k in range(4):
-        spr(-1216, 15488 + k * 128, CART, xrepeat=22, yrepeat=22, cstat=S_XFLIP if k % 2 else 0)
+        vox(m, -1216 + (k % 2) * 8, 15488 + k * 128, VOX_CART, ang=512)      # nested in the corral
     spr(-1536, 15344, GENERIC_POLE, xrepeat=24, yrepeat=20, cstat=S_BLOCK, clipdist=8)
     xr, yr = fit(SIGN_RETURN_CARTS, 640)
     m.sprite(-1536, 15328, SIGN_RETURN_CARTS, z=-8448, ang=512, xrepeat=xr, yrepeat=yr, cstat=S_WALL | S_ONESIDED,
@@ -623,7 +658,7 @@ def outside(m, hall):
     spr(896, 17472, BUS_SIGN, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=8)
     spr(2560, 17344, HYDRANT, xrepeat=32, yrepeat=32, cstat=S_BLOCK, clipdist=16)
     spr(-2304, 17408, NEWS_BOX, xrepeat=24, yrepeat=24, cstat=S_BLOCK, clipdist=12)
-    spr(1408, 17408, TRASH_EXT, xrepeat=24, yrepeat=24, cstat=S_BLOCK, clipdist=12)
+    vox(m, 1408, 17408, VOX_LITTER_BIN, ang=128)
     # DUKE DOGS: a food truck at the kerb east of the stop, its hatch to the walk; two colas on the kerb
     item(m, 4800, 17760, T.COLA, layer=0)
     item(m, 5056, 17760, T.COLA, layer=0)
@@ -685,7 +720,7 @@ def garage(m, gv, trench):
     # coming down (on the last step the eye still sits a step up, and the lobby's ceiling was 59 units too low)
     lob = m.sector(rect(7680, 8960, 9728, 10688), Surface(B1, picnum=GARAGE_FLOOR, shade=10),
                    Surface(B1C, picnum=CEIL, shade=10), wall=W(CONC_WALL, units=1024, shade=10),
-                   walls={0: W(SHUTTER, units=(768, 768), shade=8)}, name='b1_lobby')
+                   walls={0: W(SHUTTER, units=(1024, 1024), shade=8)}, name='b1_lobby')
     ceiling_light(m, 8448, 9600, B1C, B1, GARAGE_FLOOR, shade=-4, floor_shade=8)
     # its south side onto the parking hall: a glass front (breakable panes) round an open doorway, ELEVATORS above
     DOOR_TOP = B1 - 11520
@@ -912,6 +947,9 @@ def light_pass(m):
             if sec['ceilingpicnum'] in POOL_LIGHTS:
                 sec['floorshade'] = 4
                 keep[sec['ceilingpicnum']] += sec['ceilingshade'] < 0
+            elif sec['floorpicnum'] in R.GLOW_FLOORS:
+                keep[sec['floorpicnum']] += 1          # a cabinet screen keeps its own shade (static dim, attract lit)
+                sec['ceilingshade'] = max(sec['ceilingshade'], z)
             else:
                 sec['floorshade'] = max(sec['floorshade'], z)
                 if sec['ceilingshade'] < 0 and sec['ceilingpicnum'] in EMISSIVE:
@@ -984,6 +1022,9 @@ def build():
     floor_sprite(m, -1800, 900, PUDDLE, 48, 40)
     floor_sprite(m, -1500, 1250, SHARDS, 36, 36, ang=200)
     floor_sprite(m, -2150, 700, SHARDS, 28, 28, ang=900)
+    # the fallen panes (sloped sprites): one flat on the rubble, one propped on the other's frame
+    ramp_sprite(m, (-1980, 1380, 0), (-1560, 1460, -256), 448, SKY_BROKEN, cstat=S_TRANS)
+    ramp_sprite(m, (-2250, 1080, 0), (-1900, 1240, -1536), 384, SKY_BROKEN, cstat=S_TRANS)
 
     # ==================================================================================== arcades and galleries
     # Ground-floor arcades (layer 0) round the atrium, from the floor up to the gallery ceiling and open to
@@ -1121,7 +1162,8 @@ def build():
     # ==================================================================================== atrium props
     # second planter (west, under the skylight)
     planter(m, -2816, -1536, -1792, -768, lambda a, b: gable(a, b, SKY_GLASS),
-            [(-2560, -1200, PLANT_BUSH, 40, False), (-2100, -1100, PLANT_TALL, 36, True)], container=sky[('w', 0)])
+            [(-2560, -1200, PLANT_BUSH, 40, False)], container=sky[('w', 0)])
+    vox(m, -1500, -700, VOX_AGAVE, ang=200)
     # kiosk BIG BITE: a solid booth whose canopy roof is a secret (jump down from the east gallery)
     kx1, ky1, kx2, ky2 = 1792, 2560, 2816, 3584
     kiosk = m.sector(rect(kx1, ky1, kx2, ky2), Surface(-16384, picnum=AWNING_TOP, shade=2), gable(kx1, kx2, SKY_GLASS),
@@ -1156,7 +1198,7 @@ def build():
         vine(x, VN - 4, 512, pic)
     # fallen A-frame sign, shopping cart, litter
     m.sprite(300, 1800, AFRAME, z=None, xrepeat=22, yrepeat=22, ang=1700)
-    m.sprite(-600, 3300, CART, z=None, xrepeat=22, yrepeat=22, cstat=S_XFLIP)
+    vox(m, -1100, 3250, VOX_CART, ang=300)                       # off the walk to the escalators
     xr, yr = fit(ROSE_BOX, 448)
     m.sprite(-2300, -400, ROSE_BOX, z=None, xrepeat=xr, yrepeat=yr, ang=300)
     item(m, -2050, -300, T.SHOTGUNAMMO)
@@ -1166,6 +1208,7 @@ def build():
                               (1300, 3900, LITTER_PAPER, 30, 800), (2800, 1900, LITTER_CANS, 26, 1800),
                               (-2900, -400, LEAVES, 30, 400), (2000, -5200, LITTER_PAPER, 28, 1100)):
         floor_sprite(m, x, y, pic, s, s, ang=a)
+    ramp_sprite(m, (900, -640, 0), (1500, -520, -512), 512, BANNER)       # a sale banner come down, on a box
 
     # ==================================================================================== shops (two floors)
     # Inside, a shop's front wall takes the shop's own wall (bottom-aligned: the picture's bands meet above and
@@ -1194,7 +1237,9 @@ def build():
     spin = m.sector([(-7232, -3712), (-4800, -3712), (-4800, 128), (-4736, 128), (-4736, 2688), (-4800, 2688),
                      (-4800, 3968), (-7232, 3968)],
                     Surface(0, picnum=TILE_FLOOR, shade=2), Surface(-16384, picnum=CEIL, shade=2),
-                    wall=W(LP_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=2), name='spin_city')
+                    wall=W(STONE_PANEL, units=1024, cstat=W_ALIGNBOTTOM, shade=4), name='spin_city')
+    R.shelf_bays(m, spin, (-7232, -3584), (-7232, 3072), bay=1024, goods=LP_WALL, goods_units=(512, 1024), tiers=1,
+                 shade=4)                           # LP shelving bays (round 2: no more painted LP wall)
     bin_w = W(BIN_FRONT, units=(512, 288))          # the room's side of a bin, pegged to the bin's top
     for r in (rect(-6528, -2944, -6272, -640), rect(-5760, -2944, -5504, -640),
               rect(-6528, 640, -6272, 2560), rect(-5760, 640, -5504, 2560)):
@@ -1213,48 +1258,68 @@ def build():
              0, 'spin', TILE_FLOOR)
     enemy(m, -5900, 200, T.LIZTROOP, ang=0, layer=0)
     item(m, -5100, -3300, T.AMMO, layer=0)
-    m.sprite(-6900, -3300, T.BOX, z=None, xrepeat=32, yrepeat=32, layer=0)
+    m.sprite(-6700, -3400, T.BOX, z=None, xrepeat=32, yrepeat=32, layer=0)
     wsprite(m, -7232 + 6, 3584, 0, EXIT_SIGN, z=-15360, xr=32, yr=32, layer=0)
 
     # --- TOY BUNKER (upper, west): above SPIN CITY's north half; toy shelving, the GOOD GUYS doll (Child's Play),
     # TURBO MAN sold out (Jingle All the Way)
     tb = m.sector(rect(-7232, -3712, -4736, 128), Surface(L2, picnum=CARPET, shade=4), Surface(L2C, picnum=CEIL, shade=4),
-                  wall=W(TOY_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=2), layer=1, name='toy_bunker')
-    xr, yr = fit(GOOD_GUYS, 448, 896)
-    wsprite(m, -6016, -3712 + 8, 512, GOOD_GUYS, z=L2, xr=xr, yr=yr, cstat=S_WALL | S_ONESIDED | S_BLOCK, shade=-2,
-            layer=1)
+                  wall=W(PLASTER, units=1024, cstat=W_ALIGNBOTTOM, shade=4), layer=1, name='toy_bunker')
+    gg = rect(-6240, -3696, -5792, -3504)                   # the GOOD GUYS box: a block, its front the doll's box
+    R.blk(m, tb, gg, 14336, WOOD_DARK, shade=4, name='good_guys_box')
+    faces(tb, gg, W(WOOD_DARK, units=(512, 512), shade=6, restart=True))
+    tb.set_wall((-6240, -3504), (-5792, -3504), W(GOOD_GUYS, units=(448, 896), shade=-2, restart=True))
+    st = dict(goods=TOY_WALL, goods_units=(512, 1024), shade=4)
+    R.shelf_run(m, tb, (-7232, -3584), (-7232, -2656), **st)
+    R.shelf_bays(m, tb, (-7232, -1952), (-7232, 0), bay=1024, **st)
+    for gy in (-2880, -704):                                # gondola islands of boxed toys
+        R.bin_gondola(m, tb, -5664, gy, 0, L=1152, bins=SHELF_GOODS, shade=4)
+    bx_, by_ = fit(PRIZE_BEAR, 160)
+    m.sprite(-5000, -2000, PRIZE_BEAR, z=None, xrepeat=bx_, yrepeat=by_, ang=700, shade=4, layer=1)
     xr, yr = fit(SIGN_TURBO, 640)
     wsprite(m, -6016, 128 - 8, 1536, SIGN_TURBO, z=L2 - 5120, xr=xr, yr=yr, shade=-4, layer=1)
     ceiling_light(m, -6144, -2560, L2C, L2, CARPET, floor_shade=4, layer=1)
-    ceiling_light(m, -6144, -1024, L2C, L2, CARPET, floor_shade=4, pic=CEIL_LIGHT_BROKEN, shade=4, layer=1)
+    ceiling_light(m, -6144, -1536, L2C, L2, CARPET, floor_shade=4, pic=CEIL_LIGHT_BROKEN, shade=4, layer=1)
     openings(-LX - 64, -LX, [(-3592, -2552, 'win'), (-2312, -2032, 'win'), (-2032, -1552, 'door'),
                              (-1552, -1272, 'win'), (-1032, 8, 'win')], 1, 'tb', CARPET)
     wsprite(m, -LX + 6, -1792, 0, SIGN_TOY, z=-36224, xr=28, yr=18)
     enemy(m, -6000, -1900, T.LIZTROOP, ang=0, layer=1)
-    item(m, -6800, -3400, T.FIRSTAID, layer=1)
-    item(m, -6800, -400, T.AMMO, layer=1)
+    item(m, -6500, -3400, T.FIRSTAID, layer=1)
+    item(m, -6500, -400, T.AMMO, layer=1)
     m.sprite(-5300, -3300, T.BOX, z=None, xrepeat=32, yrepeat=32, layer=1)
-    xr, yr = fit(CARBONITE, 448, 896)                       # Star Wars
-    wsprite(m, -7232 + 8, -2304, 0, CARBONITE, z=L2, xr=xr, yr=yr, cstat=S_WALL | S_ONESIDED | S_BLOCK, shade=-2,
-            layer=1)
+    cb = rect(-7216, -2528, -7024, -2080)                   # Star Wars: the carbonite slab as a block
+    R.blk(m, tb, cb, 14336, WOOD_DARK, shade=6, name='carbonite')
+    faces(tb, cb, W(TRIM, units=(512, 512), shade=8, restart=True))
+    tb.set_wall((-7024, -2528), (-7024, -2080), W(CARBONITE, units=(448, 896), shade=-2, restart=True))
 
-    # --- ZAP ZONE (upper, west): dark arcade above SPIN CITY's south end, pinball tables
-    zz = m.sector(rect(-7232, 2688, -4736, 3968), Surface(L2, picnum=CARPET, shade=16),
-                  Surface(-38912, picnum=ARCADE_CEIL, shade=14),
-                  wall=W(ARCADE_WALL, units=(512, 896), cstat=W_ALIGNBOTTOM, shade=10), layer=1, name='zap_zone')
-    zl = ceiling_light(m, -6144, 3072, -38912, L2, CARPET, pic=CEIL_LIGHT_BROKEN, shade=18, floor_shade=18, layer=1)
-    m.sprite(-6144 + 256, 3072 + 256, T.SECTOREFFECTOR, z=None, lotag=4, hitag=12, shade=-4, xrepeat=64, yrepeat=64,
+    # --- ZAP ZONE (upper, west): a dark pinball lounge above SPIN CITY's south end: black slats, dark carpet,
+    # two tables of sectors (sloped playfield, backbox block with the backglass on its step face), one with its
+    # glass smashed; one flickering broken light (brief 4.2)
+    zz = m.sector(rect(-7232, 2688, -4736, 3968), Surface(L2, picnum=ARCADE_CARPET, shade=18),
+                  Surface(-38912, picnum=CC0_CONCRETE, shade=22),
+                  wall=W(ARC_SLATS, units=(512, 512), shade=16), layer=1, name='zap_zone')
+    zl = ceiling_light(m, -5888, 3072, -38912, L2, ARCADE_CARPET, pic=CEIL_LIGHT_BROKEN, shade=18, floor_shade=16,
+                       layer=1)
+    m.sprite(-5888 + 256, 3072 + 256, T.SECTOREFFECTOR, z=None, lotag=4, hitag=12, shade=-4, xrepeat=64, yrepeat=64,
              sectnum=zl.index, layer=1)                             # (flickers, as the garage's broken lights do)
-    openings(-LX - 64, -LX, [(2808, 3088, 'win'), (3088, 3568, 'door'), (3568, 3848, 'win')], 1, 'zap', CARPET)
-    for ty in (2816, 3456):
-        tbl = m.sector(rect(-7168, ty, -6400, ty + 384), Surface(L2 - 5632, picnum=CEIL_CONC, shade=14),
-                       Surface(-38912, picnum=ARCADE_CEIL, shade=14), wall=W(KIOSK_WOOD, units=512, shade=12),
-                       layer=1, name='pinball')
-        m.sprite(-6784, ty + 192, 871, z=L2 - 5632 - 32, ang=0, xrepeat=24, yrepeat=24, cstat=S_FLOOR, shade=-10,
-                 layer=1)
-        wsprite(m, -7168 + 8, ty + 192, 0, 872, z=L2 - 5632, xr=24, yr=24, shade=-10, layer=1)
+    openings(-LX - 64, -LX, [(2808, 3088, 'win'), (3088, 3568, 'door'), (3568, 3848, 'win')], 1, 'zap', ARCADE_CARPET)
+    for k, y0 in enumerate((2784, 3424)):
+        y1 = y0 + 448
+        pf = R.sloped(m, zz, rect(-7035, y0, -6171, y1), 1, 6656, 7168, 871, shade=-6 if k == 0 else 14,
+                      name='pinball')
+        pf.floor.stat |= 8                      # (871 is stored at half its size: half the texels' size)
+        bb = R.blk(m, zz, rect(-7216, y0, -7035, y1), 13312, R.CAB_SIDE, shade=14, name='pinball_backbox')
+        m.style_between(pf, bb, W(3615, units=(448, 384), shade=-8 if k == 0 else 12, restart=True))
+        side = W(R.CAB_SIDE, units=(512, 448), shade=14, restart=True)
+        for (a, b) in (((-7035, y0), (-6171, y0)), ((-7035, y1), (-6171, y1)), ((-7216, y0), (-7035, y0)),
+                       ((-7216, y1), (-7035, y1))):
+            zz.set_wall(a, b, side)
+        zz.set_wall((-6171, y0), (-6171, y1), W(R.CAB_FRONT, units=(448, 416), shade=12, restart=True))
+        zz.set_wall((-7216, y0), (-7216, y1), side)
+    for (x, y, t) in ((-6600, 3500, 0), (-6420, 3700, 1), (-6800, 3620, 2), (-6050, 3560, 0)):     # the smashed glass
+        floor_sprite(m, x, y, GLASS_SHARDS[t], 24, 24, ang=(x * 7) & 2047, shade=12, layer=1)
     enemy(m, -5900, 3800, T.LIZTROOP, ang=0, layer=1)
-    item(m, -6900, 3800, T.AMMO, layer=1)
+    item(m, -5800, 3330, T.AMMO, layer=1)
 
     # --- back stair: SPIN CITY (ground) up to TOY BUNKER (upper), behind the shops
     stair_w = W(CONC_WALL, units=1024, shade=12)
@@ -1283,10 +1348,15 @@ def build():
     xr, yr = fit(SIGN_IRON_PUMP, 1792)
     wsprite(m, -5984, -7616 + 8, 512, SIGN_IRON_PUMP, z=-8704, xr=xr, yr=yr, shade=-6, layer=0)
     xr, yr = fit(WEIGHT_RACK, 448)
-    for x in (-6912, -6336, -5760):
-        m.sprite(x, -4160, WEIGHT_RACK, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=24, layer=0)
-    for (x, y, a) in ((-6400, -5888, 0), (-5888, -6656, 512), (-6656, -5120, 0)):
-        bench(m, x, y, a, layer=0)
+    for x in (-6912, -6336, -5760):                         # dumbbell racks: sloped blocks, the bells on top
+        rr_ = rect(x - 224, -4288, x + 224, -4032)
+        R.sloped(m, gym, rr_, 0, 2048, 3072, TRIM, shade=6, name='weight_rack')
+        faces(gym, rr_, W(TRIM, units=(256, 192), shade=8, restart=True))
+        m.sprite(x, -4160, WEIGHT_RACK, z=-2560, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=24, layer=0)
+    for (x, y, a) in ((-6400, -5888, 0), (-5632, -6656, 512), (-6656, -5120, 0)):      # weight benches
+        wb = rect(x - 320, y - 96, x + 320, y + 96) if a == 0 else rect(x - 96, y - 320, x + 96, y + 320)
+        R.blk(m, gym, wb, 2560, RUBBER_FLOOR, shade=6, name='weight_bench')
+        faces(gym, wb, W(TRIM, units=(256, 160), shade=8, restart=True))
     enemy(m, -6000, -5600, T.PIGCOP, ang=0, layer=0)
     enemy(m, -6600, -7100, T.LIZTROOP, ang=0, layer=0)
     item(m, -5200, -7300, T.AMMO, layer=0)
@@ -1310,8 +1380,13 @@ def build():
     def tapes(pic):
         return W(pic, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=2)
     vv = m.sector(rect(-7232, -7616, -4736, -3776), Surface(L2, picnum=VIDEO_CARPET, shade=2),
-                  Surface(L2C, picnum=CEIL, shade=2), wall=tapes(VHS_NEW),
-                  walls={2: tapes(VHS_ACTION), 3: tapes(VHS_HORROR)}, layer=1, name='video_vault')
+                  Surface(L2C, picnum=CEIL, shade=2), wall=W(PLASTER, units=1024, cstat=W_ALIGNBOTTOM, shade=4),
+                  layer=1, name='video_vault')
+    sv = dict(tiers=0, goods_units=(512, 1024), shade=4)
+    R.shelf_bays(m, vv, (-7104, -7616), (-4864, -7616), goods=VHS_NEW, **sv)        # new releases
+    R.shelf_bays(m, vv, (-7104, -3776), (-4864, -3776), goods=VHS_ACTION, **sv)
+    R.shelf_run(m, vv, (-7232, -7408), (-7232, -5248), goods=VHS_HORROR, **sv)     # horror, either side of the
+    R.shelf_run(m, vv, (-7232, -4480), (-7232, -3984), goods=VHS_HORROR, **sv)     # curtain
     ceiling_light(m, -6656, -7168, L2C, L2, VIDEO_CARPET, shade=-10, floor_shade=2, layer=1)
     ceiling_light(m, -5440, -5120, L2C, L2, VIDEO_CARPET, shade=-10, floor_shade=2, layer=1)
     openings(-LX - 64, -LX, [(-7478, -7110, 'win'), (-7110, -6650, 'door'), (-6650, -6282, 'win')], 1, 'video',
@@ -1322,8 +1397,9 @@ def build():
                       Surface(L2C, picnum=CEIL, shade=2), wall=rack_w, layer=1, name='vhs_rack')
         m.style_between(vv, rk, rack_w)
     m.sector(rect(-6144, -7232, -5248, -6976), Surface(L2 - 4608, picnum=KIOSK_WOOD, shade=2),
-             Surface(L2C, picnum=CEIL, shade=2), wall=W(COUNTER_FRONT, units=(512, 288), cstat=W_ALIGNBOTTOM, shade=4),
+             Surface(L2C, picnum=CEIL, shade=2), wall=W(COUNTER_FRONT, units=(512, 512), cstat=W_ALIGNBOTTOM, shade=4),
              layer=1, name='video_counter')
+    vox(m, -5500, -7104, VOX_REGISTER, z=L2 - 4608, ang=1536, block=False, layer=1)
     xr, yr = fit(SIGN_BE_KIND, 512)
     wsprite(m, -5696, -6976 + 8, 512, SIGN_BE_KIND, z=L2 - 1024, xr=xr, yr=yr, shade=-2, layer=1)
     xr, yr = fit(SIGN_VIDEO_VAULT, 1024)
@@ -1335,7 +1411,7 @@ def build():
     m.sprite(-5248, -6272, STANDEE_DAWN, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=20, layer=1)
     xr, yr = fit(BANNER_ASSURE, 1024)                       # Clerks: the shutter's jammed, but we're open
     wsprite(m, -LX + 8, -6880, 0, BANNER_ASSURE, z=-4608, xr=xr, yr=yr, shade=2, layer=0)
-    enemy(m, -5700, -7424, T.PIGCOP, ang=512, layer=1)
+    enemy(m, -6400, -7300, T.PIGCOP, ang=512, layer=1)
     enemy(m, -6200, -4900, T.LIZTROOP, ang=0, layer=1)
     item(m, -5952, -7104, T.SHOTGUNAMMO, z=L2 - 4608, layer=1)
     item(m, -5120, -4096, T.AMMO, layer=1)
@@ -1363,12 +1439,16 @@ def build():
     # --- AMMO DEPOT (ground, east): under BRANDT'S
     ammo = m.sector([(4736, -1024), (4800, -1024), (4800, -4864), (7744, -4864), (7744, 1536), (4736, 1536)],
                     Surface(0, picnum=TILE_FLOOR, shade=4), Surface(-16384, picnum=CEIL, shade=4),
-                    wall=W(GUN_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=2),
+                    wall=W(STONE_PANEL, units=1024, cstat=W_ALIGNBOTTOM, shade=4),
                     holes=[rect(5760, -4352, 6016, -3072), rect(6656, -4352, 6912, -3072)], name='ammo_depot')
     ctr = m.sector(rect(5632, -2304, 7232, -2048), Surface(-6144, picnum=KIOSK_WOOD, shade=4),
                    Surface(-16384, picnum=CEIL, shade=4), wall=W(KIOSK_FRONT, units=(1024, 1024), shade=4),
                    name='ammo_counter')
     m.style_between(ammo, ctr, W(GUN_CASE, units=(512, 384)))   # glass display cases, pegged to the counter top
+    sa = dict(goods=GUN_WALL, goods_units=(512, 1024), tiers=0, shade=4)        # the gun wall: pegboard ledges
+    R.shelf_bays(m, ammo, (7744, -4736), (7744, 1408), bay=1024, **sa)
+    R.shelf_bays(m, ammo, (4928, -4864), (7552, -4864), bay=1024, **sa)
+    vox(m, 5900, -2176, VOX_REGISTER, z=-6144, ang=1536, block=False)
     xr, yr = fit(SIGN_PLASMA, 1280)                          # The Terminator, hung over the counter
     wsprite(m, 6432, -2176, 512, SIGN_PLASMA, z=-11264, xr=xr, yr=yr, shade=-4, layer=0)
     for (lx, ly) in ((5248, -3840), (6144, -2816), (6144, 256)):
@@ -1382,10 +1462,17 @@ def build():
 
     # --- BRANDT'S (upper, east): department store above AMMO DEPOT, mannequins on low stands
     br = m.sector(rect(4736, -4864, 7744, -1024), Surface(L2, picnum=CARPET, shade=2), Surface(L2C, picnum=CEIL, shade=2),
-                  wall=W(CLOTHES_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=2), layer=1, name='brandts')
-    xr, yr = fit(CLOTHES_RACK, 512)
-    for (x, y) in ((5376, -3584), (7168, -3456), (6656, -1536), (5248, -2560)):     # round clothes racks
-        m.sprite(x, y, CLOTHES_RACK, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=32, shade=-2, layer=1)
+                  wall=W(PLASTER, units=1024, cstat=W_ALIGNBOTTOM, shade=4), layer=1, name='brandts')
+    for (x, y) in ((5376, -3584), (6912, -3328), (6656, -1536), (5248, -2560)):     # round clothes racks: blocks
+        rk = R.octagon(x, y, 256)
+        R.blk(m, br, rk, 9216, TRIM, shade=4, name='clothes_rack')
+        faces(br, rk, W(CLOTHES_WALL, units=(512, 384), shade=4, restart=True))
+    fr = R._rr(R.frame(6050, -2560, 100), -448, -160, 448, 160)          # one knocked over
+    R.blk(m, br, fr, 2048, TRIM, shade=6, name='clothes_rack_down')
+    faces(br, fr, W(CLOTHES_WALL, units=(512, 128), shade=8, restart=True))
+    sb = dict(goods=CLOTHES_WALL, goods_units=(512, 1024), tiers=1, shade=4)    # folded clothes on wall ledges
+    R.shelf_bays(m, br, (7744, -3712), (7744, -1152), bay=1024, **sb)
+    R.shelf_bays(m, br, (5504, -4864), (7232, -4864), bay=1024, **sb)
     for (lx, ly) in ((5632, -4096), (6656, -2304)):
         ceiling_light(m, lx, ly, L2C, L2, CARPET, shade=-8, floor_shade=2, layer=1)
     openings(LX, LX + 64, [(-4744, -3704, 'win'), (-3464, -3184, 'win'), (-3184, -2704, 'door'),
@@ -1396,7 +1483,7 @@ def build():
         for (dx, dy, a) in ((150, 180, 1024), (360, 320, 900)):
             m.sprite(sx + dx, sy + dy, MANNEQUIN, z=L2 - 1024, xrepeat=24, yrepeat=24, ang=a, layer=1)
     enemy(m, 6200, -3000, T.PIGCOP, ang=1024, layer=1)
-    item(m, 7400, -1400, T.FIRSTAID, layer=1)
+    item(m, 7150, -1400, T.FIRSTAID, layer=1)
     # the big front window's display, lit: two mannequins on a plinth and the window dresser's card (Mannequin)
     m.sector(rect(4800, -4672, 5376, -3904), Surface(L2 - 512, picnum=FLOOR_BORDER, shade=-6),
              Surface(L2C, picnum=CEIL, shade=-4), wall=W(TRIM, units=512), layer=1, name='brandts_window')
@@ -1404,21 +1491,24 @@ def build():
         m.sprite(x, y, MANNEQUIN, z=L2 - 512, xrepeat=24, yrepeat=24, ang=a, shade=-6, layer=1)
     m.sprite(4880, -4080, WINDOW_CARD, z=L2 - 1536, ang=1024, cstat=S_WALL, xrepeat=22, yrepeat=22, shade=-8, layer=1)
     xr, yr = fit(SIGN_SHOP_SMART, 1536)                     # Army of Darkness
-    wsprite(m, 6240, -4864 + 8, 512, SIGN_SHOP_SMART, z=L2 - 8192, xr=xr, yr=yr, shade=-6, layer=1)
-    item(m, 6240, -4500, T.SHOTGUNAMMO, layer=1)
+    wsprite(m, 6240, -4864 + 8, 512, SIGN_SHOP_SMART, z=L2 - 10752, xr=xr, yr=yr, shade=-6, layer=1)
+    item(m, 6240, -4300, T.SHOTGUNAMMO, layer=1)
     # --- PET PANIC (upper, east): above AMMO DEPOT's south part and GAME OVER; tanks, kennels, the shark tank
     pet = m.sector(rect(4736, -960, 7744, 2752), Surface(L2, picnum=PET_FLOOR, shade=2), Surface(L2C, picnum=CEIL, shade=2),
-                   wall=W(KENNEL_WALL, units=(512, 512), shade=2),
+                   wall=W(PLASTER, units=1024, shade=4),
                    walls={0: W(AQUARIUM, units=(2048, 1024), shade=-6),
-                          3: W(KENNEL_WALL, units=(512, 512), cstat=W_ALIGNBOTTOM, shade=2)}, layer=1, name='pet_panic')
-    for (lx, ly) in ((5376, -384), (5376, 2048)):
+                          3: W(PLASTER, units=1024, cstat=W_ALIGNBOTTOM, shade=4)}, layer=1, name='pet_panic')
+    kn = dict(goods=KENNEL_WALL, goods_units=(512, 512), tiers=0, top=8192, back=192, shade=4)     # kennel blocks
+    R.shelf_bays(m, pet, (7744, -832), (7744, 2624), bay=1152, **kn)
+    R.shelf_bays(m, pet, (4864, 2752), (7488, 2752), bay=1152, **kn)
+    for (lx, ly) in ((5376, -384), (5376, 1920)):
         ceiling_light(m, lx, ly, L2C, L2, PET_FLOOR, shade=-8, floor_shade=2, layer=1)
     openings(LX, LX + 64, [(1650, 1954, 'win'), (1954, 2334, 'door'), (2334, 2638, 'win')], 1, 'pet', PET_FLOOR)
     # "you're gonna need a bigger tank": a raised pool with a fin in it
     rim = m.sector(rect(5888, 256, 7360, 1792), Surface(L2 - 3072, picnum=TRIM, shade=0),
-                   Surface(L2C, picnum=CEIL, shade=2), wall=W(AQUARIUM, units=(1024, 192), cstat=W_ALIGNBOTTOM, shade=-4),
+                   Surface(L2C, picnum=CEIL, shade=2), wall=W(AQUARIUM, units=(1024, 512), cstat=W_ALIGNBOTTOM, shade=-4),
                    layer=1, name='shark_tank_rim')
-    m.style_between(pet, rim, W(AQUARIUM, units=(1024, 192), cstat=W_ALIGNBOTTOM, shade=-4))
+    m.style_between(pet, rim, W(AQUARIUM, units=(1024, 512), cstat=W_ALIGNBOTTOM, shade=-4))
     shallow_water(m, rect(6016, 384, 7232, 1664), L2 - 2560, Surface(L2C, picnum=CEIL, shade=2),
                   wall=W(TRIM, units=512), layer=1, name='shark_tank')
     xr, yr = fit(SHARK_FIN, 256)
@@ -1426,7 +1516,7 @@ def build():
     xr, yr = fit(SIGN_BIGGER_TANK, 768)
     wsprite(m, 6624, 1792 + 8, 512, SIGN_BIGGER_TANK, z=L2 - 128, xr=xr, yr=yr, shade=-4, layer=1)
     xr, yr = fit(SIGN_PET_PANIC, 1536)
-    wsprite(m, 7744 - 8, 1024, 1024, SIGN_PET_PANIC, z=L2 - 7168, xr=xr, yr=yr, shade=-8, layer=1)
+    wsprite(m, 7744 - 8, 1024, 1024, SIGN_PET_PANIC, z=L2 - 9216, xr=xr, yr=yr, shade=-8, layer=1)
     xr, yr = fit(ALIEN_EGG_CAGE, 448)
     m.sprite(7296, -448, ALIEN_EGG_CAGE, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=32, layer=1)
     xr, yr = fit(BIRD_CAGE, 192, 384)
@@ -1438,44 +1528,80 @@ def build():
     item(m, 7360, 2240, T.SHRINKERSPRITE, layer=1)
     item(m, 5200, 2400, T.FIRSTAID, layer=1)
 
-    # --- GAME OVER (ground, east): the arcade, between AMMO DEPOT and KICKZ
+    # --- GAME OVER (ground, east): the arcade, between AMMO DEPOT and KICKZ.  Black slat walls and a dark carpet;
+    # the cabinets' screens and marquees light it (ambient 18, lit pools over the two enemies' starts).  Twelve
+    # upright cabinets of sectors: six along the north wall, two back-to-back rows of three in the middle; three
+    # screens smashed, one still running its attract loop, two cabinets knocked over; the claw machine (glass
+    # on a base) and Zoltar (a booth block) by the door; air hockey and the prize counter (brief 4.2, 3 #4-5)
     arc = m.sector([(4800, 1600), (7744, 1600), (7744, 4800), (4736, 4800), (4736, 2752), (4800, 2752)],
-                   Surface(0, picnum=ARCADE_CARPET, shade=14), Surface(-16384, picnum=ARCADE_CEIL, shade=12),
-                   wall=W(ARCADE_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=8), name='game_over')
-    for (lx, ly) in ((5376, 2048), (6400, 2944)):                   # (dim: the cabinets and the neon light the room)
-        ceiling_light(m, lx, ly, -16384, 0, ARCADE_CARPET, shade=2, floor_shade=10, size=448, layer=0)
+                   Surface(0, picnum=ARCADE_CARPET, shade=18), Surface(-16384, picnum=CC0_CONCRETE, shade=22),
+                   wall=W(ARC_SLATS, units=(512, 512), shade=16), name='game_over')
+    for (lx, ly) in ((5808, 2208), (7208, 2908)):                   # pools over the LIZTROOP and the PIGCOP
+        ceiling_light(m, lx, ly, -16384, 0, ARCADE_CARPET, shade=-4, floor_shade=4, size=384, layer=0)
     openings(LX, LX + 64, [(2866, 3170, 'win'), (3170, 3550, 'door'), (3550, 3854, 'win')], 0, 'arcade',
              ARCADE_CARPET)
-    cab = S_WALL | S_ONESIDED | S_BLOCK
-    xr, yr = fit(CAB1, 352, 704)
-    for i, x in enumerate((5248, 5760, 6272, 6784, 7296)):         # along the north wall
-        wsprite(m, x, 1600 + 8, 512, (CAB1, CAB2, CAB3, CAB4)[i % 4], z=0, xr=xr, yr=yr, cstat=cab, shade=-12, layer=0)
-    for i, y in enumerate((2304, 2816)):                           # along the east wall
-        wsprite(m, 7744 - 8, y, 1024, (CAB3, CAB1)[i], z=0, xr=xr, yr=yr, cstat=cab, shade=-12, layer=0)
-    for i, x in enumerate((5760, 6272, 6784)):                     # a row back to back in the middle
-        wsprite(m, x, 3584 - 8, 1536, (CAB2, CAB4, CAB1)[i], z=0, xr=xr, yr=yr, cstat=cab, shade=-12, layer=0)
-        wsprite(m, x, 3584 + 8, 512, (CAB4, CAB3, CAB2)[i], z=0, xr=xr, yr=yr, cstat=cab, shade=-12, layer=0)
-    xr, yr = fit(CLAW, 384, 768)
-    m.sprite(5248, 4352, CLAW, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=24, shade=-10, layer=0)
-    # air hockey table and the prize counter
-    m.sector(rect(5888, 3904, 6272, 4672), Surface(-3072, picnum=TRIM, shade=10), Surface(-16384, picnum=ARCADE_CEIL, shade=12),
-             wall=W(KIOSK_WOOD, units=(512, 192), cstat=W_ALIGNBOTTOM, shade=10), name='air_hockey')
-    floor_sprite(m, 6080, 4288, AIR_HOCKEY, 24, 24, ang=512, shade=-10, layer=0)
-    m.sector(rect(6784, 4096, 7552, 4416), Surface(-4608, picnum=KIOSK_WOOD, shade=8),
-             Surface(-16384, picnum=ARCADE_CEIL, shade=12), wall=W(PRIZE_COUNTER, units=(512, 288), cstat=W_ALIGNBOTTOM, shade=-2),
+    marquees = (CAB1, CAB2, CAB3, CAB4)
+    cabs = ([(x, 1856, 512) for x in (5504, 5888, 6272, 6656, 7040, 7424)] +       # along the north wall
+            [(x, 3072, 1536) for x in (5760, 6144, 6528)] +                       # back to back in the middle
+            [(x, 3584, 512) for x in (5760, 6144, 6528)])
+    smashed = {(6656, 1856), (6144, 3072), (6528, 3584)}
+    for i, (x, y, a) in enumerate(cabs):
+        # one still runs its attract mode, two show static, the rest are dead tubes (or smashed)
+        if (x, y) == (5888, 1856):
+            scr, ssh = R.CAB_ATTRACT, -10
+        elif (x, y) in ((7040, 1856), (5760, 3584)):
+            scr, ssh = R.CAB_SCREEN, 10
+        else:
+            scr, ssh = CRT_DEAD, 16
+        R.arcade_cab(m, arc, x, y, a, marquee=marquees[i % 4], smashed=(x, y) in smashed, screen=scr,
+                     screen_shade=ssh, shade=16)
+    R.arcade_tipped(m, arc, 7200, 2600, 0, marquee=CAB2, shade=16)
+    R.arcade_tipped(m, arc, 7250, 3720, 1950, marquee=CAB4, shade=16)
+    for (x, y, t) in ((7000, 2840, 0), (7420, 2480, 1), (6960, 3560, 2), (6580, 4000, 0), (6300, 3060, 1)):
+        floor_sprite(m, x, y, GLASS_SHARDS[t], 24, 24, ang=(x * 5) & 2047, shade=16, layer=0)
+    # Zoltar: a booth block against the west wall, his glass front facing the room (Big: make a wish)
+    zb = R.blk(m, arc, rect(4816, 1952, 5200, 2400), 14336, WOOD_DARK, shade=16, name='zoltar')
+    arc.set_wall((5200, 1952), (5200, 2400), W(ZOLTAR, units=(448, 896), shade=-6, restart=True))
+    for (a, b) in (((4816, 1952), (5200, 1952)), ((4816, 2400), (5200, 2400))):
+        arc.set_wall(a, b, W(WOOD_DARK, units=(384, 512), shade=16, restart=True))
+    # the claw machine: a base block, four glass panes (translucent blocking wall sprites) to 12288, a lit top,
+    # a few prizes left inside
+    cl = R.blk(m, arc, rect(4960, 4160, 5472, 4672), 5632, R.CAB_SIDE, shade=16, name='claw_base')
+    arc.set_wall((4960, 4160), (5472, 4160), W(R.CAB_FRONT, units=(512, 352), shade=14, restart=True))
+    for (a, b) in (((5472, 4160), (5472, 4672)), ((4960, 4672), (5472, 4672)), ((4960, 4160), (4960, 4672))):
+        arc.set_wall(a, b, W(R.CAB_SIDE, units=(512, 352), shade=16, restart=True))
+    gx, gy = fit(503, 496, 416)
+    for (x, y, a) in ((5216, 4168, 512), (5216, 4664, 512), (4968, 4416, 0), (5464, 4416, 0)):
+        wsprite(m, x, y, a, 503, z=-5632, xr=gx, yr=gy, cstat=S_WALL | S_TRANS | S_BLOCK, shade=4, layer=0)
+    m.sprite(5216, 4416, R.CAB_SIDE, z=-12288, cstat=S_FLOOR, xrepeat=31, yrepeat=31, shade=14, layer=0)
+    m.sprite(5216, 4416, CEIL_LIGHT, z=-12280, cstat=S_FLOOR | S_YFLIP, xrepeat=28, yrepeat=28, shade=-8, layer=0)
+    bx, by = fit(PRIZE_BEAR, 112)
+    for (x, y) in ((5120, 4320), (5330, 4500), (5080, 4560)):
+        m.sprite(x, y, PRIZE_BEAR, z=-5632, xrepeat=bx, yrepeat=by, shade=4, layer=0)
+    # air hockey: a rim block round a sunken playfield
+    pf = m.sector(rect(5824, 4224, 6464, 4480), Surface(-4864, picnum=TRIM, shade=10), R.prop_ceil(arc),
+                  name='air_hockey_field')
+    for r in (rect(5760, 4160, 6528, 4224), rect(5760, 4480, 6528, 4544), rect(5760, 4224, 5824, 4480),
+              rect(6464, 4224, 6528, 4480)):
+        rim = R.blk(m, arc, r, 5376, TRIM, shade=14, name='air_hockey')
+        m.style_between(pf, rim, W(TRIM, units=(512, 32), shade=12))
+    for (a, b) in (((5760, 4160), (6528, 4160)), ((5760, 4544), (6528, 4544)), ((5760, 4160), (5760, 4544)),
+                   ((6528, 4160), (6528, 4544))):
+        arc.set_wall(a, b, W(KIOSK_WOOD, units=(768, 512), shade=14, restart=True))
+    floor_sprite(m, 6144, 4352, AIR_HOCKEY, 16, 20, ang=0, shade=-6, layer=0)
+    m.sector(rect(6784, 4096, 7552, 4416), Surface(-4608, picnum=KIOSK_WOOD, shade=14),
+             R.prop_ceil(arc), wall=W(PRIZE_COUNTER, units=(512, 288), cstat=W_ALIGNBOTTOM, shade=4),
              name='prize_counter')
     xr, yr = fit(SIGN_GAME_OVER, 1280)
     wsprite(m, 7168, 4800 - 8, 1536, SIGN_GAME_OVER, z=-10240, xr=xr, yr=yr, shade=-12, layer=0)
     xr, yr = fit(SIGN_ARCADE_NEON, 768)
     wsprite(m, 7744 - 8, 3712, 1024, SIGN_ARCADE_NEON, z=-8704, xr=xr, yr=yr, shade=-16, layer=0)
     xr, yr = fit(POSTER_PARANOIDS, 384)                     # Tron: Flynn's high score
-    wsprite(m, 6080, 4800 - 8, 1536, POSTER_PARANOIDS, z=-4096, xr=xr, yr=yr, shade=-10, layer=0)
-    xr, yr = fit(ZOLTAR, 448, 896)                          # Big: make a wish
-    wsprite(m, 4800 + 8, 2176, 0, ZOLTAR, z=0, xr=xr, yr=yr, cstat=S_WALL | S_ONESIDED | S_BLOCK, shade=-10, layer=0)
+    wsprite(m, 6080, 4800 - 8, 1536, POSTER_PARANOIDS, z=-4096, xr=xr, yr=yr, shade=-4, layer=0)
     enemy(m, 6000, 2400, T.LIZTROOP, ang=1024, layer=0)
-    enemy(m, 7000, 3300, T.PIGCOP, ang=1024, layer=0)
+    enemy(m, 7400, 3100, T.PIGCOP, ang=1024, layer=0)
     item(m, 7424, 4352, T.HOLODUKE, z=-4608, layer=0)    # (a pickup: the game sets every pickup's size)
-    item(m, 7300, 1950, T.SHOTGUNAMMO, layer=0)
+    item(m, 7450, 2250, T.SHOTGUNAMMO, layer=0)
 
     # ==================================================================================== STARLIGHT 6 and the roof
     # The cinema's lobby (upper) fronts the east gallery's north end; its auditorium (behind the blue door,
@@ -1538,14 +1664,14 @@ def build():
     for i in range(5):
         x1 = 8960 + 512 * i
         m.sector(rect(x1, AUD_N, x1 + 512, AUD_S), Surface(L2 + 2048 * (i + 1), picnum=CINEMA_CARPET, shade=16),
-                 Surface(AUDC, picnum=CEIL, shade=20), wall=W(CINEMA_CARPET, units=512, shade=18), layer=1,
+                 Surface(AUDC, picnum=CEIL, shade=20), wall=W(CINEMA_CARPET, units=1024, shade=18), layer=1,
                  name='seat_row')
         m.sprite(x1 + 384, -6208, SEAT_BACKS, z=None, ang=1024, xrepeat=248, yrepeat=24, cstat=seats, shade=10,
                  layer=1)
     front = m.sector(rect(11520, AUD_N, 13312, AUD_S), Surface(-12288, picnum=CINEMA_CARPET, shade=12),
                      Surface(AUDC, picnum=CEIL, shade=16), wall=dark, layer=1, name='auditorium_front')
     m.sector(rect(12544, AUD_N + 512, 13312, AUD_S - 512), Surface(-14336, picnum=KIOSK_WOOD, shade=8),
-             Surface(AUDC, picnum=CEIL, shade=16), wall=W(KIOSK_WOOD, units=(512, 128), cstat=W_ALIGNBOTTOM, shade=10),
+             Surface(AUDC, picnum=CEIL, shade=16), wall=W(KIOSK_WOOD, units=(512, 512), cstat=W_ALIGNBOTTOM, shade=10),
              walls={1: dark}, layer=1, name='stage')
     xr, yr = fit(MOVIE_SCREEN, 3328)
     wsprite(m, 13312 - 8, -6208, 1024, MOVIE_SCREEN, z=-16896, xr=xr, yr=yr, shade=-16, layer=1)
@@ -1590,12 +1716,12 @@ def build():
                      Surface(-43008 - 2432 * 16, picnum=T.SKY), wall=W(SKYLINE, units=(4096, 2432), cstat=W_ALIGNBOTTOM),
                      layer=3, name='roof_lower')
     parapet = m.sector(rect(7872, -10752, 16128, -3200), Surface(ROOFZ - 1536, picnum=CEIL_CONC, shade=2),
-                       Surface(ROOF_SKY, picnum=T.SKY), wall=W(CONC_WALL, units=(1024, 96), cstat=W_BLOCK, shade=6),
+                       Surface(ROOF_SKY, picnum=T.SKY), wall=W(CONC_WALL, units=(1024, 1024), cstat=W_BLOCK, shade=6),
                        layer=3, name='roof_parapet')
     # the lift's housing (solid, west of the shaft) and the shaft are one hole in the roof; the exit button is on
     # the housing's face
     roof = m.sector(rect(8000, -10624, 16000, -3328), gravel, Surface(ROOF_SKY, picnum=T.SKY),
-                    wall=W(CONC_WALL, units=(1024, 96), cstat=W_ALIGNBOTTOM, shade=4),
+                    wall=W(CONC_WALL, units=(1024, 1024), cstat=W_ALIGNBOTTOM, shade=4),
                     holes=[rect(13824, -10112, 15360, -9216)], layer=3, name='roof')
     for (p0, p1, sh) in (((13824, -10112), (14592, -10112), 4), ((14592, -9216), (13824, -9216), 2),
                          ((13824, -9216), (13824, -10112), 6)):
@@ -1651,35 +1777,63 @@ def build():
                 window(m, r, sill_z=UP_SILL if up else LO_SILL, top_z=UP_TOP if up else LO_TOP, wall=jamb,
                        sill_tex=TRIM, top_tex=TRIM, layer=layer, name='%s_window%d' % (prefix, i))
 
-    # --- SUGAR RUSH (ground, west)
-    candy_w = W(CANDY_WALL, units=(1024, 1024), shade=-2)
-    candy = m.sector(rect(-LX, NK, -2112, NB), Surface(0, picnum=CANDY_FLOOR, shade=-2),
-                     Surface(-16384, picnum=CEIL, shade=-2), wall=candy_w,
-                     walls={2: W(CANDY_WALL, units=(1024, 1024), cstat=W_ALIGNBOTTOM, shade=-2)}, name='sugar_rush')
-    for (lx, ly) in ((-4096, -9152), (-2944, -8704)):
-        ceiling_light(m, lx, ly, -16384, 0, CANDY_FLOOR, shade=-12, floor_shade=-4, size=448)
+    # --- SUGAR RUSH (ground, west): the candy store, rebuilt (brief 4.1): bays of candy-jar shelving along both
+    # long walls, a gravity-bin island and a second one knocked over across the front aisle, the L counter
+    # (5632, too high to step onto) with a glass display, faded striped wallpaper, a drop ceiling with two tiles
+    # gone and one light left over the till; ambient 18, a lit pool over the LIZTROOP's start
+    candy = m.sector(rect(-LX, NK, -2112, NB), Surface(0, picnum=CC0_TILES, shade=18),
+                     Surface(-16384, picnum=CEIL, shade=18), wall=W(CANDY_WALL, units=(512, 512), shade=16),
+                     walls={2: W(CANDY_WALL, units=(512, 512), cstat=W_ALIGNBOTTOM, shade=16)}, name='sugar_rush')
+    ceiling_light(m, -3392, -10624, -16384, 0, CC0_TILES, shade=-6, floor_shade=6, size=384)       # over the till
+    ceiling_light(m, -3100, -8900, -16384, 0, CC0_TILES, shade=-4, floor_shade=4, size=352)        # the LIZTROOP
+    for (hx, hy) in ((-4048, -9744), (-2700, -9700)):                   # two drop-ceiling tiles gone
+        m.sector(rect(hx, hy, hx + 384, hy + 384), Surface(0, picnum=CC0_TILES, shade=18),
+                 Surface(-16384 - 2048, picnum=CEIL_CONC, shade=30), wall=W(CEIL_CONC, shade=30),
+                 name='candy_ceiling_hole')
+    ramp_sprite(m, (-4020, -9560, 0), (-3700, -9520, -320), 352, CEIL, shade=18)      # one on the floor
+    ramp_sprite(m, (-2508, -9690, -16384 + 64), (-2508, -9480, -16384 + 4096), 352, CEIL, shade=18)  # one hanging
     openings_h([(-4552, -4232, 'win'), (-4232, -3832, 'door'), (-3832, -3512, 'win'), (-3272, -2232, 'win')],
-               0, 'candy', CANDY_FLOOR)
-    m.sector(rect(-4480, -10112, -2944, -9728), Surface(-4608, picnum=KIOSK_WOOD, shade=-2),
-             Surface(-16384, picnum=CEIL, shade=-2), wall=W(CANDY_COUNTER, units=(512, 288), cstat=W_ALIGNBOTTOM),
-             name='candy_counter')
+               0, 'candy', CC0_TILES)
+    sj = dict(goods=CANDY_JARS, goods_units=(512, 384), shade=16)
+    for (y0, y1) in ((-10560, -9792), (-9664, -8896), (-8768, -8000)):      # west wall: three bays
+        R.shelf_run(m, candy, (-LX, y0), (-LX, y1), **sj)
+    for (y0, y1) in ((-9152, -8384), (-8256, -7872)):                      # east wall, south of the back door
+        R.shelf_run(m, candy, (-2112, y0), (-2112, y1), **sj)
+    R.bin_gondola(m, candy, -3392, -8768, 512, L=1280, bins=CANDY_JARS, shade=16)
+    R.toppled_gondola(m, candy, -3264, -7904, 0, L=896, D=192, bins=CANDY_JARS, shade=16)
+    wood = W(WOOD_DARK, units=(512, 352), shade=18, restart=True)
+    for (r, pic) in ((rect(-3904, -10176, -3328, -9792), 503), (rect(-3328, -10176, -2752, -9792), KIOSK_WOOD),
+                     (rect(-3904, -10624, -3520, -10176), KIOSK_WOOD)):
+        R.blk(m, candy, r, 5632, pic, shade=16, name='candy_counter')
+        faces(candy, r, wood)
+    candy.set_wall((-3904, -9792), (-3328, -9792), W(CANDY_JARS, units=(576, 576), shade=12, restart=True))  # display
+    for (x, y, t) in ((-3500, -9500, 0), (-3020, -8000, 1), (-2600, -8200, 2), (-3900, -8300, 0), (-2900, -9300, 1)):
+        floor_sprite(m, x, y, GLASS_SHARDS[t], 24, 24, ang=(x * 3) & 2047, shade=16, layer=0)
+    for (x, y, a) in ((-3700, -9200, 300), (-2950, -8150, 1100), (-4000, -8100, 1700)):
+        floor_sprite(m, x, y, LITTER_PAPER, 24, 24, ang=a, shade=16, layer=0)
     xr, yr = fit(SIGN_SUGAR_RUSH, 1536)
-    wsprite(m, -3712, NK + 8, 512, SIGN_SUGAR_RUSH, z=-9216, xr=xr, yr=yr, shade=-8)
-    xr, yr = fit(GUMBALL, 192, 384)
-    for (x, y, pic) in ((-2752, -10560, GUMBALL), (-2432, -10560, GUMBALL), (-2304, -9088, GUMBALL_EMPTY)):
-        m.sprite(x, y, pic, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=16, shade=-4, layer=0)
+    wsprite(m, -3712, NK + 8, 512, SIGN_SUGAR_RUSH, z=-9216, xr=xr, yr=yr, shade=-2)
     xr, yr = fit(STAY_PUFFY, 384, 768)
-    m.sprite(-4352, -8192, STAY_PUFFY, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=24, layer=0)
-    enemy(m, -3300, -9000, T.LIZTROOP, ang=512, layer=0)
-    item(m, -3712, -9920, T.STEROIDS, z=-4608)
+    m.sprite(-2368, -10496, STAY_PUFFY, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=24, shade=12, layer=0)
+    for (x, y, a) in ((-3950, -9500, 0), (-2900, -9600, 1536), (-2950, -9100, 1024)):
+        vox(m, x, y, VOX_GUMBALL, ang=a, shade=16)
+    for x in (-4590, -4420):
+        vox(m, x, -7780, VOX_CANDY_BINS, ang=1536, shade=16)
+    vox(m, -3040, -9984, VOX_REGISTER, z=-5632, ang=1536, block=False, shade=14)
+    enemy(m, -2900, -8700, T.LIZTROOP, ang=512, layer=0)
+    item(m, -3616, -9984, T.STEROIDS, z=-5632)
 
     # --- BYTE SHACK (ground, east): TVs, PCs, game shelves, the magic word
     tech = m.sector(rect(2112, NK, LX, NB), Surface(0, picnum=TILE_FLOOR, shade=6),
-                    Surface(-16384, picnum=CEIL, shade=6), wall=W(PC_SHELF, units=(1024, 1024), shade=4),
-                    walls={0: W(TV_WALL, units=(2048, 1024), shade=-4),
-                           2: W(PC_SHELF, units=(1024, 1024), cstat=W_ALIGNBOTTOM, shade=4)}, name='byte_shack')
-    for (lx, ly) in ((3072, -10560), (3968, -8576)):
-        ceiling_light(m, lx, ly, -16384, 0, TILE_FLOOR, shade=-8, floor_shade=4, size=448)
+                    Surface(-16384, picnum=CEIL, shade=6), wall=W(STONE_PANEL, units=1024, shade=6),
+                    walls={2: W(STONE_PANEL, units=1024, cstat=W_ALIGNBOTTOM, shade=6)}, name='byte_shack')
+    R.shelf_run(m, tech, (2240, NK), (4544, NK), goods=TV_WALL, goods_units=(1152, 704), tiers=0, back=256,
+                top=11264, goods_shade=-4, shade=6)                 # the TV wall: a notch of screens
+    sp = dict(goods=PC_SHELF, goods_units=(512, 1024), tiers=1, shade=6)
+    R.shelf_run(m, tech, (2112, -9600), (2112, -7808), **sp)
+    R.shelf_run(m, tech, (LX, -9088), (LX, -7808), **sp)
+    ceiling_light(m, 3072, -10368, -16384, 0, TILE_FLOOR, shade=-8, floor_shade=4, size=448)
+    ceiling_light(m, 3904, -8320, -16384, 0, TILE_FLOOR, shade=-8, floor_shade=4, size=320)
     openings_h([(2232, 3272, 'win'), (3512, 3832, 'win'), (3832, 4232, 'door'), (4232, 4552, 'win')], 0, 'tech',
                TILE_FLOOR)
     for (x1, y1, x2, y2) in ((2688, -9984, 2944, -8448), (3584, -9984, 3840, -8448)):
@@ -1688,17 +1842,18 @@ def build():
     m.sector(rect(4096, -10240, 4544, -9216), Surface(-4608, picnum=KIOSK_WOOD, shade=4),
              Surface(-16384, picnum=CEIL, shade=6), wall=W(KIOSK_FRONT, units=(512, 288), cstat=W_ALIGNBOTTOM),
              name='tech_counter')
+    vox(m, 4320, -9960, VOX_REGISTER, z=-4608, ang=0, block=False)
     xr, yr = fit(CRT_MAGIC, 320)
     m.sprite(4320, -9600, CRT_MAGIC, z=-4608, ang=1024, xrepeat=xr, yrepeat=yr, cstat=S_WALL | S_ONESIDED, shade=-10)
     xr, yr = fit(SIGN_BYTE_SHACK, 1280)
     wsprite(m, LX - 8, -9728, 1024, SIGN_BYTE_SHACK, z=-10752, xr=xr, yr=yr, shade=-6)
     xr, yr = fit(POSTER_MOBILE, 448)
-    wsprite(m, LX - 8, -8448, 1024, POSTER_MOBILE, z=-4096, xr=xr, yr=yr)
+    wsprite(m, LX - 8, -8448, 1024, POSTER_MOBILE, z=-11264, xr=xr, yr=yr)
     xr, yr = fit(BOOMBOX, 384)
     m.sprite(2816, -9216, BOOMBOX, z=-6144, xrepeat=xr, yrepeat=yr, ang=512, layer=0)
     enemy(m, 3300, -8000, T.PIGCOP, ang=512, layer=0)
     xr, yr = fit(POSTER_MAGIC_EYE, 448)
-    wsprite(m, 2112 + 8, -8704, 0, POSTER_MAGIC_EYE, z=-4096, xr=xr, yr=yr, layer=0)
+    wsprite(m, 2112 + 8, -8704, 0, POSTER_MAGIC_EYE, z=-11264, xr=xr, yr=yr, layer=0)
     item(m, 2400, -10400, T.TRIPBOMBSPRITE, layer=0)
 
     # --- kitchen (ground, between them): the restaurants' back room, a back door from each shop
@@ -1712,7 +1867,7 @@ def build():
     ceiling_light(m, -512, -9472, -16384, 0, TILE_FLOOR, pic=CEIL_LIGHT_BROKEN, shade=8, floor_shade=14)
     for (x1, x2) in ((-1792, -256), (512, 1792)):
         m.sector(rect(x1, -8448, x2, -8064), Surface(-4608, picnum=TRIM, shade=10), Surface(-16384, picnum=CEIL, shade=14),
-                 wall=W(COUNTER_FRONT, units=(512, 288), cstat=W_ALIGNBOTTOM, shade=8), name='kitchen_counter')
+                 wall=W(COUNTER_FRONT, units=(512, 512), cstat=W_ALIGNBOTTOM, shade=8), name='kitchen_counter')
     wsprite(m, -1024, NB - 8, 1536, GRILL, z=-3072, xr=32, yr=32, shade=6)
     wsprite(m, 1152, NB - 8, 1536, GRILL, z=-3072, xr=32, yr=32, shade=6)
     for (x, y) in ((-1600, -10400), (1600, -10400), (1300, -10100)):
@@ -1756,20 +1911,20 @@ def build():
     for (lx, broken) in ((-1792, False), (1280, True)):
         ceiling_light(m, lx, -8256, FCC, L2, FOODCOURT_FLOOR, pic=CEIL_LIGHT_BROKEN if broken else CEIL_LIGHT,
                       shade=4 if broken else -10, floor_shade=0, layer=1)
-    pside = W(PLANTER_SIDE, units=(512, 352), restart=True)
+    pside = W(PLANTER_SIDE, units=(512, 512), restart=True)
     m.sector(rect(-384, -9344, 384, -8576), Surface(L2 - 5632, picnum=CEIL_CONC, shade=0),
              Surface(SLC, picnum=SKY_GLASS, shade=-4), wall=pside, layer=1, name='fc_planter_rim')
     m.sector(rect(-288, -9248, 288, -8672), Surface(L2 - 5120, picnum=PLANTER_SOIL, shade=2),
              Surface(SLC, picnum=SKY_GLASS, shade=-4), wall=pside, layer=1, name='fc_planter_soil')
-    m.sprite(0, -8960, PALM, z=None, xrepeat=20, yrepeat=20, cstat=S_BLOCK, clipdist=20, layer=1)
+    m.sprite(0, -8960, T.TREE1, z=None, xrepeat=32, yrepeat=32, cstat=S_BLOCK, clipdist=20, layer=1)
     m.sprite(-160, -8800, PLANT_BUSH, z=None, xrepeat=28, yrepeat=28, layer=1)
     xr, yr = fit(3585, 512)
     wsprite(m, -LX + 8, -9216, 0, 3585, z=L2 - 3072, xr=xr, yr=yr, layer=1)            # DUKEYS
     wsprite(m, LX - 8, -8704, 1024, 3585, z=L2 - 3072, xr=xr, yr=yr, layer=1)     # (was x-flipped: read mirrored)
     openings_h([(-1980, -836, 'win'), (-572, -220, 'win'), (-220, 220, 'door'), (220, 572, 'win'), (836, 1980, 'win')],
                1, 'fc', FOODCOURT_FLOOR)
-    cf = W(COUNTER_FRONT, units=(512, 192), cstat=W_ALIGNBOTTOM)
-    cf_out = W(COUNTER_FRONT, units=(512, 192))      # the court's side of a counter: pegged to the counter top
+    cf = W(COUNTER_FRONT, units=(512, 512), cstat=W_ALIGNBOTTOM)
+    cf_out = W(COUNTER_FRONT, units=(512, 512))      # the court's side of a counter: pegged to the counter top
     # the three north counters: a counter (192 deep, returns at the ends) round a kitchen (320 deep) whose gear stands
     # against the back wall: PIZZA PALACE's brick oven, TACO TERROR's line, DUKE BURGER's grill and fryer.  On the
     # counters: registers, a soda fountain, LITTLE NEROS boxes (Home Alone), a BIG KAHUNA bag (Pulp Fiction).
@@ -1787,7 +1942,7 @@ def build():
         m.style_between(fc, ctr, cf_out)
         kit = m.sector(rect(x1 + 128, NK, x2 - 128, NK + KD), Surface(L2, picnum=TILE_FLOOR, shade=4),
                        Surface(FCC, picnum=CEIL, shade=0), wall=fc_w_top, layer=1, name=name + '_kitchen')
-        m.style_between(kit, ctr, W(KIOSK_WOOD, units=(512, 192), shade=8))
+        m.style_between(kit, ctr, W(KIOSK_WOOD, units=(512, 512), shade=8))
         for (pic, x, wd) in gear[name]:
             xr, yr = fit(pic, wd)
             wsprite(m, x, NK + 8, 512, pic, z=L2, xr=xr, yr=yr, cstat=S_WALL | S_ONESIDED, shade=-2, layer=1)
@@ -1821,14 +1976,22 @@ def build():
     wsprite(m, -1536, NK + 8, 512, NEON_OPEN, z=L2 - 7168, xr=xr, yr=yr, shade=-16, layer=1)
     xr, yr = fit(SIGN_FOOD_COURT, 2048)
     wsprite(m, 0, NB - 8, 1536, SIGN_FOOD_COURT, z=L2 - 12800, xr=xr, yr=yr, shade=-10, layer=1)
-    # tables (face sprites) with chairs and trays
-    for (tx, ty) in ((-3584, -8960), (-2304, -9216), (-1280, -8960), (1280, -8960), (2432, -9216), (3712, -8960),
-                     (-2944, -8192), (2944, -8192)):
-        m.sprite(tx, ty, TABLE, z=L2, xrepeat=22, yrepeat=22, cstat=S_BLOCK, clipdist=40, layer=1)
+    # tables and chairs (voxel models): pushed about, some chairs knocked over, trays left behind
+    down = {(-2304, 320), (2944, -320), (3712, 320)}
+    for i, (tx, ty) in enumerate(((-3584, -8960), (-2304, -9216), (-1280, -8960), (1280, -8960), (2432, -9216),
+                                  (3712, -8960), (-2944, -8192), (2944, -8192))):
+        vox(m, tx, ty, VOX_TABLE, ang=i * 300, layer=1)
         for (dx, a) in ((-320, 0), (320, 1024)):
-            m.sprite(tx + dx, ty, CHAIR3, z=L2, xrepeat=20, yrepeat=20, ang=a, cstat=S_XFLIP if dx > 0 else 0, layer=1)
-        m.sprite(tx + 40, ty - 30, FOOD_TRAY, z=L2 - 4608, xrepeat=16, yrepeat=16, cstat=S_FLOOR, layer=1)
-    m.sprite(-1700, -9800, CHAIR3, z=L2, xrepeat=20, yrepeat=20, ang=200, cstat=S_FLOOR, layer=1)   # knocked over
+            jog = ((tx + dx * 3) % 7 - 3) * 40                  # chairs pushed back at odd angles
+            if (tx, dx) in down:
+                vox(m, tx + dx * 3 // 2, ty + jog, VOX_CHAIR_DOWN, ang=a + 1024 + jog, layer=1)
+            else:
+                vox(m, tx + dx + jog // 4, ty + jog, VOX_CHAIR, ang=a + jog * 2, layer=1)
+        m.sprite(tx + 40, ty - 30, FOOD_TRAY, z=L2 - 4480 - 8, xrepeat=16, yrepeat=16, cstat=S_FLOOR, layer=1)
+    vox(m, -1700, -9800, VOX_CHAIR_DOWN, ang=200, layer=1)                 # knocked over
+    for (x1, x2) in ((-LX, -3328), (3328, LX)):                            # stools at the two counters
+        for k, sx in enumerate(range(x1 + 256, x2 - 128, 320)):
+            vox(m, sx, NB - 448 - 200, VOX_STOOL, ang=sx, layer=1)
     for (x, y, pic, s, a) in ((-1800, -8300, LITTER_PAPER, 30, 300), (600, -9600, LITTER_CANS, 28, 900),
                               (2000, -8100, LITTER_PAPER, 28, 1500), (-3900, -10000, LITTER_CANS, 26, 100)):
         m.sprite(x, y, pic, z=L2 - 8, xrepeat=s, yrepeat=s, ang=a, cstat=S_FLOOR, layer=1)
@@ -1857,8 +2020,8 @@ def build():
                  Surface(HALLC, picnum=CEIL_STAIN, shade=6))
     # planter in front of MEGAVOLT (the reference view)
     planter(m, -2688, 4864, -1408, 5632, HALLC, [(-2350, 5150, PLANT_BUSH, 44, False),
-                                                  (-1750, 5300, PLANT_BUSH, 40, True),
-                                                  (-2050, 5050, PLANT_TALL, 36, False)], container=hall)
+                                                  (-1750, 5300, PLANT_BUSH, 40, True)], container=hall)
+    vox(m, -1100, 5000, VOX_AGAVE, ang=900)
     m.sprite(-1250, 5800, T.RUBBERCAN, z=None, xrepeat=24, yrepeat=24)
     # mall directory board
     board = m.sector(rect(1280, 7552, 1664, 7680), Surface(-12288, picnum=TRIM), Surface(HALLC, picnum=CEIL, shade=6),
@@ -1867,18 +2030,22 @@ def build():
 
     # MEGAVOLT (closed: grille, dark empty shop behind it)
     mv = m.sector(rect(-6144, 4352, HALL_W, 7424), Surface(0, picnum=FLOOR_CHK_D, shade=12),
-                  Surface(-14336, picnum=CEIL_MISS, shade=14), wall=W(SHELF_EMPTY, units=(1024, 896), shade=10),
+                  Surface(-14336, picnum=CEIL_MISS, shade=14), wall=W(PLASTER, units=1024, shade=12),
                   name='megavolt')
+    R.shelf_bays(m, mv, (-6144, 4480), (-6144, 7296), bay=1024, goods=SHELF_EMPTY, goods_units=(512, 768), shade=12)
+    R.toppled_gondola(m, mv, -4860, 6900, 0, L=1280, D=224, bins=SHELF_EMPTY, shade=12)
     masked(m, hall, mv, GRILLE)
-    m.style_between(hall, mv, W(STONE_PANEL, units=512, shade=6))
+    m.style_between(hall, mv, W(STONE_PANEL, units=1024, shade=6))
     m.style_between(mv, hall, W(STONE_PANEL, units=1024, shade=16))
     wsprite(m, HALL_W + 6, 5632, 0, SIGN_MEGAVOLT, z=-14848, xr=44, yr=44)
     wsprite(m, HALL_W + 48, 6300, 0, OUT_OF_BUSINESS, z=-2048, xr=34, yr=34)
-    for (x, y) in ((-5000, 5200), (-5600, 6600), (-4300, 6900)):
+    for (y, d, top) in ((5200, 260, -7168), (5380, 300, -8192), (6900, 220, -6144)):   # boards against the grille
+        ramp_sprite(m, (HALL_W + d, y, 0), (HALL_W + 24, y, top), 160, KIOSK_WOOD)
+    for (x, y) in ((-5000, 5200), (-5300, 6400), (-4100, 6500)):
         m.sprite(x, y, T.BOX, z=None, xrepeat=32, yrepeat=32, shade=10)
-    m.sprite(-4600, 5800, CART, z=None, xrepeat=22, yrepeat=22, shade=10)
-    item(m, -5700, 4700, T.ATOMICHEALTH)
-    item(m, -5400, 4700, T.HEAVYHBOMB)
+    vox(m, -4600, 5800, VOX_CART_DOWN, ang=900, shade=10)
+    item(m, -5300, 4700, T.ATOMICHEALTH)
+    item(m, -5000, 4700, T.HEAVYHBOMB)
     enemy(m, -4800, 6200, T.DRONE, ang=0, z=-6144)
     floor_sprite(m, -4200, 5000, LITTER_PAPER, 30, 30, ang=300, shade=10)
 
@@ -1946,10 +2113,12 @@ def build():
     wsprite(m, -3392, HALL_N + 6, 512, CLOCK, z=-17408, xr=24, yr=24)
     wsprite(m, HALL_W + 6, 8900, 0, T.FIREEXT, z=-4096, xr=32, yr=32)
     floor_sprite(m, -1000, 8900, SHARDS, 30, 30, ang=500)
+    ramp_sprite(m, (-1260, 8640, 0), (-940, 8760, -224), 448, CEIL)          # drop-ceiling tiles down
+    ramp_sprite(m, (-700, 8980, 0), (-520, 9200, -96), 448, CEIL)
     floor_sprite(m, 400, 7600, LITTER_PAPER, 30, 30, ang=1300)
     floor_sprite(m, -2900, 7900, LITTER_CANS, 28, 28, ang=200)
     floor_sprite(m, 2900, 5000, LEAVES, 30, 30, ang=700)
-    m.sprite(3600, 8400, CART, z=None, xrepeat=22, yrepeat=22)
+    vox(m, 4250, 8500, VOX_CART, ang=1400)                       # off the walk to the garage vestibule
 
     # outside: plaza, garden, parking lot, street, garage exit ramp
     plaza = outside(m, hall)
@@ -1960,12 +2129,18 @@ def build():
 
     # KICKZ (open shop: windows, doorway, stockroom with a switch, shutter closet with the shotgun)
     kz = m.sector(rect(HALL_E + 64, 4864, 7744, 8448), Surface(0, picnum=TILE_FLOOR, shade=0),
-                  Surface(-16384, picnum=CEIL, shade=0), wall=W(SHOE_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM),
+                  Surface(-16384, picnum=CEIL, shade=0), wall=W(PLASTER, units=1024, cstat=W_ALIGNBOTTOM, shade=4),
                   name='kickz')
+    sz = dict(goods=SHOE_WALL, goods_units=(512, 1024), tiers=1, shade=4)        # shoe walls: ledges
+    R.shelf_bays(m, kz, (4928, 4864), (7616, 4864), bay=1024, **sz)
+    R.shelf_bays(m, kz, (4928, 8448), (7616, 8448), bay=1024, **sz)
+    tob = rect(5760, 6528, 6528, 6784)                      # the try-on bench
+    R.blk(m, kz, tob, 2304, WOOD_DARK, shade=4, name='try_on_bench')
+    faces(kz, tob, W(WOOD_DARK, units=(768, 144), shade=6, restart=True))
     xr, yr = fit(POWER_LACES, 384)                          # Back to the Future Part II
     m.sprite(6400, 7400, POWER_LACES, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=24, shade=-4)
     xr, yr = fit(SHOE_BOXES, 384)
-    for (x, y) in ((7450, 5150), (5400, 8200)):
+    for (x, y) in ((7450, 5500), (5400, 7850)):
         m.sprite(x, y, SHOE_BOXES, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=24)
     for (lx, ly) in ((5632, 5632), (6656, 7168)):
         ceiling_light(m, lx, ly, -16384, 0, TILE_FLOOR, shade=-10)
@@ -1975,10 +2150,11 @@ def build():
     window(m, rect(HALL_E, 7168, HALL_E + 64, 8064), sill_z=-2048, top_z=-14336, wall=W(TRIM, units=512), name='kz_window2')
     wsprite(m, HALL_E - 6, 6656, 1024, SIGN_KICKZ, z=-15360, xr=32, yr=32)
     wsprite(m, HALL_E - 6, 4700, 1024, POSTER_SALE, z=-4608, xr=24, yr=24)
+    ramp_sprite(m, (HALL_E - 330, 5640, 0), (HALL_E - 40, 5640, -3584), 448, POSTER_SALE)   # a sale sign fallen
     for (x, y) in ((5100, 5600), (5100, 7700)):
         m.sprite(x, y, MANNEQUIN, z=None, xrepeat=24, yrepeat=24, ang=1024)
     enemy(m, 6300, 6000, T.LIZTROOP, ang=1024)
-    item(m, 7200, 8100, T.AMMO)
+    item(m, 7200, 7850, T.AMMO)
     # stockroom
     std = door(m, rect(7744, 6272, 7872, 7040), floor_z=0, tex=T.DOORTILE14, name='kz_stock_door')
     st = m.sector(rect(7872, 5632, 9216, 7680), Surface(0, picnum=T.CONCRETE, shade=12),
@@ -2054,6 +2230,13 @@ def build():
     # overhaul palette C, "reference slate" (brief 1.5): a dim slate-blue sky until the towers are built and
     # the dusk palettes A / B are compared (round 5)
     m.sky_colors((60, 64, 96), (88, 92, 126))
+    # overhaul round 2 (newep-mapkit looks): the sky picture, an overcast dusk with the afterglow in the west
+    # (assets/newepisode/mall/src/make_sky.py), fog toward its horizon haze (far walls outside melt into the sky;
+    # indoors, rooms are short, so the fog only darkens the far end a little, like the old fade), 3D props and
+    # sloped sprites
+    sky_picture(m, SKY_DUSK, ang=SKY_ANG, top=60, bottom=-12)
+    fog(m, FOG_RGB, end=FOG_END, start=FOG_START)
+    render_features(m, voxels=True, sloped_sprites=True)
     # map format v8 (4096 sectors / 16384 walls; same records as v7, the game reads it): room for the overhaul
     m.version = 8
     changed, kept = light_pass(m)            # last: it edits the built map (adding anything after rebuilds it)

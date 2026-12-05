@@ -1,11 +1,11 @@
 """CC0 photo -> DN64-style tile (overhaul brief, the section 9 decisions).
 
-  python -P cc0_tex.py SRC TILE NAME [--size 128] [--box x0,y0,x1,y1] [--grp surf] [--ncol 16] [--seed N]
-                       [--out DIR]
+  python -I cc0_tex.py SRC TILE NAME [--size 128] [--box x0,y0,x1,y1] [--grp surf] [--ncol 16] [--seed N]
+                       [--desat 0..1] [--gain F] [--out DIR]
 
 Sources: ambientCG and Poly Haven only, CC0, 1K or 2K images.  The raw downloads stay outside git in
 newepisode-shared/cc0-src/<asset>/ and are data: this script (which lives here, not there) only decodes
-them with Pillow (PNG or JPEG, at most 4096 x 4096) and never runs anything from that folder (-P: neither
+them with Pillow (PNG or JPEG, at most 4096 x 4096) and never runs anything from that folder (-I: neither
 the current folder nor the script's goes on the import path; run it from outside cc0-src).  Every asset
 used goes into ../LICENSES.txt (the script prints the line to add).
 
@@ -22,13 +22,16 @@ Writes DIR/TILE_NAME.png (DIR defaults to ../textures).  Then run make_grp.py (o
 textures.json) and texmetrics.py / gates.py to check it."""
 import argparse
 import os
+import site
 import sys
 
-import numpy as np
-from PIL import Image
+if site.getusersitepackages() not in sys.path:     # python -I drops the user site, where numpy lives
+    sys.path.append(site.getusersitepackages())
+import numpy as np  # noqa: E402
+from PIL import Image  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)            # python -P leaves the script folder out; texlib lives here
+sys.path.insert(0, HERE)            # python -I / -P leave the script folder out; texlib lives here
 import texlib as T  # noqa: E402
 
 MAX_SIDE = 4096
@@ -66,6 +69,8 @@ def main():
     ap.add_argument('--grp', default='surf', choices=sorted(T.GRADE))
     ap.add_argument('--ncol', type=int, default=16)
     ap.add_argument('--seed', type=int)
+    ap.add_argument('--desat', type=float, default=0.0, help='0..1: blend toward grey before the grade')
+    ap.add_argument('--gain', type=float, default=1.0, help='brightness factor before the grade')
     ap.add_argument('--out', default=os.path.join(HERE, '..', 'textures'))
     o = ap.parse_args()
     if not 22000 <= o.tile <= 22999:
@@ -79,6 +84,9 @@ def main():
         im = im.crop((x0, y0, x0 + s, y0 + s))
     im = im.resize((2 * o.size, 2 * o.size), Image.LANCZOS)
     a = seamless(np.asarray(im, np.float64))
+    if o.desat or o.gain != 1.0:
+        y = (0.299 * a[..., 0] + 0.587 * a[..., 1] + 0.114 * a[..., 2])[..., None]
+        a = (a + (y - a) * o.desat) * o.gain
     im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).resize((o.size, o.size), Image.LANCZOS)
     rgba = T.grade(np.asarray(im), o.grp, 'wall', o.tile if o.seed is None else o.seed)
     q = T.finish(rgba, o.ncol, dither=True)

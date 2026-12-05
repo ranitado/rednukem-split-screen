@@ -78,6 +78,48 @@ def u_scale(picnum):
     return _uscale.get(picnum, 1.0)
 
 
+_stored = None
+
+
+def stored_scale(picnum):
+    """(Build width / stored width, Build height / stored height): how many Build texels one stored texel
+    covers.  ROM tiles: from the catalogue (many 128x128 walls are stored at 64x64); 1, 1 for new-episode tiles
+    (the PNG is the texture) and unknown tiles."""
+    global _stored
+    if picnum >= 20000:
+        return 1.0, 1.0
+    if _stored is None:
+        _stored = {}
+        if os.path.exists(CATALOGUE):
+            with open(CATALOGUE) as f:
+                for r in csv.DictReader(f):
+                    try:
+                        w, h, rw, rh = int(r['width']), int(r['height']), int(r['rom_width']), int(r['rom_height'])
+                    except (KeyError, ValueError):
+                        continue
+                    if w > 0 and h > 0 and rw > 0 and rh > 0:
+                        _stored[int(r['picnum'])] = (w / float(rw), h / float(rh))
+    return _stored.get(picnum, (1.0, 1.0))
+
+
+_category = None
+
+
+def category(picnum):
+    """The catalogue's category of a ROM tile ('prop', 'screen', 'sign', ...; '' if none or unknown)."""
+    global _category
+    if _category is None:
+        _category = {}
+        if os.path.exists(CATALOGUE):
+            with open(CATALOGUE) as f:
+                for r in csv.DictReader(f):
+                    try:
+                        _category[int(r['picnum'])] = r.get('category') or ''
+                    except (KeyError, ValueError):
+                        continue
+    return _category.get(picnum, '') if picnum < 20000 else ''
+
+
 U_MAX = 1023        # (xpanning + 8 * xrepeat) / u_scale must stay at or below this (int16 U = 32 * that)
 
 

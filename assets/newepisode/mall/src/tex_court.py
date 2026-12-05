@@ -9,7 +9,8 @@ import numpy as np
 
 from make_textures import tex, R, NCOL, _frame, _dirt
 from texlib import *  # noqa: F401,F403
-from tex_shops import rect, ell, circ, poly, line, rrect, ptext, glow, px_outline, hard_alpha, vgrad, star_pts
+from tex_shops import rect, ell, circ, poly, line, rrect, ptext, glow, px_outline, hard_alpha, vgrad, star_pts, sub, \
+    blur, _fascia, _cap_strip, _box_letters, _lightbox, _soft, _blobs, _photo, _menu_light, _taped_note
 
 TEAL, PINK, YELLOW, PEACH = (20, 170, 170), (240, 80, 150), (250, 210, 60), (250, 214, 196)
 
@@ -71,169 +72,215 @@ def fc_wall():
     return c.result()
 
 
-def _wok_pan(c, x, y, s=1.0):
-    """A wok over flames, tossing noodles: centre x, rim y."""
-    for k in range(5):
-        fx = x - 6 * s + k * 3 * s
-        poly(c, (250, 120, 20), [(fx - 1.6 * s, y + 6 * s), (fx, y + (1.5 + (k % 2) * 1.5) * s), (fx + 1.6 * s, y + 6 * s)])
-        poly(c, (255, 220, 60), [(fx - 0.7 * s, y + 6 * s), (fx, y + (3.5 + (k % 2)) * s), (fx + 0.7 * s, y + 6 * s)])
-    ell(c, (30, 30, 34), x - 8 * s, y - 2.5 * s, x + 8 * s, y + 4 * s)
-    rect(c, (30, 30, 34), x - 8.5 * s, y - 1 * s, x + 8.5 * s, y + 0.2 * s)
-    rect(c, (60, 40, 30), x + 8 * s, y - 1.2 * s, x + 13 * s, y + 0.2 * s)
-    for k in range(4):         # noodles in the air
-        line(c, (250, 220, 130), [(x - 4 * s + k * 2.4 * s, y - 1 * s), (x - 3 * s + k * 2 * s, y - 5 * s - k % 2 * s),
-                                  (x - 2 * s + k * 1.8 * s, y - 2 * s)], 0.7 * s)
-
+# The two counters on the south wall share the food court's worn look (the helpers live in tex_shops.py): dark
+# fascias with dusty backlit letters, backlit menu boards with faded food photos, a dead lamp and a taped note.
 
 @tex(22401, 'sign_wok', kind='sign')
 def sign_wok():
-    """WOK THIS WAY: gold letters on lacquer red, a wok tossing noodles over flames, a gold key border."""
+    """WOK THIS WAY: dusty gold backlit letters (the H dead, the Y on a dying tube) on a dark lacquer-red fascia with
+    a chipped gold key border, a round logo can with a faded wok of noodles over a flame."""
     w, h = 128, 32
     rng = R(401)
-    c = Canvas(w, h, bg=vgrad(w, h, [(0, (200, 24, 20)), (1, (130, 10, 12))]))
-    for x in range(0, w, 6):   # key pattern along the top and bottom
-        for y0 in (1, 28):
-            rect(c, (240, 190, 60), x, y0, x + 4, y0 + 1)
-            rect(c, (240, 190, 60), x + 3, y0, x + 4, y0 + 3)
-    _wok_pan(c, 15, 16, 1.0)
-    draw_text(c, 'WOK THIS WAY', 74, 8, 1.3, 2.3, (255, 220, 80), width=1.25, align='center', outline=(90, 10, 10),
-              ow=0.9, shadow=(40, 0, 0), sd=(1, 1), grad=((255, 244, 160), (240, 160, 30)))
-    _frame(c, w, h, (60, 10, 10), 1)
-    _dirt(c, rng, 0.6, 0.88, 0.3)
+    c = Canvas(w, h, bg=_fascia(w, h, rng, (74, 26, 22), (50, 18, 16)))
+    chip = stretch(fbm(c.W, c.H, 34, 3, rng), 0.3, 0.62)
+    key = c.mask()
+    for x in range(30, w - 2, 6):          # the key pattern, faded gold paint
+        for y0, d in ((2, 1), (29, -1)):
+            key.rect(x, y0, x + 4, y0 + 0.8)
+            key.rect(x + 3.2, min(y0, y0 + 2 * d), x + 4, max(y0 + 0.8, y0 + 2 * d + 0.8))
+    c.over((176, 132, 66), key.arr() * chip * 0.75)
+
+    def wok_logo(cc, fm):
+        box = cc.mask().poly([(8.5, 12), (21.5, 12), (19.5, 24.5), (10.5, 24.5)]).arr() * fm
+        cc.over((60, 20, 16), blur(shift_mask(box, 4, 4), 4) * fm * 0.4)
+        _soft(cc, box, (236, 226, 204), rng, r=10, k=3, light=0.45, tex=0.12)
+        flaps = cc.mask().poly([(8.5, 12), (15, 12), (11, 8.5)]).poly([(15, 12), (21.5, 12), (19, 8.5)]).arr() * fm
+        _soft(cc, flaps, (214, 204, 182), rng, r=4, light=0.5, tex=0.1)
+        cc.over((150, 140, 130), cc.mask().line([(11, 9), (15, 3.5), (19, 9)], 0.6).arr() * fm * 0.8)
+        cc.over((176, 60, 44), blur(cc.mask().poly([(12.5, 16), (17.5, 16), (18.5, 17.5), (15, 16.8), (11.5, 17.5)])
+                                    .rect(13.6, 17.4, 16.4, 21.5).arr(), 2) * box * 0.7)
+    _lightbox(c, rng, 15, 16, 11, wok_logo, plastic=(208, 84, 54), lit=0.95)
+    _box_letters(c, 'WOK THIS WAY', 78, 7, 1.36, 2.45, (240, 190, 92), rng, width=1.3, dead=(5,), dim=(11,),
+                 spill=0.55)
+    _dirt(c, rng, 0.6, 0.88, 0.25)
     return c.result()
 
 
 @tex(22402, 'menu_wok', kind='sign')
 def menu_wok():
-    """WOK THIS WAY menu board: egg roll, kung pao and lo mein with prices, a free fortune cookie."""
+    """WOK THIS WAY menu board: faded photos of egg rolls, kung pao and a lo mein takeout box with prices (the lo
+    mein panel's lamp is dead), FREE FORTUNE COOKIE along the bottom, a NO MSG note taped on."""
     w, h = 128, 64
     rng = R(402)
-    c = Canvas(w, h, bg=(26, 18, 18))
-    rect(c, (190, 24, 20), 2, 2, 126, 11)
-    ptext(c, 'WOK THIS WAY', 64, 3, (255, 220, 90), font='big', align='center', shadow=(80, 10, 10))
+    c = Canvas(w, h, bg=(34, 26, 24))
+    rect(c, (164, 42, 32), 2, 2, 126, 11)
+    ptext(c, 'WOK THIS WAY', 64, 3, (240, 206, 120), font='big', align='center')
 
-    def egg_roll(x, y):
-        for k in range(2):
-            rrect(c, (200, 130, 50), x + 2 + k * 3, y + 5 - k * 3, x + 18 + k * 3, y + 11 - k * 3, 3)
-            rrect(c, (236, 176, 80), x + 3 + k * 3, y + 5.6 - k * 3, x + 17 + k * 3, y + 8 - k * 3, 2)
-        ell(c, (200, 40, 30), x + 22, y + 9, x + 30, y + 13)
+    def egg_rolls(pc):
+        _soft(pc, pc.mask().ellipse(22, 11, 34, 18).arr(), (214, 210, 196), rng, r=6, light=0.4)
+        _soft(pc, pc.mask().ellipse(23.5, 12, 32.5, 16).arr(), (196, 70, 40), rng, r=3, light=-0.2, spec=0.4)
+        for k, (x0, y0) in enumerate(((3, 9), (6, 4))):
+            pc.over((30, 18, 12), blur(pc.mask().poly([(x0, y0 + 6), (x0 + 20, y0 + 1), (x0 + 21, y0 + 7), (x0 + 1, y0 + 12)]).arr(), 5) * 0.5)
+            roll = pc.mask().poly([(x0, y0 + 4), (x0 + 19, y0 - 1), (x0 + 21, y0 + 4), (x0 + 2, y0 + 9)]).arr()
+            _soft(pc, roll, (196, 128, 52), rng, r=10, k=3, light=0.6, tex=0.35, hi=(236, 186, 104), cells=28, spec=0.3)
 
-    def bowl(x, y, food):
-        ell(c, food, x + 3, y + 2, x + 27, y + 10)
-        if food == (220, 120, 50):          # kung pao: chicken, peppers, peanuts
-            for k in range(7):
-                circ(c, ((240, 170, 90), (200, 30, 20), (120, 70, 30))[k % 3], x + 7 + k * 2.6, y + 5 + (k % 2) * 1.5, 1.4)
-        else:                               # lo mein: noodles and greens
-            for k in range(5):
-                line(c, (250, 230, 150), [(x + 6 + k * 3, y + 4), (x + 9 + k * 3, y + 7), (x + 7 + k * 3, y + 9)], 0.8)
-            for k in range(3):
-                circ(c, (60, 170, 60), x + 10 + k * 5, y + 5, 1.2)
-        poly(c, (240, 240, 236), [(x + 2, y + 6), (x + 28, y + 6), (x + 24, y + 15), (x + 6, y + 15)])
-        for k in range(4):
-            rect(c, (30, 90, 170), x + 6 + k * 5.5, y + 9, x + 8 + k * 5.5, y + 11)
-        line(c, (150, 100, 50), [(x + 18, y - 3), (x + 30, y + 6)], 0.7)
-        line(c, (150, 100, 50), [(x + 21, y - 4), (x + 31, y + 5)], 0.7)
+    def bowl(food):
+        def draw(pc):
+            pc.over((30, 18, 12), blur(pc.mask().ellipse(5, 14, 33, 21).arr(), 5) * 0.5)
+            b = np.clip(pc.mask().ellipse(5, 5, 31, 12).poly([(5, 8.5), (31, 8.5), (26, 19), (10, 19)]).arr(), 0, 1)
+            _soft(pc, b, (226, 222, 212), rng, r=12, k=3, light=0.5, spec=0.3)
+            pc.over((70, 100, 150), pc.mask().rect(5, 13, 31, 14.4).arr() * b * 0.6)
+            top = pc.mask().ellipse(6.5, 5.8, 29.5, 11).arr()
+            food(pc, top)
+            pc.over((120, 80, 50), blur(pc.mask().line([(18, -1), (31, 8)], 0.9).line([(21, -1), (33, 6)], 0.9).arr(), 2) * 0.9)
+        return draw
 
-    items = (('EGG ROLL', '$0.99', egg_roll), ('KUNG PAO', '$2.99', lambda x, y: bowl(x, y, (220, 120, 50))),
-             ('LO MEIN', '$2.49', lambda x, y: bowl(x, y, (240, 220, 140))))
+    def kung_pao(pc, top):
+        _soft(pc, top, (150, 70, 34), rng, r=3, light=0.2, tex=0.3)
+        _soft(pc, _blobs(pc, rng, 18, 8.4, 10, 2, 12, 1.2, 1.9, 0.7) * top, (204, 120, 54), rng, r=3, light=0.6, spec=0.5)
+        _soft(pc, _blobs(pc, rng, 18, 8.4, 10, 2, 5, 0.7, 1.0, 0.7) * top, (190, 40, 30), rng, r=2, light=0.5, spec=0.4)
+        _soft(pc, _blobs(pc, rng, 18, 8.4, 10, 2, 5, 0.6, 0.9, 0.7) * top, (90, 140, 60), rng, r=2, light=0.4)
+
+    def lo_mein(pc):
+        pc.over((30, 18, 12), blur(pc.mask().ellipse(8, 15, 30, 21).arr(), 5) * 0.5)
+        box = pc.mask().poly([(9, 7), (27, 7), (25, 19.5), (11, 19.5)]).arr()
+        _soft(pc, box, (226, 222, 210), rng, r=10, k=3, light=0.5, tex=0.12)
+        pc.over((170, 50, 40), blur(pc.mask().poly([(15, 11), (21, 11), (22, 13), (18, 12.2), (14, 13)]).rect(16.4, 13, 19.6, 17).arr(), 2) * box * 0.6)
+        nd = pc.mask()
+        for k in range(7):
+            x = 10 + k * 2.4
+            nd.line([(x, 8), (x + 1.4, 4 - (k % 3)), (x + 2.6, 5.5 + (k % 2)), (x + 3.4, 8)], 0.9)
+        _soft(pc, nd.arr(), (230, 200, 120), rng, r=3, light=0.5, spec=0.3)
+        _soft(pc, _blobs(pc, rng, 18, 6, 6, 1.5, 4, 0.6, 0.9), (90, 140, 60), rng, r=2, light=0.4)
+        pc.over((150, 104, 60), blur(pc.mask().line([(20, 9), (31, -2)], 0.9).line([(22, 9), (34, 0)], 0.9).arr(), 2) * 0.9)
+
+    items = (('EGG ROLL', '$0.99', egg_rolls), ('KUNG PAO', '$2.99', bowl(kung_pao)), ('LO MEIN', '$2.49', lo_mein))
+    panels = []
     for i, (name, price, pic) in enumerate(items):
         x0 = 3 + i * 41
-        rect(c, (250, 244, 228), x0, 13, x0 + 40, 52)
-        rect(c, (170, 30, 26), x0 + 2, 15, x0 + 38, 35)
-        pic(x0 + 5, 18)
-        ptext(c, name, x0 + 20, 38, (40, 24, 20), align='center')
-        ptext(c, price, x0 + 20, 44, (190, 24, 20), font='big', align='center')
-    rect(c, (250, 200, 50), 2, 54, 126, 62)
-    ell(c, (200, 140, 50), 6, 55, 16, 61)
-    ell(c, (236, 180, 90), 7, 55.6, 15, 59.6)
-    ptext(c, 'FREE FORTUNE COOKIE', 68, 56, (120, 20, 20), align='center')
-    _frame(c, w, h, (80, 70, 60), 2)
-    _dirt(c, rng, 0.6, 0.88, 0.32)
+        rect(c, (236, 228, 206), x0, 13, x0 + 40, 52)
+        sub(c, _photo(36, 21, rng, ((120, 46, 36), (70, 30, 24)), pic, fade=0.12), x0 + 2, 15)
+        ptext(c, name, x0 + 20, 38, (126, 94, 78), align='center')
+        ptext(c, price, x0 + 20, 44, (204, 54, 36), font='big', align='center')
+        panels.append((x0, 13, x0 + 40, 52))
+    rect(c, (206, 170, 76), 2, 54, 126, 62)
+    ck = c.mask().ellipse(6, 55, 16, 61).arr()
+    _soft(c, ck, (214, 158, 70), rng, r=6, light=0.5, tex=0.2, hi=(240, 196, 110))
+    c.over((150, 100, 40), blur(c.mask().line([(8, 58.5), (11, 57.5), (14, 58.5)], 0.5).arr(), 2) * 0.6)
+    ptext(c, 'FREE FORTUNE COOKIE', 68, 56, (150, 56, 34), align='center')
+    panels += [(2, 2, 126, 11), (2, 54, 126, 62)]
+    c.mul(col((1.0, 0.96, 0.84)))
+    _menu_light(c, panels, rng, dead=(2,))
+    _frame(c, w, h, (88, 82, 76), 2)
+    _taped_note(c, rng, 4, 13.5, 17, 13, ['NO', 'MSG'], tilt=-0.07)
+    c.mul(1 - 0.2 * stretch(fbm(c.W, c.H, 6, 4, rng), 0.55, 0.9))
+    _dirt(c, rng, 0.62, 0.9, 0.18)
     return c.result()
-
-
-def _pirate_hat(c, x, y, s=1.0):
-    """A black tricorn with a skull: centre x, brim y."""
-    poly(c, (20, 18, 22), [(x - 10 * s, y), (x - 6 * s, y - 6 * s), (x, y - 8 * s), (x + 6 * s, y - 6 * s), (x + 10 * s, y),
-                           (x, y - 2 * s)])
-    line(c, (230, 190, 60), [(x - 10 * s, y), (x, y - 2 * s), (x + 10 * s, y)], 0.7 * s)
-    circ(c, (240, 236, 220), x, y - 5 * s, 1.8 * s)
-    rect(c, (240, 236, 220), x - 1 * s, y - 4 * s, x + 1 * s, y - 2.8 * s)
-    circ(c, (20, 18, 22), x - 0.7 * s, y - 5.2 * s, 0.5 * s)
-    circ(c, (20, 18, 22), x + 0.7 * s, y - 5.2 * s, 0.5 * s)
 
 
 @tex(22403, 'sign_crook', kind='sign')
 def sign_crook():
-    """CAPTAIN CROOK / FISH & CHIPS: a pirate's tricorn over a grinning fish, rope letters on a navy sign
-    with waves along the bottom."""
+    """CAPTAIN CROOK / FISH & CHIPS: cream backlit letters (the second O dead) and FISH & CHIPS in amber ones on a
+    faded navy fascia with painted waves along the bottom, a logo can with a faded fish in a tricorn."""
     w, h = 128, 32
     rng = R(403)
-    c = Canvas(w, h, bg=vgrad(w, h, [(0, (20, 40, 90)), (1, (10, 20, 50))]))
-    for k in range(0, w + 8, 8):         # waves
-        ell(c, (30, 110, 170), k - 5, 25, k + 5, 34)
-        ell(c, (230, 240, 250), k - 3, 25.5, k + 3, 27, 0.8)
-    # the fish in the hat
-    ell(c, (250, 160, 40), 4, 14, 24, 24)
-    poly(c, (250, 160, 40), [(22, 19), (29, 13), (29, 25)])
-    circ(c, (255, 255, 255), 9, 17.5, 2.0)
-    circ(c, (20, 20, 20), 9.5, 17.5, 1.0)
-    line(c, (120, 50, 10), [(5, 21), (8, 22.5), (11, 21.5)], 0.6)
-    _pirate_hat(c, 13, 15, 1.0)
-    draw_text(c, 'CAPTAIN CROOK', 78, 3, 1.05, 1.7, (255, 230, 150), width=1.2, align='center', outline=(60, 30, 10),
-              ow=0.8, shadow=(0, 0, 0), sd=(1, 1))
-    ptext(c, 'FISH & CHIPS', 78, 17, (250, 200, 60), font='big', align='center', shadow=(10, 10, 30))
-    _frame(c, w, h, (120, 90, 50), 1)
-    _dirt(c, rng, 0.6, 0.88, 0.3)
+    c = Canvas(w, h, bg=_fascia(w, h, rng, (40, 50, 74), (26, 34, 54)))
+    _cap_strip(c, rng, 0, 1.5, (100, 98, 92))
+    xs = np.arange(c.W) / c.ss
+    Y = np.arange(c.H)[:, None] / c.ss
+    crest = 27.5 + 1.3 * np.sin(xs * 0.75)[None, :] + 0.6 * np.sin(xs * 0.23 + 1)[None, :]
+    wave = blur(np.clip((Y - crest) * 1.5, 0, 1), 3) * (1 - 0.5 * stretch(fbm(c.W, c.H, 26, 3, rng), 0.5, 0.75))
+    c.over((60, 98, 130), wave * 0.75)
+    foam = blur(np.clip(1 - np.abs(Y - crest) * 1.6, 0, 1), 2) * stretch(fbm(c.W, c.H, 30, 3, rng), 0.35, 0.7)
+    c.over((176, 188, 190), foam * 0.5)
+
+    def fish_logo(cc, fm):
+        body = cc.mask().ellipse(5, 13, 22, 23).poly([(20, 18), (27, 13), (26.5, 23)]).arr() * fm
+        _soft(cc, np.clip(body, 0, 1), (226, 150, 60), rng, r=10, k=3, light=0.5, tex=0.18, hi=(244, 196, 110))
+        cc.over((70, 40, 24), blur(cc.mask().circle(9.6, 17, 1.1).arr(), 2) * fm)
+        cc.over((150, 80, 40), blur(cc.mask().line([(6, 20.5), (9, 21.5), (12, 20.8)], 0.5).arr(), 2) * fm * 0.7)
+        hat = cc.mask().poly([(4, 13.5), (8, 8), (13.5, 6), (19, 8), (23, 13.5), (13.5, 11.5)]).arr() * fm
+        _soft(cc, hat, (60, 54, 60), rng, r=6, k=2, light=0.5, tex=0.15)
+        cc.over((200, 170, 100), blur(cc.mask().line([(4, 13.5), (13.5, 11.5), (23, 13.5)], 0.5).arr(), 2) * fm * 0.6)
+    _lightbox(c, rng, 15, 15.5, 11, fish_logo, plastic=(214, 222, 220), lit=0.88)
+    _box_letters(c, 'CAPTAIN CROOK', 78, 3, 1.08, 1.7, (232, 222, 190), rng, width=1.3, dead=(10,), spill=0.45,
+                 spill_r=8, ret=(1, 2), hot=0.35)
+    _box_letters(c, 'FISH & CHIPS', 78, 17.5, 1.2, 0.95, (240, 178, 74), rng, width=1.3, spill=0.4, spill_r=6,
+                 ret=(1, 2), hot=0.4)
+    _dirt(c, rng, 0.6, 0.88, 0.25)
     return c.result()
 
 
 @tex(22404, 'menu_crook', kind='sign')
 def menu_crook():
-    """CAPTAIN CROOK menu on a ship's plank board: fish and chips, a clam basket, a shrimp boat; crew wanted."""
+    """CAPTAIN CROOK menu on a ship's plank board: faded photos of fish and chips, a clam basket and fried shrimp with
+    prices (the shrimp panel's lamp is dead), CREW WANTED - HAT PROVIDED along the bottom, a GONE FISHIN' note."""
     w, h = 128, 64
     rng = R(404)
-    planks = ramp(fbm(w, h, 2, 3, rng, cy=8), [(0, (90, 56, 30)), (1, (140, 92, 52))])
+    Yp, Xp = np.mgrid[0:h, 0:w]
+    grain = fbm(w, h, 2, 4, rng, cy=16)
+    planks = ramp(grain, [(0, (70, 46, 28)), (0.5, (104, 70, 42)), (1, (128, 88, 54))])
+    planks = shade(planks, 0.9 + 0.2 * stretch(fbm(w, h, 24, 3, rng, cy=2), 0.2, 0.8))
+    for y in (12, 25, 38, 51):
+        planks[y] *= 0.55
+        planks[y + 1] *= 0.85
     c = Canvas(w, h, bg=planks)
-    for y in (12, 24, 36, 48):
-        rect(c, (60, 36, 20), 0, y, w, y + 0.6)
-    rect(c, (20, 40, 90), 2, 2, 126, 11)
-    ptext(c, 'CAPTAIN CROOK', 64, 3, (255, 230, 150), font='big', align='center', shadow=(0, 0, 0))
+    for (x, y) in ((6, 15), (122, 15), (6, 41), (122, 41), (64, 28), (64, 54)):
+        circ(c, (60, 50, 44), x, y, 0.8)
+        circ(c, (120, 110, 100), x - 0.3, y - 0.3, 0.35)
+    rect(c, (40, 54, 88), 2, 2, 126, 11)
+    ptext(c, 'CAPTAIN CROOK', 64, 3, (236, 222, 180), font='big', align='center')
 
-    def chips(x, y):
-        poly(c, (220, 40, 30), [(x + 2, y + 4), (x + 12, y + 4), (x + 11, y + 14), (x + 3, y + 14)])
-        for k in range(5):
-            rect(c, (250, 210, 90), x + 3 + k * 1.8, y + 1 - (k % 2), x + 4.2 + k * 1.8, y + 6)
-        rrect(c, (210, 140, 50), x + 13, y + 6, x + 29, y + 13, 3)
-        rrect(c, (240, 180, 80), x + 14, y + 6.6, x + 27, y + 9, 2)
+    def fish_chips(pc):
+        pc.over((20, 24, 30), blur(pc.mask().ellipse(2, 14, 34, 21).arr(), 5) * 0.5)
+        bask = pc.mask().poly([(2, 10), (34, 10), (31, 19.5), (5, 19.5)]).arr()
+        _soft(pc, bask, (226, 214, 190), rng, r=8, k=3, light=0.4)
+        fries = pc.mask()
+        for k in range(8):
+            x = 4 + k * 1.7
+            fries.line([(x, 11), (x + rng.uniform(-1.5, 1.5), 3 + (k % 3))], 1.0)
+        _soft(pc, fries.arr(), (234, 196, 100), rng, r=2, light=0.5, tex=0.2)
+        fish = pc.mask().ellipse(14, 4, 33, 12).arr()
+        _soft(pc, fish, (196, 128, 56), rng, r=10, k=3, light=0.6, tex=0.4, hi=(236, 190, 110), cells=30, spec=0.35)
+        _soft(pc, pc.mask().poly([(28, 12), (33, 9), (33.5, 14)]).arr(), (234, 220, 110), rng, r=3, light=0.5)
 
-    def clams(x, y):
-        poly(c, (240, 240, 236), [(x + 1, y + 8), (x + 29, y + 8), (x + 25, y + 15), (x + 5, y + 15)])
-        for k in range(7):
-            circ(c, (220, 160, 70), x + 5 + k * 3.3, y + 6 + (k % 2), 2.2)
-            circ(c, (250, 200, 110), x + 4.6 + k * 3.3, y + 5.4 + (k % 2), 0.9)
+    def clams(pc):
+        pc.over((20, 24, 30), blur(pc.mask().ellipse(2, 14, 34, 21).arr(), 5) * 0.5)
+        boat = pc.mask().poly([(2, 11), (34, 11), (30, 19.5), (6, 19.5)]).arr()
+        _soft(pc, boat, (228, 222, 210), rng, r=8, k=3, light=0.4)
+        pile = _blobs(pc, rng, 18, 8.5, 13, 3.5, 22, 1.4, 2.4, 0.8)
+        _soft(pc, pile * (1 - pc.mask().rect(0, 12.5, 36, 21).arr()), (200, 136, 62), rng, r=4, light=0.6, tex=0.35,
+              hi=(236, 190, 110), cells=30, spec=0.3)
 
-    def shrimp(x, y):
-        poly(c, (200, 170, 120), [(x + 1, y + 8), (x + 29, y + 8), (x + 26, y + 14), (x + 4, y + 14)])
-        rect(c, (240, 240, 240), x + 14, y - 2, x + 15, y + 8)
-        poly(c, (240, 240, 240), [(x + 15, y - 2), (x + 22, y + 4), (x + 15, y + 5)])
+    def shrimp(pc):
+        pc.over((20, 24, 30), blur(pc.mask().ellipse(2, 14, 34, 21).arr(), 5) * 0.5)
+        bask = pc.mask().poly([(2, 11), (34, 11), (31, 19.5), (5, 19.5)]).arr()
+        _soft(pc, bask, (200, 176, 130), rng, r=8, k=3, light=0.4, tex=0.3)
         for k in range(3):
-            ell(c, (250, 120, 70), x + 4 + k * 8, y + 3, x + 11 + k * 8, y + 9)
-            ell(c, (255, 180, 140), x + 5 + k * 8, y + 4, x + 9 + k * 8, y + 6)
+            x = 4 + k * 9.5
+            curl = pc.mask().ellipse(x, 4, x + 9, 12).arr() * (1 - pc.mask().ellipse(x + 3, 6.5, x + 7.5, 11).arr())
+            _soft(pc, curl, (204, 136, 60), rng, r=4, light=0.6, tex=0.35, hi=(236, 186, 104), cells=30)
+            _soft(pc, pc.mask().poly([(x + 7, 11), (x + 10, 10), (x + 9.5, 13)]).arr(), (220, 100, 60), rng, r=2)
+        _soft(pc, pc.mask().poly([(27, 12), (33, 8.5), (33.5, 14)]).arr(), (234, 220, 110), rng, r=3, light=0.5)
 
-    items = (('FISH+CHIPS', '$2.99', chips), ('CLAMS', '$3.49', clams), ('SHRIMP', '$3.99', shrimp))
+    items = (('FISH+CHIPS', '$2.99', fish_chips), ('CLAMS', '$3.49', clams), ('SHRIMP', '$3.99', shrimp))
+    panels = []
     for i, (name, price, pic) in enumerate(items):
         x0 = 3 + i * 41
-        rect(c, (244, 236, 210), x0, 13, x0 + 40, 52)
-        rect(c, (40, 110, 170), x0 + 2, 15, x0 + 38, 35)
-        pic(x0 + 5, 18)
-        ptext(c, name, x0 + 20, 38, (30, 30, 60), align='center')
-        ptext(c, price, x0 + 20, 44, (190, 30, 20), font='big', align='center')
-    rect(c, (250, 200, 50), 2, 54, 126, 62)
-    _pirate_hat(c, 11, 61, 0.55)
-    ptext(c, 'CREW WANTED - HAT PROVIDED', 68, 56, (30, 30, 60), align='center')
-    _frame(c, w, h, (50, 30, 16), 2)
-    _dirt(c, rng, 0.6, 0.88, 0.3)
+        rect(c, (234, 226, 200), x0, 13, x0 + 40, 52)
+        sub(c, _photo(36, 21, rng, ((70, 104, 140), (40, 64, 92)), pic, fade=0.12), x0 + 2, 15)
+        ptext(c, name, x0 + 20, 38, (100, 100, 120), align='center')
+        ptext(c, price, x0 + 20, 44, (200, 58, 40), font='big', align='center')
+        panels.append((x0, 13, x0 + 40, 52))
+    rect(c, (206, 172, 82), 2, 54, 126, 62)
+    ptext(c, 'CREW WANTED - HAT PROVIDED', 64, 56, (90, 92, 120), align='center')
+    panels += [(2, 2, 126, 11), (2, 54, 126, 62)]
+    c.mul(col((1.0, 0.96, 0.85)))
+    _menu_light(c, panels, rng, dead=(2,))
+    _frame(c, w, h, (60, 40, 26), 2)
+    _taped_note(c, rng, 93, 14, 30, 13, ['GONE', "FISHIN'"], tilt=0.05)
+    c.mul(1 - 0.2 * stretch(fbm(c.W, c.H, 6, 4, rng), 0.55, 0.9))
+    _dirt(c, rng, 0.62, 0.9, 0.18)
     return c.result()
 
 

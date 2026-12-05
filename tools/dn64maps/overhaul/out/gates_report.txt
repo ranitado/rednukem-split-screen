@@ -1,36 +1,46 @@
-(49 mall textures newep1.map does not use are left out; --all counts them)
+(58 mall textures newep1.map does not use are left out; --all counts them)
 
 == pass rates (hard gates; hard gates + at most one soft miss)
   surf   ROM  hard  48/59  ( 81 %)   pass  40/59  ( 68 %)
-  surf   ours hard  78/78  (100 %)   pass  78/78  (100 %)   target 80 %
+  surf   ours hard  81/81  (100 %)   pass  81/81  (100 %)   target 80 %
   sign   ROM  hard  19/25  ( 76 %)   pass  19/25  ( 76 %)
-  sign   ours hard 128/135 ( 95 %)   pass 128/135 ( 95 %)   target 75 %
+  sign   ours hard 133/142 ( 94 %)   pass 133/142 ( 94 %)   target 75 %
   sprite ROM  hard  18/25  ( 72 %)   pass  15/25  ( 60 %)
-  sprite ours hard  87/92  ( 95 %)   pass  74/92  ( 80 %)   target 70 %
+  sprite ours hard  81/94  ( 86 %)   pass  68/94  ( 72 %)   target 70 %
 
 == set-level medians (ours; target)
-  surf   lstd   24.550  (<= 28) ok
-  surf   sat     0.207  (<= 0.28) ok
-  sprite luma   68.863  (<= 70) ok
-  sprite sat     0.376  (<= 0.38) ok
-  sign   lstd   50.388  (<= 55) ok
+  surf   lstd   24.302  (<= 28) ok
+  surf   sat     0.206  (<= 0.28) ok
+  sprite luma   69.055  (<= 70) ok
+  sprite sat     0.340  (<= 0.38) ok
+  sign   lstd   48.568  (<= 55) ok
 
 == mall textures that fail (hard gates first, then soft misses beyond one)
 -- surf: 0 failing
--- sign: 7 failing
+-- sign: 9 failing
   22315 poster_alienz                hard: hfconc                             soft: -
   22312 poster_back_past             hard: hfconc                             soft: -
   22573 car_roadster_front_b         hard: hfconc                             soft: -
   22503 car_red_front_b              hard: hfconc                             soft: -
   22572 car_roadster_front_a         hard: hfconc                             soft: -
+  22582 car_pickup_front_a           hard: hfconc                             soft: -
   22502 car_red_front_a              hard: hfconc                             soft: -
+  22583 car_pickup_front_b           hard: hfconc                             soft: -
   22413 guitar_wall                  hard: hfconc                             soft: -
--- sprite: 18 failing
+-- sprite: 26 failing
+  22803 cash_register                hard: hfrac,luma                         soft: -
+  22808 planter_agave                hard: hfrac,luma                         soft: lstd
+  22800 shopping_cart                hard: hfrac,luma                         soft: -
+  22804 gumball_machine              hard: hfrac,luma                         soft: -
+  22811 shopping_cart_tipped         hard: hfrac,luma                         soft: lstd
   22463 graffiti_they_live           hard: inkline                            soft: outline,entropy
-  22121 shopping_cart                hard: inkline                            soft: entropy
   22222 tire_tracks_fire             hard: inkline                            soft: outline
   22434 soda_fountain                hard: flat3                              soft: lstd,flat
+  22806 litter_bin                   hard: hfrac                              soft: lstd
+  22810 food_court_chair_fallen      hard: hfrac                              soft: lstd
   22116 glass_shards                 hard: hfrac                              soft: lstd
+  22802 food_court_table             hard: hfrac                              soft: -
+  22807 mall_bench                   hard: hfrac                              soft: -
   22462 graffiti_wolverines          hard: -                                  soft: lstd,entropy
   22451 oil_stain                    hard: -                                  soft: lstd,entropy,flat
   22489 phone_booth_scar             hard: -                                  soft: lstd,entropy

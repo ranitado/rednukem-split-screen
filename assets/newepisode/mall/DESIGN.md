@@ -1128,6 +1128,115 @@ motor). El recorrido, los 6 secretos, los 50 enemigos y las salidas de multijuga
   - las plantas, la basura y la viga (BEAM) siguen siendo sprites;
   - las texturas a partir de fotos CC0, cuando digas que sí.
 
+## Revisión gráfica, ronda 2: recreativas, golosinas y tiendas, con cielo, niebla, vóxeles y sprites inclinados
+
+### El orden nuevo de las rondas (lo pidió el coordinador al abrir la ronda 2)
+
+- **2, recreativas, golosinas y tiendas**, más el cielo y la niebla, los vóxeles y los sprites inclinados (el
+  merge de `newep-mapkit`). Es esta.
+- **3, el anillo cercano del exterior**: aparcamiento, aceras, la calle de delante y el garaje. Ahí se
+  rehacen también las libreas de los coches (ver «Queda para más adelante»).
+- **4, el anillo medio y el lejano, y la azotea**: calles y fachadas con fondo; fuera el skyline pintado
+  (22218) y el aire acondicionado de la ROM mal escalado (4176).
+- **5, el resto de objetos y el atrio**: los objetos pequeños que quedan, en vóxeles; barandillas de cristal
+  con sprites inclinados; la furgoneta blanca rehecha como furgoneta de verdad.
+- **6, repaso final**.
+
+### Lo hecho
+
+- **Fotos CC0**: las 7 de Poly Haven (asfalto, suelo de garaje, hormigón, yeso, baldosas, moqueta y
+  persiana), leídas con `python -I` desde fuera de su carpeta, convertidas con `src/cc0_tex.py` en las
+  texturas 22700-22706. Apuntadas en `LICENSES.txt`. Los archivos originales no entran en el repositorio ni en
+  el pk3.
+- **Merge de `newep-mapkit`** (4346120ff): cielo, niebla de color, vóxeles y sprites inclinados.
+  - **Cielo**: un anochecer nublado sobre Los Ángeles, original (`src/make_sky.py`, tile 22990), con el
+    resplandor hacia el oeste. La niebla tiene el color de la bruma del horizonte, así que lo lejano se funde
+    con el cielo. Dentro del mall, la niebla queda oscura.
+  - **Vóxeles**: 12 modelos originales (`src/make_voxels.py`, tiles 22800-22811), apagados y con ruido, sin
+    contornos: carrito (y volcado), silla del food court (y caída), mesa, caja registradora, máquina de chicles,
+    columna de cubetas de golosinas, papelera, banco, maceta con agave y taburete. Hay 57 en el mapa; desde
+    ningún sitio se ven más de unos 30.
+  - **Sprites inclinados** (12), para el aire de abandonado: placas del techo caídas o colgando, cristales
+    del tragaluz rotos en el suelo del atrio, tablones apoyados en la persiana de MEGAVOLT, una pancarta y un
+    póster caídos, y la valla del corral de carritos tirada en el suelo (antes era una rejilla de pie en el
+    inicio).
+- **El kit** (`mapkit/recipes.py`, «shop fittings at any angle»): piezas de sectores que se pueden girar a
+  cualquier ángulo.
+  - `arcade_cab`: la máquina de recreativos de pie (panel inclinado, pantalla inclinada, techo, marquesina,
+    puerta de monedas y laterales con dibujo). Pantalla rota, en marcha, con estática o apagada.
+  - `arcade_tipped`: una máquina tirada de espaldas.
+  - `shelf_run` y `shelf_bays`: estanterías de pared con 0, 1 o 2 baldas, por tramos con pilastras.
+  - `bin_gondola` y `toppled_gondola`: góndolas de cubetas, de pie o volcadas.
+  - `octagon`: los expositores redondos de ropa.
+- **Las tiendas, una por una** (todas con paredes de yeso, piedra o listones y la moqueta o el suelo nuevos):
+  - **GAME OVER**: 12 máquinas de sectores en tres filas. Una con su demo en marcha, dos con estática, tres
+    rotas y el resto apagadas (textura nueva 22297: el tubo oscuro con el récord quemado y el reflejo de la
+    sala). Dos máquinas tiradas por el suelo, la cabina de ZOLTAR, la máquina de la garra con sus cristales y
+    sus peluches, la mesa de hockey de aire y el mostrador de premios.
+  - **ZAP ZONE**: dos pinballs de sectores con su tablero inclinado y su cabecera.
+  - **SUGAR RUSH**: el letrero y el papel pintado rehechos, estanterías con tarros, una góndola de cubetas y
+    otra volcada, el mostrador con la caja, tres máquinas de chicles y dos columnas de cubetas en vóxeles, dos
+    agujeros en el techo.
+  - **SPIN CITY**, **TOY BUNKER**, **VIDEO VAULT**, **AMMO DEPOT**, **BRANDT'S**, **PET PANIC**, **BYTE
+    SHACK**, **MEGAVOLT** y **KICKZ**: estanterías de sectores a lo largo de las paredes, con los discos, los
+    juguetes, las cintas, las armas, la ropa, las jaulas, los ordenadores, las estanterías vacías o las
+    zapatillas en sus baldas. Góndolas en el centro donde caben, expositores de ropa, bancos de pesas y el banco
+    para probarse zapatillas. Cajas registradoras en vóxeles en los mostradores.
+  - **Food court**: mesas y sillas en vóxeles (tres sillas caídas), taburetes en los mostradores y la palmera
+    de la ROM.
+  - Fuera y en el atrio: bancos, papeleras, carritos y macetas en vóxeles; los árboles, de la ROM por número.
+- **Restos de dibujo animado (4a)**: rehechos sin contornos negros gruesos ni colores planos la valla I'D BUY
+  THAT FOR A DOLLAR (22381), los letreros y menús de PIZZA PALACE, TACO TERROR, WOK y CROOK, y el letrero y la
+  pared de SUGAR RUSH. Los árboles redondos (22212), la palmera del food court y el agave (PLANT_TALL, 22111)
+  ya no se usan: árboles de la ROM y el agave en vóxel.
+- **Escala (4b)**: el techo del garaje B1, el coche quemado (texturas rehechas a la escala de los demás) y el
+  faldón y la trasera del camión. `validate.py` avisa ahora de la densidad de textura (unidades del mundo por
+  píxel guardado; norma de DN64, 16-32; avisa por debajo de 6 y desde 32) y he arreglado lo que listaba. Quedan
+  7 avisos, todos de cosas que se rehacen en su ronda (ver abajo). Las imágenes de objetos enteros de la ROM
+  (las máquinas de refrescos) no cuentan: se dibujan enteras, como en la ROM.
+- **La rejilla del inicio (4c)**: ahora es la valla del corral de carritos, tirada en el suelo (sprite
+  inclinado).
+- **La furgoneta blanca (4d)**: se rehace en la ronda 5.
+
+### Números
+
+- **Mapa**: 0 errores, 7 avisos. 616 sectores (+148), 4788 paredes (+1188), 1023 sprites (+20).
+- **Inventario** (contra la ronda 1): sin estanterías pintadas de suelo a techo (las 13 paredes altas que
+  quedan con una textura de tienda son el papel pintado de SUGAR RUSH) y sin sprites de máquinas de
+  recreativos (−13). Las sillas, mesas, carritos, bancos, papeleras y el agave planos pasan a vóxeles.
+- **Filtros** (las texturas que usa el mapa):
+
+  | grupo | ronda 1 | ronda 2 | objetivo |
+  | --- | --- | --- | --- |
+  | superficies | 78 de 78 (100 %) | 81 de 81 (100 %) | 80 % |
+  | letreros | 128 de 135 (95 %) | 133 de 142 (94 %) | 75 % |
+  | sprites | 74 de 92 (80 %) | 68 de 94 (72 %) | 70 % |
+
+  Los sprites bajan porque cuentan las 12 imágenes de los vóxeles, que solo dan el tamaño al juego y no se
+  ven nunca (el juego dibuja el modelo). Sin ellas, 65 de 82 (79 %). Las cinco medianas, dentro del objetivo.
+- **Regresión**, igual que en la ronda 1: el interruptor y la persiana, la tarjeta azul, el montacargas, la
+  salida por la azotea, 6 de 6 secretos y 50 enemigos (1 muerto y 49 restantes), captura 260. La primera
+  pasada se paró en tres sitios: un banco de la plaza y dos carritos (el del vestíbulo y el del atrio) estaban
+  en el camino. Los vóxeles frenan al jugador como un cuadrado de 128 unidades más su radio, así que los he
+  apartado. La segunda pasada, igual que la de la ronda 0.
+- **Coches de sectores**: frenan al jugador. Empujando contra el morro de un coche aparcado se queda delante;
+  contra el lateral del coche de seguridad, resbala a lo largo sin subirse.
+- **fps en el PC**: 60 a 1 jugador en las 9 vistas medidas (los 6 puntos fijos, GAME OVER, SUGAR RUSH y el
+  atrio), y 240 en el contador a 4 jugadores (60 pantallas completas por segundo). Es el tope de esta sesión
+  del PC, no la carga del mapa. La cifra que cuenta es la de la Xbox.
+- **Capturas 233-260.** Los pares son las 233-235:
+  - el inicio de la ronda 1 frente al de ahora, con el cielo nuevo;
+  - GAME OVER frente a la sala de billar de Gun Crazy;
+  - SUGAR RUSH frente a la tienda de Hollywood Holocaust.
+
+### Queda para más adelante
+
+- **Ronda 3**: las libreas de los coches están dibujadas a 4 unidades por píxel (las del coche rojo y del
+  descapotable salen en el aviso de densidad); se redibujan a la escala de la ROM con el anillo cercano.
+- **Ronda 4**: el skyline pintado (22218) y el aire acondicionado de la azotea (4176).
+- **Ronda 5**: la furgoneta blanca (su caja MAIL de la ROM, 4096, sale en el aviso de densidad) y los objetos
+  que siguen siendo sprites (la pared de guitarras, las pilas de cajas de zapatos).
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales
