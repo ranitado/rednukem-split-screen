@@ -350,9 +350,9 @@ exterior es capa 0 con cielo a -45056 (las fachadas miden 2816 unidades, dos pla
   cinco sprites (dos laterales, morro, trasera y techo; bloquean y paran balas), farolas.
   Huevos: el **DeLorean plateado "OUTATIME"** al final de dos rastros de fuego (22222 + fuego 2271)
   junto a un letrero viejo **LONE PINE MALL** (*Regreso al futuro*); **choque de coches patrulla
-  MALL COPS** con sombrero y gafas en el suelo (*The Blues Brothers*). (El �cohete rojo de Duke�, la
-  pieza 2491 de la ROM, se quit� en la ronda 4: es un actor que arranca solo y explota a los pocos
-  segundos; era la explosi�n misteriosa del principio. En su plaza hay ahora un coche rojo.)
+  MALL COPS** con sombrero y gafas en el suelo (*The Blues Brothers*). (El «cohete rojo de Duke», la
+  pieza 2491 de la ROM, se quitó en la ronda 4: es un actor que arranca solo y explota a los pocos
+  segundos; era la explosión misteriosa del principio. En su plaza hay ahora un coche rojo.)
 - **Calle**: acera con **parada de autobús** (marquesina, banco, cartel "BACK TO THE PAST",
   señal), carretera (22220 girada con SWAPXY para que la raya vaya a lo largo), acera de enfrente con
   árboles y un seto alrededor; detrás, la ciudad pintada en las paredes del borde (22218).
@@ -449,6 +449,37 @@ Detrás de la arcada norte (y de -7680 a -10752) hay ahora un bloque de tres hue
 - **Medido**: 325 sectores, 2430 paredes, 809 sprites; 0 errores, 0 avisos.
 - **Comprobado en el juego**: arcada → gimnasio; el espejo se abre y cuenta el secreto; el panel del
   lavabo se abre, el túnel lleva hasta MEGAVOLT y cuenta el secreto.
+
+## Fase 3, ronda 5: videoclub VIDEO VAULT
+
+- **VIDEO VAULT** (planta alta, noroeste, encima de IRON PUMP): se entra desde la galería norte por
+  su extremo oeste (escaparate, puerta, escaparate). La fachada pintada (22164) lleva el letrero
+  VIDEO VAULT; el tramo alto sobre el gimnasio ahora es una fachada iluminada (22165) en vez de
+  oscura.
+  - Paredes enteras de cintas VHS por géneros, cada una con su cartel: **NEW RELEASES** al norte,
+    **HORROR** al oeste y **ACTION** al sur (22361-22363). Algunos huecos tienen la tarjeta de
+    "alquilada".
+  - Tres estanterías en isla (22364), moqueta noventera morada con garabatos (22366) y un mostrador
+    con el cartel **"BE KIND REWIND!"** y "LATE FEES $1 A DAY" (22365).
+  - El letrero VIDEO VAULT sobre la puerta por dentro (22360) y dos carteles de cine en la pared de
+    los escaparates.
+  - El dependiente es un pig cop detrás del mostrador; hay un trooper en los pasillos. Cartuchos en
+    el mostrador.
+- **Huevos de pascua**:
+  - El expositor de cartón **"DAWN OF THE MALL"**, un zombi saliendo de un centro comercial al
+    atardecer (*Zombi / Dawn of the Dead*, la película de zombis en un centro comercial).
+  - La sábana pintada **"I ASSURE YOU WE'RE OPEN!"** colgada de la persiana bajada de la planta baja,
+    justo debajo del videoclub (*Clerks*: allí la persiana estaba atascada y colgaron la sábana).
+  - Detrás de la **cortina de terciopelo** de la pared de terror está la **trastienda (secreto)**, con
+    una tele de madera que pone la **cinta maldita**: estática, el pozo y "7 DAYS" (*The Ring*). Allí
+    están el **congelador**, su munición y una armadura.
+- Ajustes: el enforcer de PET PANIC ahora es un trooper. **El montacargas**: lo he medido y en
+  realidad sube en algo más de 1 segundo (no en 4, como dije antes), así que lo dejo como estaba.
+- Ahora hay **5 secretos**.
+- **Medido**: 338 sectores, 2542 paredes, 832 sprites; 0 errores, 0 avisos. A 4 jugadores, 242 fps
+  en el PC (el tope), también con un jugador dentro del videoclub.
+- **Comprobado en el juego**: galería → videoclub; la cortina se abre y cuenta el secreto ("A SECRET
+  PLACE!").
 
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 

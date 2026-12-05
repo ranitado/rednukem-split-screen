@@ -19,7 +19,8 @@ Layout (x right/east, y down/south, Build units; 1 m ~ 390 units):
 
   West shops: SPIN CITY (ground, the whole block) under TOY BUNKER (upper, north) and ZAP ZONE (upper,
   south); a back stair behind them climbs from SPIN CITY to TOY BUNKER.  IRON PUMP gym (ground) behind
-  the west arcade's north end, a secret stash behind its mirror.
+  the west arcade's north end, a secret stash behind its mirror; VIDEO VAULT (upper) above it, off the
+  north arcade, a back room (secret) behind the curtain in its horror wall.
   East shops: AMMO DEPOT (ground) under BRANDT'S (upper, north part); GAME OVER arcade (ground) under
   PET PANIC (upper).
   North block: SUGAR RUSH and BYTE SHACK (ground) either side of the kitchen, the FOOD COURT (upper)
@@ -66,6 +67,7 @@ GALLERY_EDGE = 22082     # deck edge: railing over the fascia (masked, for wall 
 BAYS_PHARMACY, BAYS_OPTICS, BAYS_SPINCITY, BAYS_ZAPZONE = 22150, 22151, 22152, 22153
 BAYS_BRANDTS, BAYS_AMMODEPOT, BAYS_FOODCOURT, BAYS_LIT_DARK = 22154, 22155, 22156, 22157
 BAYS_CANDY, BAYS_FOODCOURT_UP, BAYS_TECH, BAYS_PETSHOP, BAYS_ARCADE, BAYS_CINEMA_UP = range(22158, 22164)
+BAYS_VIDEO_UP, BAYS_LIT_LIT = 22164, 22165
 
 # ---------------------------------------------------------------------------------------- new tiles (outside)
 ASPHALT, ASPHALT_LINE, PAVING, CURB, GRASS = 22200, 22201, 22202, 22203, 22204
@@ -93,6 +95,8 @@ SIGN_GAME_OVER, CAB1, CAB2, CAB3, CAB4, CLAW, ARCADE_CARPET, PRIZE_COUNTER, AIR_
 SIGN_PET_PANIC, AQUARIUM, SHARK_FIN, SIGN_BIGGER_TANK, ALIEN_EGG_CAGE, BIRD_CAGE, KENNEL_WALL, PET_FLOOR =     range(22340, 22348)
 MIRROR_REDRUM, POSTER_MAGIC_EYE, SIGN_SHOP_SMART, CARBONITE = 22350, 22351, 22352, 22353
 ROSE_BOX, SIGN_IRON_PUMP, WEIGHT_RACK, GYM_MIRROR, RUBBER_FLOOR = 22355, 22356, 22357, 22358, 22359
+(SIGN_VIDEO_VAULT, VHS_NEW, VHS_HORROR, VHS_ACTION, VHS_RACK, SIGN_BE_KIND, VIDEO_CARPET, STANDEE_DAWN, BANNER_ASSURE,
+ TV_CURSED, VELVET_CURTAIN) = range(22360, 22371)
 
 # ---------------------------------------------------------------------------------------- ROM tiles (by number)
 SHELF_GOODS = 866        # store shelves with boxes
@@ -629,7 +633,7 @@ def build():
     arc_w = m.sector([(-LX, VN), (-VX, VN), (-VX, LS), (-LX, LS), (-LX, 2688), (-LX, 128), (-LX, -3712)],
                      arc_floor, arc_ceil, wall=pillar_w,
                      walls={0: beam, 1: beam, 2: bays(BAYS_LIT_DARK, LX - VX, 1), 3: bays(BAYS_ZAPZONE),
-                            4: bays(BAYS_SPINCITY), 5: bays(BAYS_OPTICS), 6: bays(BAYS_LIT_DARK, -3712 - VN, 2)},
+                            4: bays(BAYS_SPINCITY), 5: bays(BAYS_OPTICS), 6: bays(BAYS_LIT_LIT, -3712 - VN, 2)},
                      holes=[pillar(-3392, y) for y in (-4928, -2368, 192, 2752)], name='arcade_w')
     arc_e = m.sector([(VX, VN), (LX, VN), (LX, -4864), (LX, -1024), (LX, 1536), (LX, 2752), (LX, LS), (VX, LS)],
                      arc_floor, arc_ceil, wall=pillar_w,
@@ -640,7 +644,7 @@ def build():
     arc_n = m.sector([(-LX, NL), (-2112, NL), (2112, NL), (LX, NL), (LX, VN), (-LX, VN)],
                      arc_floor, arc_ceil, wall=pillar_w,
                      walls={0: bays(BAYS_CANDY), 1: bays(BAYS_FOODCOURT_UP, 4224, 3), 2: bays(BAYS_TECH),
-                            3: bays(BAYS_PHARMACY, VN - NL, 1), 4: beam, 5: bays(BAYS_PHARMACY, VN - NL, 1)},
+                            3: bays(BAYS_PHARMACY, VN - NL, 1), 4: beam, 5: bays(BAYS_VIDEO_UP, VN - NL, 1)},
                      holes=[pillar(x, VN - 192) for x in (-3392, -2496, 2368, 3264)], name='arcade_n')
     arcades = (arc_w, arc_e, arc_n)
     # lights in the gallery ceiling (seen from the deck) and under the deck (ceiling tiles below)
@@ -906,6 +910,62 @@ def build():
     item(m, -7900, -5900, T.SHOTGUNAMMO)
     m.sprite(-8100, -5800, T.BOX, z=None, xrepeat=32, yrepeat=32, shade=14)
 
+    # --- VIDEO VAULT (upper, north-west): the video rental above IRON PUMP, off the north arcade's west end.
+    # Walls of tapes by category, island racks, the counter; the shutter below it wears the Clerks bedsheet.
+    # A velvet curtain in the horror wall hides the back room (secret), where the cursed tape is playing.
+    def tapes(pic):
+        return W(pic, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=2)
+    vv = m.sector(rect(-7232, -7616, -4736, -3776), Surface(L2, picnum=VIDEO_CARPET, shade=2),
+                  Surface(L2C, picnum=CEIL, shade=2), wall=tapes(VHS_NEW),
+                  walls={1: front_in, 2: tapes(VHS_ACTION), 3: tapes(VHS_HORROR)}, layer=1, name='video_vault')
+    ceiling_light(m, -6656, -7168, L2C, L2, VIDEO_CARPET, shade=-10, floor_shade=2, layer=1)
+    ceiling_light(m, -5440, -5120, L2C, L2, VIDEO_CARPET, shade=-10, floor_shade=2, layer=1)
+    openings(-LX - 64, -LX, [(-7478, -7110, 'win'), (-7110, -6650, 'door'), (-6650, -6282, 'win')], 1, 'video',
+             VIDEO_CARPET)
+    rack_w = W(VHS_RACK, units=(512, 512), cstat=W_ALIGNBOTTOM, shade=2)
+    for y in (-6032, -5280, -4528):
+        rk = m.sector(rect(-6784, y, -5632, y + 256), Surface(L2 - 8192, picnum=TRIM, shade=4),
+                      Surface(L2C, picnum=CEIL, shade=2), wall=rack_w, layer=1, name='vhs_rack')
+        m.style_between(vv, rk, rack_w)
+    m.sector(rect(-6144, -7232, -5248, -6976), Surface(L2 - 4608, picnum=KIOSK_WOOD, shade=2),
+             Surface(L2C, picnum=CEIL, shade=2), wall=W(COUNTER_FRONT, units=(512, 288), cstat=W_ALIGNBOTTOM, shade=4),
+             layer=1, name='video_counter')
+    xr, yr = fit(SIGN_BE_KIND, 512)
+    wsprite(m, -5696, -6976 + 8, 512, SIGN_BE_KIND, z=L2 - 1024, xr=xr, yr=yr, shade=-2, layer=1)
+    xr, yr = fit(SIGN_VIDEO_VAULT, 1024)
+    wsprite(m, -4736 - 8, -6880, 1024, SIGN_VIDEO_VAULT, z=UP_TOP - 256, xr=xr, yr=yr, shade=-10, layer=1)
+    xr, yr = fit(POSTERS[0], 384)
+    for i, y in enumerate((-5632, -4480)):
+        wsprite(m, -4736 - 8, y, 1024, POSTERS[2 + i], z=L2 - 2048, xr=xr, yr=yr, shade=-2, layer=1)
+    xr, yr = fit(STANDEE_DAWN, 352)                         # Dawn of the Dead
+    m.sprite(-5248, -6272, STANDEE_DAWN, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=20, layer=1)
+    xr, yr = fit(BANNER_ASSURE, 1024)                       # Clerks: the shutter's jammed, but we're open
+    wsprite(m, -LX + 8, -6880, 0, BANNER_ASSURE, z=-4608, xr=xr, yr=yr, shade=2, layer=0)
+    enemy(m, -5700, -7424, T.PIGCOP, ang=512, layer=1)
+    enemy(m, -6200, -4900, T.LIZTROOP, ang=0, layer=1)
+    item(m, -5952, -7104, T.SHOTGUNAMMO, z=L2 - 4608, layer=1)
+    item(m, -5120, -4096, T.AMMO, layer=1)
+    # behind the curtain: the back room (secret), the cursed tape on the TV, a freezer in a box
+    curtain = W(VELVET_CURTAIN, units=(512, 768))
+    cdoor = door(m, rect(-7296, -5120, -7232, -4608), floor_z=L2, tex=VELVET_CURTAIN, track=TRIM, layer=1,
+                 name='video_curtain')
+    back = m.sector(rect(-8320, -5632, -7296, -4096), Surface(L2, picnum=T.CONCRETE, shade=12),
+                    Surface(L2 - 12288, picnum=CEIL_CONC, shade=12), wall=W(CONC_WALL, units=1024, shade=12),
+                    layer=1, name='video_back_room')
+    secret(back)
+    m.style_between(vv, cdoor, curtain)
+    m.style_between(back, cdoor, W(CONC_WALL, units=1024, shade=12))
+    ceiling_light(m, -7936, -5248, L2 - 12288, L2, T.CONCRETE, pic=CEIL_LIGHT_BROKEN, shade=6, floor_shade=12, size=384,
+                  layer=1)
+    xr, yr = fit(TV_CURSED, 448)                            # The Ring
+    m.sprite(-8064, -4864, TV_CURSED, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=20, shade=-16,
+             layer=1)
+    m.sprite(-8064, -5376, T.BOX, z=None, xrepeat=32, yrepeat=32, shade=18, layer=1)
+    m.sprite(-7680, -5440, T.BOX, z=None, xrepeat=28, yrepeat=28, shade=18, layer=1)
+    item(m, -7744, -4352, T.FREEZESPRITE, layer=1)
+    item(m, -7552, -4352, T.FREEZEAMMO, layer=1)
+    item(m, -7680, -5120, T.SHIELD, layer=1)
+
     # --- AMMO DEPOT (ground, east): under BRANDT'S
     ammo = m.sector([(4736, -1024), (4800, -1024), (4800, -4864), (7744, -4864), (7744, 1536), (4736, 1536)],
                     Surface(0, picnum=TILE_FLOOR, shade=4), Surface(-16384, picnum=CEIL, shade=4),
@@ -966,7 +1026,7 @@ def build():
         m.sprite(x, y, BIRD_CAGE, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=12, layer=1)
     enemy(m, 6200, 2300, T.LIZTROOP, ang=1024, layer=1)
     enemy(m, 6656, 1000, T.OCTABRAIN, ang=1024, z=L2 - 9216, layer=1)
-    enemy(m, 7200, -200, T.LIZMAN, ang=1024, layer=1)
+    enemy(m, 7200, -200, T.LIZTROOP, ang=1024, layer=1)
     item(m, 7360, 2240, T.SHRINKERSPRITE, layer=1)
     item(m, 5200, 2400, T.FIRSTAID, layer=1)
 

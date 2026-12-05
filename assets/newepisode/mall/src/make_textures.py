@@ -1624,6 +1624,8 @@ TWO_STOREY = [  # tile, name, ground (front, sign, colour, lit), upper (front, s
     (22161, 'bays_petshop', ('shutter', None, None, True), ('lit', 'PET PANIC', (130, 225, 95), True)),
     (22162, 'bays_arcade', ('lit', 'GAME OVER', (250, 220, 70), True), ('dark', None, None, True)),
     (22163, 'bays_cinema_up', ('shutter', None, None, True), ('lit', 'STARLIGHT 6', (250, 90, 80), True)),
+    (22164, 'bays_video_up', ('shutter', None, None, True), ('lit', 'VIDEO VAULT', (90, 140, 250), True)),
+    (22165, 'bays_lit_lit', ('lit', None, None, True), ('lit', None, None, True)),
 ]
 
 
@@ -1651,7 +1653,7 @@ def gallery_edge():
 NCOL = {t[0]: 24 for t in TWO_STOREY}
 
 # more tiles, drawn in their own modules with the same @tex decorator (they may add to NCOL)
-for _mod in ('tex_outdoor', 'tex_shops'):
+for _mod in ('tex_outdoor', 'tex_shops', 'tex_video'):
     if os.path.exists(os.path.join(HERE, _mod + '.py')):
         __import__(_mod)
 
