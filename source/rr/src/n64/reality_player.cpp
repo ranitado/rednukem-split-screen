@@ -547,9 +547,13 @@ void RT_P_DisplayWeapon(void)
                 weaponBits |= 512;
 
             // 2P Split Vertical: the view's right edge pulls the launcher in close to the
-            // crosshair; it sits further right (about 62 pixels at 1080p), past the edge.
+            // crosshair; it sits further right (about 77 pixels at 1080p), past the edge, and a
+            // little higher (about 15 pixels), in line with the crosshair.
             if (RedSplit_HudIsTall())
-                weaponX += 16;
+            {
+                weaponX += 20;
+                weaponYOffset += 4;
+            }
 
             int const rpgGroupX = weaponX + 249;
             int const rpgGroupY = (weaponY << 1) + 189 - weaponYOffset;
