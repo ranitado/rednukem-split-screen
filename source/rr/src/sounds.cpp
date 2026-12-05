@@ -689,14 +689,14 @@ static int32_t S_IsSplitPlayerManagedSound(int32_t const soundNum)
     return 0;
 }
 
-// DN64: a shrunk actor's voice is 18 semitones higher and twice as loud (+6 dB). The mixer takes a
-// voice's pitch offset in cents (PITCH_GetScale, 100 a semitone), so 1800 plays it exactly 2^(18/12)
-// = 2.83 times as fast as it would have played, on top of the sound's own random pitch. The gain
+// DN64: a shrunk actor's voice is an octave (12 semitones) higher and twice as loud (+6 dB). The
+// mixer takes a voice's pitch offset in cents (PITCH_GetScale, 100 a semitone), so 1200 plays it
+// exactly twice as fast as it would have played, on top of the sound's own random pitch. The gain
 // multiplies the voice's volume (1.0 otherwise): a game sound is never louder than 110/255 of full
 // scale (the closest distance, LOUDESTVOLUME), so a doubled voice reaches 220/255 at most, and the
 // mixer clamps the sum of all voices. Both are chosen when a sound starts: one already playing when
 // its actor shrinks or grows back ends as it began.
-#define SHRUNK_VOICE_CENTS 1800
+#define SHRUNK_VOICE_CENTS 1200
 #define SHRUNK_VOICE_GAIN  2
 
 // Duke's voice in DN64: his talk lines (DN64's sound table marks his lines, pain, grunts, gasps and
