@@ -36,6 +36,7 @@ Heights (z grows down): ground 0, ground shops' ceiling -16384, gallery deck -24
 floor), gallery ceiling and skylight eaves -40960, ridge -55296, entrance hall ceiling -28672, food
 court ceiling -47104, cinema roof -47104, garage B1 +16384.
 """
+import collections
 import math
 import os
 import sys
@@ -43,6 +44,8 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
 from mapkit import *  # noqa: E402,F401,F403
+from mapkit import geometry as G  # noqa: E402
+from mapkit import recipes as R  # noqa: E402
 from mapkit.constructs import sky as open_sky  # noqa: E402
 from mapkit.tileinfo import tile_size  # noqa: E402
 
@@ -79,16 +82,12 @@ BUS_AD, BUS_SIGN, FOUNTAIN_STONE, FOUNTAIN_JET = 22213, 22214, 22215, 22216
 HEDGE, SKYLINE, FENCE, ROAD, SIDEWALK = 22217, 22218, 22219, 22220, 22221
 FIRE_TRACKS, BILLBOARD_OBEY, ENTRANCE_DOOR, SIGN_LONE_PINE, TRASH_EXT, NEWS_BOX = (22222, 22223, 22224, 22225,
                                                                                 22226, 22227)
-# cars: four tiles each (side with the nose on the right, front, rear, roof seen from above with the nose up)
-CAR_RED, CAR_BLUE, CAR_COPS, CAR_WRECK, CAR_GULLWING = 22240, 22244, 22248, 22252, 22256
-LEFT_SIDE = {CAR_COPS: 22228}
-# a car's roof (top view) is only for a car the player can look down on: seen from the walk, a floor sprite at roof
-# height is nearly edge-on and smears into slivers and wedges past the body (at the picture's top, 8960, it was a
-# long coloured streak; under the drawn beltline, a wedge).  No parked car here is seen from above, so none has one;
-# an invisible blocking lid at the pictures' top keeps players from dropping into the hollow box.  When a roof is
-# wanted: just under the drawn beltline, inside the body (row 17 of the 40 rows of 224 z).
-ROOF_Z = {CAR_WRECK: 4480, CAR_GULLWING: 4256}
-LID_Z = {22446: 6720}    # the invisible lid's height when the body is lower than the pictures' 8960 (the roadster)
+# vehicles (tex_vehicles.py): sector cars (recipes.car3d) in liveries of 7 tiles each (recipes.livery: right and left
+# sides, front and tail halves, top), the DUKE DOGS truck (recipes.food_truck, 22590-22595), shared parts
+(LIV_RED, LIV_BLUE, LIV_WHITE, LIV_POLICE, LIV_MALLCOP, LIV_BURNED, LIV_SILVER, LIV_ROADSTER,
+ LIV_PICKUP) = range(22500, 22590, 10)
+LIGHTBAR, CAR_INTERIOR, CAR_INTERIOR_BURNED, CAR_DOOR_INNER = 22600, 22601, 22602, 22603
+ROM_WRECK = dict(R.ROM_CAR, side_r=R.CAR_CRUMPLED, side_l=R.CAR_CRUMPLED)   # the DN64 car kit, crumpled sides
 GARAGE_WALL_B1, GARAGE_ARROW, SIGN_SECURITY, CCTV = 22260, 22261, 22262, 22263
 LOCKER, SEC_DESK, DONUT_BOX, NO_LOITERING = 22264, 22265, 22266, 22267
 ROOF_GRAVEL, AC_UNIT, ROOF_VENT = 22270, 22271, 22272
@@ -106,7 +105,7 @@ MIRROR_REDRUM, POSTER_MAGIC_EYE, SIGN_SHOP_SMART, CARBONITE = 22350, 22351, 2235
 ROSE_BOX, SIGN_IRON_PUMP, WEIGHT_RACK, GYM_MIRROR, RUBBER_FLOOR = 22355, 22356, 22357, 22358, 22359
 (SIGN_VIDEO_VAULT, VHS_NEW, VHS_HORROR, VHS_ACTION, VHS_RACK, SIGN_BE_KIND, VIDEO_CARPET, STANDEE_DAWN, BANNER_ASSURE,
  TV_CURSED, VELVET_CURTAIN) = range(22360, 22371)
-BLIMP, BILLBOARD_DOLLAR, FLOWER_BED, SHRUB, SIGN_RETURN_CARTS, BOOTH_WALL, BARRIER_ARM, BRIEFCASE = range(22380, 22388)
+BILLBOARD_WORLD, BILLBOARD_DOLLAR, FLOWER_BED, SHRUB, SIGN_RETURN_CARTS, BOOTH_WALL, BARRIER_ARM, BRIEFCASE = range(22380, 22388)
 (FC_WALL, SIGN_WOK, MENU_WOK, SIGN_CROOK, MENU_CROOK, ARCADE_CEIL, ARCADE_WALL, POSTER_PARANOIDS,
  ZOLTAR) = range(22400, 22409)
 (LP_WALL, BIN_FRONT, BIN_TOP, GUITAR_WALL, SIGN_NO_STAIRWAY, BANNER_EMPIRE, GUN_WALL, GUN_CASE,
@@ -115,13 +114,25 @@ BLIMP, BILLBOARD_DOLLAR, FLOWER_BED, SHRUB, SIGN_RETURN_CARTS, BOOTH_WALL, BARRI
  SHOE_BOXES) = range(22420, 22428)
 (CINEMA_WALL, PIZZA_OVEN, TACO_LINE, BURGER_GRILL, SODA_FOUNTAIN, REGISTER, PIZZA_BOXES,
  KAHUNA_BAG) = range(22430, 22438)
-(GARAGE_CEIL, PILLAR_A, PILLAR_B, PILLAR_C, SIGN_EXIT_G, SIGN_FRYE, ROADSTER, ROADSTER_F, ROADSTER_R, ROADSTER_T,
- PAY_STATION, OIL_STAIN, DECO_CEIL, DECO_LIGHT, SIGN_ELEVATORS) = range(22440, 22455)   # ROADSTER: car() base
+(GARAGE_CEIL, PILLAR_A, PILLAR_B, PILLAR_C, SIGN_EXIT_G, SIGN_FRYE, _, _, _, _,
+ PAY_STATION, OIL_STAIN, DECO_CEIL, DECO_LIGHT, SIGN_ELEVATORS) = range(22440, 22455)   # 22446-22449 free
 WATER_TOWER, HVAC_WALL, GRAFFITI_WOLV, GRAFFITI_LIVE, SIGN_LAMP = range(22460, 22465)
 BAY_NUM = 22470                        # B1 bay numbers 01..18: tiles 22470..22487
 FALLOUT_SIGN, PHONE_SCAR, WINDOW_CARD = 22488, 22489, 22490
 BREACH, GAS_PAIR = 413, 414             # hitags: the B1 shelter's breach (crack, canister, SE 13); the kitchen's gas
-TRUCK, TRUCK_L = 22390, 22394          # DUKE DOGS food truck: side, front, rear, top; the left side
+
+# ---------------------------------------------------------------------------------------- ROM swaps (overhaul 2)
+# generic materials are DN64 ROM tiles by number (plaster with grime, marble, cracked pillar, concrete, metal trim,
+# shutter, metal door, asphalt, tile paving, curb, overgrowth, glass, hedge, roof gravel, vent, terrazzo, carpets);
+# the originals stay only for what is branded or unique.  (The bus shelter's glass stays the original see-through
+# sprite; the steel beam and roof vents are sprites too, for a later round.)
+PLASTER, STONE_PANEL, PILLAR, CEIL_CONC, TRIM = 1191, 461, 4320, 241, 4154
+SHUTTER, SERVICE_DOOR = 4206, 4158
+EXT_GLASS_PANE = EXT_GLASS
+ASPHALT, PAVING, SIDEWALK, CURB, GRASS, EXT_GLASS, HEDGE = 773, 1205, 241, 437, 803, 3397, 747
+ROOF_GRAVEL, AC_UNIT, HVAC_WALL = 741, 4176, 726
+FOODCOURT_FLOOR, CINEMA_CARPET, VIDEO_CARPET, ARCADE_CARPET, PET_FLOOR = 1204, 4277, 4171, 4277, 191
+FC_WALL, GARAGE_CEIL = 857, 757
 
 # ---------------------------------------------------------------------------------------- ROM tiles (by number)
 SHELF_GOODS = 866        # store shelves with boxes
@@ -263,31 +274,52 @@ def fit(pic, w, h=None):
     return max(1, min(255, xr)), max(1, min(255, yr))
 
 
-def car(m, cx, cy, ang, base, floor_z, layer=None, shade=0, roof=False):
-    """A car of five flat sprites (base: side, front, rear, roof tiles): the sides and ends are blocking
-    one-sided wall sprites facing out, the roof a floor sprite seen from above.  ang: where the nose points.
-    The left side shows the side picture flipped (or LEFT_SIDE[base], drawn with mirrored lettering).
-    roof: True (or a height) adds the top view, for a car the player looks down on (see ROOF_Z)."""
-    kw = {} if layer is None else dict(layer=layer)
-    roof = ROOF_Z.get(base, 4928) if roof is True else roof
-    a = ang * math.pi / 1024.0
-    fx, fy = math.cos(a), math.sin(a)
-    rx, ry = -fy, fx                      # the car's right-hand side (ang + 512)
-    blk = S_WALL | S_ONESIDED | S_BLOCK | S_HITSCAN
-    for sgn, flip in ((1, 0), (-1, S_XFLIP)):
-        pic = base if sgn > 0 else LEFT_SIDE.get(base, base)
-        m.sprite(cx + rx * 448 * sgn, cy + ry * 448 * sgn, pic, z=floor_z, ang=(ang + 512 * sgn) & 2047,
-                 xrepeat=56, yrepeat=56, cstat=blk | flip, shade=shade, **kw)
-    m.sprite(cx + fx * 896, cy + fy * 896, base + 1, z=floor_z, ang=ang & 2047, xrepeat=56, yrepeat=56,
-             cstat=blk, shade=shade, **kw)
-    m.sprite(cx - fx * 896, cy - fy * 896, base + 2, z=floor_z, ang=(ang + 1024) & 2047, xrepeat=56,
-             yrepeat=56, cstat=blk, shade=shade, **kw)
-    if roof:
-        m.sprite(cx, cy, base + 3, z=floor_z - roof, ang=ang & 2047, xrepeat=56, yrepeat=56, clipdist=0,
-                 cstat=S_FLOOR | S_ONESIDED | S_BLOCK | S_HITSCAN, shade=shade, **kw)
-    else:
-        m.sprite(cx, cy, base + 3, z=floor_z - LID_Z.get(base, 8960), ang=ang & 2047, xrepeat=56, yrepeat=56, clipdist=0,
-                 cstat=S_FLOOR | S_BLOCK | S_INVISIBLE, **kw)
+def _cross(p, q, r, t):
+    """True if segments pq and rt properly cross."""
+    def o(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    return o(p, q, r) * o(p, q, t) < 0 and o(r, t, p) * o(r, t, q) < 0
+
+
+def host(m, cx, cy, ang, L, Wd, layer, pad=48, left=0, right=0):
+    """The sector a vehicle L x Wd at (cx, cy), nose toward ang, stands in: the smallest sector of the layer that
+    holds its footprint (left / right more on those sides, for an open door).  Raises if none does, or if another
+    sector comes within pad of it; says which sprites of the layer it covers (they would end up inside the body)."""
+    P = R.frame(cx, cy, ang)
+
+    def box(d):
+        hu, va, vb = L // 2 + d, -(Wd // 2 + d + left), Wd // 2 + d + right
+        return [P(-hu, va), P(hu, va), P(hu, vb), P(-hu, vb)]
+    foot, near = box(0), box(pad)
+    held = [s for s in m.sectors if s.layer == layer and all(s.contains(p) for p in foot)]
+    if not held:
+        raise ValueError('vehicle at (%d, %d): no sector of layer %d holds it' % (cx, cy, layer))
+    cont = min(held, key=lambda s: s.area)
+    edges = list(zip(near, near[1:] + near[:1]))
+    for s in m.sectors:
+        if s.layer != layer or s in held:
+            continue
+        for loop in [s.outer] + s.holes:
+            if any(G.point_in_polygon(p, near) for p in loop) or any(G.point_in_polygon(p, loop) == 1 for p in near) or                     any(_cross(a, b, c, d) for (c, d) in zip(loop, loop[1:] + loop[:1]) for (a, b) in edges):
+                raise ValueError('vehicle at (%d, %d) comes within %d of sector %s' % (cx, cy, pad, s.name))
+    for c in held:                          # the container's own walls must stay clear too
+        if c is cont:
+            for loop in [c.outer] + c.holes:
+                if any(_cross(a, b, p, q) for (p, q) in zip(loop, loop[1:] + loop[:1]) for (a, b) in edges):
+                    print('  note: vehicle at (%d, %d) is within %d of the edge of %s' % (cx, cy, pad, c.name))
+    for sp in m.sprites:
+        if sp.layer in (None, layer) and G.point_in_polygon((sp.x, sp.y), foot) != 0:
+            print('  note: vehicle at (%d, %d) covers sprite %d at (%d, %d)' % (cx, cy, sp.picnum, sp.x, sp.y))
+    return cont
+
+
+def vehicle(m, cx, cy, ang, layer, L=1984, Wd=864, truck=False, **kw):
+    """A sector car (recipes.car3d) or the food truck (recipes.food_truck) in the sector it stands in."""
+    d = kw.get('door')
+    cont = host(m, cx, cy, ang, L, Wd, layer, left=480 if d == 'fl' else 0, right=480 if d == 'fr' else 0)
+    if truck:
+        return R.food_truck(m, cont, cx, cy, ang, L=L, Wd=Wd, **kw)
+    return R.car3d(m, cont, cx, cy, ang, L=L, Wd=Wd, **kw)
 
 
 def ambient(m, x, y, snd, radius, layer=0):
@@ -317,25 +349,6 @@ def machine(m, rect_pts, front_w, floor_z, ceil_z, pic, ceil_pic=None, shade=2, 
     st = W(pic, units=(front_w, 704), cstat_remove=W_ALIGNBOTTOM, shade=shade)
     return m.sector(rect_pts, Surface(floor_z - 11264, picnum=CEIL_CONC, shade=shade), Surface(ceil_z, picnum=ceil_pic),
                     wall=st, facing=st, layer=layer, name=name)
-
-
-def truck(m, cx, cy, ang, base, left_pic, floor_z, layer=0, shade=0):
-    """A food truck like car(), 2560 long and 1024 wide: base side (front at the right), base+1 front, base+2
-    rear, base+3 top; left_pic is the left side (its lettering drawn mirrored, as it is shown flipped).  The
-    pictures are 20480 high with what stands on the roof; the box roof (top sprite) is 16000 up."""
-    a = ang * math.pi / 1024.0
-    fx, fy = math.cos(a), math.sin(a)
-    rx, ry = -fy, fx
-    blk = S_WALL | S_ONESIDED | S_BLOCK | S_HITSCAN
-    for sgn, pic, flip in ((1, base, 0), (-1, left_pic, S_XFLIP)):
-        m.sprite(cx + rx * 512 * sgn, cy + ry * 512 * sgn, pic, z=floor_z, ang=(ang + 512 * sgn) & 2047, xrepeat=80,
-                 yrepeat=80, cstat=blk | flip, shade=shade, layer=layer)
-    m.sprite(cx + fx * 1280, cy + fy * 1280, base + 1, z=floor_z, ang=ang & 2047, xrepeat=64, yrepeat=80, cstat=blk,
-             shade=shade, layer=layer)
-    m.sprite(cx - fx * 1280, cy - fy * 1280, base + 2, z=floor_z, ang=(ang + 1024) & 2047, xrepeat=64, yrepeat=80,
-             cstat=blk, shade=shade, layer=layer)
-    m.sprite(cx, cy, base + 3, z=floor_z - 16000, ang=ang & 2047, xrepeat=64, yrepeat=80, clipdist=0,
-             cstat=S_FLOOR | S_ONESIDED | S_BLOCK | S_HITSCAN, shade=shade, layer=layer)
 
 
 def lamp(m, x, y, layer=0, **kw):
@@ -408,27 +421,38 @@ def outside(m, hall):
     for (x, ang) in ((-3072 - 8, 1024), (2048 + 8, 0)):
         m.sprite(x, 9792, AWNING_BAND, z=CAN_Z + 1024, ang=ang, xrepeat=64, yrepeat=24, cstat=S_WALL, layer=0)
     xr, yr = fit(SIGN_STARLIGHT, 4096)
-    wsprite(m, -512, FAC_Y + 96, 512, SIGN_STARLIGHT, z=-20992, xr=xr, yr=yr, shade=-12, layer=0)   # (clear of the door headers)
+    wsprite(m, -512, FAC_Y + 96, 512, SIGN_STARLIGHT, z=-20992, xr=xr, yr=yr, shade=4, layer=0)   # unlit; clear of the headers
     xr, yr = fit(SIGN_LAMP, 384)                       # gooseneck lamps over it, their shades at its top edge
     for dx in (-1536, -512, 512, 1536):
-        wsprite(m, -512 + dx, FAC_Y + 192, 512, SIGN_LAMP, z=-35584, xr=xr, yr=yr, shade=-8, layer=0)
-    xr, yr = fit(BLIMP, 4608)                               # Scarface: the blimp over the mall (above the sky z: drawn)
-    m.sprite(-512, 9600, BLIMP, z=-50176, ang=512, xrepeat=xr, yrepeat=yr, cstat=S_WALL | S_ONESIDED, shade=-4, layer=0)
-    # fountain: stone rim (walk on it), wading pool, pedestal with a jet
+        wsprite(m, -512 + dx, FAC_Y + 192, 512, SIGN_LAMP, z=-35584, xr=xr, yr=yr, shade=10, layer=0)
+    # closed for good: the west glass boarded up with a CONDEMNED notice, planks across the east glass, police tape
+    # between the canopy columns, vines down the facade (ROM tiles by number: 821 boarded window, 4428 planks,
+    # 949 THIS BUILDING CONDEMNED, 930 POLICE LINE, 3874-3877 hanging vines; static, none is an actor)
+    xr, yr = fit(821, 448, 896)
+    for x in (-2336, -1888):
+        wsprite(m, x, FAC_Y + 4, 512, 821, z=-64, xr=xr, yr=yr, layer=0)
+    xr, yr = fit(4428, 896, 896)
+    wsprite(m, 960, FAC_Y + 4, 512, 4428, z=-2048, xr=xr, yr=yr, layer=0)
+    xr, yr = fit(949, 384)
+    wsprite(m, -2112, FAC_Y + 7, 512, 949, z=-6144, xr=xr, yr=yr, layer=0)
+    xr, yr = fit(930, 4864, 64)
+    m.sprite(-512, 10176, 930, z=-3584, ang=512, xrepeat=xr, yrepeat=yr, cstat=S_WALL, layer=0)
+    xr, yr = fit(3874, 160, 1280)
+    for i, x in enumerate((-3488, -3296, 2176, 2400, -3200, 2272)):
+        h = 1280 if i < 4 else 768
+        wsprite(m, x, FAC_Y + 4, 512, 3874 + i % 4, z=-43008 + h * 16, xr=xr, yr=int(yr * h / 1280), cstat=S_WALL,
+                layer=0)
+    # the fountain, dry: stone rim (walk on it), an empty basin with leaves and rubble, the pedestal
     fx, fy = -512, 11264
     ext(regular_polygon(fx, fy, 896, 12, math.pi / 12), -2560, CEIL_CONC,
         wall=W(FOUNTAIN_STONE, units=(512, 160), cstat=W_ALIGNBOTTOM), name='fountain_rim')
-    pool = shallow_water(m, regular_polygon(fx, fy, 768, 12, math.pi / 12), 1024, SKYZ,
-                         wall=W(FOUNTAIN_STONE, units=(512, 224), cstat=W_ALIGNBOTTOM), name='fountain_pool')
-    open_sky(pool)
+    ext(regular_polygon(fx, fy, 768, 12, math.pi / 12), 1024, CEIL_CONC, shade=12,
+        wall=W(FOUNTAIN_STONE, units=(512, 224), cstat=W_ALIGNBOTTOM), name='fountain_pool')
     ext(regular_polygon(fx, fy, 192, 8), -3584, CEIL_CONC, wall=W(FOUNTAIN_STONE, units=(384, 288)),
         name='fountain_base')
-    xr, yr = fit(FOUNTAIN_JET, 320, 768)
-    spr(fx, fy, FOUNTAIN_JET, z=-3584, xrepeat=xr, yrepeat=yr, cstat=S_TRANS)
-    xr, yr = fit(FOUNTAIN_JET, 192, 320)
-    for i in range(4):
-        a = math.pi / 4 + i * math.pi / 2
-        spr(fx + 512 * math.cos(a), fy + 512 * math.sin(a), FOUNTAIN_JET, z=1024, xrepeat=xr, yrepeat=yr, cstat=S_TRANS)
+    for (dx, dy, pic, a) in ((-420, -200, LEAVES, 300), (380, 260, 3819, 900), (150, -470, 3818, 1500),
+                             (-300, 420, LITTER_CANS, 200), (470, -150, PUDDLE, 0)):
+        floor_sprite(m, fx + dx, fy + dy, pic, 30, 30, ang=a, layer=0)
     for (bx, ang) in ((fx - 1600, 0), (fx + 1600, 1024)):
         bench(m, bx, fy, ang)
     ambient(m, fx + 384, fy, SND_BUBBLES, 3000)
@@ -496,24 +520,39 @@ def outside(m, hall):
               LOT_Z, ASPHALT, wall=curb, walls={1: conc}, name='parking_lot')
     bay_secs = [ext(rect(x1, 13312, x2, 15360), LOT_Z, ASPHALT_LINE, name='parking_bays')
                 for (x1, x2) in ((-7168, -2048), (1024, 11264))]
-    # parked cars (bays every 1024, centred on x = 512 mod 1024)
-    for (x, ang, base) in ((-6656, 1536, CAR_RED), (-4608, 512, CAR_BLUE), (1536, 1536, CAR_BLUE),
-                           (3584, 512, CAR_RED), (5632, 1536, CAR_RED), (8704, 512, CAR_WRECK),
-                           (10752, 1536, CAR_BLUE)):
-        car(m, x, 14336, ang, base, LOT_Z, layer=0)
-    car(m, -3584, 14336, 512, CAR_RED, LOT_Z, layer=0)    # (ROM tile 2491 is an actor: it drives off and blows up)
-    # Blues Brothers: a pile-up of mall cop cruisers, a hat and shades on the asphalt
-    car(m, -5632, 12800, 180, CAR_COPS, LOT_Z, layer=0)
-    car(m, -3840, 12864, 1100, CAR_COPS, LOT_Z, layer=0)
-    floor_sprite(m, -5248, 13568, FEDORA, 20, 20, ang=300, layer=0)
-    for (x, y, a) in ((-5100, 12700, 900), (-5600, 13300, 200)):
+    # cars left behind (sectors, bays every 1024 centred on x = 512 mod 1024): the DN64 car kit by number and
+    # original liveries, all dusty; flat tyres, a door hanging open, a pickup, a van, a burned shell, a crushed
+    # wreck, one on its roof.  (ROM tile 2491 is an actor: it drives off and blows up)
+    def lot_car(x, ang, **kw):
+        kw.setdefault('shade', 2)
+        return vehicle(m, x, 14336, ang, 0, **kw)
+    lot_car(-6656, 1536, wheels={'rl': 'flat'}, side_drop=-192, shade=4)
+    lot_car(-4608, 512, liv=R.livery(LIV_BLUE), door='fr')
+    lot_car(-3584, 512, liv=R.livery(LIV_PICKUP), kind='pickup', wheels={'fr': 'flat'}, roof=10752)
+    lot_car(1536, 1536, liv=R.livery(LIV_WHITE), kind='van', roof=12800, box=4096, box_rear=4106)
+    lot_car(3584, 512, liv=R.livery(LIV_BURNED), glass=CAR_INTERIOR_BURNED, wheels=dict(fl=None, fr=None, rl=None,
+                                                                                          rr=None), nose_drop=384, shade=12)
+    lot_car(5632, 1536, liv=ROM_WRECK, roof_drop=2048, wheels={'fl': 'flat', 'rr': None}, nose_drop=256, shade=6)
+    lot_car(8704, 512, liv=R.livery(LIV_RED), kind='flipped', shade=4)
+    lot_car(10752, 1536, liv=R.livery(LIV_WHITE), wheels={'fr': 'flat', 'rr': 'flat'}, side_drop=256)
+    # Blues Brothers: two mall cop cruisers head-on in the aisle, a hat and shades on the asphalt
+    vehicle(m, -5440, 16160, 2016, 0, liv=R.livery(LIV_MALLCOP), lightbar=LIGHTBAR, nose_drop=512, shade=2)
+    vehicle(m, -3328, 16040, 1056, 0, liv=R.livery(LIV_MALLCOP), lightbar=LIGHTBAR, nose_drop=640, shade=4)
+    floor_sprite(m, -4700, 16700, FEDORA, 20, 20, ang=300, layer=0)
+    for (x, y, a) in ((-4400, 15560, 900), (-4380, 16700, 200)):
         floor_sprite(m, x, y, SHARDS, 30, 30, ang=a, layer=0)
     # Back to the Past: a silver gull-wing at the end of two burning tyre tracks
-    car(m, 6144, 16128, 1024, CAR_GULLWING, LOT_Z, layer=0)
+    vehicle(m, 6144, 16256, 1024, 0, L=1920, liv=R.livery(LIV_SILVER), belt=6912, roof=10240, shade=0)
     for i in range(3):
-        m.sprite(7936 + i * 1792, 16128, FIRE_TRACKS, z=LOT_Z - 8, ang=0, xrepeat=56, yrepeat=56, cstat=S_FLOOR, layer=0)
+        m.sprite(7936 + i * 1792, 16256, FIRE_TRACKS, z=LOT_Z - 8, ang=0, xrepeat=56, yrepeat=56, cstat=S_FLOOR, layer=0)
     for (x, dy) in ((11200, -300), (12100, 300), (9800, 300)):
-        spr(x, 16128 + dy, FIRE, xrepeat=24, yrepeat=24)
+        spr(x, 16256 + dy, FIRE, xrepeat=24, yrepeat=24)
+    # a sedan that ran into a lamp post in the north aisle: the post snapped, its top on the asphalt
+    vehicle(m, 7100, 12800, 0, 0, liv=R.livery(LIV_WHITE), nose_drop=768, shade=2)
+    R.blk(m, lot, rect(8124, 12626, 8172, 12674), 3584, 216, shade=4, name='lamp_stub')
+    floor_sprite(m, 9070, 12700, LAMP_POST, 28, 28, ang=40, layer=0)
+    for (x, y, a) in ((8060, 12420, 500), (8240, 12960, 1300)):
+        floor_sprite(m, x, y, SHARDS, 30, 30, ang=a, layer=0)
     spr(4480, 15616, GENERIC_POLE, xrepeat=24, yrepeat=20, cstat=S_BLOCK, clipdist=8)
     xr, yr = fit(SIGN_LONE_PINE, 768, 384)
     m.sprite(4480, 15600, SIGN_LONE_PINE, z=-8448, ang=512, xrepeat=xr, yrepeat=yr, cstat=S_WALL | S_ONESIDED, layer=0)
@@ -523,7 +562,16 @@ def outside(m, hall):
         lamp(m, x, 15616)
     for (x, y, a) in ((-1000, 13000, 400), (2600, 16300, 1200), (-3000, 16200, 600), (9300, 12900, 1700)):
         floor_sprite(m, x, y, LITTER_CANS if a > 800 else LITTER_PAPER, 28, 28, ang=a, layer=0)
-    floor_sprite(m, 7400, 13000, PUDDLE, 48, 40, layer=0)
+    floor_sprite(m, 8900, 13000, PUDDLE, 48, 40, layer=0)
+    # debris, glass and weeds on the asphalt (ROM 3815-3820 rubble, 4395 a newspaper, 1032/1033 glass)
+    for (x, y, pic, a) in ((-1800, 13000, 3819, 0), (300, 12900, 3818, 600), (2700, 14800, 3820, 1200),
+                           (9700, 13100, 3815, 300), (7600, 15800, 4395, 1700), (-600, 14000, 4395, 400),
+                           (-7600, 16400, 3817, 900), (12100, 16500, 3816, 100)):
+        floor_sprite(m, x, y, pic, 32, 32, ang=a, layer=0)
+    for (x, y, pic) in ((8300, 12500, 1032), (8420, 12820, 1033), (-4470, 16120, 1032), (-4300, 16260, 1033)):
+        m.sprite(x, y, pic, z=LOT_Z, xrepeat=20, yrepeat=20, cstat=S_FLOOR, ang=(x * 7) & 2047, layer=0)
+    for (x, y, size) in ((-2048, 12380, 18), (6100, 12380, 16), (11800, 15500, 20), (-7900, 16700, 18)):
+        spr(x, y, PLANT_BUSH, xrepeat=size, yrepeat=size)
     # landscaped islands with a tree in empty bays and at the row ends
     for (x1, x2, pic, size) in ((-7936, -7232, PALM, 40), (-3008, -2112, TREE_ROUND, 44), (6208, 7104, TREE_ROUND, 40),
                                 (11328, 12160, PALM, 36)):
@@ -566,8 +614,8 @@ def outside(m, hall):
     for x in (-1536, 448):
         ext(rect(x, 17792, x + 64, 17856), -12288, TRIM, wall=W(TRIM, units=512), name='shelter_post')
     flat_pair(m, -1536, 17280, 512, 17856, -12288, AWNING_TOP, CEIL, cell=2048)
-    xr, yr = fit(EXT_GLASS, 2048, 640)
-    m.sprite(-512, 17856 - 8, EXT_GLASS, z=-1024, ang=1536, xrepeat=xr, yrepeat=yr, cstat=S_WALL | S_TRANS, layer=0)
+    xr, yr = fit(EXT_GLASS_PANE, 2048, 640)
+    m.sprite(-512, 17856 - 8, EXT_GLASS_PANE, z=-1024, ang=1536, xrepeat=xr, yrepeat=yr, cstat=S_WALL | S_TRANS, layer=0)
     xr, yr = fit(BUS_AD, 448, 896)
     wsprite(m, 64, 17856 - 24, 1536, BUS_AD, z=-1536, xr=xr, yr=yr, shade=-6, layer=0)
     bench(m, -896, 17728, 1536)
@@ -577,12 +625,12 @@ def outside(m, hall):
     spr(-2304, 17408, NEWS_BOX, xrepeat=24, yrepeat=24, cstat=S_BLOCK, clipdist=12)
     spr(1408, 17408, TRASH_EXT, xrepeat=24, yrepeat=24, cstat=S_BLOCK, clipdist=12)
     # DUKE DOGS: a food truck at the kerb east of the stop, its hatch to the walk; two colas on the kerb
-    truck(m, 4608, 18496, 1024, TRUCK, TRUCK_L, LOT_Z)
     item(m, 4800, 17760, T.COLA, layer=0)
     item(m, 5056, 17760, T.COLA, layer=0)
     road = m.sector(rect(EXT_W, WALK_S, EXT_E, ROAD_S), Surface(LOT_Z, picnum=ROAD, stat=SWAPXY),
                     Surface(SKYZ, picnum=T.SKY), wall=curb, name='road')
     open_sky(road)
+    vehicle(m, 4608, 18496, 1024, 0, L=2816, Wd=1024, truck=True, shade=2)
     far = ext(rect(EXT_W, ROAD_S, EXT_E, FAR_S), 0, SIDEWALK, wall=curb, name='sidewalk_far')
     for x in (-6144, -2048, 2048, 6144, 10240):
         tree(m, x, (ROAD_S + FAR_S) // 2, TREE_ROUND, 44, flip=bool(x % 4096))   # (the ROM trees read dead brown)
@@ -590,6 +638,9 @@ def outside(m, hall):
         ext(rect(x, 20544, x + 64, 20608), -10240, CEIL_CONC, wall=W(BEAM, units=512), name='billboard_post')
     xr, yr = fit(BILLBOARD_DOLLAR, 2560, 1280)
     wsprite(m, 4096, 20544 - 8, 1536, BILLBOARD_DOLLAR, z=-10240, xr=xr, yr=yr, layer=0)
+    for x in (-5248, -3520):                                # Scarface: a sun-faded THE WORLD IS YOURS (it was a blimp)
+        ext(rect(x, 20544, x + 64, 20608), -10240, CEIL_CONC, wall=W(BEAM, units=512), name='billboard_post')
+    wsprite(m, -4352, 20544 - 8, 1536, BILLBOARD_WORLD, z=-10240, xr=xr, yr=yr, layer=0)
     # boundary: hedges (their tops at -6144), the city beyond them painted on the outer walls; a gap in the
     # west hedge behind the billboard leads to an alley (secret) with the glasses
     strips = []
@@ -716,11 +767,19 @@ def garage(m, gv, trench):
         if broken:
             m.sprite(x + 256, y + 256, T.SECTOREFFECTOR, z=None, lotag=4, hitag=8, shade=-6, xrepeat=64, yrepeat=64,
                      sectnum=lit.index, layer=2)
-    for (x, y, ang, base) in ((4096, 11712, 1536, CAR_RED), (6144, 11712, 1536, CAR_WRECK),
-                              (11264, 11712, 1536, CAR_BLUE), (5120, 16448, 512, CAR_BLUE),
-                              (8192, 16448, 512, CAR_RED), (12288, 16448, 512, CAR_WRECK),
-                              (10240, 16448, 512, CAR_COPS), (7136, 16448, 512, ROADSTER)):
-        car(m, x, y, ang, base, B1, layer=2, shade=8)
+    # cars in the bays (centred on the bays, x = 992 mod 1024; clear of the light pools), noses to the walls
+    def b1_car(x, y, ang, **kw):
+        kw.setdefault('shade', 10)
+        return vehicle(m, x, y, ang, 2, L=1792, **kw)
+    b1_car(4064, 11712, 1536, liv=R.livery(LIV_RED))
+    b1_car(6112, 11712, 1536, liv=ROM_WRECK, roof_drop=1536, wheels={'fl': None}, nose_drop=384, shade=12)
+    b1_car(11232, 11712, 1536, liv=R.livery(LIV_BLUE), wheels={'rr': 'flat'}, side_drop=192)
+    b1_car(4064, 16448, 512, liv=R.livery(LIV_WHITE), wheels={'fl': None, 'fr': None}, nose_drop=1024, door='fr')
+    b1_car(7136, 16448, 512, liv=R.livery(LIV_ROADSTER), kind='roadster', belt=5632, Wd=800, shade=8)
+    b1_car(8160, 16448, 512, liv=R.livery(LIV_POLICE), lightbar=LIGHTBAR)
+    b1_car(11264, 16448, 512, liv=R.livery(LIV_MALLCOP), lightbar=LIGHTBAR, wheels={'rl': 'flat'}, side_drop=-160)
+    b1_car(12256, 16448, 512, liv=R.livery(LIV_BURNED), glass=CAR_INTERIOR_BURNED,
+           wheels=dict(fl=None, fr=None, rl=None, rr=None), nose_drop=320, shade=16)
     # the red roadster in a reserved bay (Ferris Bueller: plate NRVOUS on its tail, seen from the lane)
     xr, yr = fit(SIGN_FRYE, 448)
     wsprite(m, 7136, 17408 - 8, 1536, SIGN_FRYE, z=B1 - 7424, xr=xr, yr=yr, shade=2, layer=2)
@@ -734,7 +793,7 @@ def garage(m, gv, trench):
         floor_sprite(m, x, 14080, GARAGE_ARROW, 40, 40, ang=0, layer=2, shade=6)
     # painted bay numbers at the mouth of each bay (the bays lie between the floor's lines, x = 480 mod 1024),
     # read from the lane: 01-08 along the north rows, 09-18 along the south row.  Just clear of a parked car's
-    # tail (car() ends 896 from its centre), or the car's box hides them
+    # tail (a 1792 car ends 896 from its centre)
     bays = [(x, 11712 + 896 + 104, 1536) for x in (3040, 4064, 5088, 6112, 7136, 10208, 11232, 12256)]
     bays += [(3040 + 1024 * i, 16448 - 896 - 104, 512) for i in range(10)]
     for i, (x, y, a) in enumerate(bays):
@@ -789,6 +848,100 @@ def garage(m, gv, trench):
     switch(m, (12288, 10752), (TRENCH_X, 10752), ch, z=B1 - 6144, picnum=T.DIPSWITCH, t=0.5, layer=2)
     wsprite(m, 13568, 10752 + 8, 512, GARAGE_ARROW, z=B1 - 6144, xr=40, yr=40, layer=0)
     return b1, office
+
+
+# ---------------------------------------------------------------------------------------- light pass (overhaul 1.4)
+# DN64 brightness = (28 - shade) * 9 / 256, and a negative shade is full bright with no distance fade, so only
+# emissive things keep one (working light tiles, screens, the aquarium, neon, the skylight glass).  Zones: public
+# spaces 12, shops 14, back rooms 18 (14 where an enemy stands), pools under working lights 4; outdoors the ground 10,
+# prop tops 6 and every ceiling (parallax: what face and floor sprites take there) equal to its floor.  Walls take
+# their zone (outdoors 0) plus a fake directional light: faces looking north +0, east / west +4, south +8.  Nothing
+# gets brighter than it was.  Garage B1 (layer 2) keeps its own pools and flicker.
+EMISSIVE = {CEIL_LIGHT, DECO_LIGHT, TV_WALL, AQUARIUM, SKY_GLASS, SKY_BROKEN, NEON_OPEN, MOVIE_SCREEN}
+POOL_LIGHTS = {CEIL_LIGHT, DECO_LIGHT}
+PUBLIC = ('sky_', 'arcade_', 'gallery', 'deck', 'hall', 'escalator', 'landing', 'entrance', 'wind_lobby', 'bay',
+          'food_court', 'balcony', 'corridor', 'skylight', 'fc_')
+BACK = ('stock', 'closet', 'back', 'maintenance', 'tunnel', 'freight', 'restroom', 'wc_', 'kitchen', 'shelter',
+        'stash', 'hole', 'breach', 'stair')
+EXT_GROUND = {'plaza', 'garden', 'parking_lot', 'parking_bays', 'sidewalk_near', 'sidewalk_far', 'road', 'garage_ramp',
+              'hedge_gap', 'alley', 'lot_island', 'flower_bed', 'roof', 'roof_lower', 'fountain_pool'}
+ENEMIES = {T.DRONE, T.LIZMAN, T.LIZTROOP, T.OCTABRAIN, T.PIGCOP}
+S_NOSHADE = 2048          # sprite cstat: a face or floor sprite keeps its own shade (else it takes the sector's)
+
+
+def light_pass(m):
+    """Apply the zone shades above to the built map; returns (changed counts, emissive exceptions by tile)."""
+    b = m.build()
+    secs, walls, sprites = b['sectors'], b['walls'], b['sprites']
+    enemy_secs = {sp['sectnum'] for sp in sprites if sp['picnum'] in ENEMIES}
+    zone = {}
+
+    def zone_of(i, depth=0):
+        if i in zone:
+            return zone[i]
+        s = m.sectors[i]
+        n = s.name
+        if n.startswith(PUBLIC):
+            z = 12
+        elif any(k in n for k in BACK):
+            z = 14 if i in enemy_secs else 18
+        elif s.area >= 2000000 or depth > 6:
+            z = 14
+        else:                               # a prop, door, window or ceiling detail: its room's zone
+            c = (sum(p[0] for p in s.outer) / len(s.outer), sum(p[1] for p in s.outer) / len(s.outer))
+            hold = [o for o in m.sectors if o is not s and o.layer == s.layer and o.area > s.area and
+                    G.point_in_polygon(c, o.outer) == 1]
+            z = zone_of(min(hold, key=lambda o: o.area).index, depth + 1) if hold else 12
+        zone[i] = z
+        return z
+
+    n_sec = n_wall = n_spr = 0
+    keep = collections.Counter()
+    for i, s in enumerate(m.sectors):
+        if s.layer == 2:
+            continue
+        sec = secs[i]
+        outdoors = bool(sec['ceilingstat'] & PARALLAX)
+        old = (sec['floorshade'], sec['ceilingshade'])
+        if outdoors:
+            sec['floorshade'] = max(sec['floorshade'], 10 if s.name in EXT_GROUND else 6)
+            sec['ceilingshade'] = sec['floorshade']
+            wz = 0
+        else:
+            z = zone_of(i)
+            if sec['ceilingpicnum'] in POOL_LIGHTS:
+                sec['floorshade'] = 4
+                keep[sec['ceilingpicnum']] += sec['ceilingshade'] < 0
+            else:
+                sec['floorshade'] = max(sec['floorshade'], z)
+                if sec['ceilingshade'] < 0 and sec['ceilingpicnum'] in EMISSIVE:
+                    keep[sec['ceilingpicnum']] += 1
+                else:
+                    sec['ceilingshade'] = max(sec['ceilingshade'], z)
+            wz = z
+        n_sec += old != (sec['floorshade'], sec['ceilingshade'])
+        for w in range(sec['wallptr'], sec['wallptr'] + sec['wallnum']):
+            wl = walls[w]
+            if wl['shade'] < 0 and wl['picnum'] in EMISSIVE:
+                keep[wl['picnum']] += 1
+                continue
+            p2 = walls[wl['point2']]
+            dx, dy = p2['x'] - wl['x'], p2['y'] - wl['y']
+            ny = dx / max(1.0, math.hypot(dx, dy))          # the face looks along (-dy, dx): +1 south
+            sh = min(30, max(wl['shade'], 0, wz + int(round(4 + 4 * ny))))
+            n_wall += sh != wl['shade']
+            wl['shade'] = sh
+    for sp in sprites:
+        st = sp['cstat'] & 0x30
+        if sp['shade'] < 0 and st != 0x10:
+            sp['cstat'] |= S_NOSHADE              # a glowing face or floor sprite keeps its own shade
+            n_spr += 1
+        elif st == 0x10 and sp['shade'] >= 0 and m.sectors[sp['sectnum']].layer != 2 and \
+                not secs[sp['sectnum']]['ceilingstat'] & PARALLAX:
+            sh = max(sp['shade'], zone_of(sp['sectnum']))  # wall sprites keep their own shade: give them the zone's
+            n_spr += sh != sp['shade']
+            sp['shade'] = sh
+    return dict(sectors=n_sec, walls=n_wall, sprites=n_spr), dict(keep)
 
 
 def build():
@@ -1903,6 +2056,9 @@ def build():
     m.sky_colors((60, 64, 96), (88, 92, 126))
     # map format v8 (4096 sectors / 16384 walls; same records as v7, the game reads it): room for the overhaul
     m.version = 8
+    changed, kept = light_pass(m)            # last: it edits the built map (adding anything after rebuilds it)
+    print('light pass: changed %(sectors)d sectors, %(walls)d walls, %(sprites)d sprites' % changed,
+          '; negative (emissive) kept:', kept)
     return m
 
 

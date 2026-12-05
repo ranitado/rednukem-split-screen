@@ -1018,6 +1018,116 @@ motor). El recorrido, los 6 secretos, los 50 enemigos y las salidas de multijuga
 - **Rendimiento**: cada tipo de vóxel se prueba primero en el mapa de estrés (añadiéndole copias) antes de
   repartirlo por el nivel. Las medidas en la Xbox las sigue haciendo el coordinador.
 
+## Revisión gráfica, ronda 1: texturas base, sombras y coches de sectores
+
+- **El generador de texturas (§1.3)**. Todas las texturas pasan ahora por `grade()` (`src/texlib.py`) antes
+  de reducirse a 16 colores. El ajuste depende del grupo (superficie, letrero o sprite):
+  - las líneas de tinta negras pasan a ser surcos suaves: una junta se lee como sombra, no como contorno;
+  - un poco de desenfoque, y el contraste comprimido hacia las sombras;
+  - el brillo medio y la saturación, dentro del rango del grupo;
+  - manchas y grano, repetibles en las paredes que se repiten. Al reducir a 16 colores se trama.
+
+  `textures.json` puede cambiar el ajuste de una textura (`grade`) o quitarle la trama (`dither`). Las 354
+  texturas están regeneradas.
+- **Tiles de la ROM en vez de los nuestros (§2)**, por número. Son 24 materiales:
+  - interior: yeso 1191, panel de piedra 461, pilar 4320, hormigón del techo 241, moldura 4154, persiana 4206 y
+    puerta de servicio 4158;
+  - suelos: food court 1204, moqueta del cine y de los recreativos 4277, moqueta del videoclub 4171, tienda
+    de mascotas 191; pared del food court 857 y techo del garaje 757;
+  - exterior: asfalto 773, adoquín 1205, acera 241, bordillo 437, césped 803, cristal 3397 y seto 747;
+  - azotea: grava 741, aire acondicionado 4176 y pared del climatizador 726.
+- **Las 30 peores**: rehechas con los tiles de la ROM de arriba, el ajuste nuevo y retoques por textura en unas
+  60 más: los números de plaza, la farola, el carrito, los pósters, los letreros de los coches...
+  - Fotos todavía no: las descargas CC0 esperan tu sí, y la lista está en el informe.
+  - El script de fotos ya está, `src/cc0_tex.py`. Recorta, hace repetible, reduce, aplica el mismo ajuste y
+    pasa a 16 colores. Está probado con una imagen sintética.
+  - `LICENSES.txt` ya existe, todavía vacío.
+- **Filtros** (`gates.py` cuenta ahora solo las texturas que usa el mapa; con `--all`, todas):
+
+  | grupo | ronda 0 (todas) | ronda 1, las que usa el mapa | ronda 1, todas | objetivo |
+  | --- | --- | --- | --- | --- |
+  | superficies | 14 de 97 (14 %) | 78 de 78 (100 %) | 98 de 106 (92 %) | 80 % |
+  | letreros | 36 de 89 (40 %) | 128 de 135 (95 %) | 140 de 153 (92 %) | 75 % |
+  | sprites | 24 de 125 (19 %) | 74 de 92 (80 %) | 76 de 95 (80 %) | 70 % |
+
+  Las cinco medianas del conjunto, dentro del objetivo. Todavía fallan un filtro duro:
+  - letreros: los pósters ALIENZ y BACK TO THE PAST, los frentes del coche rojo y del descapotable, y la pared
+    de guitarras. Su detalle está demasiado concentrado;
+  - sprites: la pintada THEY LIVE, el carrito y las huellas de fuego (por las líneas de tinta), la máquina de
+    refrescos (por los colores planos) y los cristales rotos.
+- **El pase de sombras (§1.4)**: `light_pass()`, al final de `build()` en `mall.py`.
+  - Zonas: lo público a 12, las trastiendas a 18 (14 si hay un enemigo) y las salas grandes a 14. Los sectores
+    pequeños toman la zona de su sala.
+  - Un charco de luz (4) bajo cada luz del techo.
+  - Fuera: el suelo a 10 o más, los objetos a 6 o más.
+  - Cada pared, algo más clara u oscura según hacia dónde mira (hasta 8 puntos), y nunca por debajo de 0.
+  - El garaje B1 se queda como estaba: ya tenía su luz de la ronda 13.
+
+  Cambia 390 sectores, 2629 paredes y 169 sprites. **Ninguna superficie queda por debajo de 0**, salvo lo que
+  da luz: las luces del techo (48 techos), el tragaluz (5), las lámparas art déco (2), el acuario (17
+  paredes) y la pared de teles (6).
+- **Coches (§3)**: 20 coches hechos con sectores, más el camión DUKE DOGS. Ya no queda ningún coche de
+  sprites; las ruedas siguen siendo la rueda de la ROM (3952).
+  - **El kit** (`mapkit/recipes.py`):
+    - `car3d`: sedán, furgoneta, pickup y descapotable;
+    - daños: morro hundido, techo aplastado, ruedas pinchadas o sin ruedas, puerta abierta, cristales rotos o
+      quemados, volcado;
+    - `food_truck`: el camión.
+  - **Las libreas**: texturas nuevas 22500-22603. Rojo, azul, blanco, policía, seguridad del mall, quemado,
+    plata, descapotable y pickup, más el camión, la sirena y los interiores. El coche naranja de la ROM y su
+    versión arrugada (3943-3952) se usan por número, y la furgoneta lleva la caja MAIL de la ROM (4096/4106).
+  - **La colocación** (`host()` en `mall.py`): cada coche busca el sector que lo contiene. Si su caja, con un
+    margen, toca otra pared o la cruza, el script se para.
+  - **Aparcamiento** (12):
+    - el coche naranja de la ROM, con una rueda pinchada;
+    - uno azul con la puerta abierta;
+    - la pickup, con una rueda pinchada;
+    - la furgoneta blanca de correos;
+    - uno quemado, sin ruedas y hundido de morro;
+    - el siniestro de la ROM, con el techo aplastado y sin una rueda;
+    - uno rojo volcado;
+    - uno blanco con dos ruedas pinchadas;
+    - los dos coches de seguridad del mall, chocados de frente (con el sombrero y los cristales en el suelo);
+    - el DeLorean plateado, con sus huellas de fuego;
+    - uno blanco empotrado contra una farola, que queda tirada en el suelo.
+  - **Garaje B1** (8):
+    - uno rojo;
+    - el siniestro de la ROM;
+    - uno azul con una rueda pinchada;
+    - uno blanco sin ruedas delanteras y con la puerta abierta;
+    - el descapotable de Mr. Frye;
+    - el coche de policía y el de seguridad, con sirena;
+    - uno quemado.
+  - **El camión DUKE DOGS**, de sectores, en la acera.
+- **La vista del inicio (la de la captura 44), rehecha**:
+  - la entrada tapiada con tablones de la ROM y el cartel CONDEMNED;
+  - la cinta policial;
+  - la fuente seca, con hojas y escombros;
+  - enredaderas en la fachada;
+  - el letrero STARLIGHT apagado;
+  - basura y cristales por el aparcamiento;
+  - la valla "THE WORLD IS YOURS": antes era un dirigible, ahora es un cartel descolorido y roto sobre postes.
+- **Inventario**: 468 sectores (+94), 3600 paredes (+738) y 1003 sprites (+3). Hay 728 sprites grandes (antes
+  731).
+- **Regresión**, igual que en la ronda 0: el interruptor y la persiana, la salida por la azotea, 6 de 6
+  secretos y 50 enemigos (2 muertos y 48 restantes).
+- **fps en el PC**:
+  - 4 jugadores: 128 en las cuatro vistas (inicio, atrio, food court y B1);
+  - 1 jugador: 32 en las 16 vistas, también en las más sencillas.
+
+  Son topes de esta sesión del PC, no la carga (en la ronda 0, el tope era 240). La cifra que cuenta es la de
+  la Xbox.
+- **Capturas 211-232.** Los pares lado a lado son las 211-215:
+  - el inicio antes y después;
+  - el inicio frente a tu referencia;
+  - la furgoneta frente al coche de Hollywood;
+  - el garaje frente al de DN64;
+  - el camión frente al de Gun Crazy.
+- **Queda para más adelante**:
+  - el skyline pintado (SKYLINE) sigue hasta la ronda 5, cuando llegue el cielo;
+  - las plantas, la basura y la viga (BEAM) siguen siendo sprites;
+  - las texturas a partir de fotos CC0, cuando digas que sí.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales

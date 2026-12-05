@@ -352,5 +352,92 @@ def finish(rgba, ncol=16, dither=False):
     return out
 
 
+# ---------------------------------------------------------------- grade (overhaul brief 1.3)
+# Every texture goes through grade() before finish(): it turns the drawn, cartoon look into a worn material
+# look, by group (textures.json "grp"):
+#   1. ink lines -> soft grooves: a dark pixel well below its 5x5 neighbourhood takes 70 % of the local colour
+#      (a panel seam stays readable as a shadow, not a black contour);
+#   2. a light blur mix (soften), so painted edges are not razor sharp;
+#   3. contrast compressed toward a low pivot (the 20th percentile): highlights come down, shadows stay dark;
+#   4. mean luma into the group's range (sprites darker, as the ROM's), saturation down to the group's target;
+#   5. stains (low-frequency, multiplicative) and two octaves of grain plus fine noise, periodic for repeating
+#      walls so the tile still wraps.  finish() then dithers.
+# Signs keep their colour (lit signs, posters); only their contrast and ink are toned down.
+GRADE = dict(
+    surf=dict(lstd=24, sat=0.24, luma=(48, 140), grain=6.0, fine=3.5, stain=0.10, soften=0.35),
+    sign=dict(lstd=52, sat=None, luma=(0, 255), grain=3.5, fine=2.0, stain=0.06, soften=0.0),
+    sprite=dict(lstd=40, sat=0.34, luma=(0, 72), grain=2.2, fine=1.0, stain=0.0, soften=0.2, grain_ref=30),
+)
+
+
+def _luma(rgb):
+    return 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
+
+
+def _pnoise(shape, sigma, rng, wrap):
+    """Smooth noise, zero mean and unit deviation; periodic (wrap) for tiles that repeat."""
+    from scipy import ndimage
+    n = rng.standard_normal(shape)
+    if sigma > 0:
+        n = ndimage.gaussian_filter(n, sigma, mode='wrap' if wrap else 'reflect')
+    n -= n.mean()
+    s = n.std()
+    return n / s if s > 1e-9 else n
+
+
+def grade(rgba, grp='surf', kind='wall', seed=0, **over):
+    """The overhaul's material grade (see above).  over: per-texture overrides of GRADE[grp]."""
+    from scipy import ndimage
+    p = dict(GRADE[grp], **over)
+    rng = np.random.default_rng(seed)
+    out = np.array(rgba, np.float64)
+    if out.shape[2] == 3:
+        out = np.concatenate([out, np.full(out.shape[:2] + (1,), 255.0)], axis=2)
+    a = out[..., 3] >= 128
+    if a.sum() < 16:
+        return out.astype(np.uint8)
+    rgb = out[..., :3]
+    H, W = a.shape
+    wrap = kind == 'wall'
+    mode = 'wrap' if wrap else 'nearest'
+    Y = _luma(rgb)
+    med = ndimage.median_filter(np.where(a, Y, Y[a].mean()), size=5, mode=mode)
+    ink = a & (Y < 72) & (med - Y > 46)
+    if ink.any():
+        w = (a & ~ink).astype(np.float64)
+        num = np.stack([ndimage.uniform_filter(rgb[..., c] * w, 5, mode=mode) for c in range(3)], -1)
+        den = ndimage.uniform_filter(w, 5, mode=mode)[..., None]
+        local = np.where(den > 1e-6, num / np.maximum(den, 1e-6), rgb)
+        rgb[ink] = local[ink] * 0.70
+    if p.get('soften'):
+        bl = np.stack([ndimage.gaussian_filter(rgb[..., c], p.get('sigma', 0.8), mode=mode) for c in range(3)], -1)
+        rgb = rgb * (1 - p['soften']) + bl * p['soften']
+    Y = _luma(rgb)
+    s = Y[a].std()
+    if s > p['lstd']:
+        piv = np.percentile(Y[a], p.get('pivot', 20))
+        rgb = piv + (rgb - piv) * (p['lstd'] / s)
+    m = _luma(rgb)[a].mean()
+    lo, hi = p['luma']
+    if m > hi:
+        rgb *= hi / m
+    elif m < lo:
+        rgb += lo - m
+    if p['sat'] is not None:
+        mx, mn = rgb.max(-1), rgb.min(-1)
+        sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)[a].mean()
+        if sat > p['sat']:
+            Yc = _luma(rgb)[..., None]
+            rgb = Yc + (rgb - Yc) * (p['sat'] / sat)
+    if p['stain']:
+        rgb *= (1.0 - p['stain'] * np.clip(_pnoise((H, W), max(H, W) / 6.0, rng, wrap), 0, None))[..., None]
+    amp = min(1.0, _luma(rgb)[a].std() / p['grain_ref']) if p.get('grain_ref') else 1.0
+    g = amp * p['grain'] * (0.6 * _pnoise((H, W), 1.2, rng, wrap) + 0.4 * _pnoise((H, W), 3.0, rng, wrap))
+    g += amp * p['fine'] * rng.standard_normal((H, W))
+    rgb += g[..., None]
+    out[..., :3] = np.clip(rgb, 0, 255)
+    return out.astype(np.uint8)
+
+
 def to_u8(rgb):
     return np.clip(rgb, 0, 255).astype(np.uint8)

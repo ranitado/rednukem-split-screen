@@ -1653,21 +1653,36 @@ def gallery_edge():
 NCOL = {t[0]: 24 for t in TWO_STOREY}
 
 # more tiles, drawn in their own modules with the same @tex decorator (they may add to NCOL)
-for _mod in ('tex_outdoor', 'tex_shops', 'tex_video', 'tex_exterior', 'tex_truck', 'tex_court', 'tex_records', 'tex_toys', 'tex_kitchen', 'tex_garage', 'tex_roof', 'tex_baynums', 'tex_extras'):
+for _mod in ('tex_outdoor', 'tex_shops', 'tex_video', 'tex_exterior', 'tex_court', 'tex_records', 'tex_toys', 'tex_kitchen', 'tex_garage', 'tex_roof', 'tex_baynums', 'tex_extras', 'tex_vehicles'):
     if os.path.exists(os.path.join(HERE, _mod + '.py')):
         __import__(_mod)
 
 
 # =====================================================================================
 
+def tex_options():
+    """textures.json: per tile its group ("grp": surf / sign / sprite, which picks the grade) and optional
+    "grade": false (leave the drawing as it is) or a dict of overrides for texlib.grade() (lstd, sat, grain, fine,
+    soften, sigma, ...), and "dither": false to quantise without dithering (low-contrast sprites, where the
+    dither pattern would be most of the detail)."""
+    import json
+    p = os.path.normpath(os.path.join(HERE, '..', 'textures.json'))
+    return {int(k): v for k, v in json.load(open(p)).items()} if os.path.exists(p) else {}
+
+
 def build(only=None):
     os.makedirs(OUT, exist_ok=True)
     made = []
+    opts = tex_options()
     for tile, name, kind, f in TEXTURES:
         if only and str(tile) not in only and name not in only:
             continue
         rgba = f()
-        q = finish(rgba, NCOL.get(tile, 16))
+        o = opts.get(tile, {})
+        g = o.get('grade', True)
+        if g is not False:
+            rgba = T.grade(rgba, o.get('grp', 'surf'), kind, tile, **(g if isinstance(g, dict) else {}))
+        q = finish(rgba, NCOL.get(tile, 16), dither=o.get('dither', True))
         fn = os.path.join(OUT, f'{tile}_{name}.png')
         Image.fromarray(q, 'RGBA').save(fn, optimize=True)
         made.append((tile, name, kind, fn))

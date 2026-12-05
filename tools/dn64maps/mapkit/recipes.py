@@ -161,6 +161,245 @@ def car_flipped(m, cont, x0, y0, L=2240, Wd=1024, h=4096, shade=6):
     return [b]
 
 
+# ---------------------------------------------------------------- vehicles at any angle (overhaul round 1)
+# A car in its own frame: u along the car (tail -L/2 .. nose +L/2), v across it (+v = the car's right-hand
+# side, ang + 512); P(u, v) turns that into map points, so the car can stand at any angle.  Rectangles in the
+# frame keep G.rect's edge order: 0 = left side (v0), 1 = nose end (u1), 2 = right side (v1), 3 = tail end (u0).
+
+def frame(cx, cy, ang):
+    a = ang * math.pi / 1024.0
+    c, s = math.cos(a), math.sin(a)
+
+    def P(u, v):
+        return (int(round(cx + u * c - v * s)), int(round(cy + u * s + v * c)))
+    return P
+
+
+def _rr(P, u0, v0, u1, v1):
+    return [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)]
+
+
+def _cw(pts):
+    return pts if G.signed_area(pts) > 0 else pts[::-1]
+
+
+ROM_CAR = dict(side_r=CAR_SIDE, side_l=CAR_SIDE, front=CAR_FRONT, tail=CAR_TAIL, top=CAR_TOP, repeat=512)
+
+
+def livery(base):
+    """An original livery drawn as 7 tiles from base: right side, left side, front halves (viewer's left,
+    right), tail halves, top (assets/newepisode/mall/src/tex_vehicles.py)."""
+    return dict(side_r=base, side_l=base + 1, front=(base + 2, base + 3), tail=(base + 4, base + 5), top=base + 6,
+                repeat=None)
+
+
+WHEEL_XR, WHEEL_YR = 22, 26          # 3952 at this size: a wheel 308 wide, 318 tall (radius 159)
+
+
+def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=7680, roof=11264, shade=0,
+          glass=CAR_GLASS, wheels=None, nose_drop=0, side_drop=0, roof_drop=0, door=None, lightbar=None,
+          interior=None, liner=4282, box=None, box_rear=None):
+    """A car of sectors standing in cont, centred at (cx, cy), nose toward ang (any angle).
+
+    kind: 'sedan' (body block to the beltline, cabin of rear glass | roof | windscreen set 64 in from the sides),
+    'van' (a box to `roof` behind a sloped windscreen and a short hood; box / box_rear: its side and back tiles),
+    'pickup' (cab, windscreen, hood and an open bed lined with `liner`), 'roadster' (no roof: an open cockpit
+    showing `interior`, a low windscreen) or 'flipped' (on its roof: one 4096 block, underbody on top).
+    liv: ROM_CAR (the DN64 car kit by number, its side repeating every 512) or livery(base).
+    glass: the windscreen and rear window tile (4166 cracked glass, or an interior tile when the glass is gone).
+    wheels: {'fl'|'fr'|'rl'|'rr': 'ok'|'flat'|None}, front/rear, left/right (default: all 'ok').
+    nose_drop: the nose sits that much lower (missing front wheels, a crash); side_drop: the right side (> 0)
+    or the left (< 0) sits lower (flat tyres).  roof_drop caves the roof in.
+    door: 'fl' or 'fr', that front door hangs open (a thin block, inside face `door` trim 22603).
+    lightbar: a tile for a light bar across the roof (police).  Returns the sectors made."""
+    P = frame(cx, cy, ang)
+    u0, u1 = -(L // 2), L - L // 2
+    v0, v1 = -(Wd // 2), Wd - Wd // 2
+    zt = cont.floor.z
+    S = lambda d: u0 + int(round(d * L / 2048.0))          # noqa: E731  station on a 2048 car, from the tail
+    if kind == 'flipped':
+        return _car_flipped3d(m, cont, P, u0, u1, v0, v1, liv, shade)
+    body_pts = [P(u0, v0), P(u1, v0), P(u1, 0), P(u1, v1), P(u0, v1), P(u0, 0)]
+    first = 0 if side_drop > 0 else 3 if side_drop < 0 else 5        # the hinge: the side that stays up
+    body = blk(m, cont, body_pts, belt, liv['top'], shade=shade + 2, name='car_body', first_wall=first)
+    out = [body]
+    frame_w = W(glass, units=(512, 256), shade=shade + (16 if glass == CAR_GLASS else 10))   # side windows
+    ins = 64
+    vA, vB = v0 + ins, v1 - ins
+    cab = []
+    if kind == 'sedan':
+        st = [S(410), S(761), S(1346), S(1697)]
+        cab.append(sloped(m, cont, _rr(P, st[0], vA, st[1], vB), 1, roof - roof_drop // 2, belt + 256, glass,
+                          shade=shade + 6))
+        if roof_drop:
+            um = (st[1] + st[2]) // 2
+            cab.append(sloped(m, cont, _rr(P, st[1], vA, um, vB), 3, roof - roof_drop // 2, roof - roof_drop,
+                              liv['top'], shade=shade + 10))
+            cab.append(sloped(m, cont, _rr(P, um, vA, st[2], vB), 1, roof - roof_drop // 2, roof - roof_drop,
+                              liv['top'], shade=shade + 10))
+        elif lightbar:
+            um = (st[1] + st[2]) // 2
+            ra = blk(m, cont, _rr(P, st[1], vA, um - 40, vB), roof, liv['top'], shade=shade + 10, name='car_roof')
+            bar = blk(m, cont, _rr(P, um - 40, vA, um + 40, vB), roof + 448, 4282, shade=shade + 6, name='lightbar')
+            rb = blk(m, cont, _rr(P, um + 40, vA, st[2], vB), roof, liv['top'], shade=shade + 10, name='car_roof')
+            for r in (ra, rb):
+                m.style_between(r, bar, W(lightbar, units=(vB - vA, 28), shade=shade + 2))
+            cab += [ra, bar, rb]
+        else:
+            cab.append(blk(m, cont, _rr(P, st[1], vA, st[2], vB), roof, liv['top'], shade=shade + 10, name='car_roof'))
+        cab.append(sloped(m, cont, _rr(P, st[2], vA, st[3], vB), 3, roof - roof_drop // 2, belt, glass,
+                          shade=shade + 4))
+    elif kind == 'van':
+        ub, uw = u1 - 704, u1 - 320
+        vA, vB = v0 + 32, v1 - 32
+        bx = blk(m, cont, _rr(P, u0 + 32, vA, ub, vB), roof, liv['top'], shade=shade + 8, name='van_box')
+        out.append(bx)                      # (its faces are per edge: no glass round the box)
+        cab.append(sloped(m, cont, _rr(P, ub, vA, uw, vB), 3, roof, belt + 512, glass, shade=shade + 4))
+        bh = (roof - belt) // 16
+        sw = W(box or liv['side_r'], units=(1024, bh), shade=shade + 4, restart=True)
+        body.set_wall(P(u0 + 32, vA), P(ub, vA), sw)
+        body.set_wall(P(u0 + 32, vB), P(ub, vB), sw)
+        body.set_wall(P(u0 + 32, vA), P(u0 + 32, vB), W(box_rear or liv['tail'][0], units=(vB - vA, bh),
+                                                         shade=shade + 6, restart=True))
+    elif kind == 'pickup':
+        c0, c1, uw = S(864), S(1312), S(1664)
+        cab.append(blk(m, cont, _rr(P, c0, vA, c1, vB), roof, liv['top'], shade=shade + 10, name='pickup_cab'))
+        cab.append(sloped(m, cont, _rr(P, c1, vA, uw, vB), 3, roof, belt + 256, glass, shade=shade + 4))
+        bed = m.sector(_rr(P, u0 + 64, v0 + 56, c0 - 64, v1 - 56), Surface(zt - 4096, picnum=liner, shade=shade + 8),
+                       prop_ceil(cont), layer=cont.layer, name='pickup_bed')
+        m.style_between(bed, body, W(liner, units=(512, (belt - 4096) // 16), shade=shade + 10))
+        out.append(bed)
+    elif kind == 'roadster':
+        p0, p1 = S(560), S(1240)
+        pit = m.sector(_rr(P, p0, v0 + 96, p1, v1 - 96), Surface(zt - 4352, picnum=interior or 22601, shade=shade + 8),
+                       prop_ceil(cont), layer=cont.layer, name='roadster_cockpit')
+        m.style_between(pit, body, W(22603, units=(512, (belt - 4352) // 16), shade=shade + 10))
+        cab.append(blk(m, cont, _rr(P, p1, v0 + 96, p1 + 48, v1 - 96), belt + 2048, CAR_TOP, shade=shade + 8,
+                       name='roadster_screen'))
+        out.append(pit)
+    out += cab
+    for c in cab:
+        m.style_between(body, c, frame_w)
+    # the body's faces: the container's walls round the car (hanging from the car's top, each face restarting)
+    hu = belt // 16
+    full = liv.get('repeat') is None
+    su = (L if full else liv['repeat'], hu)
+    cont.set_wall(P(u0, v0), P(u1, v0), W(liv['side_l'], units=su, shade=shade + 4, restart=True))
+    cont.set_wall(P(u0, v1), P(u1, v1), W(liv['side_r'], units=su, shade=shade + 8, restart=True))
+    eu = (Wd // 2, hu)
+    # seen from the front the viewer's left half is the car's right side (v1); from behind it is the left (v0)
+    cont.set_wall(P(u1, v0), P(u1, 0), W(liv['front'][1], units=eu, shade=shade + 4, restart=True))
+    cont.set_wall(P(u1, 0), P(u1, v1), W(liv['front'][0], units=eu, shade=shade + 4, restart=True))
+    cont.set_wall(P(u0, v0), P(u0, 0), W(liv['tail'][0], units=eu, shade=shade + 6, restart=True))
+    cont.set_wall(P(u0, 0), P(u0, v1), W(liv['tail'][1], units=eu, shade=shade + 6, restart=True))
+    if nose_drop:
+        body.floor.slope_to(P(u1, 0), zt - belt + nose_drop)
+    elif side_drop:
+        body.floor.slope_to(P(0, v1 if side_drop > 0 else v0), zt - belt + abs(side_drop))
+    # wheels: one-sided wall sprites just outside the body, facing out
+    wh = dict(fl='ok', fr='ok', rl='ok', rr='ok')
+    wh.update(wheels or {})
+    for key, u in (('r', S(384)), ('f', u1 - int(round(416 * L / 2048.0)))):
+        for side, v, a in (('l', v0 - 1, 1536), ('r', v1 + 1, 512)):
+            state = wh[key + side]
+            if not state:
+                continue
+            x, y = P(u, v)
+            xr, yr = (WHEEL_XR + 3, WHEEL_YR - 8) if state == 'flat' else (WHEEL_XR, WHEEL_YR)
+            m.sprite(x, y, CAR_WHEEL, z=zt, ang=(ang + a) & 2047, cstat=S_WALL | S_ONESIDED, xrepeat=xr, yrepeat=yr,
+                     shade=shade + 6, layer=cont.layer)
+    if door:
+        out.append(_car_door(m, cont, P, u1, v0, v1, L, belt, liv, shade, door))
+    return out
+
+
+def _car_door(m, cont, P, u1, v0, v1, L, belt, liv, shade, which):
+    """A front door hanging open 50 degrees: a 40-thick block hinged at the A-pillar, 16 off the body."""
+    sgn = -1 if which == 'fl' else 1
+    uh = u1 - int(round(700 * L / 2048.0))
+    vh = (v0 - 16) if sgn < 0 else (v1 + 16)
+    a = math.radians(50)
+    du, dv = -math.cos(a), sgn * math.sin(a)
+    n = (math.sin(a), sgn * math.cos(a))                    # toward the nose side of the door
+    ln, th = 560, 40
+    H = (uh, vh)
+    E = (uh + du * ln, vh + dv * ln)
+    pts = [P(*H), P(*E), P(E[0] + n[0] * th, E[1] + n[1] * th), P(H[0] + n[0] * th, H[1] + n[1] * th)]
+    pts = _cw(pts)
+    d = blk(m, cont, pts, belt + 1024, liv['top'], shade=shade + 6, name='car_door')
+    hu = (belt + 1024) // 16
+    cont.set_wall(P(*H), P(*E), W(liv['top'], units=(ln, hu), shade=shade + 6, restart=True))
+    cont.set_wall(P(E[0] + n[0] * th, E[1] + n[1] * th), P(H[0] + n[0] * th, H[1] + n[1] * th),
+                  W(22603, units=(ln, hu), shade=shade + 8, restart=True))
+    return d
+
+
+def _car_flipped3d(m, cont, P, u0, u1, v0, v1, liv, shade, h=4096):
+    """A car on its roof: one block (the crushed cabin hidden), underbody 4282 on top, the sides upside down,
+    the wheels in the air (floor sprites on the underbody)."""
+    b = blk(m, cont, _rr(P, u0, v0, u1, v1), h, 4282, shade=shade + 6, name='car_flipped')
+    hu = h // 16
+    full = liv.get('repeat') is None
+    su = (u1 - u0 if full else liv['repeat'], hu)
+    cont.set_wall(P(u0, v0), P(u1, v0), W(liv['side_l'], units=su, shade=shade + 6, cstat_add=W_YFLIP, restart=True))
+    cont.set_wall(P(u0, v1), P(u1, v1), W(liv['side_r'], units=su, shade=shade + 8, cstat_add=W_YFLIP, restart=True))
+    cont.set_wall(P(u1, v0), P(u1, v1), W(liv['front'][0], units=(v1 - v0, hu), shade=shade + 6, cstat_add=W_YFLIP,
+                                          restart=True))
+    cont.set_wall(P(u0, v0), P(u0, v1), W(liv['tail'][0], units=(v1 - v0, hu), shade=shade + 6, cstat_add=W_YFLIP,
+                                          restart=True))
+    L = u1 - u0
+    for u in (u0 + int(round(384 * L / 2048.0)), u1 - int(round(416 * L / 2048.0))):
+        for v in (v0 + 150, v1 - 150):
+            x, y = P(u, v)
+            m.sprite(x, y, CAR_WHEEL, z=cont.floor.z - h - 8, cstat=S_FLOOR, xrepeat=20, yrepeat=24,
+                     shade=shade + 8, layer=cont.layer)
+    return [b]
+
+
+def food_truck(m, cont, cx, cy, ang, L=2816, Wd=1024, belt=6144, box_top=16000, cab_roof=11776, shade=0,
+               side=(22590, 22591), rear=22592, cab_side=22593, front=22594, top=CAR_TOP, glass=CAR_GLASS,
+               awning=22595):
+    """A box food truck (DUKE DOGS): chassis block to the beltline, the box (inset 24) behind a cab with a
+    sloped windscreen and a short hood; side = (right, left) box tiles; the awning over the serving hatch is
+    a sprite slab on the right-hand side.  Returns the sectors made."""
+    P = frame(cx, cy, ang)
+    u0, u1 = -(L // 2), L - L // 2
+    v0, v1 = -(Wd // 2), Wd - Wd // 2
+    zt = cont.floor.z
+    body = blk(m, cont, [P(u0, v0), P(u1, v0), P(u1, 0), P(u1, v1), P(u0, v1), P(u0, 0)], belt, top,
+               shade=shade + 2, name='truck_chassis')
+    ub = u1 - 768                     # box front
+    vA, vB = v0 + 24, v1 - 24
+    bx = blk(m, cont, _rr(P, u0 + 24, vA, ub, vB), box_top, top, shade=shade + 8, name='truck_box')
+    cabb = blk(m, cont, _rr(P, ub, vA, u1 - 448, vB), cab_roof, top, shade=shade + 8, name='truck_cab')
+    ws = sloped(m, cont, _rr(P, u1 - 448, vA, u1 - 160, vB), 3, cab_roof, belt + 256, glass, shade=shade + 4)
+    bh = (box_top - belt) // 16
+    body.set_wall(P(u0 + 24, vB), P(ub, vB), W(side[0], units=(ub - u0 - 24, bh), shade=shade + 6, restart=True))
+    body.set_wall(P(u0 + 24, vA), P(ub, vA), W(side[1], units=(ub - u0 - 24, bh), shade=shade + 4, restart=True))
+    body.set_wall(P(u0 + 24, vA), P(u0 + 24, vB), W(rear, units=(vB - vA, bh), shade=shade + 6, restart=True))
+    m.style_between(body, cabb, W(CAR_GLASS, units=(512, 256), shade=shade + 16))
+    m.style_between(body, ws, W(CAR_GLASS, units=(512, 256), shade=shade + 16))
+    m.style_between(cabb, bx, W(side[0], units=(ub - u0 - 24, bh), shade=shade + 8))
+    hu = belt // 16
+    cont.set_wall(P(u0, v0), P(u1, v0), W(cab_side, units=(384, hu), shade=shade + 4))
+    cont.set_wall(P(u0, v1), P(u1, v1), W(cab_side, units=(384, hu), shade=shade + 8))
+    cont.set_wall(P(u1, v0), P(u1, 0), W(front, units=(Wd, hu), shade=shade + 4))
+    cont.set_wall(P(u1, 0), P(u1, v1), W(front, units=(Wd, hu), shade=shade + 4))
+    cont.set_wall(P(u0, v0), P(u0, v1), W(rear, units=(Wd, hu), shade=shade + 6))
+    for u in (u0 + 512, u1 - 480):
+        for v, a in ((v0 - 1, 1536), (v1 + 1, 512)):
+            x, y = P(u, v)
+            m.sprite(x, y, CAR_WHEEL, z=zt, ang=(ang + a) & 2047, cstat=S_WALL | S_ONESIDED, xrepeat=WHEEL_XR + 2,
+                     yrepeat=WHEEL_YR + 2, shade=shade + 6, layer=cont.layer)
+    # the awning over the hatch (drawn on the box at 30-80 % of its length, its top 17 % down): a two-sided
+    # floor-sprite slab sticking out of the right-hand side
+    hu_ = u0 + 24 + int(0.67 * (ub - u0 - 24))
+    hx, hy = P(hu_, v1 + 200)
+    m.sprite(hx, hy, awning, z=zt - box_top + (box_top - belt) * 15 // 100, ang=ang & 2047, cstat=S_FLOOR,
+             xrepeat=52, yrepeat=100, shade=shade + 4, layer=cont.layer)
+    return [body, bx, cabb, ws]
+
+
 # ---------------------------------------------------------------- arcade, shops
 def arcade_upright(m, cont, x0, y0, Wd=352):
     """Faces north (-y).  Panel 128 deep, screen 160 (steep RELATIVE slope, glowing), top 192 with the marquee

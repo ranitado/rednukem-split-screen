@@ -1,7 +1,6 @@
 # Garage B1 and the cinema lobby's ceiling, tiles 22440-22454: a garage ceiling with sprinkler pipe, conduit and a
-# cable tray; section pillars A, B, C; EXIT, RESERVED (MR. FRYE) and ELEVATORS signs; a red 1960s roadster
-# (Ferris Bueller's Day Off: plate NRVOUS) as four car views; a pay station; an oil stain; the lobby's burgundy and
-# gold coffered ceiling and its deco lights.  Original art for this project.
+# cable tray; section pillars A, B, C; EXIT, RESERVED (MR. FRYE) and ELEVATORS signs; a pay station; an oil
+# stain; the lobby's burgundy and gold coffered ceiling and its deco lights.  Original art for this project.
 #   python make_textures.py 22440 22441 ...      (build only these tiles)
 import math
 
@@ -162,129 +161,6 @@ def sign_elevators():
     _arrow(c, 8, 16, 0, (250, 210, 60), 1.4)
     _dirt(c, rng, 0.66, 0.92, 0.14)
     return c.result()
-
-
-# ------------------------------------------------------------------------------------------------ the roadster
-RED, RED_D, RED_L = (176, 22, 20), (110, 12, 12), (226, 70, 60)
-CHROME, CHROME_L = (176, 178, 186), (236, 236, 240)
-TAN = (196, 156, 104)
-
-
-def _wheel(c, x, y, r):
-    circ(c, (20, 20, 22), x, y, r)
-    circ(c, CHROME, x, y, r * 0.66)
-    for k in range(12):                                        # wire spokes
-        a = k * math.pi / 6
-        line(c, (110, 112, 118), [(x, y), (x + r * 0.62 * math.cos(a), y + r * 0.62 * math.sin(a))], 0.4)
-    circ(c, CHROME_L, x, y, r * 0.22)
-    rect(c, CHROME_L, x - r * 0.42, y - 0.4, x + r * 0.42, y + 0.4)    # the knock-off
-
-
-@tex(22446, 'car_roadster_side', kind='sprite')
-def car_roadster_side():
-    """A red 1960s roadster in profile, 128x40, front at the right: long bonnet, low windscreen, tan seats, wire
-    wheels, a side vent behind the front wheel, chrome bumpers."""
-    w, h = 128, 40
-    rng = R(446)
-    c = Canvas(w, h)
-    body = [(3, 27), (6, 23.6), (20, 22.4), (44, 22), (60, 21.6), (100, 22.2), (118, 23.4), (125, 26), (125.6, 30),
-            (123, 34), (4, 34), (2.6, 30)]
-    poly(c, RED, body)
-    for (x, r) in ((26, 7.6), (101, 7.6)):                     # wheel arches
-        circ(c, (18, 16, 16), x, 33, r)
-    rect(c, RED_L, 8, 23, 120, 24.2)                           # the shoulder catching the light
-    line(c, RED_D, [(4, 30.6), (124, 30.6)], 0.6)
-    # cockpit: windscreen, seat backs, the dash
-    poly(c, (60, 64, 70), [(66, 22), (70, 12.6), (71.4, 12.6), (68.6, 22)])
-    poly(c, (130, 160, 190), [(68.6, 21.6), (71.4, 13.4), (74, 13.4), (72, 21.6)], 0.55)
-    rect(c, CHROME, 66.6, 12.2, 74.4, 13.2)
-    rrect(c, TAN, 44, 15, 50, 22.4, 1.6)
-    rrect(c, TAN, 52, 16, 58, 22.4, 1.6)
-    rect(c, (30, 20, 16), 60, 19.6, 66, 22)
-    circ(c, (30, 30, 34), 63.5, 18.6, 2.4)                     # the wheel's rim
-    # door, handle, vent, lamps, bumpers
-    line(c, RED_D, [(50, 22.6), (50, 31)], 0.5)
-    line(c, RED_D, [(74, 22.6), (74, 31)], 0.5)
-    rect(c, CHROME_L, 68, 24.6, 71.4, 25.4)
-    for k in range(3):
-        rect(c, (40, 10, 10), 82 + k * 2.4, 25, 83.4 + k * 2.4, 29)
-    ell(c, (250, 246, 220), 118, 23.6, 124, 27)
-    ell(c, (200, 30, 26), 2.6, 25, 6, 28)
-    rect(c, CHROME, 116, 30, 127, 31.6)
-    rect(c, CHROME, 1, 30, 10, 31.6)
-    for (x, r) in ((26, 6.2), (101, 6.2)):
-        _wheel(c, x, 33, r)
-    _dirt(c, rng, 0.7, 0.94, 0.08, 4)
-    return px_outline(hard_alpha(c.result()), (30, 6, 6))
-
-
-@tex(22447, 'car_roadster_front', kind='sprite')
-def car_roadster_front():
-    """The roadster from the front, 64x40: an oval mesh grille, covered headlamps, bumperettes, the windscreen."""
-    w, h = 64, 40
-    rng = R(447)
-    c = Canvas(w, h)
-    rect(c, (18, 16, 16), 6, 30, 13, 39)                       # tyres
-    rect(c, (18, 16, 16), 51, 30, 58, 39)
-    poly(c, (60, 64, 70), [(14, 22), (18, 12), (46, 12), (50, 22)])
-    poly(c, (130, 160, 190), [(16, 21.4), (19.4, 13.4), (44.6, 13.4), (48, 21.4)], 0.5)
-    rect(c, CHROME, 17.6, 11.6, 46.4, 12.8)
-    poly(c, RED, [(4, 26), (10, 21.6), (54, 21.6), (60, 26), (60, 33), (4, 33)])
-    rect(c, RED_L, 10, 22, 54, 23)
-    ell(c, (24, 20, 20), 22, 25, 42, 33)
-    for x in range(23, 42, 2):                                 # the egg-crate
-        line(c, (90, 90, 96), [(x, 25.4), (x, 32.6)], 0.4)
-    for y in (27, 29, 31):
-        line(c, (90, 90, 96), [(22.4, y), (41.6, y)], 0.4)
-    for x in (10, 54):
-        ell(c, (250, 246, 220), x - 4, 23.6, x + 4, 28.6)
-        ell(c, (180, 200, 220), x - 3, 24.2, x + 1, 26.4, 0.6)
-    rect(c, CHROME, 6, 31, 20, 33)
-    rect(c, CHROME, 44, 31, 58, 33)
-    _dirt(c, rng, 0.7, 0.94, 0.08, 4)
-    return px_outline(hard_alpha(c.result()), (30, 6, 6))
-
-
-@tex(22448, 'car_roadster_rear', kind='sprite')
-def car_roadster_rear():
-    """The roadster from behind, 64x40: twin round tail lamps each side, the boot, the plate NRVOUS (Ferris
-    Bueller's Day Off), a chrome bumper and twin exhausts."""
-    w, h = 64, 40
-    rng = R(448)
-    c = Canvas(w, h)
-    rect(c, (18, 16, 16), 6, 30, 13, 39)
-    rect(c, (18, 16, 16), 51, 30, 58, 39)
-    poly(c, (60, 64, 70), [(16, 22), (19, 15), (45, 15), (48, 22)], 0.8)
-    rrect(c, TAN, 20, 16, 30, 22.4, 1.6)
-    rrect(c, TAN, 34, 16, 44, 22.4, 1.6)
-    poly(c, RED, [(4, 27), (9, 21.6), (55, 21.6), (60, 27), (60, 34), (4, 34)])
-    rect(c, RED_L, 9, 22, 55, 23)
-    line(c, RED_D, [(18, 24), (46, 24)], 0.5)
-    for x in (9, 15, 49, 55):
-        circ(c, (200, 30, 26), x, 27, 2.4)
-        circ(c, (240, 90, 80), x - 0.6, 26.4, 0.8)
-    rect(c, (30, 30, 34), 17, 25.4, 47, 32.6)                  # the plate
-    rect(c, (240, 236, 210), 18, 26, 46, 32)
-    ptext(c, 'NRVOUS', 32, 26.6, (30, 30, 80), align='center')
-    rect(c, CHROME, 4, 32.8, 60, 34.4)
-    for x in (24, 40):
-        rect(c, CHROME, x - 1.6, 34.4, x + 1.6, 36)
-        circ(c, (20, 20, 22), x, 35.2, 0.8)
-    _dirt(c, rng, 0.7, 0.94, 0.08, 4)
-    return px_outline(hard_alpha(c.result()), (30, 6, 6))
-
-
-@tex(22449, 'car_roadster_top', kind='sprite')
-def car_roadster_top():
-    """The roadster from above, 64x128, front at the top (the map keeps it as the invisible lid's size)."""
-    w, h = 64, 128
-    c = Canvas(w, h)
-    rrect(c, RED, 6, 4, 58, 124, 14)
-    rrect(c, (60, 64, 70), 12, 50, 52, 58, 3)
-    rrect(c, TAN, 14, 60, 30, 76, 4)
-    rrect(c, TAN, 34, 60, 50, 76, 4)
-    rect(c, RED_L, 30, 6, 34, 48)
-    return hard_alpha(c.result())
 
 
 # ------------------------------------------------------------------------------------------------ exit and floor

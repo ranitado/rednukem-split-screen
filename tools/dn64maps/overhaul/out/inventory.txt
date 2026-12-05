@@ -1,12 +1,12 @@
-TOTAL sectors 374, walls 2862, sprites 1000
+TOTAL sectors 468, walls 3600, sprites 1003
 
 area                                  sect  walls |  wall floor  face  other
-plaza + the walk along the annex        19    210 |    22    20    23      1
+plaza + the walk along the annex        19    210 |    32    25    18      1
 garden west of the plaza                 6     46 |     5     0    11      0
-parking lot                              8     95 |    51    12    26     11
+parking lot                             59    497 |    46    31    30      0
 garage exit ramp (trench)                3     19 |     0     0     0      0
-bus stop, street, boundary              13     95 |     8     4    19      0
-garage                                  45    317 |    53    28    27     18
+bus stop, street, boundary              19    143 |     9     4    19      0
+garage                                  82    605 |    46    28    27     10
 the atrium                              18    106 |     0     3     0      0
 arcades and galleries                   12    233 |    46   156     0      0
 escalators                              10     46 |     1     0     3      0
@@ -34,23 +34,30 @@ FOOD COURT                              21    183 |    22    13    33      2
 entrance hall                           45    308 |    20    10    28     18
 fight and items                          0      0 |     0     0     9      0
 starts                                   0      0 |     0     0    11     18
-SUM                                    374   2862 |   333   260   307    100
+SUM                                    468   3600 |   332   284   306     81
 
-PROPS (sprites over 256 units, not decals): 731  (wall 317, face 245, floor above the floor 169)
+PROPS (sprites over 256 units, not decals): 728  (wall 316, face 243, floor above the floor 169)
 area                                 tile                     pic type        w x h    n
 plaza + the walk along the annex     22311                  22311 wall    448x672      1
 plaza + the walk along the annex     22312                  22312 wall    448x672      1
 plaza + the walk along the annex     22313                  22313 wall    448x672      1
 plaza + the walk along the annex     22314                  22314 wall    448x672      1
 plaza + the walk along the annex     22315                  22315 wall    448x672      1
+plaza + the walk along the annex     3874                    3874 wall    160x1280     1
+plaza + the walk along the annex     3874                    3874 wall    160x768      1
+plaza + the walk along the annex     3875                    3875 wall    160x1280     1
+plaza + the walk along the annex     3875                    3875 wall    160x768      1
+plaza + the walk along the annex     3876                    3876 wall    160x1280     1
+plaza + the walk along the annex     3877                    3877 wall    160x1280     1
+plaza + the walk along the annex     4428                    4428 wall    896x896      1
+plaza + the walk along the annex     821                      821 wall    448x896      2
+plaza + the walk along the annex     930                      930 wall   4864x64       1
+plaza + the walk along the annex     949                      949 wall    384x288      1
 plaza + the walk along the annex     AWNING_BAND            22060 wall   1024x192      7
 plaza + the walk along the annex     AWNING_TOP             22061 floor  1024x1024     5
 plaza + the walk along the annex     BENCH                  22210 wall    768x352      2
-plaza + the walk along the annex     BLIMP                  22380 wall   4608x1152     1
 plaza + the walk along the annex     CEIL                   22010 floor  1024x1024     3
 plaza + the walk along the annex     CEIL_LIGHT             22013 floor  1024x1024     2
-plaza + the walk along the annex     FOUNTAIN_JET           22216 face    192x320      4
-plaza + the walk along the annex     FOUNTAIN_JET           22216 face    320x768      1
 plaza + the walk along the annex     LAMP_POST              22209 face    224x1792     5
 plaza + the walk along the annex     NEWS_BOX               22227 face    192x384      1
 plaza + the walk along the annex     PALM                   22211 face   1280x2560     2
@@ -73,67 +80,42 @@ garden west of the plaza             T.TREE1                  908 face   1408x15
 garden west of the plaza             TRASH_EXT              22226 face    192x384      1
 garden west of the plaza             TREE_ROUND             22212 face   1152x1152     1
 garden west of the plaza             TREE_ROUND             22212 face   1408x1408     1
-parking lot                          22228                  22228 wall   1792x560      2
-parking lot                          22241                  22241 wall    896x560      4
-parking lot                          22242                  22242 wall    896x560      4
-parking lot                          22245                  22245 wall    896x560      3
-parking lot                          22246                  22246 wall    896x560      3
-parking lot                          22249                  22249 wall    896x560      2
-parking lot                          22250                  22250 wall    896x560      2
-parking lot                          22253                  22253 wall    896x560      1
-parking lot                          22254                  22254 wall    896x560      1
-parking lot                          22257                  22257 wall    896x560      1
-parking lot                          22258                  22258 wall    896x560      1
+parking lot                          3952                    3952 wall    304x320     34
+parking lot                          3952                    3952 wall    352x224      5
 parking lot                          BARRIER_ARM            22386 wall    512x64       1
 parking lot                          BEAM                   22102 wall    768x384      1
 parking lot                          CART                   22121 face    352x352      4
-parking lot                          CAR_BLUE               22244 wall   1792x560      6
-parking lot                          CAR_COPS               22248 wall   1792x560      2
-parking lot                          CAR_GULLWING           22256 wall   1792x560      2
-parking lot                          CAR_RED                22240 wall   1792x560      8
-parking lot                          CAR_WRECK              22252 wall   1792x560      2
 parking lot                          FENCE                  22219 wall    640x160      3
 parking lot                          FIRE                    2271 face    192x336      3
 parking lot                          GENERIC_POLE             977 face     48x640      2
 parking lot                          LAMP_POST              22209 face    224x1792     5
 parking lot                          PALM                   22211 face   1152x2304     1
 parking lot                          PALM                   22211 face   1280x2560     1
+parking lot                          PLANT_BUSH             22110 face    288x288      2
+parking lot                          PLANT_BUSH             22110 face    320x320      1
 parking lot                          SHRUB                  22383 face    384x192      8
 parking lot                          SIGN_LONE_PINE         22225 wall    768x384      1
 parking lot                          SIGN_RETURN_CARTS      22384 wall    640x320      1
 parking lot                          TREE_ROUND             22212 face   1280x1280     1
 parking lot                          TREE_ROUND             22212 face   1408x1408     1
-bus stop, street, boundary           22391                  22391 wall   1024x1280     1
-bus stop, street, boundary           22392                  22392 wall   1024x1280     1
-bus stop, street, boundary           22393                  22393 floor  1024x2560     1
+bus stop, street, boundary           22595                  22595 floor   832x400      1
+bus stop, street, boundary           3952                    3952 wall    336x336      4
 bus stop, street, boundary           AWNING_TOP             22061 floor  2048x576      1
 bus stop, street, boundary           BENCH                  22210 wall    768x352      1
 bus stop, street, boundary           BILLBOARD_DOLLAR       22381 wall   2560x1280     1
+bus stop, street, boundary           BILLBOARD_WORLD        22380 wall   2560x1280     1
 bus stop, street, boundary           BUS_AD                 22213 wall    448x896      1
 bus stop, street, boundary           BUS_SIGN               22214 face    320x1280     1
 bus stop, street, boundary           CEIL                   22010 floor  2048x576      1
-bus stop, street, boundary           EXT_GLASS              22206 wall   2048x640      1
+bus stop, street, boundary           EXT_GLASS_PANE         22206 wall   2048x640      1
 bus stop, street, boundary           NEWS_BOX               22227 face    192x384      1
 bus stop, street, boundary           T.FIRSTAID                53 face    416x320      1
 bus stop, street, boundary           T.LIZTROOP              1680 face    544x784      2
 bus stop, street, boundary           T.PIGCOP                2000 face    656x784      2
 bus stop, street, boundary           TRASH_EXT              22226 face    192x384      1
 bus stop, street, boundary           TREE_ROUND             22212 face   1408x1408     5
-bus stop, street, boundary           TRUCK                  22390 wall   2560x1280     1
-bus stop, street, boundary           TRUCK_L                22394 wall   2560x1280     1
-garage                               22228                  22228 wall   1792x560      1
-garage                               22241                  22241 wall    896x560      2
-garage                               22242                  22242 wall    896x560      2
-garage                               22245                  22245 wall    896x560      2
-garage                               22246                  22246 wall    896x560      2
-garage                               22249                  22249 wall    896x560      1
-garage                               22250                  22250 wall    896x560      1
-garage                               22253                  22253 wall    896x560      2
-garage                               22254                  22254 wall    896x560      2
-garage                               CAR_BLUE               22244 wall   1792x560      4
-garage                               CAR_COPS               22248 wall   1792x560      1
-garage                               CAR_RED                22240 wall   1792x560      4
-garage                               CAR_WRECK              22252 wall   1792x560      4
+garage                               3952                    3952 wall    304x320     23
+garage                               3952                    3952 wall    352x224      2
 garage                               CCTV                   22263 wall   1152x576      1
 garage                               COFFEE_MACHINE          4372 face    224x368      1
 garage                               EXIT_SIGN                961 wall    288x144      1
@@ -143,9 +125,6 @@ garage                               LOCKER                 22264 wall    352x70
 garage                               NO_LOITERING           22267 wall    320x160      1
 garage                               OUT_OF_ORDER            1042 wall    336x320      1
 garage                               PAY_STATION            22450 wall    192x384      1
-garage                               ROADSTER               22446 wall   1792x560      2
-garage                               ROADSTER_F             22447 wall    896x560      1
-garage                               ROADSTER_R             22448 wall    896x560      1
 garage                               SIGN_ELEVATORS         22454 wall    320x160      1
 garage                               SIGN_FRYE              22445 wall    448x224      1
 garage                               SIGN_SECURITY          22262 wall    512x128      1
@@ -370,3 +349,66 @@ starts                               T.CHAINGUNSPRITE          22 face    480x35
 starts                               T.FIRSTAID                53 face    416x320      1
 starts                               T.RPGAMMO                 44 face    288x192      1
 starts                               T.SHOTGUNSPRITE           28 face    672x160      2
+
+DIFF against out/inventory_r0.txt (+ added, - removed)
+  -1  bus stop, street, boundary 22391 22391 wall 1024x1280
+  -1  bus stop, street, boundary 22392 22392 wall 1024x1280
+  -1  bus stop, street, boundary 22393 22393 floor 1024x2560
+  +1  bus stop, street, boundary 22595 22595 floor 832x400
+  +4  bus stop, street, boundary 3952 3952 wall 336x336
+  +1  bus stop, street, boundary BILLBOARD_WORLD 22380 wall 2560x1280
+  -1  bus stop, street, boundary EXT_GLASS 22206 wall 2048x640
+  +1  bus stop, street, boundary EXT_GLASS_PANE 22206 wall 2048x640
+  -1  bus stop, street, boundary TRUCK 22390 wall 2560x1280
+  -1  bus stop, street, boundary TRUCK_L 22394 wall 2560x1280
+  -1  garage 22228 22228 wall 1792x560
+  -2  garage 22241 22241 wall 896x560
+  -2  garage 22242 22242 wall 896x560
+  -2  garage 22245 22245 wall 896x560
+  -2  garage 22246 22246 wall 896x560
+  -1  garage 22249 22249 wall 896x560
+  -1  garage 22250 22250 wall 896x560
+  -2  garage 22253 22253 wall 896x560
+  -2  garage 22254 22254 wall 896x560
+ +23  garage 3952 3952 wall 304x320
+  +2  garage 3952 3952 wall 352x224
+  -4  garage CAR_BLUE 22244 wall 1792x560
+  -1  garage CAR_COPS 22248 wall 1792x560
+  -4  garage CAR_RED 22240 wall 1792x560
+  -4  garage CAR_WRECK 22252 wall 1792x560
+  -2  garage ROADSTER 22446 wall 1792x560
+  -1  garage ROADSTER_F 22447 wall 896x560
+  -1  garage ROADSTER_R 22448 wall 896x560
+  -2  parking lot 22228 22228 wall 1792x560
+  -4  parking lot 22241 22241 wall 896x560
+  -4  parking lot 22242 22242 wall 896x560
+  -3  parking lot 22245 22245 wall 896x560
+  -3  parking lot 22246 22246 wall 896x560
+  -2  parking lot 22249 22249 wall 896x560
+  -2  parking lot 22250 22250 wall 896x560
+  -1  parking lot 22253 22253 wall 896x560
+  -1  parking lot 22254 22254 wall 896x560
+  -1  parking lot 22257 22257 wall 896x560
+  -1  parking lot 22258 22258 wall 896x560
+ +34  parking lot 3952 3952 wall 304x320
+  +5  parking lot 3952 3952 wall 352x224
+  -6  parking lot CAR_BLUE 22244 wall 1792x560
+  -2  parking lot CAR_COPS 22248 wall 1792x560
+  -2  parking lot CAR_GULLWING 22256 wall 1792x560
+  -8  parking lot CAR_RED 22240 wall 1792x560
+  -2  parking lot CAR_WRECK 22252 wall 1792x560
+  +2  parking lot PLANT_BUSH 22110 face 288x288
+  +1  parking lot PLANT_BUSH 22110 face 320x320
+  +1  plaza + the walk along the annex 3874 3874 wall 160x1280
+  +1  plaza + the walk along the annex 3874 3874 wall 160x768
+  +1  plaza + the walk along the annex 3875 3875 wall 160x1280
+  +1  plaza + the walk along the annex 3875 3875 wall 160x768
+  +1  plaza + the walk along the annex 3876 3876 wall 160x1280
+  +1  plaza + the walk along the annex 3877 3877 wall 160x1280
+  +1  plaza + the walk along the annex 4428 4428 wall 896x896
+  +2  plaza + the walk along the annex 821 821 wall 448x896
+  +1  plaza + the walk along the annex 930 930 wall 4864x64
+  +1  plaza + the walk along the annex 949 949 wall 384x288
+  -1  plaza + the walk along the annex BLIMP 22380 wall 4608x1152
+  -4  plaza + the walk along the annex FOUNTAIN_JET 22216 face 192x320
+  -1  plaza + the walk along the annex FOUNTAIN_JET 22216 face 320x768

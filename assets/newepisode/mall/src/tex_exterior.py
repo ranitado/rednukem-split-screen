@@ -13,48 +13,57 @@ from tex_shops import rect, ell, circ, poly, line, rrect, ptext, ptw, glow, px_o
     blur, tiny_mask
 
 
-@tex(22380, 'blimp_world', kind='sprite')
-def blimp_world():
-    """An airship seen side-on: silver envelope, tail fins, a gondola, and a band of bulbs spelling
-    THE WORLD IS YOURS (a Scarface nod)."""
-    w, h = 256, 64
+@tex(22380, 'billboard_world', kind='sign')
+def billboard_world():
+    """A sun-faded billboard, THE WORLD IS YOURS over a globe in a sunset (a Scarface nod; it was a blimp, paper
+    thin from the side): the colours bleached, paper strips peeled off down to the grey backing.  Steel frame and a
+    catwalk along the bottom like the other boards."""
+    w, h = 256, 128
     rng = R(380)
-    c = Canvas(w, h)
-    env = c.mask().ellipse(8, 6, 236, 50).poly([(200, 14), (252, 22), (252, 34), (200, 42)]).arr()
-    fins = c.mask().poly([(214, 26), (252, 4), (255, 6), (246, 28)]).poly([(214, 30), (252, 52), (255, 50), (246, 28)]).arr()
-    c.over((40, 42, 50), np.clip(dilate(np.clip(env + fins, 0, 1), 3), 0, 1))
-    c.over((150, 30, 34), fins)
-    c.over((210, 60, 60), fins * c.mask().rect(0, 0, 256, 27).arr())
-    tone = vgrad(w, h, [(0, (232, 236, 244)), (0.3, (196, 202, 214)), (0.7, (120, 126, 140)), (1, (70, 74, 86))], 6, 50)
-    c.over(tone, env)
-    seams = c.mask()
-    for sx in range(40, 220, 30):
-        seams.line([(sx, 7 + abs(sx - 120) * 0.06), (sx + 4, 28), (sx, 49 - abs(sx - 120) * 0.06)], 0.6)
-    c.over((100, 104, 116), seams.arr() * env * 0.7)
-    c.over((255, 255, 255), c.mask().ellipse(40, 10, 170, 18).arr() * env * 0.35)
-    # gondola under the belly
-    rrect(c, (30, 30, 36), 100, 48, 140, 58, 3)
-    rrect(c, (170, 170, 180), 101, 49, 139, 57, 2.5)
-    for k in range(5):
-        rect(c, (40, 60, 90), 104 + k * 7, 51, 109 + k * 7, 55)
-    # the bulb band
-    band = c.mask().rect(30, 22, 214, 34).arr() * env
-    c.over((20, 20, 26), band)
-    txt = 'THE WORLD IS YOURS'
-    m = tiny_mask(txt, 1)
-    tw = m.shape[1]
-    x0 = int(122 - tw * 2 / 2)
-    lit = c.mask()
-    dim = c.mask()
-    for r in range(5):
-        for q in range(tw):
-            cx, cy = x0 + q * 2 + 0.8, 23.5 + r * 2
-            (lit if m[r, q] else dim).circle(cx, cy, 0.8 if m[r, q] else 0.45)
-    c.over((60, 50, 30), dim.arr() * band)
-    lm = lit.arr()
-    c.over((255, 170, 40), np.clip(dilate(lm, 2), 0, 1) * band)
-    c.over((255, 250, 200), lm)
-    return px_outline(hard_alpha(c.result()), (24, 24, 30))
+    c = Canvas(w, h, bg=(40, 42, 40))
+    face = c.mask().rect(5, 5, 251, 101).arr()
+    c.over(vgrad(w, h, [(0, (176, 150, 150)), (0.45, (206, 160, 128)), (0.8, (214, 186, 140)), (1, (196, 182, 150))],
+                 5, 101), face)
+    # the globe low on the left, bleached blue with ochre land
+    g = c.mask().ellipse(18, 34, 84, 100).arr() * face
+    c.over((60, 64, 70), np.clip(dilate(g, 2), 0, 1) * face)
+    c.over(vgrad(w, h, [(0, (150, 172, 186)), (1, (104, 128, 146))], 34, 100), g)
+    land = stretch(fbm(c.W, c.H, 14, 3, rng), 0.55, 0.62) * g
+    c.over((170, 156, 110), land)
+    for k in range(1, 4):                                    # meridians
+        line(c, (124, 142, 156), [(51 + (k - 2) * 14, 35), (51 + (k - 2) * 18, 67), (51 + (k - 2) * 14, 99)], 0.7)
+    line(c, (124, 142, 156), [(19, 67), (83, 67)], 0.7)
+    c.over((230, 226, 210), c.mask().ellipse(30, 42, 52, 58).arr() * g * 0.35)
+    # the line, faded red over the sky
+    draw_text(c, 'THE WORLD', 166, 14, 2.0, 3.0, (176, 70, 60), width=1.3, align='center', outline=(222, 206, 186),
+              ow=1.0, shadow=(110, 80, 70), sd=(1, 2))
+    draw_text(c, 'IS YOURS', 166, 46, 2.0, 3.0, (176, 70, 60), width=1.3, align='center', outline=(222, 206, 186),
+              ow=1.0, shadow=(110, 80, 70), sd=(1, 2))
+    rect(c, (150, 132, 116), 112, 82, 226, 92)
+    ptext(c, 'PAN-GLOBE AIR', 169, 84, (226, 214, 196), align='center')
+    # sun bleach, water streaks and peeled strips down to the grey backing (torn edges, a curl of paper)
+    c.mul(1.0 + 0.10 * stretch(fbm(c.W, c.H, 40, 3, rng, cy=2), 0.3, 0.8) * face)
+    streak = stretch(fbm(c.W, c.H, 20, 3, rng, cy=3), 0.6, 0.85) * face
+    c.over((120, 104, 92), streak * 0.30)
+    for (x0, y0, x1, y1) in ((8, 5, 26, 28), (204, 76, 224, 101), (236, 5, 251, 40), (72, 82, 90, 101)):
+        torn = c.mask().poly([(x0, y0), (x1, y0), (x1 - 2, (y0 + y1) / 2), (x1 + 1, y1), (x0 + 3, y1),
+                              (x0 - 1, (y0 + y1) * 0.55)]).arr() * face
+        c.over((112, 112, 106), torn)
+        c.over((90, 90, 86), torn * stretch(fbm(c.W, c.H, 6, 2, rng), 0.5, 0.8))
+        line(c, (220, 210, 190), [(x1 - 2, (y0 + y1) / 2), (x1 + 4, (y0 + y1) / 2 + 6)], 1.2)
+    _frame(c, w, 106, (66, 70, 66), 5)
+    c.over((30, 32, 30), c.mask().rect(0, 106, 256, 128).arr())
+    c.over((86, 88, 84), c.mask().rect(0, 106, 256, 112).arr())
+    slots = c.mask()
+    for sx in range(1, 256, 3):
+        slots.rect(sx, 107, sx + 1.5, 111)
+    c.over((40, 42, 40), slots.arr())
+    posts = c.mask()
+    for sx in range(8, 256, 30):
+        posts.rect(sx, 112, sx + 1.5, 128)
+    c.over((80, 82, 78), posts.arr())
+    _dirt(c, rng, 0.6, 0.88, 0.3)
+    return c.result()
 
 
 @tex(22381, 'billboard_dollar', kind='sign')

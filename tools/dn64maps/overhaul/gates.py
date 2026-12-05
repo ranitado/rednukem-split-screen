@@ -2,7 +2,9 @@
 texmetrics.py first).  Numbers only.
 
   python gates.py            pass rates per group (ROM and ours), the set-level medians, and every mall texture
-                             that fails a hard gate (with the gates it fails) or more than one soft target
+                             that fails a hard gate (with the gates it fails) or more than one soft target; only
+                             the mall textures newep1.map uses count (texmetrics' "uses" column)
+  python gates.py --all      every mall texture, used or not
 
 A texture passes when it meets every hard gate of its group and misses at most one soft target.  The group
 comes from textures.json ("grp").  EXCEPTIONS lists textures that may fail the outline / ink gates on purpose
@@ -11,6 +13,7 @@ import collections
 import csv
 import os
 import statistics as st
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'out')
@@ -50,6 +53,9 @@ def main():
     res = {}
     for who, fn in (('ROM', 'texmetrics_rom.csv'), ('ours', 'texmetrics_ours.csv')):
         rows = list(csv.DictReader(open(os.path.join(OUT, fn))))
+        if who == 'ours' and '--all' not in sys.argv:
+            unused = [r['tile'] for r in rows if not int(r.get('uses') or 0)]
+            rows = [r for r in rows if int(r.get('uses') or 0)]
         tot, hp, sp = collections.Counter(), collections.Counter(), collections.Counter()
         for r in rows:
             g = r['grp']
@@ -58,6 +64,9 @@ def main():
             hp[g] += not hb
             sp[g] += (not hb and len(sb) <= 1)
         res[who] = (rows, tot, hp, sp)
+    if '--all' not in sys.argv:
+        p('(%d mall textures newep1.map does not use are left out; --all counts them)' % len(unused))
+        p('')
     p('== pass rates (hard gates; hard gates + at most one soft miss)')
     for g in ('surf', 'sign', 'sprite'):
         for who in ('ROM', 'ours'):

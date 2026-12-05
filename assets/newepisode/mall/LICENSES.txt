@@ -1,0 +1,14 @@
+STARLIGHT MALL textures: third-party sources
+============================================
+
+Every mall texture (tiles 22000-22999) is drawn by the generator in src/ (original work), except the ones
+listed below, which start from a CC0 photo and go through src/cc0_tex.py (crop, seamless, downscale, the
+mall grade, 16 colours).  Sources allowed: ambientCG (https://ambientcg.com) and Poly Haven
+(https://polyhaven.com), CC0 1.0 only (https://creativecommons.org/publicdomain/zero/1.0/).  The raw
+downloads are not in the repository.
+
+Maps also refer to tiles of the Duke Nukem 64 ROM by number; no ROM pixels are in the repository.
+
+tile   texture                  site        asset                    licence  url
+-----  -----------------------  ----------  -----------------------  -------  ---
+(none yet)
