@@ -971,6 +971,53 @@ motor). El recorrido, los 6 secretos, los 50 enemigos y las salidas de multijuga
   secretos y 50 enemigos. Capturas 193-209, con cuatro pares lado a lado (nuestro frente a DN64 o la
   referencia).
 
+### Lo que decidiste sobre las opciones del plan (§9), y cómo cambian las rondas 1-6
+
+- **Fotos CC0: sí.**
+  - **Fuentes**: solo ambientCG y Poly Haven, las dos con licencia CC0. Solo imágenes, en 1K o 2K.
+  - **Dónde van**: las descargas, tal cual, a `newepisode-shared\cc0-src\<recurso>\`, fuera de git.
+  - **Licencias**: cada recurso usado se apunta en `assets/newepisode/mall/LICENSES.txt`.
+  - **Proceso**: un script (fuera de esa carpeta) recorta, hace repetible, reduce, ensucia y pasa a la
+    paleta cada foto. Lo que entra en el juego es una textura de estilo Duke que pasa los filtros, no una
+    foto en alta definición.
+  - **Para qué**: materiales (hormigón, asfalto, baldosas, metal, moqueta, ladrillo), productos y
+    letreros, donde la ROM no tenga nada bastante bueno.
+- **Motor, solo para los mapas del episodio nuevo** (los niveles originales de DN64 no cambian). La sesión
+  del kit los está haciendo en la rama `newep-mapkit`:
+  - un cielo de verdad que gira con la vista;
+  - niebla hacia un color elegido;
+  - objetos de vóxeles;
+  - sprites inclinados.
+
+  Cuando esté lista, la junto con `newep-mall` (un merge normal; espero conflictos en el kit de la ronda 0,
+  ver la nota 43 de la fase 2). Recortar lo lejano (la opción E) no se hace: el exterior sigue dentro de la
+  distancia de dibujo.
+- **Qué se hace con qué:**
+  - **Sectores** para lo grande y sólido, también cuando haya vóxeles: coches, mostradores, estanterías,
+    quioscos y el edificio. Es como lo hace Duke, frenan como el coche de Hollywood y cuestan poco.
+  - **Vóxeles** para lo pequeño y mediano con detalle, donde los sectores se quedan bastas: los detalles de
+    las recreativas, los tarros y cubetas de golosinas, sillas, mesas, papeleras, bocas de incendio,
+    escombros y la máquina de la garra. Se decide pieza a pieza, después de medir.
+  - **Sprites inclinados** para las barandillas de cristal y los paneles en ángulo.
+- **Las rondas, con esto:**
+  - **1, base y coches**: el script de fotos CC0 y `LICENSES.txt`; rehacer las 30 peores texturas, con fotos
+    como material de partida; el pase de sombras; los cambios de tiles de la ROM; 19 coches de sectores y
+    el camión; la vista de la captura 44, rehecha.
+  - **2, recreativas, golosinas y tiendas**: las cajas de las máquinas, las góndolas y las estanterías,
+    con sectores. Lo pequeño (tarros, cubetas, la máquina de la garra) se apunta en el inventario como
+    «vóxel» y se hace en cuanto esté el merge; hasta entonces, nada pintado de suelo a techo.
+  - **3, el resto de objetos y el atrio**: sillas, mesas, papeleras y bocas de incendio en vóxeles;
+    barandillas de cristal con sprites inclinados.
+  - **4, el anillo cercano del exterior**: igual que en el plan, todo geometría de verdad.
+  - **5, el anillo medio y el lejano**: se vuelve a planear cuando llegue el cielo. Lo lejano pasa a ser un
+    panorama de verdad, una ciudad al anochecer con bruma (por ejemplo, a partir de un cielo HDRI CC0 de
+    Poly Haven, tratado al estilo Duke), con niebla de ese color, en vez de 30-60 torres fundidas a negro.
+    El anillo medio sigue siendo geometría: calles, fachadas con fondo, el tablero de la autopista. La
+    comparación de las paletas A, B y C se convierte en elegir el panorama y el color de la niebla.
+  - **6, repaso final**: igual.
+- **Rendimiento**: cada tipo de vóxel se prueba primero en el mapa de estrés (añadiéndole copias) antes de
+  repartirlo por el nivel. Las medidas en la Xbox las sigue haciendo el coordinador.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales
