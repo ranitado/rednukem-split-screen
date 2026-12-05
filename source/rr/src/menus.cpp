@@ -3170,6 +3170,32 @@ static void RedSplit_LeavePlayerSetup(void)
     RedSplit_SyncPlayerSetupMenuData();
 }
 
+// A setting changed in the menus is written (rednukem.cfg and settings.cfg, as the exit save does)
+// once the menu is closed, or a second after the last change while it stays open: the Xbox app is
+// suspended and then terminated, it hardly ever gets to the exit save (G_Shutdown).
+static int32_t  m_settingsChanged;
+static uint32_t m_settingsChangedTime;
+
+static void Menu_SettingsChanged(void)
+{
+    m_settingsChanged = 1;
+    m_settingsChangedTime = timerGetTicks();
+}
+
+// Every frame, from M_DisplayMenus.
+static void Menu_SaveChangedSettings(void)
+{
+    // Not while Player Setup shows player 2-4 through player 1's settings.
+    if (!m_settingsChanged || g_redSplitPlayerSetupPlayer != 0)
+        return;
+
+    if ((g_player[myconnectindex].ps->gm & MODE_MENU) && timerGetTicks() - m_settingsChangedTime < 1000)
+        return;
+
+    m_settingsChanged = 0;
+    CONFIG_WriteSetup(2);  // 2: the config stays loaded, the game goes on
+}
+
 static int32_t RedSplit_ControllerSetupPlayer(void)
 {
     g_redSplitControllerSetupPlayer = clamp<int32_t>(g_redSplitControllerSetupPlayer, 0, 3);
@@ -4971,6 +4997,7 @@ static void Menu_PreInput(MenuEntry_t *entry)
             key[1] = ud.config.KeyboardKeys[M_KEYBOARDKEYS.currentEntry][1];
             *column->column[M_KEYBOARDKEYS.currentColumn] = 0xff;
             CONFIG_MapKey(M_KEYBOARDKEYS.currentEntry, ud.config.KeyboardKeys[M_KEYBOARDKEYS.currentEntry][0], key[0], ud.config.KeyboardKeys[M_KEYBOARDKEYS.currentEntry][1], key[1]);
+            Menu_SettingsChanged();
             S_PlaySound(RR ? 335 : KICK_HIT);
             KB_ClearKeyDown(sc_Delete);
         }
@@ -5073,6 +5100,7 @@ static int32_t Menu_PreCustom2ColScreen(MenuEntry_t *entry)
             *column->column[M_KEYBOARDKEYS.currentColumn] = KB_GetLastScanCode();
 
             CONFIG_MapKey(M_KEYBOARDKEYS.currentEntry, ud.config.KeyboardKeys[M_KEYBOARDKEYS.currentEntry][0], key[0], ud.config.KeyboardKeys[M_KEYBOARDKEYS.currentEntry][1], key[1]);
+            Menu_SettingsChanged();
 
             KB_ClearKeyDown(sc);
 
@@ -7221,6 +7249,10 @@ static void Menu_EntryLinkActivate(MenuEntry_t *entry)
         break;
     }
 
+    if (entry == &ME_VIDEOSETUP_APPLY || entry == &ME_SOUND_RESTART || entry == &ME_COLCORR_RESET
+        || entry == &ME_KEYBOARDSETUP_RESET || entry == &ME_KEYBOARDSETUP_RESETCLASSIC)
+        Menu_SettingsChanged();
+
     if (entry == &ME_VIDEOSETUP_APPLY)
     {
         resolution_t p = { xres, yres, fullscreen, bpp, 0 };
@@ -9010,12 +9042,14 @@ static void Menu_Verify(int32_t input)
             ud.brightness = 0;
             r_ambientlight = r_ambientlightrecip = 1.f;
             videoSetPalette(ud.brightness>>2,g_player[myconnectindex].ps->palette,0);
+            Menu_SettingsChanged();
         }
         break;
 
     case MENU_JOYDEFAULTVERIFY:
         if (input)
         {
+            Menu_SettingsChanged();
             if (REALITY)
             {
                 int32_t const playerNum = RedSplit_ControllerSetupPlayer();
@@ -9107,6 +9141,7 @@ static void Menu_TextFormSubmit(char *input)
             ud.lockout = 0;
         }
 
+        Menu_SettingsChanged();
         S_PlaySound(RR ? 341 : (REALITY ? 0x33 : PISTOL_BODYHIT));
         Menu_Change(MENU_GAMESETUP);
         break;
@@ -11757,6 +11792,7 @@ static int32_t Menu_RunInput_EntryOption_Modify(MenuEntry_t *entry, MenuOption_t
             *((int32_t*)object->data) = newValue;
 
         Menu_EntryOptionDidModify(entry);
+        Menu_SettingsChanged();
 
         return 0;
     }
@@ -11862,7 +11898,10 @@ static void Menu_RunInput_EntryRangeInt32_MovementVerify(MenuEntry_t *entry, Men
         int32_t const oldValue = *object->variable;
         *object->variable = newValue;
         if (newValue != oldValue)
+        {
             Menu_EntryRangeInt32DidModify(entry);
+            Menu_SettingsChanged();
+        }
     }
 }
 
@@ -11922,6 +11961,8 @@ static void Menu_RunInput_EntryRangeFloat_MovementVerify(MenuEntry_t *entry, Men
 {
     if (!Menu_EntryRangeFloatModify(entry, newValue))
     {
+        if (*object->variable != newValue)
+            Menu_SettingsChanged();
         *object->variable = newValue;
         Menu_EntryRangeFloatDidModify(entry);
     }
@@ -12076,6 +12117,8 @@ static void Menu_RunInput_EntryString_Submit(/*MenuEntry_t *entry, */MenuString_
     {
         if (object->variable)
             strncpy(object->variable, object->editfield, object->bufsize);
+        if (g_currentMenu != MENU_SAVE)  // (saving a game writes the config itself)
+            Menu_SettingsChanged();
     }
 
     if (object == &MEO_PLAYER_NAME)
@@ -13020,6 +13063,7 @@ void M_DisplayMenus(void)
     vec2_t origin = { 0, 0 }, previousOrigin = { 0, 0 };
 
     Net_GetPackets();
+    Menu_SaveChangedSettings();
 
     if ((g_player[myconnectindex].ps->gm&MODE_MENU) == 0)
     {
