@@ -46,7 +46,10 @@ levels. Savegames hold the whole level, so they work as for ROM levels.
   without any of its maps New Game is as before. Levels whose map is missing are skipped;
 * the in-game Levels screen of the new episode lists its levels reached so far (episode name, Level 1,
   2...; secrets, babes, best time); its picture is tile 20334 + the level's place in
-  `dn64newepisode.txt` (20334 = first `level` line), from any texture group (optional).
+  `dn64newepisode.txt` (20334 = first `level` line), from any texture group (optional);
+* maps saved by this kit carry a "map info" sprite (tile 21999, lotag 3) saying they follow the
+  **map kit rules**: a silent SE 7 pair is a walk-through link (see "Several floors"). ROM boards and
+  other user maps keep the game's own teleporters.
 
 ## Units and conventions (Build)
 
@@ -85,7 +88,8 @@ m = Map('newep1', wall=W(T.BRICK), floor_tex=T.GREY_FLOOR, ceil_tex=T.CONCRETE) 
 * `lotag, hitag, extra, visibility, name`; `facing=W(...)` styles the walls of other sectors that face
   this one (door pictures).
 * Shared edges are linked into two-sided walls automatically, also at T-junctions (a corner of one
-  sector on the middle of another's wall). Sectors must not overlap otherwise.
+  sector on the middle of another's wall). Sectors must not overlap otherwise, unless they are on
+  different layers: `layer=n` (default 0), see "Several floors".
 
 **Wall style** `W(picnum, overpicnum=, shade=, pal=, cstat=, xpanning=, ypanning=, lotag=, hitag=,
 extra=, xrepeat=, yrepeat=, scale=, units=, cstat_add=, cstat_remove=, restart=)`: only what you give
@@ -97,11 +101,13 @@ W_YFLIP, W_TRANS2`. `m.style_between(a, b, W(...))`: the walls of sector a facin
 **Sprites.** `m.sprite(x, y, picnum, z=None, **fields)`: z=None puts it on the floor (`z_offset=`
 adds). Fields: `cstat, shade, pal, clipdist, xrepeat, yrepeat, xoffset, yoffset, ang, lotag, hitag,
 extra, xvel, yvel, zvel, statnum`. cstat: `S_BLOCK, S_TRANS, S_XFLIP, S_YFLIP, S_WALL, S_FLOOR,
-S_ONESIDED, S_CENTER, S_HITSCAN, S_TRANS2, S_INVISIBLE`. Sector found from the position.
+S_ONESIDED, S_CENTER, S_HITSCAN, S_TRANS2, S_INVISIBLE`. Sector found from the position; where
+layers overlap give `layer=n` (or `z=`), else it goes into the lowest layer (validate warns).
 `enemy(m, x, y, T.LIZTROOP, ang)`, `item(m, x, y, T.SHOTGUNSPRITE)` use the ROM maps' sizes.
 
 **Starts.** `m.start(x, y, ang)` player 1; `m.coop_start(x, y, ang)` (APLAYER lotag 1),
-`m.dm_start(x, y, ang)` (APLAYER lotag 0, Duke Match spawns).
+`m.dm_start(x, y, ang)` (APLAYER lotag 0, Duke Match spawns). All take `layer=` (and `z=`) where layers
+overlap.
 
 **Sky.** `sky(sector)` opens the ceiling (parallax): DN64 draws its gradient there.
 `m.sky_colors((r, g, b), (r, g, b))`: first colour at the top of the sky, second towards the horizon
@@ -125,13 +131,73 @@ when their ceiling is at the sky's height and has no texture given; else call `s
 | `wall_sprite(m, a, b, picnum, z, t=0.5)` | flat sprite on wall a-b, facing into the sector |
 | `switch(m, a, b, channel, z, picnum=T.DIPSWITCH)` | wall switch (sprite) operating `channel` |
 | `exit_button(m, a, b, z, secret_level=None)` | nuke button: level end |
+| `bridge(m, p0, p1, width, z, picnum=T.METAL_PLATE, tile_units=512, hitscan=True)` | walkable gallery / catwalk / bridge of floor sprites over open space |
+| `walk_link(m, outline, offset, floor_z, ceil_z, dest_floor_z=, dest_ceil_z=)` | walk-through link to a floor elsewhere in the plan (silent SE 7 pair) |
 | `secret(sector)` | secret place (lotag 32767) |
 | `new_channel()` | a free lotag/hitag channel |
 
-**Output.** `m.validate()` (errors: overlaps, crossing walls, unlinked shared edges, holes touching
-outlines, floor above ceiling, limits, sprites outside sectors, unknown tiles), `m.preview('x.png')`
-(top-down: floors by height, white = solid walls, red = two-sided, cyan = masked; dots: red enemies,
-green items, yellow markers, cyan starts), `m.save('x.map')`. `read_map(path)` reads a v7 map back.
+**Output.** `m.validate()` (errors: overlaps, crossing walls, unlinked shared edges within a layer,
+holes touching outlines, floor above ceiling, limits, sprites outside sectors, unknown tiles),
+`m.preview('x.png', layer=None)` (top-down: floors by height, white = solid walls, red = two-sided,
+cyan = masked, orange = opening to another layer; dots: red enemies, green items, yellow markers, cyan
+starts; `layer=n`: that layer only; build_all also writes `<name>_layer<n>.png` when there are
+several), `m.save('x.map')`. `read_map(path)` reads a v7 map back. `mapkit.API_VERSION` is 2 (layers,
+`bridge`, `walk_link`); scripts written for 1 work unchanged.
+
+## Several floors (rooms above rooms)
+
+Build v7 has no real room over room, but sectors may overlap in the plan: the game follows sectors
+through their walls, so two rooms in the same place work as long as each is reached through its own
+walls. Checked in game with `levels/layertest.py` (layertest.map): an atrium with a ground-floor shop,
+an upper shop above it and above the ground-floor back room, a gallery of floor sprites, walk links.
+
+* **`layer=n`** on a sector (default 0) lets it overlap sectors of other layers. validate() checks
+  overlaps, crossing walls and unlinked shared edges within each layer only.
+* **Links between layers.** Shared edges link within a layer; between layers they link where the two
+  sectors' floor-to-ceiling spans overlap at that edge (the top step of a stair to the upper floor, an
+  upper shop's front opening onto a tall atrium). **A Build wall opens into one sector only**: where
+  it could open into two (one per layer), its own layer wins and the other side stays solid (an
+  "info" line says so). So two floors' rooms can't open onto the same tall space through the same
+  piece of wall: stagger the openings (upper shop fronts above solid wall, ground shop fronts below
+  solid wall), or stop the other floor's room 128 units short of that wall. layertest does both.
+* **Rendering.** The DN64 renderer draws with a depth buffer: both floors may be seen at once
+  (from the atrium: the ground shop and the upper shop over it in one view, checked). Nothing of one
+  floor shows through the other. (The Build software renderer would break there, but new-episode
+  levels are always drawn by the DN64 renderer.)
+* **Staying on one's floor.** Walking, falling, floor/ceiling heights, hitscan, enemy sight and
+  explosions go from sector to sector through walls, so they keep to the right floor. Checked: pistol
+  shots and a rocket fired down at the upper shop's floor neither hurt nor wake the enemy straight
+  below (who is hit when shot from its own floor); enemies leave the upper shop by its front, walk the
+  gallery, climb the stairs; 4-player split-screen with player 3 in the upper shop and player 4
+  straight below in the ground room.
+* **The rule.** Give rooms that overlap floor-to-ceiling spans that don't overlap at the same place
+  (layertest: ground 0..-14336, upper -16384..-30720), and reach each through its own walls. Sector
+  lookups that know the height use it; the others start from the current sector and its neighbours,
+  so they find the right floor unless something jumps across several sectors in one tic (only a
+  whole-map search, which takes the highest-numbered sector there, could then pick the wrong floor).
+* Cosmetic: the automap draws both floors on top of each other; the split-screen teammate labels
+  (P2, P3...) show through floors as they do through walls.
+
+**Sprite bridges** (`bridge()`): floor-aligned, blocking, two-sided sprites, one per 512x512
+(tile_units), over open space; the sector below keeps its own floor. Checked: players stand and walk on
+it, fall off its sides, walk from it into a room whose floor is at its height, are stopped by walls
+above a lower opening; enemies walk on it and climb stairs onto it; items rest on it; drawn from above
+and below. Under it, its height is the ceiling. Budget: 60 sprites for a 2048x7680 gallery (4096
+sprites per map). The game's own `METAL_PLATE` (216) or any 64x64 tile; no railing is added.
+
+**Walk links** (`walk_link()`): two strip sectors of the same shape, one here and one moved by
+`offset` (another place of the plan, any floor height), with a silent SE 7 pair on their floors. Under
+the map kit rules you come out on the same spot of the other strip, facing the same way, at the same
+height above the floor, and walk on; you must step off the strip before it can take you back (so it
+works both ways). Checked both ways. Enemies go through when no player stands on either strip, shots
+fly through. The view into a strip shows this side's rooms, so put the strips where the view beyond
+them looks the same on both sides (round a corner, in a doorway). Without the map kit rules (ROM
+boards, other maps), or if that spot is outside the other strip, a silent SE 7 snaps you to the
+other SE sprite and turns you to its angle (checked: in a corridor you end up facing the wall).
+A classic SE 7 *not* on the floor (sprite near eye height, as the ROM uses between stacked rooms)
+also moves you to the same spot, but one way only, and its far sprite must sit at least 6144+1024
+above the eye height there (floor - 9984), or it throws you straight back and can push you out of the
+map: prefer `walk_link`.
 
 ## Example
 
@@ -168,8 +234,15 @@ as in `assets/newepisode/dn64newepisode.txt`.
 Console commands (also `-svcmd "@seconds,command"` on the command line):
 * `dn64cam x y z ang [horiz [player]]`: fixed camera for screenshots (horiz 100 = level, lower =
   looking down); per split-screen player with the 6th argument; `dn64cam off [player]`.
-* `dn64warp x y z [ang]`: moves player 1 (z = eye height, about floor - 9728).
-* `dn64where`: prints player 1's position, angle, horizon and sector.
+* `dn64warp x y z [ang [horiz [player]]]`: moves player 1 or that one (z = eye height, about
+  floor - 9984; horiz 100 = level, lower = looking down).
+* `dn64where [player]`: prints the player's position, angle, horizon and sector.
+* `dn64actors`: every enemy and player: sprite number, tile, sector, position, health ("asleep" =
+  not woken yet).
+* `dn64walk player tics [forward [sideways]]`: that player walks (40 = walking speed; sideways > 0 =
+  left).
+* `dn64fire spark|rpg [player]`: a pistol shot or a rocket where the player looks.
+* `dn64kitrules [0|1|map]`: the map kit rules off, on, or as the map says.
 * `gamefunc_Open`, `gamefunc_Crouch`: press a button once (the very first press after start is
   lost: do a dummy one first).
 * `screenshot`, `god`, `give weapons`. `-q4 -c2` = 4-player split-screen co-op.
@@ -183,7 +256,7 @@ items, a secret, an exit, an open sky.
 
 * Split-screen co-op players all start at player 1's start (as on the ROM maps).
 * Switch logic is tied to the ROM switch tiles (DIPSWITCH, HANDSWITCH, ...): new tiles can't be switches.
-* Sector-over-sector (room over room in one place) is not possible (Build v7).
+* Room over room: only as overlapping layers (see "Several floors"); no wall can open into both.
 * One floor/ceiling triangle can cover about 900 texels across (15000 units with 16 units per texel,
   half that with `SMOOSH`): bigger floors get extra triangles, and long walls extra corners, at load
   time (the same on both sides of a wall, so no cracks). The 255-triangle limit counts those too; the

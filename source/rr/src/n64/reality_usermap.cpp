@@ -25,6 +25,7 @@
 //
 // The map can set the N64 sky's two colours with "map info" sprites (tile RT_MAPINFO_TILE, removed at
 // load time): lotag 1 = first colour, lotag 2 = second colour, red/green/blue in xvel/yvel/zvel.
+// Lotag 3, xvel bit 1: the map follows the map kit rules (RT_MapKitRules).
 
 #include "build.h"
 #include "scriptfile.h"
@@ -1212,10 +1213,70 @@ static bool RT_BuildN64Board(void)
 // The sky colours when the map doesn't set them (those of Hollywood Holocaust).
 static vec3f_t const rt_defaultSkyColor[2] = { { 178.f, 211.f, 255.f }, { 51.f, 0.f, 0.f } };
 
+// Map kit rules: maps made with tools/dn64maps say so with a map info sprite. Then a silent SE 7 pair
+// (pal not 0, on the floor of a lotag 0 sector) is a walk-through link: the player comes out on the same
+// spot of the other strip, same direction, same height above the floor (RT_KitWalkLink), and enemies
+// keep their direction. Other maps (ROM boards, user maps) keep the game's teleporters.
+static bool rt_mapKitRules;
+static int32_t rt_kitRulesOverride = -1;  // dn64kitrules (test aid): -1 = as the map says
+
+bool RT_MapKitRules(void)
+{
+    if (!RT_IsCustomLevel(rt_levelnum))
+        return false;
+    return rt_kitRulesOverride >= 0 ? rt_kitRulesOverride != 0 : rt_mapKitRules;
+}
+
+// A silent SE 7 on the floor took player playerNum: under the map kit rules, moves them by the offset
+// between the two SE sprites (and the floors' height difference) and returns true. False: not a map kit
+// map, or that spot of the other strip is outside it (then the game's own teleport snaps them to the SE).
+bool RT_KitWalkLink(int const seSprite, int const playerNum)
+{
+    if (!RT_MapKitRules())
+        return false;
+
+    int const dest = sprite[seSprite].owner;
+    if ((unsigned)dest >= MAXSPRITES || dest == seSprite)
+        return false;
+
+    DukePlayer_t *const pPlayer = g_player[playerNum].ps;
+    int const destSect = sprite[dest].sectnum;
+    int const srcSect = sprite[seSprite].sectnum;
+    int32_t const nx = pPlayer->pos.x + sprite[dest].x - sprite[seSprite].x;
+    int32_t const ny = pPlayer->pos.y + sprite[dest].y - sprite[seSprite].y;
+    if ((unsigned)destSect >= (unsigned)numsectors || inside(nx, ny, destSect) != 1)
+        return false;
+
+    vec3_t const d = { nx - pPlayer->pos.x, ny - pPlayer->pos.y,
+                       getflorzofslope(destSect, nx, ny) - getflorzofslope(srcSect, pPlayer->pos.x, pPlayer->pos.y) };
+
+    pPlayer->pos.x += d.x, pPlayer->pos.y += d.y, pPlayer->pos.z += d.z;
+    pPlayer->opos.x += d.x, pPlayer->opos.y += d.y, pPlayer->opos.z += d.z;
+    pPlayer->bobpos.x += d.x, pPlayer->bobpos.y += d.y;
+    pPlayer->truefz += d.z, pPlayer->truecz += d.z;
+
+    int const playerSprite = pPlayer->i;
+    sprite[playerSprite].x += d.x, sprite[playerSprite].y += d.y, sprite[playerSprite].z += d.z;
+    actor[playerSprite].bpos.x += d.x, actor[playerSprite].bpos.y += d.y, actor[playerSprite].bpos.z += d.z;
+    actor[playerSprite].floorz += d.z, actor[playerSprite].ceilingz += d.z;
+    changespritesect(playerSprite, destSect);
+    pPlayer->cursectnum = destSect;
+
+    // as the game's teleport: off the strip before it can take them back
+    if (sprite[dest].owner != dest)
+    {
+        actor[seSprite].t_data[0] = 13;
+        actor[dest].t_data[0] = 13;
+        pPlayer->transporter_hold = 13;
+    }
+    return true;
+}
+
 static void RT_ReadMapInfoSprites(void)
 {
     rt_sky_color[0] = rt_defaultSkyColor[0];
     rt_sky_color[1] = rt_defaultSkyColor[1];
+    rt_mapKitRules = false;
 
     for (int32_t i = 0; i < MAXSPRITES; i++)
     {
@@ -1229,6 +1290,7 @@ static void RT_ReadMapInfoSprites(void)
         {
             case 1: rt_sky_color[0] = color; break;
             case 2: rt_sky_color[1] = color; break;
+            case 3: rt_mapKitRules = (spr.xvel & 1) != 0; break;
             default: OSD_Printf("Map: map info sprite %d has an unknown lotag %d\n", i, spr.lotag); break;
         }
         deletesprite(i);
@@ -1473,7 +1535,10 @@ static int osdcmd_dn64warp(osdcmdptr_t parm)
 {
     if (parm->numparms < 3)
         return OSDCMD_SHOWHELP;
-    DukePlayer_t *const ps = g_player[myconnectindex].ps;
+    int const playerNum = parm->numparms > 5 ? Batol(parm->parms[5]) - 1 : myconnectindex;
+    if ((unsigned)playerNum >= (unsigned)ud.multimode)
+        return OSDCMD_SHOWHELP;
+    DukePlayer_t *const ps = g_player[playerNum].ps;
     if (ps->i < 0 || !(ps->gm & MODE_GAME))
         return OSDCMD_OK;
 
@@ -1495,6 +1560,11 @@ static int osdcmd_dn64warp(osdcmdptr_t parm)
     ps->cursectnum = sectnum;
     if (parm->numparms > 3)
         ps->q16ang = ps->oq16ang = fix16_from_int(Batol(parm->parms[3]) & 2047);
+    if (parm->numparms > 4)
+    {
+        ps->q16horiz = ps->oq16horiz = fix16_from_int(Batol(parm->parms[4]));
+        ps->q16horizoff = ps->oq16horizoff = 0;
+    }
     sprite[ps->i].x = pos.x;
     sprite[ps->i].y = pos.y;
     sprite[ps->i].z = pos.z + PHEIGHT;
@@ -1503,19 +1573,88 @@ static int osdcmd_dn64warp(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
-// dn64where: where player 1 is (to give dn64cam/dn64warp)
+// dn64where [player]: where player 1 (or that player) is (to give dn64cam/dn64warp)
 static int osdcmd_dn64where(osdcmdptr_t parm)
 {
+    int const playerNum = parm->numparms > 0 ? Batol(parm->parms[0]) - 1 : myconnectindex;
+    if ((unsigned)playerNum >= (unsigned)ud.multimode)
+        return OSDCMD_SHOWHELP;
+    DukePlayer_t const *const ps = g_player[playerNum].ps;
+    OSD_Printf("player %d: %d %d %d %d %d (sector %d, floor %d)\n", playerNum + 1, ps->pos.x, ps->pos.y, ps->pos.z,
+               fix16_to_int(ps->q16ang) & 2047, fix16_to_int(ps->q16horiz), ps->cursectnum,
+               ps->cursectnum >= 0 ? sector[ps->cursectnum].floorz : 0);
+    return OSDCMD_OK;
+}
+
+// dn64actors: every enemy and player sprite: number, tile, sector, x y z, health (test aid)
+static int osdcmd_dn64actors(osdcmdptr_t parm)
+{
     UNREFERENCED_CONST_PARAMETER(parm);
-    DukePlayer_t const *const ps = g_player[myconnectindex].ps;
-    OSD_Printf("%d %d %d %d %d (sector %d)\n", ps->pos.x, ps->pos.y, ps->pos.z, fix16_to_int(ps->q16ang) & 2047,
-               fix16_to_int(ps->q16horiz), ps->cursectnum);
+    for (int32_t stat : { STAT_ACTOR, STAT_ZOMBIEACTOR, STAT_PLAYER })
+        for (int32_t i = headspritestat[stat]; i >= 0; i = nextspritestat[i])
+            OSD_Printf("actor %d: tile %d sector %d at %d %d %d health %d%s\n", i, (int32_t)sprite[i].picnum,
+                       (int32_t)sprite[i].sectnum, (int32_t)sprite[i].x, (int32_t)sprite[i].y, (int32_t)sprite[i].z,
+                       (int32_t)sprite[i].extra, stat == STAT_ZOMBIEACTOR ? " (asleep)" : "");
+    return OSDCMD_OK;
+}
+
+// dn64walk <player> <tics> [forward [sideways]]: that player walks for that many tics (test aid)
+static int32_t rt_walkTics[MAXPLAYERS];
+static int16_t rt_walkFvel[MAXPLAYERS], rt_walkSvel[MAXPLAYERS];
+
+static int osdcmd_dn64walk(osdcmdptr_t parm)
+{
+    if (parm->numparms < 2)
+        return OSDCMD_SHOWHELP;
+    int const playerNum = Batol(parm->parms[0]) - 1;
+    if ((unsigned)playerNum >= (unsigned)ud.multimode)
+        return OSDCMD_SHOWHELP;
+    rt_walkTics[playerNum] = Batol(parm->parms[1]);
+    rt_walkFvel[playerNum] = parm->numparms > 2 ? Batol(parm->parms[2]) : 40;
+    rt_walkSvel[playerNum] = parm->numparms > 3 ? Batol(parm->parms[3]) : 0;
+    return OSDCMD_OK;
+}
+
+void RT_TestInput(int playerNum, input_t *input)
+{
+    if ((unsigned)playerNum >= MAXPLAYERS || rt_walkTics[playerNum] <= 0)
+        return;
+    rt_walkTics[playerNum]--;
+    // (as P_GetInput: the input's velocities are already turned to the map's x and y)
+    int const ang = fix16_to_int(g_player[playerNum].ps->q16ang);
+    int const f = rt_walkFvel[playerNum], s = rt_walkSvel[playerNum];
+    input->fvel = mulscale9(f, sintable[(ang + 2560) & 2047]) + mulscale9(s, sintable[(ang + 2048) & 2047]);
+    input->svel = mulscale9(f, sintable[(ang + 2048) & 2047]) + mulscale9(s, sintable[(ang + 1536) & 2047]);
+}
+
+// dn64fire <spark|rpg> [player]: that player fires a pistol shot or a rocket where they look (test aid)
+static int osdcmd_dn64fire(osdcmdptr_t parm)
+{
+    if (parm->numparms < 1)
+        return OSDCMD_SHOWHELP;
+    int const playerNum = parm->numparms > 1 ? Batol(parm->parms[1]) - 1 : myconnectindex;
+    if ((unsigned)playerNum >= (unsigned)ud.multimode || g_player[playerNum].ps->i < 0)
+        return OSDCMD_SHOWHELP;
+    A_Shoot(g_player[playerNum].ps->i, !Bstrcasecmp(parm->parms[0], "rpg") ? RPG : SHOTSPARK1);
+    return OSDCMD_OK;
+}
+
+// dn64kitrules [0|1|map]: the map kit rules off, on, or as the map says (test aid)
+static int osdcmd_dn64kitrules(osdcmdptr_t parm)
+{
+    if (parm->numparms > 0)
+        rt_kitRulesOverride = !Bstrcasecmp(parm->parms[0], "map") ? -1 : (Batol(parm->parms[0]) != 0);
+    OSD_Printf("map kit rules: %s (map says %s)\n", RT_MapKitRules() ? "on" : "off", rt_mapKitRules ? "on" : "off");
     return OSDCMD_OK;
 }
 
 void RT_RegisterMapCommands(void)
 {
     OSD_RegisterFunction("dn64cam", "dn64cam <x> <y> <z> <ang> [horiz [player]]: a fixed camera for screenshots, for every view or one player's (dn64cam off [player])", osdcmd_dn64cam);
-    OSD_RegisterFunction("dn64warp", "dn64warp <x> <y> <z> [ang]: moves the player there", osdcmd_dn64warp);
-    OSD_RegisterFunction("dn64where", "dn64where: prints the player's position, angle and horizon", osdcmd_dn64where);
+    OSD_RegisterFunction("dn64warp", "dn64warp <x> <y> <z> [ang [horiz [player]]]: moves the player (1, or that one) there", osdcmd_dn64warp);
+    OSD_RegisterFunction("dn64where", "dn64where [player]: prints the player's position, angle and horizon", osdcmd_dn64where);
+    OSD_RegisterFunction("dn64actors", "dn64actors: prints every enemy and player: sector, position, health (test aid)", osdcmd_dn64actors);
+    OSD_RegisterFunction("dn64walk", "dn64walk <player> <tics> [forward [sideways]]: that player walks (test aid)", osdcmd_dn64walk);
+    OSD_RegisterFunction("dn64fire", "dn64fire <spark|rpg> [player]: a pistol shot or a rocket where the player looks (test aid)", osdcmd_dn64fire);
+    OSD_RegisterFunction("dn64kitrules", "dn64kitrules [0|1|map]: the map kit rules off, on or as the map says (test aid)", osdcmd_dn64kitrules);
 }

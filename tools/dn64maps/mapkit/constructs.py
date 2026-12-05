@@ -25,6 +25,11 @@ def _marker(m, x, y, picnum, z=None, **kw):
     return m.sprite(x, y, picnum, z=z, **kw)
 
 
+def _in(sector):
+    """Marker sprites go into the sector they belong to (also where layers overlap)."""
+    return dict(sectnum=sector.index)
+
+
 def _center(outline):
     p = G.interior_point([(int(round(a)), int(round(b))) for a, b in outline])
     return int(p[0]), int(p[1])
@@ -42,13 +47,13 @@ def door(m, outline, floor_z, tex=T.DOORTILE5, track=T.DOORTRACK, ceil_tex=None,
     s = m.sector(outline, Surface(floor_z, picnum=floor_tex), Surface(floor_z, picnum=ceil_tex if ceil_tex is not None else tex),
                  wall=W(track, cstat=W_ALIGNBOTTOM), facing=W(tex, cstat=0), lotag=20, **kw)
     cx, cy = _center(outline)
-    _marker(m, cx, cy, T.GPSPEED, lotag=speed)
+    _marker(m, cx, cy, T.GPSPEED, lotag=speed, **_in(s))
     if autoclose:
-        _marker(m, cx, cy, T.SECTOREFFECTOR, lotag=10, hitag=autoclose)
+        _marker(m, cx, cy, T.SECTOREFFECTOR, lotag=10, hitag=autoclose, **_in(s))
     if sound:
-        _marker(m, cx, cy, T.MUSICANDSFX, lotag=sound)
+        _marker(m, cx, cy, T.MUSICANDSFX, lotag=sound, **_in(s))
     if channel is not None:
-        _marker(m, cx, cy, T.ACTIVATOR, lotag=channel)
+        _marker(m, cx, cy, T.ACTIVATOR, lotag=channel, **_in(s))
     return s
 
 
@@ -62,11 +67,11 @@ def lift(m, outline, low_z, high_z, ceil_z, tex=T.FLOOR_GRATE, start_high=False,
     s = m.sector(outline, Surface(high_z if start_high else low_z, picnum=tex), ceil_z, lotag=17, wall=side, **kw)
     cx, cy = _center(outline)
     if speed:
-        _marker(m, cx, cy, T.GPSPEED, lotag=speed)
+        _marker(m, cx, cy, T.GPSPEED, lotag=speed, **_in(s))
     if sound:
-        _marker(m, cx, cy, T.MUSICANDSFX, lotag=sound, hitag=T.SND_LIFT_STOP)
+        _marker(m, cx, cy, T.MUSICANDSFX, lotag=sound, hitag=T.SND_LIFT_STOP, **_in(s))
     if channel is not None:
-        _marker(m, cx, cy, T.ACTIVATOR, lotag=channel)
+        _marker(m, cx, cy, T.ACTIVATOR, lotag=channel, **_in(s))
     return s
 
 
@@ -75,11 +80,11 @@ def elevator(m, outline, floor_z, ceil_z, tex=T.FLOOR_GRATE, speed=None, sound=T
     s = m.sector(outline, Surface(floor_z, picnum=tex), ceil_z, lotag=18, **kw)
     cx, cy = _center(outline)
     if speed:
-        _marker(m, cx, cy, T.GPSPEED, lotag=speed)
+        _marker(m, cx, cy, T.GPSPEED, lotag=speed, **_in(s))
     if sound:
-        _marker(m, cx, cy, T.MUSICANDSFX, lotag=sound, hitag=T.SND_LIFT_STOP)
+        _marker(m, cx, cy, T.MUSICANDSFX, lotag=sound, hitag=T.SND_LIFT_STOP, **_in(s))
     if channel is not None:
-        _marker(m, cx, cy, T.ACTIVATOR, lotag=channel)
+        _marker(m, cx, cy, T.ACTIVATOR, lotag=channel, **_in(s))
     return s
 
 
@@ -176,11 +181,37 @@ def deep_water(m, outline, surface_z, ceil_z, bottom_z, under_offset, tex=T.WATE
     ox, oy = under_offset
     moved = [(x + ox, y + oy) for x, y in outline]
     under = m.sector(moved, Surface(bottom_z, picnum=under_floor), Surface(surface_z, picnum=tex), lotag=2,
-                     wall=under_wall, name=(kw.get('name') or 'water') + '_under')
+                     wall=under_wall, name=(kw.get('name') or 'water') + '_under', layer=kw.get('layer', 0))
     cx, cy = _center(outline)
-    _marker(m, cx, cy, T.SECTOREFFECTOR, z=surface_z, lotag=7, hitag=ch)
-    _marker(m, cx + ox, cy + oy, T.SECTOREFFECTOR, z=bottom_z, lotag=7, hitag=ch)
+    _marker(m, cx, cy, T.SECTOREFFECTOR, z=surface_z, lotag=7, hitag=ch, **_in(top))
+    _marker(m, cx + ox, cy + oy, T.SECTOREFFECTOR, z=bottom_z, lotag=7, hitag=ch, **_in(under))
     return top, under
+
+
+def walk_link(m, outline, offset, floor_z, ceil_z, dest_floor_z=None, dest_ceil_z=None, channel=None,
+              dest_layer=None, **kw):
+    """A walk-through link to a floor somewhere else in the plan (silent SE 7 pair, no flash, no sound).
+    Two strip sectors of the same shape: `outline` here, and a copy moved by offset=(dx, dy) there (its floor
+    dest_floor_z, default floor_z).  Stepping onto one strip puts you on the same spot of the other one,
+    same direction, same height above the floor, and you walk on (map kit rule, see README "Several
+    floors"); you have to step off the strip before it can take you back.  Put the strips where the view
+    beyond them looks the same on both sides (round a corner, inside a doorway).  Enemies follow when no
+    player stands on either strip; shots fly through.  layer= / dest_layer= where layers overlap.
+    Returns (here, there)."""
+    ch = channel if channel is not None else new_channel()
+    df = floor_z if dest_floor_z is None else dest_floor_z
+    dc = ceil_z if dest_ceil_z is None else dest_ceil_z
+    a = m.sector(outline, floor_z, ceil_z, **kw)
+    ox, oy = offset
+    kw2 = dict(kw)
+    kw2['name'] = (kw.get('name') or 'link') + '_there'
+    if dest_layer is not None:
+        kw2['layer'] = dest_layer
+    b = m.sector([(x + ox, y + oy) for x, y in outline], df, dc, **kw2)
+    cx, cy = _center(outline)
+    _marker(m, cx, cy, T.SECTOREFFECTOR, lotag=7, hitag=ch, pal=1, **_in(a))
+    _marker(m, cx + ox, cy + oy, T.SECTOREFFECTOR, lotag=7, hitag=ch, pal=1, **_in(b))
+    return a, b
 
 
 # ------------------------------------------------------------------------------------------------ wall sprites
@@ -188,7 +219,8 @@ def deep_water(m, outline, surface_z, ceil_z, bottom_z, under_offset, tex=T.WATE
 def wall_sprite(m, a, b, picnum, z, t=0.5, off=1, xrepeat=32, yrepeat=32, cstat=S_WALL | S_ONESIDED, **kw):
     """A flat sprite on the wall a->b (points of a sector outline, given in the sector's walking order is not
     needed: the sprite is put on the side of the wall where the sector containing it lies).  t: 0..1 along
-    the wall, off: distance from the wall, z: height of the sprite's bottom (z units)."""
+    the wall, off: distance from the wall, z: height of the sprite's bottom (z units).  layer=n where
+    layers overlap."""
     ax, ay = a
     bx, by = b
     px, py = ax + (bx - ax) * t, ay + (by - ay) * t
@@ -196,7 +228,7 @@ def wall_sprite(m, a, b, picnum, z, t=0.5, off=1, xrepeat=32, yrepeat=32, cstat=
     # pick the side that is inside a sector
     for sgn in (1, -1):
         qx, qy = px + nx * off * sgn * 4, py + ny * off * sgn * 4
-        if m.find_sector(qx, qy) >= 0:
+        if m.find_sector(qx, qy, z, kw.get('layer')) >= 0:
             break
     ang = G.build_angle(nx * sgn, ny * sgn)
     return m.sprite(px + nx * off * sgn, py + ny * off * sgn, picnum, z=z, ang=ang, cstat=cstat, xrepeat=xrepeat,
@@ -214,6 +246,39 @@ def exit_button(m, a, b, z, t=0.5, secret_level=None, **kw):
     if secret_level is not None:
         return wall_sprite(m, a, b, T.NUKEBUTTON, z, t=t, xrepeat=16, yrepeat=16, lotag=secret_level, pal=14, **kw)
     return wall_sprite(m, a, b, T.NUKEBUTTON, z, t=t, xrepeat=16, yrepeat=16, lotag=-1, **kw)
+
+
+# ------------------------------------------------------------------------------------------------ bridges
+
+def bridge(m, p0, p1, width, z, picnum=T.METAL_PLATE, tile_units=512, hitscan=True, shade=0, **kw):
+    """A walkable bridge, gallery or catwalk of flat sprites from p0 to p1 (middles of its two ends), `width`
+    across, its top at height z, over open space (the sector below keeps its own floor: players and enemies
+    stand on the sprites, and can fall off the sides).  Floor-aligned, blocking, two-sided (seen from above
+    and below); hitscan=True stops bullets.  One sprite per tile_units x tile_units square of the picture
+    (64x64 tiles; tile_units 512 = 8 units per texel).  layer=n where layers overlap.  Returns the sprites."""
+    from .builder import S_FLOOR, S_BLOCK, S_HITSCAN
+    (x0, y0), (x1, y1) = p0, p1
+    dx, dy = x1 - x0, y1 - y0
+    L = math.hypot(dx, dy)
+    ux, uy = dx / L, dy / L
+    n_along = max(1, int(math.ceil(L / float(tile_units))))
+    n_across = max(1, int(math.ceil(width / float(tile_units))))
+    step_a, step_c = L / n_along, width / float(n_across)
+    ang = int(round(math.atan2(uy, ux) * 1024 / math.pi)) & 2047
+    cstat = S_FLOOR | S_BLOCK | (S_HITSCAN if hitscan else 0)
+    # floor sprite size: picture width x xrepeat / 4 units (64-texel tiles: xrepeat = units / 16)
+    xr = max(1, min(255, int(round(step_c * 4 / 64.0))))
+    yr = max(1, min(255, int(round(step_a * 4 / 64.0))))
+    out = []
+    for i in range(n_along):
+        for j in range(n_across):
+            ta = (i + 0.5) * step_a
+            tc = (j + 0.5) * step_c - width / 2.0
+            x = x0 + ux * ta - uy * tc
+            y = y0 + uy * ta + ux * tc
+            out.append(m.sprite(x, y, picnum, z=z, cstat=cstat, ang=ang, xrepeat=xr, yrepeat=yr, shade=shade,
+                                clipdist=0, **kw))
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ misc

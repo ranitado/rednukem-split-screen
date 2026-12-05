@@ -2312,6 +2312,9 @@ static void resetpspritevars(char gameMode)
                 actor[i].bpos.z = g_player[j].ps->opos.z = g_player[j].ps->pos.z = spawnPos.z;
                 g_player[j].ps->oq16ang = g_player[j].ps->q16ang = fix16_from_int(spawnAng);
 
+                // New-episode maps may have rooms above rooms: start from the spawn sprite's own sector.
+                if (REALITY && RT_IsCustomLevel(rt_levelnum) && (unsigned)spawnSect < (unsigned)numsectors)
+                    g_player[j].ps->cursectnum = spawnSect;
                 updatesector(spawnPos.x,spawnPos.y,&g_player[j].ps->cursectnum);
                 RedSplit_BeginSpawnPlayerClipGrace();
             }

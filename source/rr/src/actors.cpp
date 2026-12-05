@@ -3597,6 +3597,10 @@ ACTOR_STATIC void G_MoveTransports(void)
                         {
                             if (pPlayer->on_ground && sectLotag == 0 && onFloor && pPlayer->jetpack_on == 0)
                             {
+                                // Map kit maps: a silent pair is a walk-through link (same spot, same direction).
+                                if (REALITY && sprite[spriteNum].pal != 0 && RT_KitWalkLink(spriteNum, playerNum))
+                                    break;
+
                                 if (RR || sprite[spriteNum].pal == 0)
                                 {
                                     A_Spawn(spriteNum, TRANSPORTERBEAM);
@@ -3884,7 +3888,9 @@ default_case:
                                                 sprite[sectSprite].y += (sprite[OW(spriteNum)].y - SY(spriteNum));
                                                 sprite[sectSprite].z -= SZ(spriteNum) - sector[sprite[OW(spriteNum)].sectnum].floorz;
 
-                                                sprite[sectSprite].ang = sprite[OW(spriteNum)].ang;
+                                                // (map kit maps: through a silent link they keep their direction)
+                                                if (!(REALITY && sprite[spriteNum].pal != 0 && RT_MapKitRules()))
+                                                    sprite[sectSprite].ang = sprite[OW(spriteNum)].ang;
                                                 actor[sectSprite].bpos = sprite[sectSprite].xyz;
 
                                                 if (RR || sprite[spriteNum].pal == 0)
