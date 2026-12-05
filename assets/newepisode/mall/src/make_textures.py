@@ -394,28 +394,31 @@ def shutter():
 
 @tex(22028, 'shutter_grille', kind='mask')
 def shutter_grille():
-    """See-through security grille (masked wall): horizontal rods joined by staggered links."""
+    """See-through security grille (masked wall): a square grid of round vertical bars and flat
+    horizontal rods, with a knuckle where they cross."""
     w = h = 64
     rng = R(28)
     c = Canvas(w, h)
-    y, x = yy_xx(w, h)
-    metal = ramp(fbm(w, h, 4, 2, rng), [(0, (96, 96, 98)), (1, (150, 150, 150))])
-    m = c.mask()
-    for ry in range(0, 64, 8):
-        m.rect(0, ry, 64, ry + 2)
-    rods = m.arr()
-    lm = c.mask()
-    for band in range(8):
-        off = 0 if band % 2 == 0 else 8
-        for lx in range(off, 64, 16):
-            lm.rect(lx, band * 8, lx + 2, band * 8 + 8)
-    links = lm.arr()
-    c.over(metal * 0.85, links)
-    c.over(metal, rods)
+    metal = ramp(fbm(w, h, 4, 2, rng), [(0, (120, 120, 122)), (1, (176, 176, 172))])
+    vm = c.mask()
+    for bx in range(0, 64, 16):
+        vm.rect(bx + 7, 0, bx + 9.5, 64)
+    vbar = vm.arr()
+    hm = c.mask()
+    for ry in range(0, 64, 16):
+        hm.rect(0, ry + 6, 64, ry + 8.5)
+    hrod = hm.arr()
+    c.over(metal * 0.8, hrod)
+    c.over(metal, vbar)
     hl = c.mask()
-    for ry in range(0, 64, 8):
-        hl.rect(0, ry, 64, ry + 0.75)
-    c.over((190, 190, 186), hl.arr() * rods * 0.7)
+    for bx in range(0, 64, 16):
+        hl.rect(bx + 7, 0, bx + 7.75, 64)
+    c.over((220, 220, 214), hl.arr() * vbar * 0.8)
+    kn = c.mask()
+    for bx in range(0, 64, 16):
+        for ry in range(0, 64, 16):
+            kn.rect(bx + 6, ry + 5.5, bx + 10.5, ry + 9)
+    c.over(metal * 0.65, kn.arr())
     return c.result()
 
 
@@ -1328,6 +1331,222 @@ def garage_pillar():
     chip = stretch(fbm(w, h, 8, 3, rng), 0.6, 0.8)
     rgb = mix(rgb, col((110, 106, 100)), chip * band * 0.9)
     return to_u8(rgb)
+
+
+# =====================================================================================
+# Map pieces 22064, 22081, 22140-22149: bigger wall pictures for the map (phase 2)
+# =====================================================================================
+
+def _storefront(c, rng, x0, y0, x1, y1, lit, mullions=(), door=None):
+    """Shop window of any size drawn on canvas c (final-pixel coordinates): a shop behind glass,
+    shelves with goods (warm and stocked, or dark with papered glass), mullions at the given x."""
+    w, h = x1 - x0, y1 - y0
+    stops = [(0, (186, 140, 76)), (0.5, (134, 90, 46)), (1, (66, 44, 28))] if lit else \
+        [(0, (56, 60, 64)), (1, (22, 24, 28))]
+    t = np.clip(np.linspace(0, 1, h)[:, None] * np.ones((1, w)) + fbm(w, h, 4, 2, rng) * 0.25, 0, 1)
+    inside = ramp(t, stops)
+    full = np.zeros((c.h, c.w, 3))
+    full[y0:y1, x0:x1] = inside
+    m = c.mask().rect(x0, y0, x1, y1).arr()
+    c.over(full, m)
+    sy = y0 + 12
+    while sy < y1 - 4:
+        c.over((44, 30, 22) if lit else (16, 16, 18), c.mask().rect(x0 + 2, sy, x1 - 2, sy + 2).arr())
+        xx = x0 + 3
+        while xx < x1 - 4:
+            bw = int(rng.integers(3, 7))
+            bh = int(rng.integers(4, 9))
+            if rng.random() < (0.8 if lit else 0.2):
+                tint = [(150, 70, 50), (70, 90, 120), (170, 150, 90), (90, 110, 80), (150, 140, 128),
+                        (120, 60, 110)][rng.integers(0, 6)]
+                k = 0.95 if lit else 0.35
+                c.over(tuple(int(v * k) for v in tint), c.mask().rect(xx, sy - bh, min(x1 - 3, xx + bw), sy).arr())
+            xx += bw + int(rng.integers(0, 3))
+        sy += 14
+    if door is not None:
+        dx0, dx1 = door
+        floor_t = np.clip((np.arange(c.h)[:, None] - (y1 - 18)) / 18.0, 0, 1) * np.ones((1, c.w))
+        dm = c.mask().rect(dx0, y0, dx1, y1).arr()
+        drgb = ramp(1 - floor_t, [(0, (90, 80, 70)), (1, (150, 116, 70) if lit else (34, 36, 40))])
+        c.over(drgb, dm * 0.85)
+        c.over((40, 36, 32), c.mask().rect(dx0 + 2, y0 + (y1 - y0) // 2, dx1 - 2, y0 + (y1 - y0) // 2 + 1).arr())
+    if lit:
+        yy, xx = yy_xx(c.w, c.h)
+        g = np.exp(-((xx - (x0 + x1) / 2) ** 2) / (w * w * 0.12) - ((yy - y0) ** 2) / (h * h * 0.08))
+        c.mul(1 + 0.5 * g, m)
+    else:
+        paper = ramp(fbm(c.w, c.h, 6, 3, rng), [(0, (118, 92, 60)), (1, (150, 120, 82))])
+        pm = c.mask()
+        k = 0
+        edges = [x0] + list(mullions) + [x1]
+        for a, b in zip(edges[:-1], edges[1:]):
+            if k % 3 != 1:
+                top = y0 + (y1 - y0) * (0.35 + 0.1 * rng.random())
+                pm.poly([(a + 2, top), (b - 2, top - 2), (b - 2, y1 - 2), (a + 2, y1 - 2)])
+            k += 1
+        c.over(paper, pm.arr())
+    refl = c.mask()
+    for rx in range(x0 + 6, x1 - 10, 26):
+        refl.poly([(rx, y0 + 2), (rx + 6, y0 + 2), (rx - 8, y0 + 26), (rx - 8, y0 + 18)])
+    c.over((210, 216, 224), refl.arr() * m * (0.14 if lit else 0.2))
+    fr = c.mask().rect(x0, y0, x1, y0 + 2).rect(x0, y1 - 2, x1, y1)
+    for mx in mullions:
+        fr.rect(mx - 1, y0, mx + 2, y1)
+    c.over((58, 52, 46), fr.arr())
+
+
+def _pillar_strip(c, rng, x0, x1, y0=0, y1=None):
+    """Clad column from x0 to x1 (final pixels), full height."""
+    y1 = c.h if y1 is None else y1
+    w, h = x1 - x0, y1 - y0
+    n = fbm(max(w, 4), h, 2, 4, rng, cy=4)[:, :w]
+    rgb = ramp(n, [(0, (104, 100, 96)), (1, (142, 138, 132))])
+    rgb[:, 0] *= 0.55
+    rgb[:, 1] *= 1.15
+    rgb[:, -2:] *= 0.75
+    rgb[::32] *= 0.7
+    full = np.zeros((c.h, c.w, 3))
+    full[y0:y1, x0:x1] = rgb
+    c.over(full, c.mask().rect(x0, y0, x1, y1).arr())
+
+
+def _facade(seed, front, sign=None, sign_col=(220, 60, 50), soffit=True, lit_sign=True):
+    """One shop bay, 128x128 (10 Build units per texel = 1280 x 1280: the ground floor below a
+    gallery, or an upper-floor shop): columns at both edges, the slab's shadowed underside with a
+    tube light (soffit=True) or plaster (upper floor), a sign band and the shop front:
+    front = 'lit', 'dark' (papered glass) or 'shutter'."""
+    w = h = 128
+    rng = R(seed)
+    y, x = yy_xx(w, h)
+    c = Canvas(w, h)
+    if soffit:
+        t = np.clip(y / 22.0, 0, 1)
+        top = ramp(t, [(0, (34, 32, 32)), (1, (66, 62, 58))]) * (0.9 + 0.2 * fbm(w, h, 8, 2, rng))[..., None]
+        c.put_rgb(top)
+        c.over((236, 236, 214), c.mask().rect(34, 9, 94, 12).arr())
+        c.over((200, 200, 180), c.mask().rect(30, 7, 98, 14).arr() * 0.25)
+        c.over((24, 22, 22), c.mask().rect(0, 0, 128, 2).arr())
+    else:
+        pl = ramp(fbm(w, h, 4, 4, rng), [(0, (126, 118, 106)), (1, (152, 144, 130))])
+        c.put_rgb(pl)
+        c.over((90, 84, 76), c.mask().rect(0, 20, 128, 22).arr())
+    # sign band
+    c.over((48, 44, 42), c.mask().rect(0, 22, 128, 38).arr())
+    c.over((86, 80, 72), c.mask().rect(0, 22, 128, 23).rect(0, 37, 128, 38).arr())
+    if sign:
+        box = c.mask().rect(24, 24, 104, 36).arr()
+        c.over((26, 24, 26), box)
+        colr = sign_col if lit_sign else tuple(int(v * 0.45) for v in sign_col)
+        draw_text(c, sign, 64, 26.5, 1.05, 1.0, colr, width=1.15, align='center',
+                  shadow=(10, 8, 8) if lit_sign else None)
+    # shop front
+    fx0, fx1, fy0, fy1 = 12, 116, 40, 120
+    c.over((60, 56, 52), c.mask().rect(fx0 - 2, fy0 - 2, fx1 + 2, fy1).arr())
+    if front == 'shutter':
+        ly = (y - fy0) % 6
+        prof = np.array([1.2, 1.1, 1.02, 0.96, 0.88, 0.6])[np.clip(ly, 0, 5)]
+        sh = ramp(fbm(w, h, 4, 3, rng), [(0, (112, 112, 110)), (1, (146, 146, 142))]) * prof[..., None]
+        rust = stretch(fbm(w, h, 4, 4, rng), 0.6, 0.85)
+        sh = mix(sh, col((112, 74, 48)) * prof[..., None], rust * 0.75)
+        c.over(sh, c.mask().rect(fx0, fy0, fx1, fy1).arr())
+        c.over((40, 40, 40), c.mask().rect(fx0, fy1 - 3, fx1, fy1).arr())
+        c.over((70, 70, 72), c.mask().rect(58, fy1 - 6, 70, fy1 - 4).arr())
+    else:
+        _storefront(c, rng, fx0, fy0, fx1, fy1, front == 'lit', mullions=(38, 90), door=(52, 76))
+    # plinth and columns
+    c.over((70, 66, 62), c.mask().rect(0, 120, 128, 128).arr())
+    c.over((96, 92, 86), c.mask().rect(0, 120, 128, 121).arr())
+    _pillar_strip(c, rng, 0, 10, 2 if soffit else 0)
+    _pillar_strip(c, rng, 118, 128, 2 if soffit else 0)
+    grime = stretch(fbm(w * 4, h * 4, 6, 4, rng), 0.55, 0.85)
+    c.mul(1 - 0.3 * grime)
+    return c.result()
+
+
+@tex(22140, 'facade_spincity')
+def facade_spincity():
+    return _facade(140, 'lit', 'SPIN CITY', (230, 70, 60))
+
+
+@tex(22141, 'facade_pharmacy')
+def facade_pharmacy():
+    return _facade(141, 'shutter', 'PHARMACY', (80, 200, 110), lit_sign=False)
+
+
+@tex(22142, 'facade_dark')
+def facade_dark():
+    return _facade(142, 'dark', 'OPTICS', (90, 150, 230), lit_sign=False)
+
+
+@tex(22143, 'facade_foodcourt')
+def facade_foodcourt():
+    return _facade(143, 'shutter', 'FOOD COURT', (240, 190, 70))
+
+
+@tex(22144, 'facade_l2_brandts')
+def facade_l2_brandts():
+    return _facade(144, 'lit', "BRANDT'S", (236, 226, 200), soffit=False)
+
+
+@tex(22145, 'facade_l2_shutter')
+def facade_l2_shutter():
+    return _facade(145, 'shutter', None, soffit=False)
+
+
+@tex(22146, 'facade_l2_dark')
+def facade_l2_dark():
+    return _facade(146, 'dark', 'ZAP ZONE', (200, 90, 230), soffit=False, lit_sign=False)
+
+
+@tex(22147, 'facade_lit_plain')
+def facade_lit_plain():
+    return _facade(147, 'lit', None)
+
+
+@tex(22081, 'railing_tall', kind='mask')
+def railing_tall():
+    """The railing (22080) at the bottom of a 64x128 transparent tile: as a masked wall with one
+    vertical repeat over the gallery's full opening, the rail stands on the gallery floor."""
+    r = railing()
+    out = np.zeros((128, 64, 4), np.uint8)
+    small = np.asarray(Image.fromarray(r, 'RGBA').resize((64, 48), Image.NEAREST))
+    out[128 - 48:, :] = small
+    out[127, :, 3] = 0
+    return out
+
+
+@tex(22064, 'kiosk_front')
+def kiosk_front():
+    """Front of the BIG BITE kiosk, 128x128: metal top trim, the serving window with the menu
+    board, the counter top and the laminate counter front."""
+    w = h = 128
+    rng = R(64)
+    y, x = yy_xx(w, h)
+    c = Canvas(w, h)
+    wood = kiosk_wood()[..., :3].astype(float)
+    planks = np.tile(wood[4:56], (2, 2, 1))[:52, :128]
+    full = np.zeros((h, w, 3))
+    full[76:128] = planks
+    c.put_rgb((70, 64, 58))
+    c.over(full, c.mask().rect(0, 76, 128, 128).arr())
+    inside = ramp(np.clip((y - 12) / 60.0, 0, 1) + fbm(w, h, 4, 2, rng) * 0.2,
+                  [(0, (92, 80, 64)), (1, (40, 34, 30))])
+    c.over(inside, c.mask().rect(6, 12, 122, 70).arr())
+    menu = kiosk_menu()
+    mfull = np.zeros((h, w, 3))
+    mfull[18:50, 32:96] = menu[..., :3]
+    c.over(mfull, c.mask().rect(32, 18, 96, 50).arr())
+    c.over((150, 146, 138), c.mask().rect(0, 68, 128, 74).arr())
+    c.over((190, 186, 176), c.mask().rect(0, 68, 128, 69).arr())
+    c.over((70, 66, 62), c.mask().rect(0, 74, 128, 76).arr())
+    c.over((110, 104, 96), c.mask().rect(0, 0, 128, 12).arr())
+    c.over((60, 56, 52), c.mask().rect(0, 11, 128, 12).arr())
+    for px in (0, 122):
+        c.over((96, 92, 88), c.mask().rect(px, 12, px + 6, 68).arr())
+    c.over((200, 210, 220), c.mask().poly([(14, 14), (22, 14), (8, 40), (8, 30)]).arr() * 0.15)
+    grime = stretch(fbm(w * 4, h * 4, 6, 4, rng), 0.55, 0.85)
+    c.mul(1 - 0.3 * grime)
+    return c.result()
 
 
 # =====================================================================================

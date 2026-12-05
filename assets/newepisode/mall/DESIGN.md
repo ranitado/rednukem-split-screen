@@ -170,9 +170,11 @@ desaturados.
 | 22061 | awning_top | toldo visto desde arriba |
 | 22062 | kiosk_wood | mostrador del quiosco |
 | 22063 | kiosk_menu | menú retroiluminado (una luz fundida) |
+| 22064 | kiosk_front | frente del quiosco: ventanilla con el menú, mostrador y madera (128×128) |
 | 22070 | planter_side | lateral de la jardinera |
 | 22071 | planter_soil | tierra con hojas secas |
 | 22080 | railing | barandilla de la galería (enmascarada) |
+| 22081 | railing_tall | la barandilla en los 48 píxeles de abajo de un tile 64×128 (ver fase 2) |
 | 22090 | escalator_steps | peldaños de escalera mecánica (para la rampa) |
 | 22091 | escalator_side | lateral de la escalera mecánica |
 | 22092 | escalator_landing | chapa de rellano con peine amarillo |
@@ -195,6 +197,14 @@ desaturados.
 | 22131 | garage_floor_line | el mismo con línea amarilla |
 | 22132 | garage_wall_p1 | pared "P1 MALL" del garaje (128×64) |
 | 22133 | garage_pillar | pilar con franja de peligro |
+| 22140 | facade_spincity | fachada de planta baja: tienda iluminada SPIN CITY (128×128) |
+| 22141 | facade_pharmacy | fachada con persiana bajada y letrero apagado |
+| 22142 | facade_dark | fachada de tienda cerrada OPTICS |
+| 22143 | facade_foodcourt | persiana del food court con su letrero |
+| 22144 | facade_l2_brandts | fachada de la planta alta: BRANDT'S iluminada |
+| 22145 | facade_l2_shutter | fachada de la planta alta con persiana |
+| 22146 | facade_l2_dark | fachada de la planta alta cerrada ZAP ZONE |
+| 22147 | facade_lit_plain | fachada iluminada sin letrero |
 
 ## Tiles de la ROM que se reutilizan (por número)
 
@@ -241,6 +251,35 @@ Comprobados en `newepisode-shared/tiles/`. No se copian: el mapa solo los nombra
 - **Paleta**: cada PNG tiene como mucho 16 colores RGBA5551. Si el cargador del kit las convierte
   a una paleta global de 256 colores, los tonos pueden cambiar un poco; mejor si las carga en
   color verdadero o con su propia paleta de 16, como los tiles 4-bit de la ROM.
+
+## Fase 2: cómo quedó la sección 1
+
+El generador es `tools/dn64maps/levels/mall.py` (kit `mapkit`), y el mapa
+`assets/newepisode/maps/newep1.map`: 97 sectores, 655 paredes, 131 sprites. Se construye con
+`python tools/dn64maps/build_all.py mall`.
+
+- **Galería sin habitación sobre habitación**: el motor no tiene sectores apilados, así que la
+  galería en U es un saliente elevado (suelo -24576) pegado a las paredes del atrio. Entre el
+  hueco y la galería hay una franja de 64 unidades a -20480 cuya cara al atrio muestra la
+  fachada de la planta baja (22140-22147, una imagen de 1280×1280 unidades alineada al mundo),
+  con el canto del forjado (22023) y la barandilla encima. Desde el suelo del atrio se lee
+  como dos plantas de tiendas.
+- **Barandilla**: el renderer DN64 estira las paredes enmascaradas por todo el hueco con
+  repetición vertical, así que la de 64×32 salía repetida hasta el techo. Por eso existe
+  22081 (la barandilla abajo y el resto transparente) con yrepeat 16, que cubre justo los
+  16384 de altura del hueco.
+- **Escaleras mecánicas**: dos rampas (0 → -24576) con peldaños 22090, balaustradas de 22091 y
+  una cuarta pared de cristal bajo la claraboya; el indicador UPPER LEVEL al fondo.
+- **Quiosco BIG BITE**: sector elevado con toldo (22061) y frente 22064; es el secreto S2 (la
+  armadura encima). Se llega saltando desde la galería este, donde falta un tramo de
+  barandilla.
+- **Combate**: 3 pig cops (atrio, galería este, rellano norte) y 4 troopers (galería este,
+  TOY BUNKER, KICKZ y su almacén). Objetos: escopeta y 2 cajas de cartuchos tras la persiana
+  del almacén, botiquines (atrio, aseo, TOY BUNKER), munición, una bomba y la armadura.
+- **Puertas e interruptor**: puerta del almacén de KICKZ (DOORTILE14), puerta de servicio del
+  aseo, y un interruptor en el almacén que abre la persiana del armario con la escopeta.
+- **Cristal rompible**: los escaparates de KICKZ y TOY BUNKER, y las puertas de la entrada.
+- **Salidas**: 1 de un jugador, 4 de cooperativo en el vestíbulo, 8 de Duke Match.
 
 ## Preguntas abiertas para el usuario
 
