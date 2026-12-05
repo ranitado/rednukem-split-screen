@@ -594,6 +594,60 @@ Lo que pidió la revisión, más dos huevos de pascua.
 - **Medido**: 355 sectores, 2668 paredes, 885 sprites; 0 errores, 0 avisos. A 4 jugadores, 242 fps
   en el PC, con las dos tiendas, el inicio y el food court a la vez.
 
+## Fase 3, ronda 10: TOY BUNKER, BRANDT'S, KICKZ, los frentes por dentro y una pasada de regresión
+
+- **TOY BUNKER**, la juguetería:
+  - Las paredes son estanterías de juguetes (22420): una banda verde con estrellas arriba, baldas de
+    cajas de colores, peluches y cohetes, y cajones rojos abajo. Es una sola imagen del techo al suelo.
+  - En la pared del fondo, la caja del muñeco **GOOD GUYS** (*Chucky, el muñeco diabólico*) (22421).
+  - En la pared de los escaparates, el cartel **"TURBO MAN IS HERE! - SOLD OUT!"** (*Un padre en
+    apuros*) (22422).
+- **BRANDT'S**, la tienda de ropa:
+  - Las paredes son baldas de ropa doblada por colores (22423).
+  - En el centro hay cuatro **burros redondos** de ropa colgada (22424). Bloquean, con un choque pequeño
+    (128) para que se pueda pasar entre ellos.
+- **KICKZ**, la zapatería:
+  - Las paredes son baldas de zapatillas, con cajas naranjas apiladas abajo (22425).
+  - En el centro, la vitrina de las **POWER LACES 2015** (*Regreso al futuro II*) (22426).
+  - Dos montones de cajas de zapatos (22427).
+- **ZAP ZONE**, los pinballs del piso de arriba: tiene las paredes y el techo de neón de GAME OVER, en
+  lugar de la piedra gris.
+- **Los frentes por dentro.** Por dentro, la pared de los escaparates era de yeso gris en casi todas las
+  tiendas.
+  - Ahora lleva la misma imagen que el resto de la tienda: SPIN CITY, AMMO DEPOT, VIDEO VAULT, PET PANIC,
+    SUGAR RUSH, BYTE SHACK, TOY BUNKER, BRANDT'S, KICKZ y ZAP ZONE.
+  - La imagen va alineada al suelo, así que las bandas siguen por encima y por debajo de las ventanas.
+  - Solo IRON PUMP y el vestíbulo del cine conservan el yeso: sus paredes ya son de piedra o de espejo.
+- **Pasada de regresión** (la anterior completa fue en la ronda 3):
+  - **De principio a fin, a 1 jugador.** Recorrido hecho caminando en 24 tramos, sin monstruos. Cada
+    tramo empieza con un salto a su punto de partida, para fijar la dirección. Pasa por:
+    - parada del autobús, aparcamiento, plaza y puerta;
+    - vestíbulo, escalera a B1, puerta de seguridad y mesa con la tarjeta;
+    - escalera mecánica y galerías;
+    - cine: interruptor ("UNLOCKED") y puerta azul;
+    - pasillo de la sala y puerta del personal;
+    - montacargas, azotea, botón de salida y pantalla de resultados.
+
+    Se llega al final de los 24 tramos.
+  - **Secretos.** He entrado caminando en los 5: callejón, tejado del quiosco, almacén del gimnasio,
+    trastienda del videoclub y túnel de los aseos. El juego da los 5 "A SECRET PLACE!" y la pantalla de
+    resultados marca 5 encontrados y 0 perdidos.
+  - **Enemigos.** Hay 50 en el mapa: 23 LIZTROOP, 18 PIGCOP, 4 OCTABRAIN, 3 LIZMAN, 1 DRONE y el lagarto
+    del váter. Al empezar, el motor tiene esos mismos 50 vivos. Tras matar 3, la pantalla de resultados
+    dice 3 muertos y 47 restantes.
+  - **Atascos.** 15 pruebas de meterse contra un objeto y volver a salir: el camión, un coche, los
+    mostradores del food court y de la armería, las cubetas de discos, Zoltar, el air hockey, el
+    mostrador de premios, los burros, la vitrina, las cajas de zapatos, la caja GOOD GUYS y la mesa de
+    seguridad. Nadie se queda atascado.
+    - El jugador de Duke sube solo cualquier escalón de menos de 5120. Por eso puede subirse a los
+      mostradores del food court y a la mesa (3072), y a las cubetas y al mostrador de premios (4608). Se
+      baja sin problema.
+    - El mostrador de la armería (6144) frena.
+    - Los coches no frenan: su dibujo (8960) es más bajo que los ojos, así que el jugador pasa por encima.
+      Ya era así desde la ronda 1.
+- **Medido**: 355 sectores, 2668 paredes, 894 sprites; 0 errores, 0 avisos. A 4 jugadores, 242 fps en el
+  PC, con las tres tiendas nuevas y ZAP ZONE a la vez.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales

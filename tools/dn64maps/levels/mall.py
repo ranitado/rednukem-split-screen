@@ -110,6 +110,8 @@ BLIMP, BILLBOARD_DOLLAR, FLOWER_BED, SHRUB, SIGN_RETURN_CARTS, BOOTH_WALL, BARRI
  ZOLTAR) = range(22400, 22409)
 (LP_WALL, BIN_FRONT, BIN_TOP, GUITAR_WALL, SIGN_NO_STAIRWAY, BANNER_EMPIRE, GUN_WALL, GUN_CASE,
  SIGN_PLASMA) = range(22410, 22419)
+(TOY_WALL, GOOD_GUYS, SIGN_TURBO, CLOTHES_WALL, CLOTHES_RACK, SHOE_WALL, POWER_LACES,
+ SHOE_BOXES) = range(22420, 22428)
 TRUCK, TRUCK_L = 22390, 22394          # DUKE DOGS food truck: side, front, rear, top; the left side
 
 # ---------------------------------------------------------------------------------------- ROM tiles (by number)
@@ -890,6 +892,8 @@ def build():
         floor_sprite(m, x, y, pic, s, s, ang=a)
 
     # ==================================================================================== shops (two floors)
+    # Inside, a shop's front wall takes the shop's own wall (bottom-aligned: the picture's bands meet above and
+    # below the windows); front_in (plaster) is left only where the room is plain stone anyway.
     # Ground shops (layer 0, floor 0, ceiling -16384) under upper shops (layer 1, floor L2).  Each opens on
     # its own piece of the arcade's back wall; where a shop of the other floor fronts the arcade, the ground
     # shop stops 64 units back (x -4800 / 4800) so that wall belongs to the upper shop's openings only.
@@ -915,8 +919,7 @@ def build():
     spin = m.sector([(-7232, -3712), (-4800, -3712), (-4800, 128), (-4736, 128), (-4736, 2688), (-4800, 2688),
                      (-4800, 3968), (-7232, 3968)],
                     Surface(0, picnum=TILE_FLOOR, shade=2), Surface(-16384, picnum=CEIL, shade=2),
-                    wall=W(LP_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=2),
-                    walls=dict((i, front_in) for i in (1, 2, 3, 4, 5)), name='spin_city')
+                    wall=W(LP_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=2), name='spin_city')
     bin_w = W(BIN_FRONT, units=(512, 288))          # the room's side of a bin, pegged to the bin's top
     for r in (rect(-6528, -2944, -6272, -640), rect(-5760, -2944, -5504, -640),
               rect(-6528, 640, -6272, 2560), rect(-5760, 640, -5504, 2560)):
@@ -938,9 +941,15 @@ def build():
     m.sprite(-6900, -3300, T.BOX, z=None, xrepeat=32, yrepeat=32, layer=0)
     wsprite(m, -7232 + 6, 3584, 0, EXIT_SIGN, z=-15360, xr=32, yr=32, layer=0)
 
-    # --- TOY BUNKER (upper, west): above SPIN CITY's north half
+    # --- TOY BUNKER (upper, west): above SPIN CITY's north half; toy shelving, the GOOD GUYS doll (Child's Play),
+    # TURBO MAN sold out (Jingle All the Way)
     tb = m.sector(rect(-7232, -3712, -4736, 128), Surface(L2, picnum=CARPET, shade=4), Surface(L2C, picnum=CEIL, shade=4),
-                  wall=W(SHELF_GOODS, units=(1024, 1024), shade=2), walls={1: front_in}, layer=1, name='toy_bunker')
+                  wall=W(TOY_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=2), layer=1, name='toy_bunker')
+    xr, yr = fit(GOOD_GUYS, 448, 896)
+    wsprite(m, -6016, -3712 + 8, 512, GOOD_GUYS, z=L2, xr=xr, yr=yr, cstat=S_WALL | S_ONESIDED | S_BLOCK, shade=-2,
+            layer=1)
+    xr, yr = fit(SIGN_TURBO, 640)
+    wsprite(m, -6016, 128 - 8, 1536, SIGN_TURBO, z=L2 - 5120, xr=xr, yr=yr, shade=-4, layer=1)
     ceiling_light(m, -6144, -2560, L2C, L2, CARPET, floor_shade=4, layer=1)
     ceiling_light(m, -6144, -1024, L2C, L2, CARPET, floor_shade=4, pic=CEIL_LIGHT_BROKEN, shade=4, layer=1)
     openings(-LX - 64, -LX, [(-3592, -2552, 'win'), (-2312, -2032, 'win'), (-2032, -1552, 'door'),
@@ -956,13 +965,13 @@ def build():
 
     # --- ZAP ZONE (upper, west): dark arcade above SPIN CITY's south end, pinball tables
     zz = m.sector(rect(-7232, 2688, -4736, 3968), Surface(L2, picnum=CARPET, shade=12),
-                  Surface(-38912, picnum=CEIL_MISS, shade=12), wall=W(STONE_PANEL, units=1024, shade=12),
-                  walls={1: front_in}, layer=1, name='zap_zone')
+                  Surface(-38912, picnum=ARCADE_CEIL, shade=8),
+                  wall=W(ARCADE_WALL, units=(512, 896), cstat=W_ALIGNBOTTOM, shade=4), layer=1, name='zap_zone')
     ceiling_light(m, -6144, 3072, -38912, L2, CARPET, pic=CEIL_LIGHT_BROKEN, shade=6, floor_shade=12, layer=1)
     openings(-LX - 64, -LX, [(2808, 3088, 'win'), (3088, 3568, 'door'), (3568, 3848, 'win')], 1, 'zap', CARPET)
     for ty in (2816, 3456):
         tbl = m.sector(rect(-7168, ty, -6400, ty + 384), Surface(L2 - 5632, picnum=CEIL_CONC, shade=14),
-                       Surface(-38912, picnum=CEIL_MISS, shade=12), wall=W(KIOSK_WOOD, units=512, shade=10),
+                       Surface(-38912, picnum=ARCADE_CEIL, shade=8), wall=W(KIOSK_WOOD, units=512, shade=10),
                        layer=1, name='pinball')
         m.sprite(-6784, ty + 192, 871, z=L2 - 5632 - 32, ang=0, xrepeat=24, yrepeat=24, cstat=S_FLOOR, shade=4,
                  layer=1)
@@ -1025,7 +1034,7 @@ def build():
         return W(pic, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=2)
     vv = m.sector(rect(-7232, -7616, -4736, -3776), Surface(L2, picnum=VIDEO_CARPET, shade=2),
                   Surface(L2C, picnum=CEIL, shade=2), wall=tapes(VHS_NEW),
-                  walls={1: front_in, 2: tapes(VHS_ACTION), 3: tapes(VHS_HORROR)}, layer=1, name='video_vault')
+                  walls={2: tapes(VHS_ACTION), 3: tapes(VHS_HORROR)}, layer=1, name='video_vault')
     ceiling_light(m, -6656, -7168, L2C, L2, VIDEO_CARPET, shade=-10, floor_shade=2, layer=1)
     ceiling_light(m, -5440, -5120, L2C, L2, VIDEO_CARPET, shade=-10, floor_shade=2, layer=1)
     openings(-LX - 64, -LX, [(-7478, -7110, 'win'), (-7110, -6650, 'door'), (-6650, -6282, 'win')], 1, 'video',
@@ -1078,7 +1087,6 @@ def build():
     ammo = m.sector([(4736, -1024), (4800, -1024), (4800, -4864), (7744, -4864), (7744, 1536), (4736, 1536)],
                     Surface(0, picnum=TILE_FLOOR, shade=4), Surface(-16384, picnum=CEIL, shade=4),
                     wall=W(GUN_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=2),
-                    walls={0: front_in, 1: front_in, 5: front_in},
                     holes=[rect(5760, -4352, 6016, -3072), rect(6656, -4352, 6912, -3072)], name='ammo_depot')
     ctr = m.sector(rect(5632, -2304, 7232, -2048), Surface(-6144, picnum=KIOSK_WOOD, shade=4),
                    Surface(-16384, picnum=CEIL, shade=4), wall=W(KIOSK_FRONT, units=(1024, 1024), shade=4),
@@ -1097,7 +1105,10 @@ def build():
 
     # --- BRANDT'S (upper, east): department store above AMMO DEPOT, mannequins on low stands
     br = m.sector(rect(4736, -4864, 7744, -1024), Surface(L2, picnum=CARPET, shade=2), Surface(L2C, picnum=CEIL, shade=2),
-                  wall=W(SHELF_EMPTY, units=(1024, 896), shade=4), walls={3: front_in}, layer=1, name='brandts')
+                  wall=W(CLOTHES_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=2), layer=1, name='brandts')
+    xr, yr = fit(CLOTHES_RACK, 512)
+    for (x, y) in ((5376, -3584), (7168, -3456), (6656, -1536), (5248, -2560)):     # round clothes racks
+        m.sprite(x, y, CLOTHES_RACK, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=32, shade=-2, layer=1)
     for (lx, ly) in ((5632, -4096), (6656, -2304)):
         ceiling_light(m, lx, ly, L2C, L2, CARPET, shade=-8, floor_shade=2, layer=1)
     openings(LX, LX + 64, [(-4744, -3704, 'win'), (-3464, -3184, 'win'), (-3184, -2704, 'door'),
@@ -1115,7 +1126,8 @@ def build():
     # --- PET PANIC (upper, east): above AMMO DEPOT's south part and GAME OVER; tanks, kennels, the shark tank
     pet = m.sector(rect(4736, -960, 7744, 2752), Surface(L2, picnum=PET_FLOOR, shade=2), Surface(L2C, picnum=CEIL, shade=2),
                    wall=W(KENNEL_WALL, units=(512, 512), shade=2),
-                   walls={0: W(AQUARIUM, units=(2048, 1024), shade=-6), 3: front_in}, layer=1, name='pet_panic')
+                   walls={0: W(AQUARIUM, units=(2048, 1024), shade=-6),
+                          3: W(KENNEL_WALL, units=(512, 512), cstat=W_ALIGNBOTTOM, shade=2)}, layer=1, name='pet_panic')
     for (lx, ly) in ((5376, -384), (5376, 2048)):
         ceiling_light(m, lx, ly, L2C, L2, PET_FLOOR, shade=-8, floor_shade=2, layer=1)
     openings(LX, LX + 64, [(1650, 1954, 'win'), (1954, 2334, 'door'), (2334, 2638, 'win')], 1, 'pet', PET_FLOOR)
@@ -1333,7 +1345,8 @@ def build():
     # --- SUGAR RUSH (ground, west)
     candy_w = W(CANDY_WALL, units=(1024, 1024), shade=-2)
     candy = m.sector(rect(-LX, NK, -2112, NB), Surface(0, picnum=CANDY_FLOOR, shade=-2),
-                     Surface(-16384, picnum=CEIL, shade=-2), wall=candy_w, walls={2: front_in}, name='sugar_rush')
+                     Surface(-16384, picnum=CEIL, shade=-2), wall=candy_w,
+                     walls={2: W(CANDY_WALL, units=(1024, 1024), cstat=W_ALIGNBOTTOM, shade=-2)}, name='sugar_rush')
     for (lx, ly) in ((-4096, -9152), (-2944, -8704)):
         ceiling_light(m, lx, ly, -16384, 0, CANDY_FLOOR, shade=-12, floor_shade=-4, size=448)
     openings_h([(-4552, -4232, 'win'), (-4232, -3832, 'door'), (-3832, -3512, 'win'), (-3272, -2232, 'win')],
@@ -1354,7 +1367,8 @@ def build():
     # --- BYTE SHACK (ground, east): TVs, PCs, game shelves, the magic word
     tech = m.sector(rect(2112, NK, LX, NB), Surface(0, picnum=TILE_FLOOR, shade=6),
                     Surface(-16384, picnum=CEIL, shade=6), wall=W(PC_SHELF, units=(1024, 1024), shade=4),
-                    walls={0: W(TV_WALL, units=(2048, 1024), shade=-4), 2: front_in}, name='byte_shack')
+                    walls={0: W(TV_WALL, units=(2048, 1024), shade=-4),
+                           2: W(PC_SHELF, units=(1024, 1024), cstat=W_ALIGNBOTTOM, shade=4)}, name='byte_shack')
     for (lx, ly) in ((3072, -10560), (3968, -8576)):
         ceiling_light(m, lx, ly, -16384, 0, TILE_FLOOR, shade=-8, floor_shade=4, size=448)
     openings_h([(2232, 3272, 'win'), (3512, 3832, 'win'), (3832, 4232, 'door'), (4232, 4552, 'win')], 0, 'tech',
@@ -1604,7 +1618,13 @@ def build():
 
     # KICKZ (open shop: windows, doorway, stockroom with a switch, shutter closet with the shotgun)
     kz = m.sector(rect(HALL_E + 64, 4864, 7744, 8448), Surface(0, picnum=TILE_FLOOR, shade=0),
-                  Surface(-16384, picnum=CEIL, shade=0), wall=W(SHELF_GOODS, units=(1024, 1024), shade=0), name='kickz')
+                  Surface(-16384, picnum=CEIL, shade=0), wall=W(SHOE_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM),
+                  name='kickz')
+    xr, yr = fit(POWER_LACES, 384)                          # Back to the Future Part II
+    m.sprite(6400, 7400, POWER_LACES, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=24, shade=-4)
+    xr, yr = fit(SHOE_BOXES, 384)
+    for (x, y) in ((7450, 5150), (5400, 8200)):
+        m.sprite(x, y, SHOE_BOXES, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=24)
     for (lx, ly) in ((5632, 5632), (6656, 7168)):
         ceiling_light(m, lx, ly, -16384, 0, TILE_FLOOR, shade=-10)
     window(m, rect(HALL_E, 5248, HALL_E + 64, 6272), sill_z=-2048, top_z=-14336, wall=W(TRIM, units=512), name='kz_window1')
