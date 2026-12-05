@@ -748,6 +748,12 @@ static MenuMenuFormat_t MMF_NewGameMode =          { {  MENU_MARGIN_CENTER<<16, 
 static MenuMenuFormat_t MMF_Top_Skill =            { {  MENU_MARGIN_CENTER<<16, 58<<16, }, -(190<<16) };
 static MenuMenuFormat_t MMF_Top_LevelReplay =      { {  MENU_MARGIN_CENTER<<16, 163<<16, }, 178<<16 };
 static MenuMenuFormat_t MMF_Top_Options =          { {  MENU_MARGIN_CENTER<<16, 38<<16, }, -(190<<16) };
+// DN64: Cooperative Players, Select Skill and Options centred on the nuke behind them, like Select Mode
+// (MMF_NewGameMode, 4 rows from y 71: the list's middle at 111.5). Their rows are 22 apart like
+// its (the menu font, 7 below each but the last), so 3 rows start at 82, 4 at 71 and 5 at 60.
+static MenuMenuFormat_t MMF_CoopPlayersRT =        { {  MENU_MARGIN_CENTER<<16, 82<<16, }, -(190<<16) };
+static MenuMenuFormat_t MMF_Top_SkillRT =          { {  MENU_MARGIN_CENTER<<16, 71<<16, }, -(190<<16) };
+static MenuMenuFormat_t MMF_Top_OptionsRT =        { {  MENU_MARGIN_CENTER<<16, 60<<16, }, -(190<<16) };
 static MenuMenuFormat_t MMF_LevelSetup =           { {  MENU_MARGIN_CENTER<<16, 40<<16, },    200<<16 };
 static MenuMenuFormat_t MMF_Top_Joystick_Network = { {  MENU_MARGIN_CENTER<<16, 70<<16, }, -(190<<16) };
 static MenuMenuFormat_t MMF_BigOptions =           { {    MENU_MARGIN_WIDE<<16, 38<<16, }, -(190<<16) };
@@ -3034,6 +3040,9 @@ void Menu_Init(void)
         MEL_MAIN[4] = &ME_MAIN_HELP;
         M_MAIN.numEntries = 4;
         M_MAIN.format = &MMF_Top_MainRT;
+        M_COOPPLAYERS.format = &MMF_CoopPlayersRT;
+        M_SKILL.format = &MMF_Top_SkillRT;
+        M_OPTIONS.format = &MMF_Top_OptionsRT;
 
         MEL_MAIN_INGAME[0] = &ME_MAIN_LEVELS;
         MEL_MAIN_INGAME[1] = &ME_MAIN_NEWGAME_INGAME;
