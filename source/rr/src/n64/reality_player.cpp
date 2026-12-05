@@ -493,7 +493,7 @@ void RT_P_DisplayWeapon(void)
         int const halfLookAng = pPlayer->look_ang >> 1;
 
         // 2P Split Vertical: weapons sit closer to the middle of the view, at 1080p: 55 pixels for the
-        // pistol, 50 for each of the chainguns, 47 for the shotgun (also 4 pixels up), 40 for the
+        // pistol, 50 for each of the chainguns, 47 for the shotgun (also 2 pixels up), 40 for the
         // grenade launcher and the shrinker, 20 for the pipebomb and the detonator; the rocket
         // launcher instead goes 35 pixels right. A unit is about 4.5 pixels at 1080p in this view.
         // The alternate ammos (Dum Dum pistol, explosive shells, heat-seekers) go with their weapon;
@@ -517,7 +517,7 @@ void RT_P_DisplayWeapon(void)
             }
 
             if (tuningWeapon == SHOTGUN_WEAPON)
-                rt_weaponNudgeY = -4.f * px;
+                rt_weaponNudgeY = -2.f * px;
         }
 
         switch (DYNAMICWEAPONMAP(currentWeapon))
