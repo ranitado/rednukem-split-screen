@@ -4225,11 +4225,6 @@ static void RedSplit_DrawSurvivalHudForPlayer(int32_t const playerNum, RedSplitV
             cornerWidth = max(cornerWidth, RedSplit_HudTextWidth(lines[i], smallZoom, charSpacing, space));
         int32_t bannerTop = banner ? bannerY - 2 : INT32_MIN, bannerEnd = bannerBottom;  // (full screen: above 0 once shifted)
         int32_t cornerLeft = layout.ammoTextX - cornerWidth - 2, cornerBottom = 5 + lineCount * lineHeight + 2;
-        // In a quarter of the screen a big weapon reaches up behind the corner block: a faint
-        // plate keeps its parts from showing between the words. (Not in a tall view, whose
-        // corner block is a quarter-sized band too but has nothing behind it.)
-        if (!tall && RedSplit_IsQuarterViewport(view) && lineCount > 0)
-            RedSplit_DrawBlackRectangle(view, cornerLeft - 2, 3, layout.ammoTextX - cornerLeft + 5, lineCount * lineHeight + 3, 30);
         if (fullScreen || tall)
         {
             // view is the top half of the screen, labelView a band across the middle: the
