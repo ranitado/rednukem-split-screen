@@ -1653,7 +1653,7 @@ def gallery_edge():
 NCOL = {t[0]: 24 for t in TWO_STOREY}
 
 # more tiles, drawn in their own modules with the same @tex decorator (they may add to NCOL)
-for _mod in ('tex_outdoor', 'tex_shops', 'tex_video', 'tex_exterior', 'tex_truck', 'tex_court', 'tex_records', 'tex_toys', 'tex_kitchen'):
+for _mod in ('tex_outdoor', 'tex_shops', 'tex_video', 'tex_exterior', 'tex_truck', 'tex_court', 'tex_records', 'tex_toys', 'tex_kitchen', 'tex_garage', 'tex_roof'):
     if os.path.exists(os.path.join(HERE, _mod + '.py')):
         __import__(_mod)
 

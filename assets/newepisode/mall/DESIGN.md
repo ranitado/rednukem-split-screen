@@ -684,6 +684,57 @@ Lo que pidió la revisión, más dos huevos de pascua.
 - **Medido**: 358 sectores, 2698 paredes, 903 sprites; 0 errores, 0 avisos. A 4 jugadores, 242 fps en el
   PC, con las cocinas y el vestíbulo del cine a la vez.
 
+## Fase 3, ronda 12: el garaje B1, la azotea y las lámparas del letrero
+
+Texturas nuevas: 22440-22454 (`src/tex_garage.py`) y 22460-22464 (`src/tex_roof.py`).
+
+- **Garaje B1.**
+  - **Techo con instalaciones** (22440): la tubería roja de los rociadores con sus cabezales, un tubo
+    eléctrico gris y una bandeja de cables. Corren de este a oeste por toda la planta y por la salida.
+  - **Pilares por secciones** A, B y C, de oeste a este (22441-22443): un disco con la letra sobre una
+    franja de color (rojo, azul y verde), "B1" y la base a rayas amarillas y negras.
+  - **Letreros EXIT → TO STREET** (22444) en la cara de los tres pilares del norte que da al pasillo. La
+    flecha apunta al este, hacia la rampa de salida.
+  - **Puertas de cristal del vestíbulo de ascensores.** Antes el vestíbulo se abría al garaje sin más.
+    Ahora tiene un frente de vidrio a cada lado (rompible, como la ventana de seguridad) y una puerta
+    abierta de 1024 en el centro, con el letrero **ELEVATORS ↑ TO MALL** encima (22454). La puerta mide
+    11520 de alto, lo que necesita el jugador más un margen.
+  - **Más coches**: un coche patrulla en la fila sur, bajo la luz fundida, y el huevo de esta ronda:
+  - **El descapotable rojo de *Todo en un día*** (22446-22449), con la matrícula **NRVOUS**. Está aparcado
+    de morro contra la pared sur, así que desde el pasillo se le ve la cola con la matrícula. Encima tiene
+    el letrero **RESERVED – MR. FRYE** (22445). Es más bajo que los otros coches, así que su tapa
+    invisible está a 6720 en vez de 8960 (`LID_Z` en `mall.py`).
+  - **Manchas de aceite** (22451) en tres plazas y en el pasillo.
+  - **Caja de pago PAY HERE** en la salida (22450), contra la pared este junto a la persiana de la rampa.
+    No bloquea: en la primera prueba el jugador podía subirse a ella.
+  - El escudo que estaba dentro del coche siniestrado (no se podía coger) ahora está entre el coche
+    patrulla y el siniestrado.
+- **Vestíbulo del cine**: el techo gris de placas es ahora un **artesonado burdeos con retícula y estrellas
+  doradas** (22452), con lámparas de sol dorado (22453). Lo llevan también la taquilla y las palomitas.
+- **Azotea.**
+  - Un **depósito de agua** sobre patas, con STARLIGHT pintado (22460). Es un sprite de 2048 de alto que
+    asoma por encima del cielo de la azotea. Bloquea, y el jugador se aparta de él sin quedarse atascado.
+  - Una **caseta de climatización** de chapa con su puerta, la placa DANGER, una rejilla y "HVAC 2"
+    (22461). En su cara sur hay una pintada roja, **WOLVERINES!** (*Amanecer rojo*) (22462).
+  - En la caseta del montacargas hay otra pintada, **THEY LIVE / WE SLEEP** con un ojo (*Están vivos*,
+    que hace pareja con el cartel OBEY de la calle) (22463).
+  - **Arreglo:** los climatizadores nunca habían enseñado su ventilador. Desde la azotea se veía la pared
+    de la propia azotea (hormigón), no la del aparato. Ahora la pared que los mira lleva la textura
+    (`facing=`), y sin alinear abajo: alineada abajo, se colgaba del techo de cielo y la imagen salía
+    partida.
+- **Letrero de la entrada**: cuatro lámparas de cuello de cisne verdes (22464) sobre STARLIGHT MALL, con
+  la pantalla a la altura del borde de arriba del letrero.
+- **Probado.**
+  - A pie:
+    - la puerta del vestíbulo en los dos sentidos;
+    - los dos cristales frenan al jugador (sin monstruos; con monstruos, un trooper rompió uno a tiros
+      antes de la prueba);
+    - el descapotable y el coche patrulla (se suben y se bajan como los demás);
+    - la caja de pago, el depósito y la caseta.
+  - Nadie se queda atascado.
+- **Medido**: 362 sectores, 2734 paredes, 930 sprites; 0 errores, 0 avisos. A 4 jugadores, 240 fps en el
+  PC (garaje, azotea y cine a la vez). Capturas 153-164.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales
