@@ -525,6 +525,44 @@ Detrás de la arcada norte (y de -7680 a -10752) hay ahora un bloque de tres hue
 - **Medido**: 349 sectores, 2632 paredes, 875 sprites; 0 errores, 0 avisos. A 4 jugadores, 241 fps
   en el PC, con el camión en las cuatro vistas.
 
+## Fase 3, ronda 8: food court, recreativos y arreglos del exterior
+
+Lo que pidió la revisión, más dos huevos de pascua.
+
+- **Rayas rojas y azules sobre los coches** (capturas 99, 100 y 109): eran los techos de los coches.
+  - Las imágenes laterales tienen 40 filas de 224 de alto. El techo (un sprite de suelo) estaba en lo
+    alto de la imagen, a 8960, pero el coche dibujado acaba más abajo, así que el techo flotaba encima.
+    Desde la acera se veía de canto, como una raya del color del coche.
+  - Ahora el techo está justo por debajo de la línea de cintura del dibujo, dentro de la carrocería, que
+    lo tapa cuando se mira de lado: a 4928, y más bajo en el coche siniestrado y en el de alas de gaviota
+    (`ROOF_Z` en `mall.py`). Desde arriba se sigue viendo.
+  - El techo del camión ya estaba a ras de su caja.
+- **Los árboles de la acera de enfrente** eran los de la ROM y se veían marrones, como secos. Ahora
+  son el árbol redondo verde de la plaza.
+- **FOOD COURT**: se acabó la pared gris.
+  - Las cuatro paredes llevan un papel pintado Memphis de los 90 (22400): banda verde azulada arriba,
+    confeti sobre color melocotón, raya rosa, barandilla cromada y zócalo de azulejos.
+  - Es una sola imagen del techo al suelo. Las paredes de la sala van alineadas abajo, así que las
+    bandas casan también encima y debajo de las ventanas a la galería; los mostradores la llevan
+    alineada arriba.
+  - En las dos esquinas sur, que estaban vacías, hay dos mostradores nuevos con su letrero y su menú:
+    - **WOK THIS WAY**, comida china (22401 y 22402);
+    - **CAPTAIN CROOK FISH & CHIPS** (22403 y 22404). Es el de pescado con sombrero pirata del centro
+      comercial de *Aquel excitante curso* (*Fast Times at Ridgemont High*). El menú dice "CREW WANTED -
+      HAT PROVIDED".
+  - Los mostradores, también los tres de antes, tienen por fuera el frontal de mostrador. Antes llevaban
+    la piedra gris de la pared.
+  - El póster DUKEYS de la pared este se leía al revés y ya está bien.
+- **GAME OVER** ya parece unos recreativos:
+  - techo pintado de negro con estrellas de luz negra (22405), en lugar de las placas manchadas de
+    los almacenes;
+  - paredes negras con un tubo de neón cian arriba, uno rosa sobre las máquinas y pintura fluorescente
+    (22406), también en el frente con las ventanas;
+  - el póster **SPACE PARANOIDS** con "HIGH SCORE FLYNN" (*Tron*), encima del air hockey (22407);
+  - la máquina de la fortuna **ZOLTAR SPEAKS** (*Big*), en la pared oeste (22408).
+- **Medido**: 351 sectores, 2652 paredes, 881 sprites; 0 errores, 0 avisos. A 4 jugadores, 242 fps
+  en el PC, con el food court, los recreativos y el inicio a la vez.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales

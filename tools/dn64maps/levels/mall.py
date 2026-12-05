@@ -82,6 +82,10 @@ FIRE_TRACKS, BILLBOARD_OBEY, ENTRANCE_DOOR, SIGN_LONE_PINE, TRASH_EXT, NEWS_BOX 
 # cars: four tiles each (side with the nose on the right, front, rear, roof seen from above with the nose up)
 CAR_RED, CAR_BLUE, CAR_COPS, CAR_WRECK, CAR_GULLWING = 22240, 22244, 22248, 22252, 22256
 LEFT_SIDE = {CAR_COPS: 22228}
+# the roof (top view) sits just under the drawn beltline, inside the body: the side pictures are 40 rows of 224 z,
+# the beltline at row 17 (row 19-20 on the wreck and the gull-wing); at the tile's top (8960) it floated above the
+# cabin and showed as a long coloured sliver from the walk
+ROOF_Z = {CAR_WRECK: 4480, CAR_GULLWING: 4256}
 GARAGE_WALL_B1, GARAGE_ARROW, SIGN_SECURITY, CCTV = 22260, 22261, 22262, 22263
 LOCKER, SEC_DESK, DONUT_BOX, NO_LOITERING = 22264, 22265, 22266, 22267
 ROOF_GRAVEL, AC_UNIT, ROOF_VENT = 22270, 22271, 22272
@@ -100,6 +104,8 @@ ROSE_BOX, SIGN_IRON_PUMP, WEIGHT_RACK, GYM_MIRROR, RUBBER_FLOOR = 22355, 22356, 
 (SIGN_VIDEO_VAULT, VHS_NEW, VHS_HORROR, VHS_ACTION, VHS_RACK, SIGN_BE_KIND, VIDEO_CARPET, STANDEE_DAWN, BANNER_ASSURE,
  TV_CURSED, VELVET_CURTAIN) = range(22360, 22371)
 BLIMP, BILLBOARD_DOLLAR, FLOWER_BED, SHRUB, SIGN_RETURN_CARTS, BOOTH_WALL, BARRIER_ARM, BRIEFCASE = range(22380, 22388)
+(FC_WALL, SIGN_WOK, MENU_WOK, SIGN_CROOK, MENU_CROOK, ARCADE_CEIL, ARCADE_WALL, POSTER_PARANOIDS,
+ ZOLTAR) = range(22400, 22409)
 TRUCK, TRUCK_L = 22390, 22394          # DUKE DOGS food truck: side, front, rear, top; the left side
 
 # ---------------------------------------------------------------------------------------- ROM tiles (by number)
@@ -232,11 +238,12 @@ def fit(pic, w, h=None):
     return max(1, min(255, xr)), max(1, min(255, yr))
 
 
-def car(m, cx, cy, ang, base, floor_z, layer=None, shade=0, roof=8960):
+def car(m, cx, cy, ang, base, floor_z, layer=None, shade=0, roof=None):
     """A car of five flat sprites (base: side, front, rear, roof tiles): the sides and ends are blocking
     one-sided wall sprites facing out, the roof a floor sprite seen from above.  ang: where the nose points.
     The left side shows the side picture flipped (or LEFT_SIDE[base], drawn with mirrored lettering)."""
     kw = {} if layer is None else dict(layer=layer)
+    roof = ROOF_Z.get(base, 4928) if roof is None else roof
     a = ang * math.pi / 1024.0
     fx, fy = math.cos(a), math.sin(a)
     rx, ry = -fy, fx                      # the car's right-hand side (ang + 512)
@@ -514,7 +521,7 @@ def outside(m, hall):
     open_sky(road)
     far = ext(rect(EXT_W, ROAD_S, EXT_E, FAR_S), 0, SIDEWALK, wall=curb, name='sidewalk_far')
     for x in (-6144, -2048, 2048, 6144, 10240):
-        tree(m, x, (ROAD_S + FAR_S) // 2, T.TREE2 if x % 4096 else T.TREE1, 48)
+        tree(m, x, (ROAD_S + FAR_S) // 2, TREE_ROUND, 44, flip=bool(x % 4096))   # (the ROM trees read dead brown)
     for x in (3200, 4928):                                  # RoboCop's TV show, on two posts
         ext(rect(x, 20544, x + 64, 20608), -10240, CEIL_CONC, wall=W(BEAM, units=512), name='billboard_post')
     xr, yr = fit(BILLBOARD_DOLLAR, 2560, 1280)
@@ -1112,8 +1119,8 @@ def build():
 
     # --- GAME OVER (ground, east): the arcade, between AMMO DEPOT and KICKZ
     arc = m.sector([(4800, 1600), (7744, 1600), (7744, 4800), (4736, 4800), (4736, 2752), (4800, 2752)],
-                   Surface(0, picnum=ARCADE_CARPET, shade=8), Surface(-16384, picnum=CEIL_MISS, shade=14),
-                   wall=W(STONE_PANEL, units=1024, shade=14), walls={3: front_in}, name='game_over')
+                   Surface(0, picnum=ARCADE_CARPET, shade=8), Surface(-16384, picnum=ARCADE_CEIL, shade=4),
+                   wall=W(ARCADE_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=0), name='game_over')
     for (lx, ly) in ((5376, 2048), (6400, 2944)):
         ceiling_light(m, lx, ly, -16384, 0, ARCADE_CARPET, shade=-2, floor_shade=6, size=448, layer=0)
     openings(LX, LX + 64, [(2866, 3170, 'win'), (3170, 3550, 'door'), (3550, 3854, 'win')], 0, 'arcade',
@@ -1130,16 +1137,20 @@ def build():
     xr, yr = fit(CLAW, 384, 768)
     m.sprite(5248, 4352, CLAW, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=24, shade=-4, layer=0)
     # air hockey table and the prize counter
-    m.sector(rect(5888, 3904, 6272, 4672), Surface(-3072, picnum=TRIM, shade=6), Surface(-16384, picnum=CEIL_MISS, shade=14),
+    m.sector(rect(5888, 3904, 6272, 4672), Surface(-3072, picnum=TRIM, shade=6), Surface(-16384, picnum=ARCADE_CEIL, shade=4),
              wall=W(KIOSK_WOOD, units=(512, 192), cstat=W_ALIGNBOTTOM, shade=6), name='air_hockey')
     floor_sprite(m, 6080, 4288, AIR_HOCKEY, 24, 24, ang=512, shade=-4, layer=0)
     m.sector(rect(6784, 4096, 7552, 4416), Surface(-4608, picnum=KIOSK_WOOD, shade=6),
-             Surface(-16384, picnum=CEIL_MISS, shade=14), wall=W(PRIZE_COUNTER, units=(512, 288), cstat=W_ALIGNBOTTOM),
+             Surface(-16384, picnum=ARCADE_CEIL, shade=4), wall=W(PRIZE_COUNTER, units=(512, 288), cstat=W_ALIGNBOTTOM),
              name='prize_counter')
     xr, yr = fit(SIGN_GAME_OVER, 1280)
     wsprite(m, 7168, 4800 - 8, 1536, SIGN_GAME_OVER, z=-10240, xr=xr, yr=yr, shade=-12, layer=0)
     xr, yr = fit(SIGN_ARCADE_NEON, 768)
     wsprite(m, 7744 - 8, 3712, 1024, SIGN_ARCADE_NEON, z=-8704, xr=xr, yr=yr, shade=-16, layer=0)
+    xr, yr = fit(POSTER_PARANOIDS, 384)                     # Tron: Flynn's high score
+    wsprite(m, 6080, 4800 - 8, 1536, POSTER_PARANOIDS, z=-4096, xr=xr, yr=yr, shade=-6, layer=0)
+    xr, yr = fit(ZOLTAR, 448, 896)                          # Big: make a wish
+    wsprite(m, 4800 + 8, 2176, 0, ZOLTAR, z=0, xr=xr, yr=yr, cstat=S_WALL | S_ONESIDED | S_BLOCK, shade=-4, layer=0)
     enemy(m, 6000, 2400, T.LIZTROOP, ang=1024, layer=0)
     enemy(m, 7000, 3300, T.PIGCOP, ang=1024, layer=0)
     item(m, 7168, 4256, T.HOLODUKE, z=-4608, layer=0)
@@ -1377,9 +1388,13 @@ def build():
 
     # --- FOOD COURT (upper, over the three): three counters along the north wall, tables
     FCC = -47104                     # a tall hall: the food court's ceiling is above the gallery's
+    # the walls: one picture from the ceiling to the floor (FCC..L2 = 1408 units), its wainscot at the floor.
+    # Bottom-aligned walls of the room put it on the floor; the window walls' upper and lower parts are then
+    # aligned to the ceiling, the same place; counters (raised floors) take it top-aligned.
+    fc_w = W(FC_WALL, units=(704, 1408), cstat=W_ALIGNBOTTOM)
+    fc_w_top = W(FC_WALL, units=(704, 1408))
     fc = m.sector(rect(-LX, NK, LX, NB), Surface(L2, picnum=FOODCOURT_FLOOR, shade=0),
-                  Surface(FCC, picnum=CEIL, shade=0), wall=W(STONE_PANEL, units=1024, shade=2),
-                  walls={2: front_in}, layer=1, name='food_court')
+                  Surface(FCC, picnum=CEIL, shade=0), wall=fc_w, layer=1, name='food_court')
     # three skylights in the tall ceiling, a planter with a palm under the middle one, two lights between
     SLC = FCC - 4096
     for (x1, x2) in ((-3968, -2176), (-896, 896), (2176, 3968)):
@@ -1398,16 +1413,17 @@ def build():
     m.sprite(-160, -8800, PLANT_BUSH, z=None, xrepeat=28, yrepeat=28, layer=1)
     xr, yr = fit(3585, 512)
     wsprite(m, -LX + 8, -9216, 0, 3585, z=L2 - 3072, xr=xr, yr=yr, layer=1)            # DUKEYS
-    wsprite(m, LX - 8, -8704, 1024, 3585, z=L2 - 3072, xr=xr, yr=yr, cstat=S_WALL | S_ONESIDED | S_XFLIP, layer=1)
+    wsprite(m, LX - 8, -8704, 1024, 3585, z=L2 - 3072, xr=xr, yr=yr, layer=1)     # (was x-flipped: read mirrored)
     openings_h([(-1980, -836, 'win'), (-572, -220, 'win'), (-220, 220, 'door'), (220, 572, 'win'), (836, 1980, 'win')],
                1, 'fc', FOODCOURT_FLOOR)
     cf = W(COUNTER_FRONT, units=(512, 192), cstat=W_ALIGNBOTTOM)
+    cf_out = W(COUNTER_FRONT, units=(512, 192))      # the court's side of a counter: pegged to the counter top
     for (x1, x2, menu, sign, name) in ((-4160, -2368, MENU_PIZZA, SIGN_PIZZA, 'pizza'),
                                        (-1024, 1024, MENU_TACO, SIGN_TACO, 'taco'),
                                        (2688, 4352, DUKEBURGER_MENU, None, 'burger')):
-        m.sector(rect(x1, NK, x2, NK + 512), Surface(L2 - 3072, picnum=KIOSK_WOOD, shade=2),
-                 Surface(FCC, picnum=CEIL, shade=0), wall=cf, walls={0: W(STONE_PANEL, units=1024, shade=2)},
-                 layer=1, name=name + '_counter')
+        ctr = m.sector(rect(x1, NK, x2, NK + 512), Surface(L2 - 3072, picnum=KIOSK_WOOD, shade=2),
+                       Surface(FCC, picnum=CEIL, shade=0), wall=cf, walls={0: fc_w_top}, layer=1, name=name + '_counter')
+        m.style_between(fc, ctr, cf_out)
         cx = (x1 + x2) // 2
         xr, yr = fit(menu, 1024 if menu != DUKEBURGER_MENU else 768)
         wsprite(m, cx, NK + 8, 512, menu, z=L2 - 4608, xr=xr, yr=yr, shade=-6, layer=1)
@@ -1415,6 +1431,19 @@ def build():
             xr, yr = fit(sign, 1536)
             wsprite(m, cx, NK + 8, 512, sign, z=L2 - 13312, xr=xr, yr=yr, shade=-12, layer=1)
     m.sprite(4448, -9984, DUKEBURGER, z=L2, xrepeat=24, yrepeat=24, ang=512, cstat=S_BLOCK, clipdist=20, layer=1)
+    # two more counters in the south corners: WOK THIS WAY, and CAPTAIN CROOK's fish and chips (the pirate-hat
+    # fish bar in Fast Times at Ridgemont High's mall)
+    for (x1, x2, menu, sign, outer, name) in ((-LX, -3328, MENU_WOK, SIGN_WOK, (2, 3), 'wok'),
+                                              (3328, LX, MENU_CROOK, SIGN_CROOK, (1, 2), 'crook')):
+        ctr = m.sector(rect(x1, NB - 448, x2, NB), Surface(L2 - 3072, picnum=KIOSK_WOOD, shade=2),
+                       Surface(FCC, picnum=CEIL, shade=0), wall=cf, walls=dict((i, fc_w_top) for i in outer), layer=1,
+                       name=name + '_counter')
+        m.style_between(fc, ctr, cf_out)
+        cx = (x1 + x2) // 2
+        xr, yr = fit(menu, 1024)
+        wsprite(m, cx, NB - 8, 1536, menu, z=L2 - 4608, xr=xr, yr=yr, shade=-6, layer=1)
+        xr, yr = fit(sign, 1280)
+        wsprite(m, cx, NB - 8, 1536, sign, z=L2 - 12800, xr=xr, yr=yr, shade=-12, layer=1)
     xr, yr = fit(NEON_OPEN, 512)
     wsprite(m, -1536, NK + 8, 512, NEON_OPEN, z=L2 - 7168, xr=xr, yr=yr, shade=-16, layer=1)
     xr, yr = fit(SIGN_FOOD_COURT, 2048)
@@ -1433,8 +1462,8 @@ def build():
     enemy(m, -2600, -9600, T.PIGCOP, ang=512, layer=1)
     enemy(m, 2000, -9700, T.PIGCOP, ang=512, layer=1)
     enemy(m, 0, -8100, T.OCTABRAIN, ang=512, z=L2 - 8192, layer=1)
-    item(m, -4300, -8000, T.AMMO, layer=1)
-    item(m, 4300, -8100, T.SHOTGUNAMMO, layer=1)
+    item(m, -4300, -8500, T.AMMO, layer=1)
+    item(m, 4300, -8500, T.SHOTGUNAMMO, layer=1)
 
     # ==================================================================================== entrance hall
     hall = m.sector(rect(HALL_W, HALL_N, HALL_E, HALL_S), Surface(0, picnum=FLOOR_CHK_D, shade=6),
