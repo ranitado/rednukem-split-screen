@@ -624,10 +624,11 @@ def build():
                      walls={0: beam, 1: beam, 2: bays(BAYS_LIT_DARK, LX - VX, 1), 3: bays(BAYS_ZAPZONE),
                             4: bays(BAYS_SPINCITY), 5: bays(BAYS_OPTICS), 6: bays(BAYS_PHARMACY, -3712 - VN, 2)},
                      holes=[pillar(-3392, y) for y in (-4928, -2368, 192, 2752)], name='arcade_w')
-    arc_e = m.sector([(VX, VN), (LX, VN), (LX, -4864), (LX, -1024), (LX, 1536), (LX, LS), (VX, LS)],
+    arc_e = m.sector([(VX, VN), (LX, VN), (LX, -4864), (LX, -1024), (LX, 1536), (LX, 2752), (LX, LS), (VX, LS)],
                      arc_floor, arc_ceil, wall=pillar_w,
-                     walls={0: beam, 1: bays(BAYS_LIT_DARK), 2: bays(BAYS_BRANDTS), 3: bays(BAYS_AMMODEPOT),
-                            4: bays(BAYS_PHARMACY, LS - 1536, 2), 5: bays(BAYS_LIT_DARK, LX - VX, 1), 6: beam},
+                     walls={0: beam, 1: bays(BAYS_CINEMA_UP), 2: bays(BAYS_BRANDTS), 3: bays(BAYS_AMMODEPOT),
+                            4: bays(BAYS_PETSHOP, 1216, 1), 5: bays(BAYS_ARCADE, LS - 2752, 1),
+                            6: bays(BAYS_LIT_DARK, LX - VX, 1), 7: beam},
                      holes=[pillar(3264, y) for y in (-4928, -2368, 192, 2752)], name='arcade_e')
     arc_n = m.sector([(-LX, NL), (-2112, NL), (2112, NL), (LX, NL), (LX, VN), (-LX, VN)],
                      arc_floor, arc_ceil, wall=pillar_w,
@@ -888,6 +889,201 @@ def build():
             m.sprite(sx + dx, sy + dy, MANNEQUIN, z=L2 - 1024, xrepeat=24, yrepeat=24, ang=a, layer=1)
     enemy(m, 6200, -3000, T.PIGCOP, ang=1024, layer=1)
     item(m, 7400, -1400, T.FIRSTAID, layer=1)
+    # --- PET PANIC (upper, east): above AMMO DEPOT's south part and GAME OVER; tanks, kennels, the shark tank
+    pet = m.sector(rect(4736, -960, 7744, 2752), Surface(L2, picnum=PET_FLOOR, shade=2), Surface(L2C, picnum=CEIL, shade=2),
+                   wall=W(KENNEL_WALL, units=(512, 512), shade=2),
+                   walls={0: W(AQUARIUM, units=(2048, 1024), shade=-6), 3: front_in}, layer=1, name='pet_panic')
+    for (lx, ly) in ((5376, -384), (5376, 2048)):
+        ceiling_light(m, lx, ly, L2C, L2, PET_FLOOR, shade=-8, floor_shade=2, layer=1)
+    openings(LX, LX + 64, [(1650, 1954, 'win'), (1954, 2334, 'door'), (2334, 2638, 'win')], 1, 'pet', PET_FLOOR)
+    # "you're gonna need a bigger tank": a raised pool with a fin in it
+    rim = m.sector(rect(5888, 256, 7360, 1792), Surface(L2 - 3072, picnum=TRIM, shade=0),
+                   Surface(L2C, picnum=CEIL, shade=2), wall=W(AQUARIUM, units=(1024, 192), cstat=W_ALIGNBOTTOM, shade=-4),
+                   layer=1, name='shark_tank_rim')
+    m.style_between(pet, rim, W(AQUARIUM, units=(1024, 192), cstat=W_ALIGNBOTTOM, shade=-4))
+    shallow_water(m, rect(6016, 384, 7232, 1664), L2 - 2560, Surface(L2C, picnum=CEIL, shade=2),
+                  wall=W(TRIM, units=512), layer=1, name='shark_tank')
+    xr, yr = fit(SHARK_FIN, 256)
+    m.sprite(6656, 1100, SHARK_FIN, z=L2 - 2560, xrepeat=xr, yrepeat=yr, layer=1)
+    xr, yr = fit(SIGN_BIGGER_TANK, 768)
+    wsprite(m, 6624, 1792 + 8, 512, SIGN_BIGGER_TANK, z=L2 - 128, xr=xr, yr=yr, shade=-4, layer=1)
+    xr, yr = fit(SIGN_PET_PANIC, 1536)
+    wsprite(m, 7744 - 8, 1024, 1024, SIGN_PET_PANIC, z=L2 - 7168, xr=xr, yr=yr, shade=-8, layer=1)
+    xr, yr = fit(ALIEN_EGG_CAGE, 448)
+    m.sprite(7296, -448, ALIEN_EGG_CAGE, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=32, layer=1)
+    xr, yr = fit(BIRD_CAGE, 192, 384)
+    for (x, y) in ((5056, -640), (5440, -640), (7424, 2432)):
+        m.sprite(x, y, BIRD_CAGE, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=12, layer=1)
+    enemy(m, 6200, 2300, T.LIZTROOP, ang=1024, layer=1)
+    enemy(m, 6656, 1000, T.OCTABRAIN, ang=1024, z=L2 - 9216, layer=1)
+    enemy(m, 7200, -200, T.LIZMAN, ang=1024, layer=1)
+    item(m, 7360, 2240, T.SHRINKERSPRITE, layer=1)
+    item(m, 5200, 2400, T.FIRSTAID, layer=1)
+
+    # --- GAME OVER (ground, east): the arcade, between AMMO DEPOT and KICKZ
+    arc = m.sector([(4800, 1600), (7744, 1600), (7744, 4800), (4736, 4800), (4736, 2752), (4800, 2752)],
+                   Surface(0, picnum=ARCADE_CARPET, shade=8), Surface(-16384, picnum=CEIL_MISS, shade=14),
+                   wall=W(STONE_PANEL, units=1024, shade=14), walls={3: front_in}, name='game_over')
+    for (lx, ly) in ((5376, 2048), (6400, 2944)):
+        ceiling_light(m, lx, ly, -16384, 0, ARCADE_CARPET, shade=-2, floor_shade=6, size=448, layer=0)
+    openings(LX, LX + 64, [(2866, 3170, 'win'), (3170, 3550, 'door'), (3550, 3854, 'win')], 0, 'arcade',
+             ARCADE_CARPET)
+    cab = S_WALL | S_ONESIDED | S_BLOCK
+    xr, yr = fit(CAB1, 352, 704)
+    for i, x in enumerate((5248, 5760, 6272, 6784, 7296)):         # along the north wall
+        wsprite(m, x, 1600 + 8, 512, (CAB1, CAB2, CAB3, CAB4)[i % 4], z=0, xr=xr, yr=yr, cstat=cab, shade=-6, layer=0)
+    for i, y in enumerate((2304, 2816)):                           # along the east wall
+        wsprite(m, 7744 - 8, y, 1024, (CAB3, CAB1)[i], z=0, xr=xr, yr=yr, cstat=cab, shade=-6, layer=0)
+    for i, x in enumerate((5760, 6272, 6784)):                     # a row back to back in the middle
+        wsprite(m, x, 3584 - 8, 1536, (CAB2, CAB4, CAB1)[i], z=0, xr=xr, yr=yr, cstat=cab, shade=-6, layer=0)
+        wsprite(m, x, 3584 + 8, 512, (CAB4, CAB3, CAB2)[i], z=0, xr=xr, yr=yr, cstat=cab, shade=-6, layer=0)
+    xr, yr = fit(CLAW, 384, 768)
+    m.sprite(5248, 4352, CLAW, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=24, shade=-4, layer=0)
+    # air hockey table and the prize counter
+    m.sector(rect(5888, 3904, 6272, 4672), Surface(-3072, picnum=TRIM, shade=6), Surface(-16384, picnum=CEIL_MISS, shade=14),
+             wall=W(KIOSK_WOOD, units=(512, 192), cstat=W_ALIGNBOTTOM, shade=6), name='air_hockey')
+    floor_sprite(m, 6080, 4288, AIR_HOCKEY, 24, 24, ang=512, shade=-4, layer=0)
+    m.sector(rect(6784, 4096, 7552, 4416), Surface(-4608, picnum=KIOSK_WOOD, shade=6),
+             Surface(-16384, picnum=CEIL_MISS, shade=14), wall=W(PRIZE_COUNTER, units=(512, 288), cstat=W_ALIGNBOTTOM),
+             name='prize_counter')
+    xr, yr = fit(SIGN_GAME_OVER, 1280)
+    wsprite(m, 7168, 4800 - 8, 1536, SIGN_GAME_OVER, z=-10240, xr=xr, yr=yr, shade=-12, layer=0)
+    xr, yr = fit(SIGN_ARCADE_NEON, 768)
+    wsprite(m, 7744 - 8, 3712, 1024, SIGN_ARCADE_NEON, z=-8704, xr=xr, yr=yr, shade=-16, layer=0)
+    enemy(m, 6000, 2400, T.LIZTROOP, ang=1024, layer=0)
+    enemy(m, 7000, 3300, T.PIGCOP, ang=1024, layer=0)
+    item(m, 7168, 4256, T.HOLODUKE, z=-4608, layer=0)
+    item(m, 7300, 1950, T.SHOTGUNAMMO, layer=0)
+
+    # ==================================================================================== STARLIGHT 6 and the roof
+    # The cinema's lobby (upper) fronts the east gallery's north end; its auditorium (behind the blue door,
+    # a keycard switch beside it) steps down east to the screen.  Backstage a freight lift rises to the
+    # roof (open sky, layer 3, above the auditorium), where the level ends.
+    CX0 = 7872                         # auditorium west wall (the blue door is in the gap 7744..7872)
+    AUD_N, AUD_S = -8704, -3712
+    AUDC = -45056
+    ROOFZ = -47104
+    ROOF_SKY = ROOFZ - 12288           # the roof's (parallax) ceiling: the hut and the lift's housing stop there
+    dark = W(CINEMA_CARPET, units=1024, shade=18)
+
+    # --- lobby: box office, concession stand, posters, a queue line
+    lobby = m.sector(rect(4736, -7616, 7744, -4928), Surface(L2, picnum=CINEMA_CARPET, shade=4),
+                     Surface(L2C, picnum=CEIL, shade=4), wall=W(STONE_PANEL, units=1024, shade=4),
+                     walls={3: front_in}, layer=1, name='cinema_lobby')
+    for (lx, ly) in ((5504, -6144), (6912, -5632)):
+        ceiling_light(m, lx, ly, L2C, L2, CINEMA_CARPET, shade=-8, floor_shade=4, layer=1)
+    openings(LX, LX + 64, [(-6024, -5704, 'win'), (-5704, -5304, 'door'), (-5304, -4984, 'win')], 1, 'cinema',
+             CINEMA_CARPET)
+    m.sector(rect(5120, -7360, 5888, -6848), Surface(L2 - 12288, picnum=TRIM, shade=4), Surface(L2C, picnum=CEIL, shade=4),
+             wall=W(BOX_OFFICE, units=(768, 768), cstat=W_ALIGNBOTTOM), layer=1, name='box_office')
+    m.sector(rect(6016, -7616, 7488, -7168), Surface(L2 - 3072, picnum=KIOSK_WOOD, shade=2),
+             Surface(L2C, picnum=CEIL, shade=4), wall=W(CONCESSION, units=(512, 192), cstat=W_ALIGNBOTTOM),
+             walls={0: W(STONE_PANEL, units=1024, shade=4)}, layer=1, name='concession')
+    xr, yr = fit(POPCORN, 192, 384)
+    for x in (6272, 7232):
+        m.sprite(x, -7424, POPCORN, z=L2 - 3072, xrepeat=xr, yrepeat=yr, shade=-4, layer=1)
+    xr, yr = fit(SIGN_STARLIGHT6, 2048)
+    wsprite(m, 6752, -7616 + 8, 512, SIGN_STARLIGHT6, z=L2 - 7168, xr=xr, yr=yr, shade=-12, layer=1)
+    xr, yr = fit(POSTERS[0], 384)
+    for i, x in enumerate((5248, 5888, 6528, 7168)):
+        wsprite(m, x, -4928 - 8, 1536, POSTERS[i], z=L2 - 2048, xr=xr, yr=yr, shade=-4, layer=1)
+    for i, y in enumerate((-7232, -5248)):
+        wsprite(m, 7744 - 8, y, 1024, POSTERS[4 + i], z=L2 - 2048, xr=xr, yr=yr, shade=-4, layer=1)
+    xr, yr = fit(STANCHION, 96, 192)
+    for x in range(6016, 7424, 352):
+        m.sprite(x, -6720, STANCHION, z=None, xrepeat=xr, yrepeat=yr, layer=1)
+    enemy(m, 6400, -6000, T.PIGCOP, ang=1024, layer=1)
+    enemy(m, 5400, -5400, T.PIGCOP, ang=0, layer=1)
+    enemy(m, 7200, -6900, T.LIZTROOP, ang=1024, layer=1)
+    item(m, 5056, -5248, T.AMMO, layer=1)
+
+    # --- the blue door (locked until the keycard switch opens it)
+    ch = new_channel()
+    bdoor = door(m, rect(7744, -6528, CX0, -5888), floor_z=L2, tex=T.DOORTILE5, channel=ch, autoclose=None,
+                 layer=1, name='cinema_door')
+    m.sprite(7808, -6208, T.ACTIVATORLOCKED, z=None, xrepeat=64, yrepeat=64, lotag=ch, sectnum=bdoor.index)
+    switch(m, (7744, -7040), (7744, -6656), ch, z=L2 - 5120, picnum=T.ACCESSSWITCH, t=0.5, layer=1)  # pal 0: blue
+
+    # --- auditorium: the back (entrance level), five rows of seats down to the front, the stage, the screen
+    back = m.sector(rect(CX0, AUD_N, 8960, AUD_S), Surface(L2, picnum=CINEMA_CARPET, shade=16),
+                    Surface(AUDC, picnum=CEIL, shade=20), wall=dark, layer=1, name='auditorium_back')
+    for nb in (lobby, back):
+        m.style_between(nb, bdoor, W(T.DOORTILE5, units=(640, 1024)))
+    seats = S_WALL | S_BLOCK | S_HITSCAN
+    for i in range(5):
+        x1 = 8960 + 512 * i
+        m.sector(rect(x1, AUD_N, x1 + 512, AUD_S), Surface(L2 + 2048 * (i + 1), picnum=CINEMA_CARPET, shade=16),
+                 Surface(AUDC, picnum=CEIL, shade=20), wall=W(CINEMA_CARPET, units=512, shade=18), layer=1,
+                 name='seat_row')
+        m.sprite(x1 + 384, -6208, SEAT_BACKS, z=None, ang=1024, xrepeat=248, yrepeat=24, cstat=seats, shade=10,
+                 layer=1)
+    front = m.sector(rect(11520, AUD_N, 13312, AUD_S), Surface(-12288, picnum=CINEMA_CARPET, shade=12),
+                     Surface(AUDC, picnum=CEIL, shade=16), wall=dark, layer=1, name='auditorium_front')
+    m.sector(rect(12544, AUD_N + 512, 13312, AUD_S - 512), Surface(-14336, picnum=KIOSK_WOOD, shade=8),
+             Surface(AUDC, picnum=CEIL, shade=16), wall=W(KIOSK_WOOD, units=(512, 128), cstat=W_ALIGNBOTTOM, shade=10),
+             walls={1: dark}, layer=1, name='stage')
+    xr, yr = fit(MOVIE_SCREEN, 3328)
+    wsprite(m, 13312 - 8, -6208, 1024, MOVIE_SCREEN, z=-16896, xr=xr, yr=yr, shade=-16, layer=1)
+    xr, yr = fit(PROJECTOR, 512)
+    wsprite(m, CX0 + 8, -6208, 0, PROJECTOR, z=-36864, xr=xr, yr=yr, shade=4, layer=1)
+    for y in (AUD_N + 256, AUD_S - 256):               # aisle lights on the back wall
+        wsprite(m, CX0 + 8, y, 0, EXIT_SIGN, z=L2 - 9216, xr=20, yr=20, shade=-8, layer=1)
+    enemy(m, 9700, -7400, T.LIZTROOP, ang=1024, layer=1)
+    enemy(m, 10700, -5000, T.LIZTROOP, ang=1024, layer=1)
+    enemy(m, 12928, -6800, T.LIZMAN, ang=1024, layer=1)
+    enemy(m, 12000, -6208, T.OCTABRAIN, ang=1024, z=-26624, layer=1)
+    item(m, 12928, -5700, T.RPGSPRITE, layer=1)
+    item(m, 8400, -4100, T.FIRSTAID, layer=1)
+
+    # --- backstage: a door in the front's north wall, a corridor, the freight lift up to the roof
+    conc = W(CONC_WALL, units=1024, shade=12)
+    bs_door = door(m, rect(12544, AUD_N - 128, 13056, AUD_N), floor_z=-12288, tex=SERVICE_DOOR, layer=1,
+                   name='backstage_door')
+    corridor = m.sector(rect(12160, -10112, 14592, AUD_N - 128), Surface(-12288, picnum=T.CONCRETE, shade=12),
+                        Surface(-28672, picnum=CEIL_CONC, shade=12), wall=conc, layer=1, name='backstage')
+    for nb in (front, corridor):
+        m.style_between(nb, bs_door, W(SERVICE_DOOR, units=(512, 1024)))
+    ceiling_light(m, 13312, -9728, -28672, -12288, T.CONCRETE, pic=CEIL_LIGHT_BROKEN, shade=4, floor_shade=12, layer=1)
+    wsprite(m, 12800, AUD_N - 8, 512, EMPLOYEES_ONLY, z=-21504, xr=24, yr=24, layer=1)
+    shaft = rect(14592, -10112, 15360, -9216)
+    lift(m, shaft, -12288, ROOFZ, Surface(ROOF_SKY, picnum=CEIL_CONC, shade=8), side=W(CONC_WALL, units=1024, shade=8),
+         layer=1, name='freight_lift')
+    item(m, 14000, -9500, T.SHOTGUNAMMO, layer=1)
+
+    # --- the roof (layer 3): the lower roof all round (seen over the parapet), the parapet, the cinema's roof
+    gravel = Surface(ROOFZ, picnum=ROOF_GRAVEL, shade=4)
+    lower = m.sector(rect(7104, -11520, 16896, -2432), Surface(-43008, picnum=ROOF_GRAVEL, shade=10),
+                     Surface(-43008 - 2432 * 16, picnum=T.SKY), wall=W(SKYLINE, units=(4096, 2432), cstat=W_ALIGNBOTTOM),
+                     layer=3, name='roof_lower')
+    parapet = m.sector(rect(7872, -10752, 16128, -3200), Surface(ROOFZ - 1536, picnum=CEIL_CONC, shade=2),
+                       Surface(ROOF_SKY, picnum=T.SKY), wall=W(CONC_WALL, units=(1024, 96), cstat=W_BLOCK, shade=6),
+                       layer=3, name='roof_parapet')
+    # the lift's housing (solid, west of the shaft) and the shaft are one hole in the roof; the exit button is on
+    # the housing's face
+    roof = m.sector(rect(8000, -10624, 16000, -3328), gravel, Surface(ROOF_SKY, picnum=T.SKY),
+                    wall=W(CONC_WALL, units=(1024, 96), cstat=W_ALIGNBOTTOM, shade=4),
+                    holes=[rect(13824, -10112, 15360, -9216)], layer=3, name='roof')
+    for (p0, p1, sh) in (((13824, -10112), (14592, -10112), 4), ((14592, -9216), (13824, -9216), 2),
+                         ((13824, -9216), (13824, -10112), 6)):
+        roof.set_wall(p0, p1, W(CONC_WALL, units=1024, cstat=W_ALIGNBOTTOM, shade=sh))
+    for s_ in (lower, parapet, roof):
+        open_sky(s_)
+    acw = W(AC_UNIT, units=(640, 352), cstat=W_ALIGNBOTTOM, shade=2)
+    for (x1, y1, x2, y2) in ((9472, -9472, 10752, -8832), (11264, -5632, 12544, -4992), (9216, -5248, 9856, -4608)):
+        open_sky(m.sector(rect(x1, y1, x2, y2), Surface(ROOFZ - 5632, picnum=ROOF_VENT, shade=2),
+                          Surface(ROOF_SKY, picnum=T.SKY), wall=acw, layer=3, name='ac_unit'))
+    xr, yr = fit(ROOF_VENT, 256)
+    for (x, y) in ((11776, -8704), (12288, -8704), (10240, -4096), (14848, -5120), (13568, -6656)):
+        m.sprite(x, y, ROOF_VENT, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=16, layer=3)
+    exit_button(m, (13824, -9216), (14592, -9216), z=ROOFZ - 3584, layer=3)
+    wsprite(m, 14208, -9216 + 8, 512, EXIT_SIGN, z=ROOFZ - 6656, xr=32, yr=32, layer=3)
+    enemy(m, 10240, -7168, T.LIZTROOP, ang=0, layer=3)
+    enemy(m, 13056, -4608, T.LIZTROOP, ang=1536, layer=3)
+    enemy(m, 11776, -6912, T.LIZMAN, ang=0, layer=3)
+    enemy(m, 9600, -6000, T.OCTABRAIN, ang=0, z=ROOFZ - 9216, layer=3)
+    item(m, 8448, -9984, T.FIRSTAID, layer=3)
+    item(m, 15488, -3840, T.AMMO, layer=3)
+
     # ==================================================================================== north block
     # Behind the north arcade: SUGAR RUSH (candy) and BYTE SHACK (90s computers and games) on the ground floor
     # either side of the food court's kitchen; the FOOD COURT (upper) over all three, its entrance in the

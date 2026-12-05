@@ -399,6 +399,37 @@ Detrás de la arcada norte (y de -7680 a -10752) hay ahora un bloque de tres hue
 - **Comprobado en el juego**: galería → food court; arcada → SUGAR RUSH y BYTE SHACK; tienda →
   puerta de servicio → cocina; cocina → puerta norte → escalera → rellano de arriba → food court.
 
+## Fase 3, ronda 3: recreativos, tienda de mascotas, cine STARLIGHT 6, azotea y salida
+
+- **GAME OVER** (planta baja, este, entre AMMO DEPOT y KICKZ): moqueta de recreativos (22336), techo
+  oscuro con placas que faltan, catorce máquinas (DUKE KONG, PAC-PIG, SPACE INVADUKES, STREET
+  BRAWLER) contra las paredes y una fila doble en medio, la grúa de peluches, una mesa de air hockey,
+  el mostrador de premios con un **Holoduke**, el neón ARCADE de la ROM. Un trooper y un pig cop.
+- **PET PANIC** (planta alta, encima): pared de peceras (22341), jaulas (22346), una piscina elevada
+  con una aleta de tiburón y el cartel **"YOU'RE GONNA NEED A BIGGER TANK"** (*Tiburón*), la jaula
+  con el **huevo alienígena** (*Aliens*), jaulas de pájaros. Trooper, octabrain y un enforcer; el
+  **reductor** (Shrinker/Expander) al fondo.
+- **STARLIGHT 6** (planta alta, al norte de BRANDT'S; se entra desde el extremo norte de la galería
+  este): vestíbulo con taquilla, puesto de palomitas, cartel luminoso, seis carteles de películas
+  parodia (22311-22316) y cordones de cola. La **puerta azul** de la sala está cerrada: necesita la
+  **tarjeta azul** de la oficina de seguridad de B1 y el interruptor de tarjeta de al lado (sin tarjeta
+  sale "BLUE ACCESS CARD REQUIRED" y la puerta no se abre a mano). La **sala** baja en cinco filas de
+  butacas hacia la pantalla, que proyecta **"THE BLOB ATE MY MALL!"** (serie B de los 50); proyector
+  en la pared del fondo, escenario con el **lanzacohetes (RPG)**, troopers entre las filas, un
+  enforcer en el escenario y un octabrain.
+- **Bastidores y azotea**: una puerta de servicio al norte del escenario lleva a un pasillo y a un
+  **montacargas** que sube hasta la **azotea** (capa 3, a cielo abierto, encima de la sala): grava,
+  equipos de aire acondicionado, rejillas, un pretil que no deja caer, y alrededor el tejado bajo del
+  centro comercial y la ciudad pintada. En la caseta del montacargas está el **botón de salida**
+  (NUKEBUTTON). Dos troopers, un enforcer y un octabrain esperan arriba.
+- Recorrido del nivel: parada de autobús → plaza → centro comercial → (garaje B1: tarjeta azul) →
+  galería → cine → sala → montacargas → azotea → salida. 44 enemigos, 2 secretos.
+- **Medido**: 310 sectores, 2329 paredes, 775 sprites; 0 errores, 0 avisos. A 4 jugadores, 243 fps
+  (el tope) con vistas en la sala, la azotea, los recreativos y la galería.
+- **Comprobado en el juego**: galería → PET PANIC; arcada → GAME OVER; sin tarjeta la puerta azul no
+  se abre; con tarjeta el interruptor la abre y se baja andando hasta el escenario; escenario →
+  bastidores; el montacargas sube a la azotea; el botón termina el nivel (pantalla de resultados).
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales
