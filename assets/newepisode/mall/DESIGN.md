@@ -350,8 +350,9 @@ exterior es capa 0 con cielo a -45056 (las fachadas miden 2816 unidades, dos pla
   cinco sprites (dos laterales, morro, trasera y techo; bloquean y paran balas), farolas.
   Huevos: el **DeLorean plateado "OUTATIME"** al final de dos rastros de fuego (22222 + fuego 2271)
   junto a un letrero viejo **LONE PINE MALL** (*Regreso al futuro*); **choque de coches patrulla
-  MALL COPS** con sombrero y gafas en el suelo (*The Blues Brothers*); el **cohete rojo de Duke**
-  (2491) en una plaza.
+  MALL COPS** con sombrero y gafas en el suelo (*The Blues Brothers*). (El «cohete rojo de Duke», la
+  pieza 2491 de la ROM, se quitó en la ronda 4: es un actor que arranca solo y explota a los pocos
+  segundos; era la explosión misteriosa del principio. En su plaza hay ahora un coche rojo.)
 - **Calle**: acera con **parada de autobÃºs** (marquesina, banco, cartel "BACK TO THE PAST",
   seÃ±al), carretera (22220 girada con SWAPXY para que la raya vaya a lo largo), acera de enfrente con
   Ã¡rboles y un seto alrededor; detrÃ¡s, la ciudad pintada en las paredes del borde (22218).

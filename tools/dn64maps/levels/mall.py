@@ -18,11 +18,20 @@ Layout (x right/east, y down/south, Build units; 1 m ~ 390 units):
          shutter closet), restrooms door, glass entrance doors south to the plaza, garage gate SE
 
   West shops: SPIN CITY (ground, the whole block) under TOY BUNKER (upper, north) and ZAP ZONE (upper,
-  south); a back stair behind them climbs from SPIN CITY to TOY BUNKER.
-  East shops: AMMO DEPOT (ground) under BRANDT'S (upper, north part).
+  south); a back stair behind them climbs from SPIN CITY to TOY BUNKER.  IRON PUMP gym (ground) behind
+  the west arcade's north end, a secret stash behind its mirror.
+  East shops: AMMO DEPOT (ground) under BRANDT'S (upper, north part); GAME OVER arcade (ground) under
+  PET PANIC (upper).
+  North block: SUGAR RUSH and BYTE SHACK (ground) either side of the kitchen, the FOOD COURT (upper)
+  over all three, a service stair behind them.
+  North-east: STARLIGHT 6 (lobby upper, off the east gallery; the auditorium behind the blue door steps
+  down to the screen); backstage a freight lift rises to the roof (layer 3), where the exit is.
+  Outside (south): plaza, garden, parking lot, street, bus stop (the start); garage B1 (layer 2) under
+  the lot with the security office (blue card).  A secret tunnel runs from the restrooms into MEGAVOLT.
 
 Heights (z grows down): ground 0, ground shops' ceiling -16384, gallery deck -24576 (upper shops'
-floor), gallery ceiling and skylight eaves -40960, ridge -55296, entrance hall ceiling -28672.
+floor), gallery ceiling and skylight eaves -40960, ridge -55296, entrance hall ceiling -28672, food
+court ceiling -47104, cinema roof -47104, garage B1 +16384.
 """
 import math
 import os
@@ -106,7 +115,6 @@ TOILET = 569
 GENERIC_POLE = 977
 HYDRANT = 981
 FIRE = 2271             # animated flames
-DUKECAR = 2491
 DONUTS = 1045
 DESKPHONE = 4454
 COFFEE_MUG = 4438
@@ -377,8 +385,7 @@ def outside(m, hall):
                            (3584, 512, CAR_RED), (5632, 1536, CAR_RED), (8704, 512, CAR_WRECK),
                            (10752, 1536, CAR_BLUE)):
         car(m, x, 14336, ang, base, LOT_Z, layer=0)
-    # Duke's ride in the reserved bay
-    spr(-3584, 14336, DUKECAR, xrepeat=44, yrepeat=44, cstat=S_BLOCK, clipdist=48, shade=-4)
+    car(m, -3584, 14336, 512, CAR_RED, LOT_Z, layer=0)    # (ROM tile 2491 is an actor: it drives off and blows up)
     # Blues Brothers: a pile-up of mall cop cruisers, a hat and shades on the asphalt
     car(m, -5632, 12800, 180, CAR_COPS, LOT_Z, layer=0)
     car(m, -3840, 12864, 1100, CAR_COPS, LOT_Z, layer=0)
@@ -449,7 +456,7 @@ def outside(m, hall):
     enemy(m, -5000, 13600, T.PIGCOP, ang=512, layer=0)
     enemy(m, -6400, 10400, T.LIZTROOP, ang=512, layer=0)
     enemy(m, 8200, 12700, T.LIZTROOP, ang=512, layer=0)
-    enemy(m, 10500, 15900, T.PIGCOP, ang=1024, layer=0)
+    enemy(m, 11800, 13700, T.PIGCOP, ang=1024, layer=0)       # (not by the burning tracks: the fire kills him)
     item(m, -2000, 17600, T.AMMO, layer=0)
     item(m, -7200, 9700, T.FIRSTAID, layer=0)
     item(m, 1400, 16300, T.AMMO, layer=0)
