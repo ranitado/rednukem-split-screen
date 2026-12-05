@@ -178,6 +178,7 @@ desaturados.
 | 22071 | planter_soil | tierra con hojas secas |
 | 22080 | railing | barandilla de la galería (enmascarada) |
 | 22081 | railing_tall | la barandilla en los 48 píxeles de abajo de un tile 64×128 (ver fase 2) |
+| 22082 | gallery_edge | borde de la galería para sprites de pared: barandilla sobre el canto del forjado, arriba transparente (64×128) |
 | 22090 | escalator_steps | peldaños de escalera mecánica (para la rampa) |
 | 22091 | escalator_side | lateral de la escalera mecánica |
 | 22092 | escalator_landing | chapa de rellano con peine amarillo |
@@ -208,6 +209,14 @@ desaturados.
 | 22145 | facade_l2_shutter | fachada de la planta alta con persiana |
 | 22146 | facade_l2_dark | fachada de la planta alta cerrada ZAP ZONE |
 | 22147 | facade_lit_plain | fachada iluminada sin letrero |
+| 22150 | bays_pharmacy | fachada de dos plantas (128×256 = 1280×2560 unidades): abajo PHARMACY con persiana, arriba persiana |
+| 22151 | bays_optics_upper_lit | abajo OPTICS cerrada, arriba tienda iluminada sin letrero (TOY BUNKER lleva su letrero de sprite) |
+| 22152 | bays_spincity | abajo SPIN CITY iluminada, arriba persiana |
+| 22153 | bays_zapzone | abajo persiana, arriba ZAP ZONE a oscuras |
+| 22154 | bays_brandts | abajo cerrada, arriba BRANDT'S iluminada |
+| 22155 | bays_ammodepot | abajo AMMO DEPOT iluminada, arriba persiana |
+| 22156 | bays_foodcourt | abajo persiana FOOD COURT, arriba iluminada |
+| 22157 | bays_lit_dark | abajo iluminada, arriba cerrada |
 
 ## Tiles de la ROM que se reutilizan (por número)
 
@@ -255,7 +264,7 @@ Comprobados en `newepisode-shared/tiles/`. No se copian: el mapa solo los nombra
   a una paleta global de 256 colores, los tonos pueden cambiar un poco; mejor si las carga en
   color verdadero o con su propia paleta de 16, como los tiles 4-bit de la ROM.
 
-## Fase 2: cómo quedó la sección 1
+## Fase 2: cómo quedó la sección 1 (antes de las capas; ver «Fase 2b»)
 
 El generador es `tools/dn64maps/levels/mall.py` (kit `mapkit`), y el mapa
 `assets/newepisode/maps/newep1.map`: 97 sectores, 655 paredes, 131 sprites. Se construye con
@@ -284,7 +293,43 @@ El generador es `tools/dn64maps/levels/mall.py` (kit `mapkit`), y el mapa
 - **Cristal rompible**: los escaparates de KICKZ y TOY BUNKER, y las puertas de la entrada.
 - **Salidas**: 1 de un jugador, 4 de cooperativo en el vestíbulo, 8 de Duke Match.
 
-## Plantas superpuestas (plan para cuando el kit permita solapes)
+## Fase 2b: plantas apiladas de verdad (kit v3)
+
+Con el kit v3 (capas `layer=n`, renderer DN64 con z-buffer) la sección 1 se rehízo con plantas una
+encima de otra. `mall.py` genera ahora 140 sectores, 1022 paredes y 355 sprites (0 errores, 0 avisos).
+
+- **Soportales y galería**: alrededor del atrio hay soportales de planta baja (capa 0, suelo 0, techo
+  -40960) abiertos al atrio sin pared. La galería de arriba es una plataforma de sprites de suelo a
+  -24576 sobre ellos: arriba sprites de damero de una cara (se pisan, se ven solo desde arriba), 192
+  más abajo sprites de falso techo de una cara (se ven solo desde abajo, algunos con fluorescente), y
+  en el borde una fila de sprites de pared con 22082 (barandilla sobre el canto, bloquean). Pilares
+  macizos de 128 cada 2560 unidades. Hay 156 sprites de plataforma y 46 de borde.
+- **Fachadas de dos plantas**: las paredes del fondo de los soportales llevan una sola imagen de
+  2560 unidades de alto (22150-22157, alineada abajo: queda igual en paredes macizas y en los
+  huecos). Las tiendas de planta baja se abren por la fachada de abajo y las de arriba por la de
+  arriba, en tramos de pared distintos (una pared de Build solo da a un sector). Donde la tienda
+  de arriba da al soportal, la de abajo se retira 64 unidades (x = ±4800).
+- **Oeste**: SPIN CITY (planta baja, toda la manzana x -7232..-4736, y -3712..3968, estanterías)
+  bajo TOY BUNKER (arriba, mitad norte) y ZAP ZONE (arriba, extremo sur, dos pinballs 871/872).
+  Una **escalera trasera** de 12 peldaños sube de SPIN CITY (puerta al fondo, letrero EXIT) a
+  TOY BUNKER, por detrás de las tiendas.
+- **Este**: AMMO DEPOT (planta baja, mostrador y estanterías) bajo BRANDT'S (arriba, maniquíes
+  sobre peanas).
+- **Entre plantas**: las dos escaleras mecánicas llegan a la plataforma norte (rellano 22092) y la
+  escalera trasera; el hueco de la barandilla este junto al quiosco sigue siendo el salto al
+  secreto S2.
+- **Combate**: 11 enemigos (atrio, bahía este, uno en la plataforma norte y otro en la este, uno
+  en cada tienda nueva, KICKZ y su almacén). Lo demás (vestíbulo, MEGAVOLT, aseos, KICKZ, garaje,
+  plaza) no cambia.
+- **Comprobado en el juego** (PC, 1 y 4 jugadores): andar de la plataforma a TOY BUNKER, subir por
+  la escalera mecánica a la plataforma, subir la escalera trasera y entrar en TOY BUNKER, la
+  barandilla y la puerta baja de SPIN CITY paran al jugador en la plataforma, se camina bajo la
+  plataforma, se cae al quiosco por el hueco; cristales rotos en las dos plantas; puerta del almacén
+  e interruptor como antes; a 4 jugadores, uno en TOY BUNKER y otro justo debajo en SPIN CITY.
+- Del plan anterior quedan para más adelante KICKZ norte, el garaje B1 y las tiendas tras la fachada
+  norte (FOOD COURT, OPTICS).
+
+## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales
 de `mall.py`: plantas B1, L1, L2 y L3/tejado, y dos cortes (oeste-este en y = 2000 y norte-sur en

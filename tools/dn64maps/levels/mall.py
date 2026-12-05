@@ -1,23 +1,28 @@
 """New episode, level 1: STARLIGHT MALL, section 1 (newep1.map).  Design: assets/newepisode/mall/DESIGN.md.
 
-An abandoned two-storey mall.  Build v7 has no room over room, so the upper floor is a U of raised
-galleries around the atrium: below each gallery the atrium sees a ground-floor shop front (a picture on
-the gallery's base, with the slab's fascia set back 64 units above it and the railing on top).
+An abandoned two-storey mall with real stacked floors (map kit layers, DN64 depth-buffer renderer).
+Round the atrium run ground-floor arcades (layer 0, floor 0 up to the gallery ceiling, open to the
+atrium); the upper gallery is a deck of floor sprites over them at L2 with a railing + fascia edge.  The
+arcades' back walls are two-storey shop fronts: ground shops (layer 0) open through the lower front,
+upper shops (layer 1) right above them through the upper front, on staggered pieces of wall.
 
 Layout (x right/east, y down/south, Build units; 1 m ~ 390 units):
 
-         north gallery (L2)  ---------------------------------
-         |  escalator bay: two stopped escalators rise north   |
-  west   |  to the north gallery                               |  east
-  gallery|-----------------------------------------------------|  gallery
-  (L2)   |  atrium under a pitched skylight (ridge north-south)|  (L2)
-  TOY    |  planter, kiosk BIG BITE (secret on its roof), banners
-  BUNKER |-----------------------------------------------------|
+         north arcade + gallery deck  ----------------------------------
+         |  escalator bay: two stopped escalators rise north onto the deck |
+  west   |---------------------------------------------------------------|  east
+  arcade |  atrium under a pitched skylight (ridge north-south)            |  arcade
+  + deck |  planter, kiosk BIG BITE (secret on its roof), banners         |  + deck
+         |---------------------------------------------------------------|
          entrance hall (drop ceiling): MEGAVOLT (grille) west, KICKZ east (stockroom, switch,
          shutter closet), restrooms door, glass entrance doors south to the plaza, garage gate SE
 
-Heights (z grows down): ground 0, shop fronts up to -20480, gallery floor -24576, gallery ceiling and
-skylight eaves -40960, ridge -55296, entrance hall ceiling -28672.
+  West shops: SPIN CITY (ground, the whole block) under TOY BUNKER (upper, north) and ZAP ZONE (upper,
+  south); a back stair behind them climbs from SPIN CITY to TOY BUNKER.
+  East shops: AMMO DEPOT (ground) under BRANDT'S (upper, north part).
+
+Heights (z grows down): ground 0, ground shops' ceiling -16384, gallery deck -24576 (upper shops'
+floor), gallery ceiling and skylight eaves -40960, ridge -55296, entrance hall ceiling -28672.
 """
 import os
 import sys
@@ -45,6 +50,10 @@ AFRAME, CART, MANNEQUIN = 22120, 22121, 22122
 GARAGE_FLOOR, GARAGE_LINE, GARAGE_P1, GARAGE_PILLAR = 22130, 22131, 22132, 22133
 FAC_SPIN, FAC_PHARMACY, FAC_DARK, FAC_FOODCOURT = 22140, 22141, 22142, 22143
 FAC2_BRANDTS, FAC2_SHUTTER, FAC2_DARK, FAC_LIT = 22144, 22145, 22146, 22147
+GALLERY_EDGE = 22082     # deck edge: railing over the fascia (masked, for wall sprites)
+# two-storey shop fronts for the arcades' back walls (128x256: upper front, slab band, ground front)
+BAYS_PHARMACY, BAYS_OPTICS, BAYS_SPINCITY, BAYS_ZAPZONE = 22150, 22151, 22152, 22153
+BAYS_BRANDTS, BAYS_AMMODEPOT, BAYS_FOODCOURT, BAYS_LIT_DARK = 22154, 22155, 22156, 22157
 
 # ---------------------------------------------------------------------------------------- ROM tiles (by number)
 SHELF_GOODS = 866        # store shelves with boxes
@@ -67,18 +76,17 @@ TOILET = 569
 
 # ---------------------------------------------------------------------------------------- dimensions
 VX = 3200                # atrium (void) half width: x in [-VX, VX]
-SW = 64                  # slab strip between the atrium and a gallery (fascia set back by SW)
 LX = 4672                # outer (back) wall of the side galleries
 VN, VS = -6144, 4096     # atrium north / south edges
 LS = 3968                # south end of the galleries and strips (a column stands between them and the hall)
-NL = -7616               # back wall of the north gallery
+NL = -7616               # back wall of the north arcade
 ESC = 1344               # escalator group half width (outer balustrades)
 ESC_BOT = -2304          # bottom edge of the escalators
 SKY_N = -2048            # north edge of the skylight (escalator bay north of it)
 
-L2 = -24576              # gallery floor
+L2 = -24576              # gallery deck (top of the floor sprites) = upper shops' floor
 L2C = -40960             # gallery ceiling = skylight eaves
-STRIPF = -20480          # top of the ground-floor shop fronts (slab strip floor)
+STRIPF = -20480          # bottom of the gallery fascia (top of the ground-floor shop fronts)
 EAVES, RIDGE = L2C, -55296
 BAYC = L2C               # escalator bay ceiling
 HALL_N, HALL_S = VS, 9216
@@ -109,9 +117,9 @@ def floor_sprite(m, x, y, pic, xr=32, yr=32, ang=0, **kw):
     return m.sprite(x, y, pic, z=None, z_offset=-8, cstat=S_FLOOR, xrepeat=xr, yrepeat=yr, ang=ang, **kw)
 
 
-def ceiling_light(m, x, y, ceil_z, floor_z, floor_pic, pic=CEIL_LIGHT, shade=-8, floor_shade=0, size=512):
+def ceiling_light(m, x, y, ceil_z, floor_z, floor_pic, pic=CEIL_LIGHT, shade=-8, floor_shade=0, size=512, **kw):
     return m.sector(rect(x, y, x + size, y + size), Surface(floor_z, picnum=floor_pic, shade=floor_shade),
-                    Surface(ceil_z, picnum=pic, shade=shade))
+                    Surface(ceil_z, picnum=pic, shade=shade), **kw)
 
 
 def ceiling_hole(m, x, y, ceil_z, floor_z, floor_pic, depth=2048, floor_shade=0):
@@ -179,90 +187,102 @@ def build():
     floor_sprite(m, -1500, 1250, SHARDS, 36, 36, ang=200)
     floor_sprite(m, -2150, 700, SHARDS, 28, 28, ang=900)
 
-    # ==================================================================================== galleries (L2)
-    gal_wall = W(PLASTER, units=1024, shade=6)
-    fac2 = lambda pic: W(pic, units=FAC_UNITS, restart=True, cstat=W_ALIGNBOTTOM, shade=2)  # noqa: E731
-    u = [  # (point, style of the edge from this point to the next)
-        ((-LX, LS), fac2(FAC2_DARK)),            # west back wall, south part
-        ((-LX, 1280), fac2(FAC2_SHUTTER)),
-        ((-LX, 0), W(TRIM, units=512, shade=4)),  # TOY BUNKER front (windows and doorway link here)
-        ((-LX, -3840), fac2(FAC2_SHUTTER)),
-        ((-LX, NL), fac2(FAC2_BRANDTS)),          # north back wall
-        ((-1280, NL), fac2(FAC2_DARK)),
-        ((1280, NL), fac2(FAC2_BRANDTS)),
-        ((LX, NL), fac2(FAC2_SHUTTER)),           # east back wall
-        ((LX, -3840), fac2(FAC2_BRANDTS)),
-        ((LX, -1280), fac2(FAC2_DARK)),
-        ((LX, 1280), fac2(FAC2_SHUTTER)),
-        ((LX, LS), gal_wall),                     # south end, east gallery
-        ((VX + SW, LS), gal_wall),                # east railing edge
-        ((VX + SW, VN - SW), gal_wall),
-        ((ESC, VN - SW), gal_wall),
-        ((ESC, VN), gal_wall),                    # escalator landings
-        ((-ESC, VN), gal_wall),
-        ((-ESC, VN - SW), gal_wall),
-        ((-VX - SW, VN - SW), gal_wall),          # west railing edge
-        ((-VX - SW, LS), gal_wall),               # south end, west gallery
-    ]
-    gallery = m.sector([p for p, _ in u], Surface(L2, picnum=FLOOR_CHK_D, shade=4), Surface(L2C, picnum=CEIL, shade=6),
-                       wall=gal_wall, walls=dict((i, st) for i, (_, st) in enumerate(u)), name='gallery')
-    # gallery lights
+    # ==================================================================================== arcades and galleries
+    # Ground-floor arcades (layer 0) round the atrium, from the floor up to the gallery ceiling and open to
+    # the atrium.  The upper gallery is a deck of floor sprites over them at L2: one-sided tops seen from
+    # above (walked on), one-sided ceiling tiles 192 below them seen from below, a railing + fascia sprite
+    # row along the edge.  The back walls are two-storey shop fronts (one picture 2560 units high, bottom
+    # aligned): ground shops (layer 0) open through the lower front, upper shops (layer 1) through the
+    # upper front, never both on the same piece of wall.
+    def bays(pic, length=None, n=None):
+        across = 1280 if length is None else int(round(length / float(n)))
+        return W(pic, units=(across, 2560), restart=True, cstat=W_ALIGNBOTTOM, shade=2)
+
+    beam = W(BEAM, units=1024, shade=4)
+    arc_floor = Surface(0, picnum=FLOOR_CHK, shade=8)
+    arc_ceil = Surface(L2C, picnum=CEIL, shade=6)
+    pillar_w = W(PILLAR, units=(512, 1024), shade=4)
+
+    def pillar(x, y):
+        return rect(x, y, x + 128, y + 128)
+
+    arc_w = m.sector([(-LX, VN), (-VX, VN), (-VX, LS), (-LX, LS), (-LX, 2688), (-LX, 128), (-LX, -3712)],
+                     arc_floor, arc_ceil, wall=pillar_w,
+                     walls={0: beam, 1: beam, 2: bays(BAYS_LIT_DARK, LX - VX, 1), 3: bays(BAYS_ZAPZONE),
+                            4: bays(BAYS_SPINCITY), 5: bays(BAYS_OPTICS), 6: bays(BAYS_PHARMACY, -3712 - VN, 2)},
+                     holes=[pillar(-3392, y) for y in (-4928, -2368, 192, 2752)], name='arcade_w')
+    arc_e = m.sector([(VX, VN), (LX, VN), (LX, -4864), (LX, -1024), (LX, 1536), (LX, LS), (VX, LS)],
+                     arc_floor, arc_ceil, wall=pillar_w,
+                     walls={0: beam, 1: bays(BAYS_LIT_DARK), 2: bays(BAYS_BRANDTS), 3: bays(BAYS_AMMODEPOT),
+                            4: bays(BAYS_PHARMACY, LS - 1536, 2), 5: bays(BAYS_LIT_DARK, LX - VX, 1), 6: beam},
+                     holes=[pillar(3264, y) for y in (-4928, -2368, 192, 2752)], name='arcade_e')
+    arc_n = m.sector([(-LX, NL), (-2112, NL), (2112, NL), (LX, NL), (LX, VN), (-LX, VN)],
+                     arc_floor, arc_ceil, wall=pillar_w,
+                     walls={0: bays(BAYS_FOODCOURT), 1: bays(BAYS_LIT_DARK, 4224, 3), 2: bays(BAYS_OPTICS),
+                            3: bays(BAYS_PHARMACY, VN - NL, 1), 4: beam, 5: bays(BAYS_PHARMACY, VN - NL, 1)},
+                     holes=[pillar(x, VN - 192) for x in (-3392, -2496, 2368, 3264)], name='arcade_n')
+    arcades = (arc_w, arc_e, arc_n)
+    # lights in the gallery ceiling (seen from the deck) and under the deck (ceiling tiles below)
     for (lx, ly) in ((-4096, -5120), (-4096, -2048), (-4096, 1024), (3584, -5120), (3584, -2048), (3584, 1536),
                      (-2560, -7168), (2048, -7168), (-512, -7552)):
-        ceiling_light(m, lx, ly, L2C, L2, FLOOR_CHK_D, floor_shade=4)
-    # escalator landing plates on the north gallery
-    m.sector(rect(-ESC, VN - 640, ESC, VN), Surface(L2, picnum=ESC_LANDING, shade=2), Surface(L2C, picnum=CEIL, shade=6),
-             name='landing_top')
+        ceiling_light(m, lx, ly, L2C, 0, FLOOR_CHK, floor_shade=8)
 
-    # slab strips between the atrium and the galleries: shop fronts below (seen from the atrium),
-    # fascia above, railing on the gallery edge.  The shop front pictures are world-aligned (one bay
-    # every 1280 units from the atrium's corners) with xpanning, so the columns line up across sectors.
-    strips = []
-
-    def strip(side, a1, a2, face_pic, railing=True):
-        if side == 'w':
-            r = (-VX - SW, a1, -VX, a2)
-        elif side == 'e':
-            r = (VX, a1, VX + SW, a2)
+    def cells(a, b, size):
+        n = max(1, (b - a) // size)
+        rem = (b - a) - n * size
+        cuts = [a + i * size for i in range(n + 1)]
+        if rem >= 256:
+            cuts.append(b)
         else:
-            r = (a1, VN - SW, a2, VN)
-        s = m.sector(rect(*r), Surface(STRIPF, picnum=CEIL_CONC, shade=8), Surface(L2C, picnum=CEIL, shade=6),
-                     wall=W(FASCIA, units=1024, shade=4), name='strip_' + side)
-        strips.append((s, side, r, face_pic, railing))
-        return s
+            cuts[-1] = b
+        return list(zip(cuts[:-1], cuts[1:]))
 
-    for (y1, y2, pic) in ((VN, -3584, FAC_PHARMACY), (-3584, -1024, FAC_DARK), (-1024, 1536, FAC_LIT),
-                          (1536, LS, FAC_SPIN)):
-        strip('w', y1, y2, pic)
-    for (y1, y2, pic) in ((VN, -3584, FAC_LIT), (-3584, -1024, FAC_SPIN), (-1024, 1536, FAC_DARK),
-                          (1536, 2816, FAC_LIT), (2816, LS, FAC_PHARMACY)):
-        # the railing is broken beside the kiosk (secret: jump onto its roof)
-        strip('e', y1, y2, pic, railing=(y1 != 2816))
-    strip('n', -VX - SW, -ESC, FAC_FOODCOURT)
-    strip('n', ESC, VX + SW, FAC_LIT)
+    under_lights = set()
 
-    for s, side, (x1, y1, x2, y2), pic, railing in strips:
-        length = max(x2 - x1, y2 - y1)
-        xr = max(1, int(round(length / 128.0)))
-        if railing:
-            masked(m, gallery, s, RAILING_TALL)
-        m.style_between(s, gallery, W(FASCIA, xrepeat=xr, yrepeat=16, ypanning=0, shade=4))
-        m.style_between(gallery, s, W(PLASTER, xrepeat=xr, yrepeat=16, ypanning=0))
-        for a, (ax1, ay1, ax2, ay2) in atrium_rects:
-            if side == 'w' and ax1 == -VX:
-                lo, hi = max(ay1, y1), min(ay2, y2)
-                u0 = (VS - hi) / 10.0          # wall runs north from its south end
-            elif side == 'e' and ax2 == VX:
-                lo, hi = max(ay1, y1), min(ay2, y2)
-                u0 = (lo - VN) / 10.0          # wall runs south from its north end
-            elif side == 'n' and ay1 == VN:
-                lo, hi = max(ax1, x1), min(ax2, x2)
-                u0 = (lo + VX) / 10.0          # wall runs east from its west end
-            else:
-                continue
-            if hi <= lo:
-                continue
-            m.style_between(a, s, W(pic, units=FAC_UNITS, xpanning=int(round(u0)) % 128, shade=0))
+    def deck(xcuts, ycuts, top_pic=lambda x1, y1, x2, y2: FLOOR_CHK_D):
+        for (x1, x2) in xcuts:
+            for (y1, y2) in ycuts:
+                cx, cy, xr, yr = (x1 + x2) // 2, (y1 + y2) // 2, (x2 - x1) // 16, (y2 - y1) // 16
+                m.sprite(cx, cy, top_pic(x1, y1, x2, y2), z=L2, ang=512, xrepeat=xr, yrepeat=yr, clipdist=0,
+                         cstat=S_FLOOR | S_BLOCK | S_HITSCAN | S_ONESIDED, shade=4)
+                lit = (cx, cy) in under_lights
+                m.sprite(cx, cy, CEIL_LIGHT if lit else CEIL, z=L2 + 192, ang=512, xrepeat=xr, yrepeat=yr,
+                         clipdist=0, cstat=S_FLOOR | S_ONESIDED | S_YFLIP | S_HITSCAN, shade=-8 if lit else 8)
+
+    xw = [(-LX, -LX + 736), (-LX + 736, -VX)]
+    xe = [(VX, VX + 736), (VX + 736, LX)]
+    ys = cells(VN, LS, 736)
+    # every third cell of the inner row under the side decks is a light
+    for i, (y1, y2) in enumerate(ys):
+        if i % 3 == 1:
+            under_lights.add(((xw[1][0] + xw[1][1]) // 2, (y1 + y2) // 2))
+            under_lights.add(((xe[0][0] + xe[0][1]) // 2, (y1 + y2) // 2))
+    deck(xw, ys)
+    deck(xe, ys)
+    xn = [-LX, -3936, -VX, -2272, -ESC, -448, 448, ESC, 2272, VX, 3936, LX]
+    for x in (-2736, 0, 2736):
+        under_lights.add((x, (VN - 736 + VN) // 2))
+    deck(list(zip(xn[:-1], xn[1:])), [(NL, VN - 736), (VN - 736, VN)],
+         top_pic=lambda x1, y1, x2, y2: ESC_LANDING if (y2 == VN and -ESC <= x1 and x2 <= ESC) else FLOOR_CHK_D)
+
+    # deck edge: railing on a fascia (one masked picture, both sides, blocking), widths about 512
+    def edge_row(fixed, a, b, vertical, ang):
+        L = b - a
+        n = max(1, int(round(L / 512.0)))
+        base = (L // n) // 16 * 16
+        extra = (L - n * base) // 16
+        pos = a
+        for i in range(n):
+            w = base + (16 if i < extra else 0)
+            c = pos + w // 2
+            x, y = (fixed, c) if vertical else (c, fixed)
+            m.sprite(x, y, GALLERY_EDGE, z=STRIPF, ang=ang, xrepeat=w // 16, yrepeat=32, cstat=S_WALL | S_BLOCK)
+            pos += w
+
+    edge_row(-VX - 8, VN, LS, True, 0)
+    edge_row(VX + 8, VN, 2816, True, 1024)     # no railing beside the kiosk (secret: jump onto its roof)
+    edge_row(VN - 8, -VX, -ESC, False, 512)
+    edge_row(VN - 8, ESC, VX, False, 512)
 
     # ==================================================================================== escalators
     esc_ceil = Surface(BAYC, picnum=CEIL, shade=6)
@@ -280,9 +300,11 @@ def build():
         for bay in (bay_w, bay_e):
             m.style_between(bay, r, W(ESC_SIDE, units=(1024, 512), restart=True))
         m.style_between(plate, r, W(TRIM, units=512))
-        m.style_between(gallery, r, W(TRIM, units=512))
+        m.style_between(arc_n, r, W(TRIM, units=512))
         for e in (ramp_w, ramp_e):
             m.style_between(e, r, W(TRIM, units=(512, 384)))
+    for e in (ramp_w, ramp_e):
+        m.style_between(arc_n, e, W(ESC_SIDE, units=(1024, 512), restart=True))
     # the glazed gable end above the escalator bay
     for (x1, x2, cn) in cols:
         for nb in (bay_w, bay_e, plate):
@@ -321,18 +343,18 @@ def build():
     for (bx, by) in ((-1700, -1024), (1800, 1300)):
         wsprite(m, bx, by + 2, 512, BANNER, z=-26624, xr=36, yr=36)
         wsprite(m, bx, by - 2, 1536, BANNER, z=-26624, xr=36, yr=36)
-    # vines hanging from the galleries over the shop fronts
+    # vines hanging from the gallery fascia over the arcades
+    def vine(x, y, ang, pic):
+        h = 768 if pic == VINES_LONG else 384
+        wsprite(m, x, y, ang, pic, z=-22528 + h * 16, xr=24, yr=24, cstat=S_WALL)
     for (y, pic) in ((-4900, VINES_LONG), (-3300, VINES_SHORT), (-2500, VINES_LONG), (-700, VINES_LONG),
                      (400, VINES_SHORT), (1100, VINES_LONG), (2600, VINES_SHORT), (3400, VINES_LONG)):
-        h = 768 if pic == VINES_LONG else 384
-        wsprite(m, -VX + 6, y, 0, pic, z=L2 + h * 16, xr=24, yr=24, cstat=S_WALL)
+        vine(-VX - 4, y, 0, pic)
     for (y, pic) in ((-5200, VINES_SHORT), (-4100, VINES_LONG), (-1800, VINES_LONG), (-300, VINES_SHORT),
-                     (1700, VINES_LONG), (3700, VINES_SHORT)):
-        h = 768 if pic == VINES_LONG else 384
-        wsprite(m, VX - 6, y, 1024, pic, z=L2 + h * 16, xr=24, yr=24, cstat=S_WALL)
+                     (1700, VINES_LONG)):
+        vine(VX + 4, y, 1024, pic)
     for (x, pic) in ((-2600, VINES_LONG), (-1900, VINES_SHORT), (1900, VINES_LONG), (2700, VINES_SHORT)):
-        h = 768 if pic == VINES_LONG else 384
-        wsprite(m, x, VN + 6, 512, pic, z=L2 + h * 16, xr=24, yr=24, cstat=S_WALL)
+        vine(x, VN - 4, 512, pic)
     # fallen A-frame sign, shopping cart, litter
     m.sprite(300, 1800, AFRAME, z=None, xrepeat=22, yrepeat=22, ang=1700)
     m.sprite(-600, 3300, CART, z=None, xrepeat=22, yrepeat=22, cstat=S_XFLIP)
@@ -343,21 +365,116 @@ def build():
                               (-2900, -400, LEAVES, 30, 400), (2000, -5200, LITTER_PAPER, 28, 1100)):
         floor_sprite(m, x, y, pic, s, s, ang=a)
 
-    # ==================================================================================== TOY BUNKER (L2 west)
-    tb = m.sector(rect(-7232, -3840, -4736, 0), Surface(L2, picnum=CARPET, shade=4), Surface(L2C, picnum=CEIL, shade=4),
-                  wall=W(SHELF_GOODS, units=(1024, 1024), shade=2), name='toy_bunker')
-    ceiling_light(m, -6144, -2560, L2C, L2, CARPET, floor_shade=4)
-    ceiling_light(m, -6144, -1024, L2C, L2, CARPET, floor_shade=4, pic=CEIL_LIGHT_BROKEN, shade=4)
-    window(m, rect(-4736, -3712, -4672, -2432), sill_z=L2 - 2048, top_z=L2 - 11520, name='tb_window1',
-           wall=W(TRIM, units=512))
-    m.sector(rect(-4736, -2304, -4672, -1536), Surface(L2, picnum=CARPET), Surface(L2 - 11520, picnum=TRIM),
-             wall=W(TRIM, units=512), name='tb_door')
-    window(m, rect(-4736, -1408, -4672, -128), sill_z=L2 - 2048, top_z=L2 - 11520, name='tb_window2',
-           wall=W(TRIM, units=512))
-    wsprite(m, -LX + 6, -1920, 0, SIGN_TOY, z=-36224, xr=28, yr=18)
-    enemy(m, -6000, -1900, T.LIZTROOP, ang=0)
-    item(m, -6800, -3400, T.FIRSTAID)
-    item(m, -6800, -400, T.AMMO)
+    # ==================================================================================== shops (two floors)
+    # Ground shops (layer 0, floor 0, ceiling -16384) under upper shops (layer 1, floor L2).  Each opens on
+    # its own piece of the arcade's back wall; where a shop of the other floor fronts the arcade, the ground
+    # shop stops 64 units back (x -4800 / 4800) so that wall belongs to the upper shop's openings only.
+    jamb = W(TRIM, units=512)
+    front_in = W(PLASTER, units=1024, shade=6)
+    UP_SILL, UP_TOP = L2 - 2048, L2 - 11520      # upper shop windows (painted fronts: L2-11520..L2-1024)
+    LO_SILL, LO_TOP = -1280, -14080             # ground shop windows (painted fronts: -14080..-1280)
+
+    def openings(x1, x2, spans, layer, prefix, floor_pic):
+        """Window / door sectors in the back wall strip x1..x2 for spans (y1, y2, kind)."""
+        up = layer == 1
+        for i, (y1, y2, kind) in enumerate(spans):
+            r = rect(x1, y1, x2, y2)
+            if kind == 'door':
+                m.sector(r, Surface(L2 if up else 0, picnum=floor_pic), Surface(UP_TOP if up else LO_TOP, picnum=TRIM),
+                         wall=jamb, layer=layer, name='%s_door' % prefix)
+            else:
+                window(m, r, sill_z=UP_SILL if up else LO_SILL, top_z=UP_TOP if up else LO_TOP, wall=jamb,
+                       sill_tex=TRIM, top_tex=TRIM, layer=layer, name='%s_window%d' % (prefix, i))
+
+    # --- SPIN CITY (ground, west): under TOY BUNKER and ZAP ZONE; record shelves; the back stair door
+    spin = m.sector([(-7232, -3712), (-4800, -3712), (-4800, 128), (-4736, 128), (-4736, 2688), (-4800, 2688),
+                     (-4800, 3968), (-7232, 3968)],
+                    Surface(0, picnum=TILE_FLOOR, shade=2), Surface(-16384, picnum=CEIL, shade=2),
+                    wall=W(SHELF_GOODS, units=(1024, 1024), shade=2), walls=dict((i, front_in) for i in (1, 2, 3, 4, 5)),
+                    holes=[rect(-6528, -2944, -6272, -640), rect(-5760, -2944, -5504, -640),
+                           rect(-6528, 640, -6272, 2560), rect(-5760, 640, -5504, 2560)], name='spin_city')
+    for (lx, ly) in ((-6240, -2048), (-6240, 1408), (-5376, -256), (-6400, 3264)):
+        ceiling_light(m, lx, ly, -16384, 0, TILE_FLOOR, shade=-10, floor_shade=2, size=448, layer=0)
+    openings(-LX - 64, -LX, [(248, 1288, 'win'), (1528, 1848, 'win'), (1848, 2248, 'door'), (2248, 2568, 'win')],
+             0, 'spin', TILE_FLOOR)
+    enemy(m, -5900, 200, T.LIZTROOP, ang=0, layer=0)
+    item(m, -5100, -3300, T.AMMO, layer=0)
+    m.sprite(-6900, -3300, T.BOX, z=None, xrepeat=32, yrepeat=32, layer=0)
+    wsprite(m, -7232 + 6, 3584, 0, EXIT_SIGN, z=-15360, xr=32, yr=32, layer=0)
+
+    # --- TOY BUNKER (upper, west): above SPIN CITY's north half
+    tb = m.sector(rect(-7232, -3712, -4736, 128), Surface(L2, picnum=CARPET, shade=4), Surface(L2C, picnum=CEIL, shade=4),
+                  wall=W(SHELF_GOODS, units=(1024, 1024), shade=2), walls={1: front_in}, layer=1, name='toy_bunker')
+    ceiling_light(m, -6144, -2560, L2C, L2, CARPET, floor_shade=4, layer=1)
+    ceiling_light(m, -6144, -1024, L2C, L2, CARPET, floor_shade=4, pic=CEIL_LIGHT_BROKEN, shade=4, layer=1)
+    openings(-LX - 64, -LX, [(-3592, -2552, 'win'), (-2312, -2032, 'win'), (-2032, -1552, 'door'),
+                             (-1552, -1272, 'win'), (-1032, 8, 'win')], 1, 'tb', CARPET)
+    wsprite(m, -LX + 6, -1792, 0, SIGN_TOY, z=-36224, xr=28, yr=18)
+    enemy(m, -6000, -1900, T.LIZTROOP, ang=0, layer=1)
+    item(m, -6800, -3400, T.FIRSTAID, layer=1)
+    item(m, -6800, -400, T.AMMO, layer=1)
+    m.sprite(-5300, -3300, T.BOX, z=None, xrepeat=32, yrepeat=32, layer=1)
+
+    # --- ZAP ZONE (upper, west): dark arcade above SPIN CITY's south end, pinball tables
+    zz = m.sector(rect(-7232, 2688, -4736, 3968), Surface(L2, picnum=CARPET, shade=12),
+                  Surface(-38912, picnum=CEIL_MISS, shade=12), wall=W(STONE_PANEL, units=1024, shade=12),
+                  walls={1: front_in}, layer=1, name='zap_zone')
+    ceiling_light(m, -6144, 3072, -38912, L2, CARPET, pic=CEIL_LIGHT_BROKEN, shade=6, floor_shade=12, layer=1)
+    openings(-LX - 64, -LX, [(2808, 3088, 'win'), (3088, 3568, 'door'), (3568, 3848, 'win')], 1, 'zap', CARPET)
+    for ty in (2816, 3456):
+        tbl = m.sector(rect(-7168, ty, -6400, ty + 384), Surface(L2 - 5632, picnum=CEIL_CONC, shade=14),
+                       Surface(-38912, picnum=CEIL_MISS, shade=12), wall=W(KIOSK_WOOD, units=512, shade=10),
+                       layer=1, name='pinball')
+        m.sprite(-6784, ty + 192, 871, z=L2 - 5632 - 32, ang=0, xrepeat=24, yrepeat=24, cstat=S_FLOOR, shade=4,
+                 layer=1)
+        wsprite(m, -7168 + 8, ty + 192, 0, 872, z=L2 - 5632, xr=24, yr=24, shade=2, layer=1)
+    enemy(m, -5900, 3800, T.LIZTROOP, ang=0, layer=1)
+    item(m, -6900, 3800, T.AMMO, layer=1)
+
+    # --- back stair: SPIN CITY (ground) up to TOY BUNKER (upper), behind the shops
+    stair_w = W(CONC_WALL, units=1024, shade=12)
+    m.sector(rect(-7360, 3200, -7232, 3968), Surface(0, picnum=TILE_FLOOR, shade=6), Surface(-14336, picnum=TRIM),
+             wall=jamb, name='stair_door_low')
+    m.sector(rect(-8320, 3200, -7360, 3968), Surface(0, picnum=T.CONCRETE, shade=12),
+             Surface(-16384, picnum=CEIL_CONC, shade=12), wall=stair_w, name='stair_bottom')
+    stairs(m, (-7840, 3200), (-7840, -2560), 960, -2048, L2, 12, ceil=(-16384, L2C), floor_tex=T.CONCRETE,
+           ceil_tex=CEIL_CONC, riser=W(CONC_WALL, units=(1024, 512), shade=10), wall=stair_w, name='back_stair')
+    m.sector(rect(-8320, -3712, -7360, -2560), Surface(L2, picnum=T.CONCRETE, shade=12),
+             Surface(L2C, picnum=CEIL_CONC, shade=12), wall=stair_w, name='stair_top')
+    m.sector(rect(-7360, -3712, -7232, -3072), Surface(L2, picnum=CARPET, shade=6), Surface(UP_TOP, picnum=TRIM),
+             wall=jamb, layer=1, name='stair_door_high')
+    item(m, -7840, -3200, T.FIRSTAID)
+
+    # --- AMMO DEPOT (ground, east): under BRANDT'S
+    ammo = m.sector([(4736, -1024), (4800, -1024), (4800, -4864), (7744, -4864), (7744, 1536), (4736, 1536)],
+                    Surface(0, picnum=TILE_FLOOR, shade=4), Surface(-16384, picnum=CEIL, shade=4),
+                    wall=W(SHELF_GOODS, units=(1024, 1024), shade=4), walls={0: front_in, 1: front_in, 5: front_in},
+                    holes=[rect(5760, -4352, 6016, -3072), rect(6656, -4352, 6912, -3072)], name='ammo_depot')
+    m.sector(rect(5632, -2304, 7232, -2048), Surface(-6144, picnum=KIOSK_WOOD, shade=4), Surface(-16384, picnum=CEIL, shade=4),
+             wall=W(KIOSK_FRONT, units=(1024, 1024), shade=4), name='ammo_counter')
+    for (lx, ly) in ((5248, -3840), (6144, -2816), (6144, 256)):
+        ceiling_light(m, lx, ly, -16384, 0, TILE_FLOOR, shade=-10, floor_shade=4, size=448, layer=0)
+    openings(LX, LX + 64, [(-904, -584, 'win'), (-584, -184, 'door'), (-184, 136, 'win'), (376, 1416, 'win')],
+             0, 'ammo', TILE_FLOOR)
+    enemy(m, 6400, -1300, T.PIGCOP, ang=1024, layer=0)
+    item(m, 6300, -2800, T.AMMO, layer=0)
+    item(m, 7000, -2800, T.HEAVYHBOMB, layer=0)
+    m.sprite(7300, 900, T.BOX, z=None, xrepeat=32, yrepeat=32, layer=0)
+
+    # --- BRANDT'S (upper, east): department store above AMMO DEPOT, mannequins on low stands
+    br = m.sector(rect(4736, -4864, 7744, -1024), Surface(L2, picnum=CARPET, shade=2), Surface(L2C, picnum=CEIL, shade=2),
+                  wall=W(SHELF_EMPTY, units=(1024, 896), shade=4), walls={3: front_in}, layer=1, name='brandts')
+    for (lx, ly) in ((5632, -4096), (6656, -2304)):
+        ceiling_light(m, lx, ly, L2C, L2, CARPET, shade=-8, floor_shade=2, layer=1)
+    openings(LX, LX + 64, [(-4744, -3704, 'win'), (-3464, -3184, 'win'), (-3184, -2704, 'door'),
+                           (-2704, -2424, 'win'), (-2184, -1144, 'win')], 1, 'brandts', CARPET)
+    for (sx, sy) in ((5632, -2048), (6912, -4352)):
+        m.sector(rect(sx, sy, sx + 512, sy + 512), Surface(L2 - 1024, picnum=FLOOR_BORDER, shade=2),
+                 Surface(L2C, picnum=CEIL, shade=2), wall=W(TRIM, units=512), layer=1, name='brandts_stand')
+        for (dx, dy, a) in ((150, 180, 1024), (360, 320, 900)):
+            m.sprite(sx + dx, sy + dy, MANNEQUIN, z=L2 - 1024, xrepeat=24, yrepeat=24, ang=a, layer=1)
+    enemy(m, 6200, -3000, T.PIGCOP, ang=1024, layer=1)
+    item(m, 7400, -1400, T.FIRSTAID, layer=1)
 
     # ==================================================================================== entrance hall
     hall = m.sector(rect(HALL_W, HALL_N, HALL_E, HALL_S), Surface(0, picnum=FLOOR_CHK_D, shade=6),
@@ -490,20 +607,22 @@ def build():
     # ==================================================================================== fight and items
     enemy(m, -600, 1200, T.PIGCOP, ang=512)
     enemy(m, 2300, -3600, T.PIGCOP, ang=512)
-    enemy(m, 2300, -6900, T.PIGCOP, ang=512)
-    enemy(m, 3900, -2000, T.LIZTROOP, ang=1024)
+    enemy(m, 2300, -6900, T.PIGCOP, ang=512, z=L2)      # on the north gallery deck
+    enemy(m, 3900, -2000, T.LIZTROOP, ang=1024, z=L2)   # on the east gallery deck
     item(m, -400, 7000, T.AMMO)
-    item(m, -2200, -6900, T.AMMO)
+    item(m, -2200, -6900, T.AMMO, z=L2)
     item(m, 2200, -400, T.FIRSTAID)
-    item(m, 300, -7000, T.HEAVYHBOMB)
+    item(m, 300, -7000, T.HEAVYHBOMB, z=L2)
+    item(m, -4000, 2000, T.AMMO)                        # west arcade, under the deck
 
     # ==================================================================================== starts
     m.start(-1024, 8448, ang=1536)
     for x in (-512, 0, 512):
         m.coop_start(x, 8448, ang=1536)
     for (x, y, a) in ((-1200, -1000, 0), (2000, -4000, 1024), (-3900, -5000, 512), (3900, 3000, 1536),
-                      (0, 6000, 1536), (6200, 7600, 1024), (-6000, -3200, 0), (0, -6900, 512)):
+                      (0, 6000, 1536), (6200, 7600, 1024), (0, -6900, 512)):
         m.dm_start(x, y, ang=a)
+    m.dm_start(-6000, -3200, ang=0, layer=1)          # TOY BUNKER
 
     m.sky_colors((86, 98, 122), (176, 180, 186))
     return m

@@ -1550,6 +1550,98 @@ def kiosk_front():
 
 
 # =====================================================================================
+# Stacked floors 22082, 22150-22159: the arcade under a gallery deck (phase 2, kit v3)
+# =====================================================================================
+
+def _facade_upper(seed, front, sign=None, sign_col=(220, 60, 50), lit_sign=True):
+    """Upper-floor shop bay, 128 wide x 104 high (10 units per texel): from the gallery ceiling down to
+    the deck.  Plaster, sign band, shop front from row 30 (deck - 11520) to row 96 (deck - 1024), plinth."""
+    w, h = 128, 104
+    rng = R(seed)
+    c = Canvas(w, h)
+    c.put_rgb(ramp(fbm(w, h, 4, 4, rng), [(0, (126, 118, 106)), (1, (152, 144, 130))]))
+    c.over((90, 84, 76), c.mask().rect(0, 10, 128, 12).arr())
+    c.over((48, 44, 42), c.mask().rect(0, 12, 128, 28).arr())
+    c.over((86, 80, 72), c.mask().rect(0, 12, 128, 13).rect(0, 27, 128, 28).arr())
+    if sign:
+        c.over((26, 24, 26), c.mask().rect(24, 14, 104, 26).arr())
+        colr = sign_col if lit_sign else tuple(int(v * 0.45) for v in sign_col)
+        draw_text(c, sign, 64, 16.5, 1.05, 1.0, colr, width=1.15, align='center',
+                  shadow=(10, 8, 8) if lit_sign else None)
+    fx0, fx1, fy0, fy1 = 12, 116, 30, 96
+    c.over((60, 56, 52), c.mask().rect(fx0 - 2, fy0 - 2, fx1 + 2, fy1).arr())
+    if front == 'shutter':
+        y, x = yy_xx(w, h)
+        ly = (y - fy0) % 6
+        prof = np.array([1.2, 1.1, 1.02, 0.96, 0.88, 0.6])[np.clip(ly, 0, 5)]
+        sh = ramp(fbm(w, h, 4, 3, rng), [(0, (112, 112, 110)), (1, (146, 146, 142))]) * prof[..., None]
+        rust = stretch(fbm(w, h, 4, 4, rng), 0.6, 0.85)
+        sh = mix(sh, col((112, 74, 48)) * prof[..., None], rust * 0.75)
+        c.over(sh, c.mask().rect(fx0, fy0, fx1, fy1).arr())
+        c.over((40, 40, 40), c.mask().rect(fx0, fy1 - 3, fx1, fy1).arr())
+    else:
+        _storefront(c, rng, fx0, fy0, fx1, fy1, front == 'lit', mullions=(38, 90), door=(52, 76))
+    c.over((70, 66, 62), c.mask().rect(0, 96, 128, 104).arr())
+    c.over((96, 92, 86), c.mask().rect(0, 96, 128, 97).arr())
+    _pillar_strip(c, rng, 0, 10)
+    _pillar_strip(c, rng, 118, 128)
+    grime = stretch(fbm(w * 4, h * 4, 6, 4, rng), 0.55, 0.85)
+    c.mul(1 - 0.3 * grime)
+    return c.result()
+
+
+def _two_storey(seed, ground, upper):
+    """One bay of an arcade back wall, 128x256 = 1280 x 2560 units = floor 0 up to the gallery ceiling
+    (-40960): the upper shop front (rows 0-104, down to the deck at -24576), the slab edge behind the
+    deck (rows 104-128) and the ground-floor shop front under the gallery (rows 128-256).
+    ground / upper: (front, sign, sign colour, lit sign)."""
+    up = _facade_upper(seed + 1, upper[0], upper[1], upper[2], upper[3])
+    gr = _facade(seed, ground[0], ground[1], ground[2], soffit=True, lit_sign=ground[3])
+    rng = R(seed + 2)
+    slab = Canvas(128, 24)
+    slab.put_rgb(ramp(fbm(128, 24, 8, 3, rng), [(0, (96, 92, 86)), (1, (124, 118, 110))]))
+    slab.over((52, 48, 46), slab.mask().rect(0, 0, 128, 2).arr())
+    slab.over((70, 66, 62), slab.mask().rect(0, 20, 128, 24).arr())
+    return np.concatenate([up, slab.result(), gr], axis=0)
+
+
+TWO_STOREY = [  # tile, name, ground (front, sign, colour, lit), upper (front, sign, colour, lit)
+    (22150, 'bays_pharmacy', ('shutter', 'PHARMACY', (80, 200, 110), False), ('shutter', None, None, True)),
+    (22151, 'bays_optics_upper_lit', ('dark', 'OPTICS', (90, 150, 230), False), ('lit', None, None, True)),
+    (22152, 'bays_spincity', ('lit', 'SPIN CITY', (230, 70, 60), True), ('shutter', None, None, True)),
+    (22153, 'bays_zapzone', ('shutter', None, None, True), ('dark', 'ZAP ZONE', (200, 90, 230), True)),
+    (22154, 'bays_brandts', ('dark', None, None, True), ('lit', "BRANDT'S", (236, 226, 200), True)),
+    (22155, 'bays_ammodepot', ('lit', 'AMMO DEPOT', (240, 180, 60), True), ('shutter', None, None, True)),
+    (22156, 'bays_foodcourt', ('shutter', 'FOOD COURT', (240, 190, 70), True), ('lit', None, None, True)),
+    (22157, 'bays_lit_dark', ('lit', None, None, True), ('dark', None, None, True)),
+]
+
+
+def _make_two_storey(seed, ground, upper):
+    return lambda: _two_storey(seed, ground, upper)
+
+
+for _i, (_tile, _name, _g, _u) in enumerate(TWO_STOREY):
+    tex(_tile, _name)(_make_two_storey(150 + 7 * _i, _g, _u))
+
+
+@tex(22082, 'gallery_edge', kind='mask')
+def gallery_edge():
+    """Edge of a gallery deck as one wall sprite, 64x128 (8 units per texel at xrepeat 32): the railing
+    (rows 48-96, 6144 high) standing on the slab's fascia (rows 96-128, 4096 high), transparent above."""
+    out = np.zeros((128, 64, 4), np.uint8)
+    out[48:96] = np.asarray(Image.fromarray(railing(), 'RGBA').resize((64, 48), Image.NEAREST))
+    fas = gallery_fascia()
+    fas = np.concatenate([fas[..., :3], np.full((64, 64, 1), 255, np.uint8)], axis=2) if fas.shape[2] == 3 else fas
+    out[96:128] = np.asarray(Image.fromarray(fas, 'RGBA').resize((64, 32), Image.BILINEAR))
+    out[96:128, :, 3] = 255
+    return out
+
+
+NCOL = {t[0]: 24 for t in TWO_STOREY}
+
+
+# =====================================================================================
 
 def build(only=None):
     os.makedirs(OUT, exist_ok=True)
@@ -1558,7 +1650,7 @@ def build(only=None):
         if only and str(tile) not in only and name not in only:
             continue
         rgba = f()
-        q = finish(rgba, 16)
+        q = finish(rgba, NCOL.get(tile, 16))
         fn = os.path.join(OUT, f'{tile}_{name}.png')
         Image.fromarray(q, 'RGBA').save(fn, optimize=True)
         made.append((tile, name, kind, fn))
