@@ -6,6 +6,8 @@
 21003 kit_poster      64x64   torn poster, transparent edges (wall-aligned sprite test)
 21004 kit_uvtest      64x64   floor/ceiling orientation test: grid, an 'F' and an arrow pointing +x
 21005 kit_arrow       64x64   floor arrow, transparent background (floor-aligned sprite test)
+21006-21009 kit_anim0-3  64x64  animation test: 1 to 4 bars on red, green, blue, yellow (textures.json
+                                animates 21006 -> 21009)
 
 Run: python tools/dn64maps/make_kit_textures.py   (deterministic: same files every time)
 """
@@ -116,11 +118,23 @@ def arrow():
     return im
 
 
+def anim_frame(n):
+    colours = ((200, 40, 40), (40, 170, 60), (40, 80, 210), (230, 200, 30))
+    im = Image.new('RGBA', (64, 64), colours[n] + (255,))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, 63, 63], outline=(250, 250, 250, 255), width=2)
+    for i in range(n + 1):
+        x = 8 + i * 13
+        d.rectangle([x, 12, x + 7, 51], fill=(250, 250, 250, 255))
+    return im
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
+    frames = tuple((21006 + n, 'kit_anim%d' % n, (lambda n=n: anim_frame(n))) for n in range(4))
     for tile, name, fn in ((21000, 'kit_panelwall', panel_wall), (21001, 'kit_fence', fence),
                            (21002, 'kit_sign', sign), (21003, 'kit_poster', poster),
-                           (21004, 'kit_uvtest', uvtest), (21005, 'kit_arrow', arrow)):
+                           (21004, 'kit_uvtest', uvtest), (21005, 'kit_arrow', arrow)) + frames:
         p = os.path.join(OUT, '%d_%s.png' % (tile, name))
         fn().save(p, optimize=False)
         print(p)

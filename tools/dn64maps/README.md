@@ -10,12 +10,14 @@ tools/dn64maps/
   levels/            one script per level: build() -> Map   (testmap.py = the kit's test level)
   build_all.py       builds levels/*.py (validate, save, preview) and packs the pk3
   pack.py            assets/newepisode/ -> dn64newepisode.pk3
-  make_kit_textures.py   draws the kit's own test textures (tiles 21000-21005)
+  make_kit_textures.py   draws the kit's own test textures (tiles 21000-21009)
 assets/newepisode/
   dn64newepisode.txt     episode name + levels (map, name, music)
   maps/<name>.map        written by build_all.py (committed: the pk3 is made from them)
   <kit|mall|jungle>/textures/<tile>_<name>.png    new tiles (kit 21000-21999, mall 22000-22999, jungle 23000-23999)
-  <group>/textures.json  optional per-tile options (scale, offsets, animation), see pack.py
+  <group>/textures.json  optional per-tile options (scale, offsets, animation), see pack.py;
+                         animation: {"23030": {"anim": {"to": 23033, "speed": 6, "type": "fwd"}}} = frames
+                         23030-23033, each 2^speed/120 s (speed 6 = 0.53 s); walls, floors and sprites
 ```
 
 `python tools/dn64maps/build_all.py [level ...]` rebuilds the maps and `dn64newepisode.pk3` (repo root,
@@ -174,7 +176,8 @@ Console commands (also `-svcmd "@seconds,command"` on the command line):
 
 The kit's own test: `levels/testmap.py` (kittest.map): stairs and a lift between two heights, a door,
 a switch door, a glass window, deep and shallow water, a ramp, a pillar, a fenced cage, custom wall,
-floor, face, translucent, wall and floor sprites, enemies, items, a secret, an exit, an open sky.
+floor, face, translucent, wall and floor sprites, an animated wall and sprite (21006-21009), enemies,
+items, a secret, an exit, an open sky.
 
 ## Known limits
 

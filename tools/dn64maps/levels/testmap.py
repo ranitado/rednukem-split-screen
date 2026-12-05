@@ -8,7 +8,8 @@ Layout (x right, y down, units):
   C  open-sky yard 8320..10368, floor -8192: shallow water, enemies, a switch for the exit door
   H  exit room behind a switch door, with the nuke button
   ramp south from A up to
-  E  raised room, floor -4096, with a fenced cage (alpha-masked walls) holding an item
+  E  raised room, floor -4096, with a fenced cage (alpha-masked walls) holding an item, an animated
+     wall and an animated sprite (tiles 21006-21009)
 """
 import os
 import sys
@@ -18,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from mapkit import *  # noqa: E402,F401,F403
 
 PANEL, FENCE, SIGN, POSTER, UVTEST, ARROW = 21000, 21001, 21002, 21003, 21004, 21005
+ANIM = 21006   # 4 frames, 21006 -> 21009 (assets/newepisode/kit/textures.json)
 
 
 def build():
@@ -71,6 +73,8 @@ def build():
     cage = m.sector(rect(2560, 6656, 3072, 7168), floor=-4096, ceil=-20480, name='cage')
     masked(m, E, cage, FENCE)
     item(m, 2816, 6912, T.SHIELD)
+    E.set_wall((0, 8192), (4096, 8192), W(ANIM, units=1024))      # animated wall (south side of E)
+    m.sprite(1500, 6600, ANIM, xrepeat=40, yrepeat=40)           # animated face sprite
 
     # custom sprites: a face sprite (sign) and a wall poster in A, a floor arrow on the ramp
     m.sprite(3500, 2000, SIGN, xrepeat=48, yrepeat=48, cstat=S_BLOCK)
