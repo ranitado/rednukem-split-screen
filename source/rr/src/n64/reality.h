@@ -65,7 +65,7 @@ int RT_NextLevel(void);
 #define RT_CUSTOMLEVEL_FIRST RT_BOARDNUM                        // 34
 #define RT_CUSTOMLEVEL_MAX 8                                    // levels 34-41
 #define RT_USERMAP_LEVEL 63                                     // MAXLEVELS - 1
-#define RT_MAPINFO_TILE 21999  // "map info" sprites: removed at load time (sky colours)
+#define RT_MAPINFO_TILE 21999  // "map info" sprites: removed at load time (sky, fog, map kit rules...)
 #define RT_NEWEPISODE_GRP "dn64newepisode.pk3"
 #define RT_NEWEPISODE_DEF "dn64newepisode.def"
 #define RT_NEWEPISODE_INFO "dn64newepisode.txt"
@@ -86,3 +86,21 @@ void RT_DebugCamera(int viewer, vec3_t *pos, fix16_t *ang, fix16_t *horiz, int16
 void RT_RegisterMapCommands(void);
 bool RT_MapKitRules(void);                     // the level's map follows the map kit rules (tools/dn64maps)
 bool RT_KitWalkLink(int seSprite, int playerNum);  // silent SE 7 as a walk-through link (map kit rules)
+
+// What a new-episode map asks the DN64 renderer for: map info sprites lotag 4-6 (reality_usermap.cpp).
+// Outside the new episode's levels everything is off, so the ROM boards are drawn as they always were.
+struct rt_maplook_t
+{
+    int32_t skyTile;            // sky picture (a true-colour texture), -1: the N64 two-colour sky
+    int16_t skyAng;             // Build angle the picture's left edge faces
+    int16_t skyRepeat;          // times the picture goes round the horizon
+    int16_t skyTop, skyBottom;  // degrees above the horizon of the picture's top and bottom edges
+    int16_t fog;                // fade toward fogColor (instead of black) from fogStart to fogEnd
+    uint8_t fogColor[3];
+    int32_t fogStart, fogEnd;   // Build units
+    int16_t voxels;             // sprites whose tile has a def voxel are drawn as that 3D model
+    int16_t slopedSprites;      // sloped sprites (cstat 48) are drawn
+};
+rt_maplook_t const *RT_MapLook(void);          // never null
+void RT_ReloadMapInfo(void);                   // after loading a saved game: the map's settings again
+void RT_FpsMeasure(int seconds);               // dn64fps (reality_render.cpp)

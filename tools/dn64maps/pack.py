@@ -6,6 +6,8 @@ Contents:
   dn64newepisode.txt   copied from assets/newepisode/dn64newepisode.txt (episode name, levels, music)
   <name>.map           every assets/newepisode/maps/*.map
   newepisode/<group>/<tile>_<name>.png   every assets/newepisode/<group>/textures/<tile>_<name>.png
+  newepisode/<group>/voxels/<tile>_<name>.kvx   every assets/newepisode/<group>/voxels/<tile>_<name>.kvx
+                       (a 3D model for that tile: def "voxel" line; mapkit/kvx.py writes them)
 
 Per-texture options (optional): assets/newepisode/<group>/textures.json, e.g.
   {"*": {"scale": 2},
@@ -15,6 +17,10 @@ Per-texture options (optional): assets/newepisode/<group>/textures.json, e.g.
   (nearest neighbour) so the tile's Build size is bigger (texels cover more world units, like the
   ROM's 128x128 walls stored at 64x64).  anim: picanm animation over the tile range (type oscil,
   fwd or back; speed 0-15, higher = slower).  Textures are true colour (hightile "texture").
+Voxel options (optional): assets/newepisode/<group>/voxels.json, e.g. {"*": {"scale": 1}, "22100": {"scale": 0.5}}
+  (scale: voxel size, 1 = repeat/4 Build units). A voxel tile also needs its picture in textures/ (the
+  model's front view, which kvx.py writes): the game takes the prop's size from it, and draws it where
+  voxels are off. The renderer draws voxels only in maps that ask (mapkit render_features).
 Extra def lines (optional): assets/newepisode/<group>/extra.def, appended as they are.
 Levels screen picture (optional): tile 20334 + the level's place in dn64newepisode.txt (20334 for the
 first level line, 20335 for the second...), e.g. assets/newepisode/mall/textures/20334_thumb.png.
@@ -91,6 +97,7 @@ def collect():
                 atype = {'oscil': 1, 'fwd': 2, 'back': 3}.get(a.get('type', 'fwd'), a.get('type'))
                 anims.append('animtilerange %d %d %d %d' % (tile, int(a['to']), int(a.get('speed', 4)), int(atype)))
         deflines.extend(anims)
+        _voxels(group, gdir, files, deflines, tiles, errors)
         ef = os.path.join(gdir, 'extra.def')
         if os.path.exists(ef):
             deflines.append(open(ef).read().replace('\r\n', '\n'))
@@ -105,6 +112,44 @@ def collect():
             if fn.lower().endswith('.map'):
                 files[fn] = open(os.path.join(mdir, fn), 'rb').read()
     return files, errors
+
+
+KVX_RE = re.compile(r'^(\d+)_([A-Za-z0-9_\-]+)\.kvx$')
+
+
+def _voxels(group, gdir, files, deflines, tiles, errors):
+    """assets/newepisode/<group>/voxels/<tile>_<name>.kvx: a voxel model for that tile."""
+    vdir = os.path.join(gdir, 'voxels')
+    if not os.path.isdir(vdir):
+        return
+    opts = {}
+    jf = os.path.join(gdir, 'voxels.json')
+    if os.path.exists(jf):
+        opts = json.load(open(jf))
+    seen = set()
+    for fn in sorted(os.listdir(vdir)):
+        if not fn.lower().endswith('.kvx'):
+            continue
+        mt = KVX_RE.match(fn)
+        if not mt:
+            errors.append('%s/voxels/%s: name must be <tile>_<name>.kvx' % (group, fn))
+            continue
+        tile = int(mt.group(1))
+        rng = TILE_RANGES.get(group)
+        if rng and not (rng[0] <= tile <= rng[1]):
+            errors.append('%s/voxels/%s: tile %d outside the %s range %d-%d' % (group, fn, tile, group, rng[0], rng[1]))
+        if tile in seen:
+            errors.append('%s/voxels/%s: tile %d has two voxel models' % (group, fn, tile))
+            continue
+        seen.add(tile)
+        if tile not in tiles:
+            errors.append('%s/voxels/%s: tile %d has no picture in textures/ (the model\'s front view, see '
+                          'mapkit/kvx.py): the game takes the prop\'s size from it' % (group, fn, tile))
+        o = dict(opts.get('*', {}))
+        o.update(opts.get(str(tile), {}))
+        inpk3 = 'newepisode/%s/voxels/%s' % (group, fn)
+        files[inpk3] = open(os.path.join(vdir, fn), 'rb').read()
+        deflines.append('voxel "%s" { tile %d scale %g }' % (inpk3, tile, float(o.get('scale', 1))))
 
 
 def _upscale(data, k):
@@ -144,7 +189,9 @@ def main(argv):
     changed = write_pk3(files, out)
     nmaps = sum(1 for n in files if n.endswith('.map'))
     ntex = sum(1 for n in files if n.endswith('.png'))
-    print('pack: %s %s (%d maps, %d textures)' % (out, 'written' if changed else 'unchanged', nmaps, ntex))
+    nvox = sum(1 for n in files if n.endswith('.kvx'))
+    print('pack: %s %s (%d maps, %d textures, %d voxel models)' % (out, 'written' if changed else 'unchanged',
+                                                                  nmaps, ntex, nvox))
     return 0
 
 

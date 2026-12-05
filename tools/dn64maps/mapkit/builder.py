@@ -321,6 +321,7 @@ class Map(object):
         self.start_ang = 0
         self.start_layer = None
         self.sky = None
+        self.map_info = []  # more map info sprites (dicts of Sprite fields): sky picture, fog... (atmosphere.py)
         self.built = None
         self.notes = []     # warnings (validate)
         self.infos = []     # information (validate)
@@ -437,6 +438,9 @@ class Map(object):
         # map info: this map follows the map kit rules (walk-through silent SE 7, sectors on several layers)
         sprites.append(_raw_sprite(Sprite(b['start'][0], b['start'][1], b['start'][2], T.MAPINFO, lotag=3,
                                           xvel=1, cstat=S_INVISIBLE, sectnum=b['sectnum'])))
+        for kw in self.map_info:
+            sprites.append(_raw_sprite(Sprite(b['start'][0], b['start'][1], b['start'][2], T.MAPINFO,
+                                              cstat=S_INVISIBLE, sectnum=b['sectnum'], **kw)))
         if self.sky is not None:
             for i, c in enumerate(self.sky):
                 sprites.append(_raw_sprite(Sprite(b['start'][0], b['start'][1], b['start'][2], T.MAPINFO,

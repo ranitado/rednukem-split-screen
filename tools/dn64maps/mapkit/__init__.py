@@ -20,5 +20,8 @@ from .builder import (Map, Sector, Sprite, Surface, W, BuildError, ZSCALE, PLAYE
 from .constructs import (door, lift, elevator, stairs, ramp, window, masked, shallow_water, deep_water, wall_sprite, switch,
                          exit_button, secret, sky, enemy, item, new_channel, GLASS_STYLE, bridge, walk_link)
 from .mapfile import read_map, write_map
+from .atmosphere import sky_picture, fog, render_features, sloped_sprite, ramp_sprite, heinum, S_SLOPE
+from .kvx import Voxels
 
-API_VERSION = 2   # 2: layers (sectors above sectors), bridge(), walk_link(); everything of 1 unchanged
+API_VERSION = 3   # 2: layers (sectors above sectors), bridge(), walk_link(); 3: sky_picture(), fog(),
+                  # render_features(), sloped_sprite(), ramp_sprite(), Voxels; everything of 1 and 2 unchanged
