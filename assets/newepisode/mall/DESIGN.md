@@ -563,6 +563,37 @@ Lo que pidió la revisión, más dos huevos de pascua.
 - **Medido**: 351 sectores, 2652 paredes, 881 sprites; 0 errores, 0 avisos. A 4 jugadores, 242 fps
   en el PC, con el food court, los recreativos y el inicio a la vez.
 
+## Fase 3, ronda 9: SPIN CITY, AMMO DEPOT y fuera los techos de los coches
+
+- **Techos de los coches, fuera.** Aun bajados dentro de la carrocería, desde la acera se veían casi de
+  canto, y el motor los estiraba en una cuña plana que asomaba por detrás de un coche azul (captura 110).
+  - Ningún coche aparcado se ve desde arriba: la azotea queda muy lejos del aparcamiento, en otra capa,
+    y en el garaje los coches se ven a la altura de los ojos. Así que `car()` ya no les pone techo, salvo
+    que se pida con `roof=True`.
+  - En su lugar hay una tapa invisible que bloquea, a la altura de lo alto del dibujo. Así nadie puede
+    caer dentro de la caja hueca, ni saltando ni con el jetpack. Lo he probado soltando al jugador encima
+    de un coche: se queda de pie sobre la tapa.
+  - El techo del camión se queda: está por encima de los ojos y es de una sola cara, así que nunca se ve
+    de canto.
+- **SPIN CITY**, la tienda de discos:
+  - Las paredes son estanterías de vinilos (22410): una banda morada, dos baldas de portadas de cara y
+    tres de lomos, y un mueble de madera abajo. Es una sola imagen del techo al suelo.
+  - Las cuatro columnas de estanterías ahora son **cubetas de discos** a la altura de la cintura (4608),
+    con frentes de madera y fichas ROCK y METAL (22411). Desde arriba se ven los discos de pie, con
+    separadores (22412).
+  - Una **pared de guitarras** (22413) y, al lado, la tarjeta **"NO STAIRWAY TO HEAVEN - DENIED!"**
+    (*Wayne's World*) (22414).
+  - Al fondo, una sábana pintada a mano: **"DAMN THE MAN! SAVE THE EMPIRE!"** (*Empire Records*) (22415).
+- **AMMO DEPOT**, la armería:
+  - Las paredes, y también las dos columnas, son de tablero perforado con escopetas y rifles colgados,
+    una fila de pistolas, una balda de cajas de munición y un armario de metal abajo (22416).
+  - El mostrador, por la parte de la tienda, es una **vitrina de cristal** con pistolas sobre
+    terciopelo rojo (22417).
+  - Colgado sobre el mostrador, el aviso **"ONLY WHAT YOU SEE, PAL - NO PHASED PLASMA RIFLES IN THE
+    40-WATT RANGE"** (*Terminator*) (22418).
+- **Medido**: 355 sectores, 2668 paredes, 885 sprites; 0 errores, 0 avisos. A 4 jugadores, 242 fps
+  en el PC, con las dos tiendas, el inicio y el food court a la vez.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales

@@ -82,9 +82,11 @@ FIRE_TRACKS, BILLBOARD_OBEY, ENTRANCE_DOOR, SIGN_LONE_PINE, TRASH_EXT, NEWS_BOX 
 # cars: four tiles each (side with the nose on the right, front, rear, roof seen from above with the nose up)
 CAR_RED, CAR_BLUE, CAR_COPS, CAR_WRECK, CAR_GULLWING = 22240, 22244, 22248, 22252, 22256
 LEFT_SIDE = {CAR_COPS: 22228}
-# the roof (top view) sits just under the drawn beltline, inside the body: the side pictures are 40 rows of 224 z,
-# the beltline at row 17 (row 19-20 on the wreck and the gull-wing); at the tile's top (8960) it floated above the
-# cabin and showed as a long coloured sliver from the walk
+# a car's roof (top view) is only for a car the player can look down on: seen from the walk, a floor sprite at roof
+# height is nearly edge-on and smears into slivers and wedges past the body (at the picture's top, 8960, it was a
+# long coloured streak; under the drawn beltline, a wedge).  No parked car here is seen from above, so none has one;
+# an invisible blocking lid at the pictures' top keeps players from dropping into the hollow box.  When a roof is
+# wanted: just under the drawn beltline, inside the body (row 17 of the 40 rows of 224 z).
 ROOF_Z = {CAR_WRECK: 4480, CAR_GULLWING: 4256}
 GARAGE_WALL_B1, GARAGE_ARROW, SIGN_SECURITY, CCTV = 22260, 22261, 22262, 22263
 LOCKER, SEC_DESK, DONUT_BOX, NO_LOITERING = 22264, 22265, 22266, 22267
@@ -106,6 +108,8 @@ ROSE_BOX, SIGN_IRON_PUMP, WEIGHT_RACK, GYM_MIRROR, RUBBER_FLOOR = 22355, 22356, 
 BLIMP, BILLBOARD_DOLLAR, FLOWER_BED, SHRUB, SIGN_RETURN_CARTS, BOOTH_WALL, BARRIER_ARM, BRIEFCASE = range(22380, 22388)
 (FC_WALL, SIGN_WOK, MENU_WOK, SIGN_CROOK, MENU_CROOK, ARCADE_CEIL, ARCADE_WALL, POSTER_PARANOIDS,
  ZOLTAR) = range(22400, 22409)
+(LP_WALL, BIN_FRONT, BIN_TOP, GUITAR_WALL, SIGN_NO_STAIRWAY, BANNER_EMPIRE, GUN_WALL, GUN_CASE,
+ SIGN_PLASMA) = range(22410, 22419)
 TRUCK, TRUCK_L = 22390, 22394          # DUKE DOGS food truck: side, front, rear, top; the left side
 
 # ---------------------------------------------------------------------------------------- ROM tiles (by number)
@@ -238,12 +242,13 @@ def fit(pic, w, h=None):
     return max(1, min(255, xr)), max(1, min(255, yr))
 
 
-def car(m, cx, cy, ang, base, floor_z, layer=None, shade=0, roof=None):
+def car(m, cx, cy, ang, base, floor_z, layer=None, shade=0, roof=False):
     """A car of five flat sprites (base: side, front, rear, roof tiles): the sides and ends are blocking
     one-sided wall sprites facing out, the roof a floor sprite seen from above.  ang: where the nose points.
-    The left side shows the side picture flipped (or LEFT_SIDE[base], drawn with mirrored lettering)."""
+    The left side shows the side picture flipped (or LEFT_SIDE[base], drawn with mirrored lettering).
+    roof: True (or a height) adds the top view, for a car the player looks down on (see ROOF_Z)."""
     kw = {} if layer is None else dict(layer=layer)
-    roof = ROOF_Z.get(base, 4928) if roof is None else roof
+    roof = ROOF_Z.get(base, 4928) if roof is True else roof
     a = ang * math.pi / 1024.0
     fx, fy = math.cos(a), math.sin(a)
     rx, ry = -fy, fx                      # the car's right-hand side (ang + 512)
@@ -256,8 +261,12 @@ def car(m, cx, cy, ang, base, floor_z, layer=None, shade=0, roof=None):
              cstat=blk, shade=shade, **kw)
     m.sprite(cx - fx * 896, cy - fy * 896, base + 2, z=floor_z, ang=(ang + 1024) & 2047, xrepeat=56,
              yrepeat=56, cstat=blk, shade=shade, **kw)
-    m.sprite(cx, cy, base + 3, z=floor_z - roof, ang=ang & 2047, xrepeat=56, yrepeat=56, clipdist=0,
-             cstat=S_FLOOR | S_ONESIDED | S_BLOCK | S_HITSCAN, shade=shade, **kw)
+    if roof:
+        m.sprite(cx, cy, base + 3, z=floor_z - roof, ang=ang & 2047, xrepeat=56, yrepeat=56, clipdist=0,
+                 cstat=S_FLOOR | S_ONESIDED | S_BLOCK | S_HITSCAN, shade=shade, **kw)
+    else:
+        m.sprite(cx, cy, base + 3, z=floor_z - 8960, ang=ang & 2047, xrepeat=56, yrepeat=56, clipdist=0,
+                 cstat=S_FLOOR | S_BLOCK | S_INVISIBLE, **kw)
 
 
 def truck(m, cx, cy, ang, base, left_pic, floor_z, layer=0, shade=0):
@@ -901,13 +910,25 @@ def build():
                 window(m, r, sill_z=UP_SILL if up else LO_SILL, top_z=UP_TOP if up else LO_TOP, wall=jamb,
                        sill_tex=TRIM, top_tex=TRIM, layer=layer, name='%s_window%d' % (prefix, i))
 
-    # --- SPIN CITY (ground, west): under TOY BUNKER and ZAP ZONE; record shelves; the back stair door
+    # --- SPIN CITY (ground, west): under TOY BUNKER and ZAP ZONE; the record store: LP shelving all round (one
+    # picture ceiling to floor), four crate bins of records, a guitar wall; the back stair door
     spin = m.sector([(-7232, -3712), (-4800, -3712), (-4800, 128), (-4736, 128), (-4736, 2688), (-4800, 2688),
                      (-4800, 3968), (-7232, 3968)],
                     Surface(0, picnum=TILE_FLOOR, shade=2), Surface(-16384, picnum=CEIL, shade=2),
-                    wall=W(SHELF_GOODS, units=(1024, 1024), shade=2), walls=dict((i, front_in) for i in (1, 2, 3, 4, 5)),
-                    holes=[rect(-6528, -2944, -6272, -640), rect(-5760, -2944, -5504, -640),
-                           rect(-6528, 640, -6272, 2560), rect(-5760, 640, -5504, 2560)], name='spin_city')
+                    wall=W(LP_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=2),
+                    walls=dict((i, front_in) for i in (1, 2, 3, 4, 5)), name='spin_city')
+    bin_w = W(BIN_FRONT, units=(512, 288))          # the room's side of a bin, pegged to the bin's top
+    for r in (rect(-6528, -2944, -6272, -640), rect(-5760, -2944, -5504, -640),
+              rect(-6528, 640, -6272, 2560), rect(-5760, 640, -5504, 2560)):
+        b = m.sector(r, Surface(-4608, picnum=BIN_TOP, shade=2), Surface(-16384, picnum=CEIL, shade=2), wall=bin_w,
+                     name='record_bin')
+        m.style_between(spin, b, bin_w)
+    xr, yr = fit(GUITAR_WALL, 1280)
+    wsprite(m, -6144, -3712 + 8, 512, GUITAR_WALL, z=-3072, xr=xr, yr=yr, shade=-2, layer=0)
+    xr, yr = fit(SIGN_NO_STAIRWAY, 512)                     # Wayne's World
+    wsprite(m, -5120, -3712 + 8, 512, SIGN_NO_STAIRWAY, z=-7168, xr=xr, yr=yr, shade=-4, layer=0)
+    xr, yr = fit(BANNER_EMPIRE, 1536)                       # Empire Records
+    wsprite(m, -6016, 3968 - 8, 1536, BANNER_EMPIRE, z=-9728, xr=xr, yr=yr, shade=-2, layer=0)
     for (lx, ly) in ((-6240, -2048), (-6240, 1408), (-5376, -256), (-6400, 3264)):
         ceiling_light(m, lx, ly, -16384, 0, TILE_FLOOR, shade=-10, floor_shade=2, size=448, layer=0)
     openings(-LX - 64, -LX, [(248, 1288, 'win'), (1528, 1848, 'win'), (1848, 2248, 'door'), (2248, 2568, 'win')],
@@ -1056,10 +1077,15 @@ def build():
     # --- AMMO DEPOT (ground, east): under BRANDT'S
     ammo = m.sector([(4736, -1024), (4800, -1024), (4800, -4864), (7744, -4864), (7744, 1536), (4736, 1536)],
                     Surface(0, picnum=TILE_FLOOR, shade=4), Surface(-16384, picnum=CEIL, shade=4),
-                    wall=W(SHELF_GOODS, units=(1024, 1024), shade=4), walls={0: front_in, 1: front_in, 5: front_in},
+                    wall=W(GUN_WALL, units=(512, 1024), cstat=W_ALIGNBOTTOM, shade=2),
+                    walls={0: front_in, 1: front_in, 5: front_in},
                     holes=[rect(5760, -4352, 6016, -3072), rect(6656, -4352, 6912, -3072)], name='ammo_depot')
-    m.sector(rect(5632, -2304, 7232, -2048), Surface(-6144, picnum=KIOSK_WOOD, shade=4), Surface(-16384, picnum=CEIL, shade=4),
-             wall=W(KIOSK_FRONT, units=(1024, 1024), shade=4), name='ammo_counter')
+    ctr = m.sector(rect(5632, -2304, 7232, -2048), Surface(-6144, picnum=KIOSK_WOOD, shade=4),
+                   Surface(-16384, picnum=CEIL, shade=4), wall=W(KIOSK_FRONT, units=(1024, 1024), shade=4),
+                   name='ammo_counter')
+    m.style_between(ammo, ctr, W(GUN_CASE, units=(512, 384)))   # glass display cases, pegged to the counter top
+    xr, yr = fit(SIGN_PLASMA, 1280)                          # The Terminator, hung over the counter
+    wsprite(m, 6432, -2176, 512, SIGN_PLASMA, z=-11264, xr=xr, yr=yr, shade=-4, layer=0)
     for (lx, ly) in ((5248, -3840), (6144, -2816), (6144, 256)):
         ceiling_light(m, lx, ly, -16384, 0, TILE_FLOOR, shade=-10, floor_shade=4, size=448, layer=0)
     openings(LX, LX + 64, [(-904, -584, 'win'), (-584, -184, 'door'), (-184, 136, 'win'), (376, 1416, 'win')],
