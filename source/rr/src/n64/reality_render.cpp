@@ -445,6 +445,11 @@ int visiblesectornum;
 
 float viswallr1[MAXWALLS], viswallr2[MAXWALLS];
 int viswall[MAXWALLS];
+// viswall[] entries of each wall as a chain (newest first), valid while viswallgen[w] == viswallcurgen.
+static int viswallnext[MAXWALLS];
+static int viswallhead[MAXWALLS];
+static uint32_t viswallgen[MAXWALLS];
+static uint32_t viswallcurgen;
 
 int drawalllist[MAXWALLS];
 int drawfloorlist[MAXSECTORS];
@@ -2913,13 +2918,12 @@ float getangledelta(float a1, float a2)
 
 int viswallcheck(int w, float f1, float f2)
 {
-    for (int i = 0; i < viswallcnt; i++)
+    if (viswallgen[w] != viswallcurgen)
+        return 1;
+    for (int i = viswallhead[w]; i >= 0; i = viswallnext[i])
     {
-        if (viswall[i] == w)
-        {
-            if (getangledelta(f1, viswallr1[i]) <= 0.f && getangledelta(f2, viswallr2[i]) >= 0.f)
-                return 0;
-        }
+        if (getangledelta(f1, viswallr1[i]) <= 0.f && getangledelta(f2, viswallr2[i]) >= 0.f)
+            return 0;
     }
     return 1;
 }
@@ -3022,6 +3026,13 @@ void RT_ScanSector(float lx, float rx, int sectnum, bool firstscan = false)
             viswall[viswallcnt] = w;
             viswallr1[viswallcnt] = a2;
             viswallr2[viswallcnt] = a1;
+            if (viswallgen[w] != viswallcurgen)
+            {
+                viswallgen[w] = viswallcurgen;
+                viswallhead[w] = -1;
+            }
+            viswallnext[viswallcnt] = viswallhead[w];
+            viswallhead[w] = viswallcnt;
             viswallcnt++;
             // if (viswallcnt > 511)
             //     return;
@@ -3045,6 +3056,11 @@ void RT_ScanSectors(int sectnum)
     drawceilcnt = 0;
     drawfloorcnt = 0;
     viswallcnt = 0;
+    if (++viswallcurgen == 0)
+    {
+        memset(viswallgen, 0, sizeof(viswallgen));
+        viswallcurgen = 1;
+    }
     visiblesectornum = 0;
     memset(viswalltbit, 0, sizeof(viswalltbit));
     memset(wallbitcheck, 0, sizeof(wallbitcheck));
