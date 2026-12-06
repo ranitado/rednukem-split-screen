@@ -5216,7 +5216,8 @@ void RT_RotateSprite(float x, float y, float sx, float sy, int tilenum, int orie
 #endif
 }
 
-void RT_RotateSpriteText(float x, float y, float sx, float sy, int tilenum, int orientation, bool buildcoords/* = false*/)
+// crop: the part of the tile to draw, x1, y1, x2, y2 in texels (none: all of it).
+void RT_RotateSpriteText(float x, float y, float sx, float sy, int tilenum, int orientation, bool buildcoords/* = false*/, int const *crop/* = nullptr*/)
 {
 #ifdef USE_OPENGL
     int otilenum = tilenum;
@@ -5246,8 +5247,11 @@ void RT_RotateSpriteText(float x, float y, float sx, float sy, int tilenum, int 
         y *= 1.2f;
     }
 
-    float sizx = tilesiz[tilenum].x * sx / 100.f;
-    float sizy = tilesiz[tilenum].y * sy / 100.f;
+    float const tileX = tilesiz[tilenum].x, tileY = tilesiz[tilenum].y;
+    float const cropX1 = crop ? crop[0] : 0.f, cropY1 = crop ? crop[1] : 0.f;
+    float const cropX2 = crop ? crop[2] : tileX, cropY2 = crop ? crop[3] : tileY;
+    float sizx = (cropX2 - cropX1) * sx / 100.f;
+    float sizy = (cropY2 - cropY1) * sy / 100.f;
 
     if (sizx < 1.f && sizy < 1.f)
         return;
@@ -5258,10 +5262,10 @@ void RT_RotateSpriteText(float x, float y, float sx, float sy, int tilenum, int 
     float y2 = y + sizy;
 
     float u1, u2, v1, v2;
-    u1 = 0.f;
-    u2 = 1.f;
-    v1 = 0.f;
-    v2 = 1.f;
+    u1 = cropX1 / tileX;
+    u2 = cropX2 / tileX;
+    v1 = cropY1 / tileY;
+    v2 = cropY2 / tileY;
 
     if (!waloff[tilenum])
         tileLoad(tilenum);

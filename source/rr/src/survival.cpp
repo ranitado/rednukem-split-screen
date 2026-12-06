@@ -390,16 +390,25 @@ static int32_t s_playerDeaths[MAXPLAYERS];      // the results screen's per play
 static int32_t s_playerLivesFound[MAXPLAYERS];  // extra lives this player picked up
 static int32_t s_departedKills;  // kills of players who left: in s_kills, in no column, not BY ENEMIES
 
-// The kill streak, a number at the top left of each player's view (Survival_HudStreak): their
+// The kill streak, a skull and a number at the top left of each player's view (Survival_HudStreak): their
 // kills, each no more than SV_STREAK_SECONDS after the one before. On screen it counts up to them
-// a step a tic, and goes SV_STREAK_SECONDS after the last kill, fading out in its last tics.
-#define SV_STREAK_SECONDS   2
-#define SV_STREAK_SHOW_FROM 2  // the number shows from this many kills (1: from the first)
-#define SV_STREAK_FADE_TICS (SV_TICS / 5)
+// a step a tic; once the streak is over its last number stays SV_STREAK_LINGER_SECONDS more,
+// fading out in its last tics. A kill while it is still there starts the next streak at once.
+#define SV_STREAK_SECONDS        2
+#define SV_STREAK_LINGER_SECONDS 2
+#define SV_STREAK_SHOW_FROM      2  // the number shows from this many kills (1: from the first)
+#define SV_STREAK_FADE_TICS      (SV_TICS / 5)
 static int32_t s_streakKills[MAXPLAYERS];  // kills in the player's streak (0: none going)
 static int32_t s_streakTic[MAXPLAYERS];    // ... the tic of the last one
 static int32_t s_streakShown[MAXPLAYERS];  // the number on screen, counting up to s_streakKills
 static int32_t s_streakStepTic[MAXPLAYERS];  // ... the tic it last went up (its pop)
+static int32_t s_streakFromFirst[MAXPLAYERS];  // ... shown from the first kill (the last streak's number was still there)
+
+static int32_t Sv_StreakOnScreen(int32_t const playerNum)
+{
+    return s_streakShown[playerNum] >= (s_streakFromFirst[playerNum] ? 1 : SV_STREAK_SHOW_FROM)
+           && s_tic - s_streakTic[playerNum] <= (SV_STREAK_SECONDS + SV_STREAK_LINGER_SECONDS) * SV_TICS;
+}
 
 // The extra life: a lifebuoy with "+1" over it, on the map after waves 3, 6 and 9 (SV_LIFE_TILE).
 static int32_t s_extraLifeSprite = -1;
@@ -6578,7 +6587,12 @@ static void Sv_UpdateEnemies(void)
                 {
                     ++s_playerKills[killer];
                     if (s_tic - s_streakTic[killer] > SV_STREAK_SECONDS * SV_TICS)
-                        s_streakKills[killer] = s_streakShown[killer] = 0;  // the last streak is over: a new one
+                    {
+                        // The last streak is over: a new one, on screen from its first kill if
+                        // the last one's number is still there.
+                        s_streakFromFirst[killer] = Sv_StreakOnScreen(killer);
+                        s_streakKills[killer] = s_streakShown[killer] = 0;
+                    }
                     ++s_streakKills[killer];
                     s_streakTic[killer] = s_tic;
                 }
@@ -9335,15 +9349,15 @@ static void Sv_ReachTick(void);
 static void Sv_ReachNoteHit(int32_t playerNum, int32_t attackerSprite, int32_t damage);
 static void Sv_ReachRegisterOsd(void);
 
-// The kill streaks (after this tic's kills): one ends once SV_STREAK_SECONDS pass with no kill;
-// the number on screen counts up a step a tic, bigger steps when far behind (eight kills at once:
-// a quarter second).
+// The kill streaks (after this tic's kills): the number on screen counts up a step a tic, bigger
+// steps when far behind (eight kills at once: a quarter second), and goes SV_STREAK_SECONDS +
+// SV_STREAK_LINGER_SECONDS after the last kill.
 static void Sv_UpdateStreaks(void)
 {
     for (int32_t p = 0; p < MAXPLAYERS; ++p)
     {
-        if (s_tic - s_streakTic[p] > SV_STREAK_SECONDS * SV_TICS)
-            s_streakKills[p] = s_streakShown[p] = 0;
+        if (s_tic - s_streakTic[p] > (SV_STREAK_SECONDS + SV_STREAK_LINGER_SECONDS) * SV_TICS)
+            s_streakKills[p] = s_streakShown[p] = s_streakFromFirst[p] = 0;
         else if (s_streakShown[p] < s_streakKills[p])
         {
             s_streakShown[p] += 1 + (s_streakKills[p] - s_streakShown[p]) / 8;
@@ -9954,6 +9968,7 @@ static void Sv_ClearPlayerSlot(int32_t const playerNum)
     s_deathPos[playerNum] = { 0, 0, 0 };
     s_playerKills[playerNum] = 0;
     s_streakKills[playerNum] = s_streakTic[playerNum] = s_streakShown[playerNum] = s_streakStepTic[playerNum] = 0;
+    s_streakFromFirst[playerNum] = 0;
     s_playerDeaths[playerNum] = 0;
     s_playerLivesFound[playerNum] = 0;
     s_spawnAng[playerNum] = -1;
@@ -10029,6 +10044,7 @@ void Survival_BeforePlayerDisconnect(int32_t const playerNum, int32_t const last
         s_streakTic[playerNum] = s_streakTic[lastPlayer];
         s_streakShown[playerNum] = s_streakShown[lastPlayer];
         s_streakStepTic[playerNum] = s_streakStepTic[lastPlayer];
+        s_streakFromFirst[playerNum] = s_streakFromFirst[lastPlayer];
         s_playerDeaths[playerNum] = s_playerDeaths[lastPlayer];
         s_playerLivesFound[playerNum] = s_playerLivesFound[lastPlayer];
         s_spawnAng[playerNum] = s_spawnAng[lastPlayer];
@@ -10725,9 +10741,9 @@ int32_t Survival_ResultOtherKills(void)
 // is (0-255) and the tics since it last went up (-1 while it is still counting up: its pop).
 int32_t Survival_HudStreak(int32_t const playerNum, int32_t *const alpha, int32_t *const popTics)
 {
-    if (!g_survivalMode || (unsigned)playerNum >= MAXPLAYERS || s_streakShown[playerNum] < SV_STREAK_SHOW_FROM)
+    if (!g_survivalMode || (unsigned)playerNum >= MAXPLAYERS || !Sv_StreakOnScreen(playerNum))
         return 0;
-    int32_t const left = SV_STREAK_SECONDS * SV_TICS - (s_tic - s_streakTic[playerNum]);  // tics before it goes
+    int32_t const left = (SV_STREAK_SECONDS + SV_STREAK_LINGER_SECONDS) * SV_TICS - (s_tic - s_streakTic[playerNum]);  // tics before it goes
     *alpha = clamp(scale(left, 255, SV_STREAK_FADE_TICS), 0, 255);
     *popTics = s_streakShown[playerNum] < s_streakKills[playerNum] ? -1 : s_tic - s_streakStepTic[playerNum];
     return s_streakShown[playerNum];
