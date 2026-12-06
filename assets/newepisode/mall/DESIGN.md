@@ -3176,6 +3176,52 @@ chocaría con ese, así que el pk3 no define ninguno (`pack.py` mete la 20334 so
 - **Las cajas registradoras y los dispensadores de golosinas** siguen siendo vóxeles: si se quieren como sprites
   de cara, hace falta dibujo nuevo.
 
+## Revisión gráfica, ronda 6b: lo que dice el usuario jugando la 6
+
+El usuario juega la ronda 6 en el PC con la herramienta de informes del juego; el coordinador los pasa uno a
+uno y van juntos en la 6b.
+
+### Informe 1: la entrada, la fuente y las columnas
+
+> «la entrada del centro comercial queda demasiado obstaculizada por la fuente y quizás por las columnas
+> delgadas. Me gusta la fuente, es solo que está demasiado cerca de la entrada»
+> (`dn64cam -1743 12671 -9168 1692 77`, la plaza delante de la entrada).
+
+Lo que había: la fuente (un aro de 1792 de ancho) en el eje de las dos puertas, con su borde a 64 de la
+marquesina y a 1088 de la fachada, en una plaza de solo 3008 de fondo. Dos de las cuatro columnas de la
+marquesina estaban delante de las puertas (la de x -1408 dentro del hueco oeste, -1536..-640; la de 256, en el
+este, -512..384), y la cinta policial cruzaba los tres vanos, también el de las puertas.
+
+- **La fuente, a la mitad oeste de la plaza**: centro en (-2560, 11328), antes (-512, 11264). Queda entera al
+  oeste de las puertas, delante de los cristales tapiados, y fuera del camino que va del aparcamiento a la
+  entrada. Igual que antes: el aro se pisa, la pila vacía con hojas y escombros, el pedestal, el ruido de agua.
+  Más al sur no cabe (el aparcamiento empieza en 12288), y más lejos al oeste ya es el jardín.
+- **Las columnas enmarcan las puertas**: siguen siendo cuatro (EXT-6), en x -3072, -2048, 896 y 1920. Las de
+  dentro quedan a 384 y 512 de los huecos, en los bordes del pasillo del aparcamiento (-2048..1024): el vano de
+  las puertas tiene 2944 libres.
+- **La cinta policial**, solo en los dos vanos de los lados; el de las puertas, abierto.
+- **El macetero de la palmera del oeste y su banco** dejan sitio a la fuente; quedan el macetero del este y su
+  banco, que ahora mira a la plaza abierta. La papelera del oeste se corre a (-3328, 10432), fuera del aro. La
+  cámara de seguridad de la marquesina apunta a la fuente en su sitio nuevo (ángulo 940, inclinación -12).
+
+**Lo comprobado:**
+- 0 errores y los mismos 9 avisos; las comprobaciones de aspecto pasan: las mecánicas se resuelven solas (dos
+  más, los dos sprites de debajo de la marquesina, que bajan 64) y quedan los mismos dos resúmenes (28 grandes,
+  5 de una cara). 1108 sectores, 8814 paredes y 1542 sprites (eran 1112, 8844 y 1548). Las variantes
+  `MALL_PROPS=voxels` y `MALL_CHAIRS=blocks` también se generan sin errores.
+- Fuera de la plaza, el mapa es igual sprite a sprite: los 50 enemigos, los objetos, los 18 puntos de salida.
+  Dentro de la plaza solo se mueve la decoración; el punto de salida de delante de las puertas (-512, 10000)
+  sigue donde estaba.
+- Andando en línea recta desde el aparcamiento (y = 13400) por cada puerta, sin desviarse: por la oeste hasta
+  y = 6253 y por la este hasta y = 3876, dentro del vestíbulo.
+- Capturas 684 (antes y después desde la cámara del informe, desde el aparcamiento en el eje de las puertas y
+  desde arriba) y 685 (las dos caminatas y lo que ve la cámara de seguridad).
+
+**Lo que cambia en el juego:** la fuente está en el oeste de la plaza y no en el eje de la entrada; dos columnas
+de la marquesina se mueven a los lados de las puertas; hay un macetero con palmera y un banco menos en la plaza
+(menos sitios donde cubrirse delante de la entrada). No cambian los enemigos, los objetos, los secretos, la ruta
+ni los puntos de salida.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales

@@ -840,8 +840,10 @@ def outside(m, hall):
     plaza = ext([(HALL_W, FAC_Y), (ANNEX_X, FAC_Y), (ANNEX_X, ANNEX_Y), (PX, ANNEX_Y), (PX, LOT_N), (HALL_W, LOT_N)],
                 0, PAVING, wall=conc, walls={0: facade, 1: facade, 2: facade, 5: curb}, name='plaza')
     ext(rect(-3072, FAC_Y, 2048, 10304), 0, PAVING, shade=10, wall=facade, name='canopy_shade')
-    # entrance canopy on two columns, its fascia, the big sign above it
-    for x in (-3072, -1408, 256, 1920):                 # (round 3, EXT-6: four columns, not two)
+    # entrance canopy on four columns, its fascia, the big sign above it.  (Round 3, EXT-6: four columns, not
+    # two; round 6b, the play-test: the two inner ones stood in front of the doorways, x -1536..-640 and
+    # -512..384: now they frame the door bay, out of the walk from the lot)
+    for x in (-3072, -2048, 896, 1920):
         col = m.sector(rect(x, 10112, x + 128, 10240), Surface(CAN_Z, picnum=CEIL_CONC), Surface(SKYZ, picnum=T.SKY),
                        wall=W(PILLAR, units=(768, 1536), cstat=W_ALIGNBOTTOM), name='canopy_column')
         open_sky(col)
@@ -870,16 +872,17 @@ def outside(m, hall):
     xr, yr = fit(949, 384)
     wsprite(m, -2112, FAC_Y + 7, 512, 949, z=-6144, xr=xr, yr=yr, layer=0)
     xr, yr = fit(930, 752, 64)                         # (round 6: in runs between the columns; it cut two of them)
-    for (x0, x1) in ((-2944, -1408), (-1280, 256), (384, 1920)):
-        for (i, x) in enumerate((x0 + 384, x1 - 384)):
-            m.sprite(x, 10176, 930, z=-3584 + 160 * i, ang=512, xrepeat=xr, yrepeat=yr, cstat=S_WALL, layer=0)
+    for (x0, x1) in ((-2944, -2048), (1024, 1920)):    # (round 6b: the side bays only; the door bay is open)
+        m.sprite((x0 + x1) // 2, 10176, 930, z=-3584, ang=512, xrepeat=xr, yrepeat=yr, cstat=S_WALL, layer=0)
     xr, yr = fit(3874, 160, 1280)
     for i, x in enumerate((-3504, -3344, 2320, 2480, -3424, 2400)):     # (between the fins and the plaza's ends)
         h = 1280 if i < 4 else 768
         wsprite(m, x, FAC_Y + 4, 512, 3874 + i % 4, z=-43008 + h * 16, xr=xr, yr=int(yr * h / 1280),
                 cstat=S_WALL | S_NOSHADE, shade=18, layer=0)          # (their own shade: at the sector's they glowed)
-    # the fountain, dry: stone rim (walk on it), an empty basin with leaves and rubble, the pedestal
-    fx, fy = -512, 11264
+    # the fountain, dry: stone rim (walk on it), an empty basin with leaves and rubble, the pedestal.  (Round 6b,
+    # the play-test: "the fountain is too close to the entrance": it stood on the doors' axis, its rim 64 from
+    # the canopy; now in the plaza's west half, clear of the door bay and of the walk from the lot)
+    fx, fy = -2560, 11328
     ext(regular_polygon(fx, fy, 896, 12, math.pi / 12), -2560, CEIL_CONC,
         wall=W(FOUNTAIN_STONE, units=(512, 160), cstat=W_ALIGNBOTTOM), name='fountain_rim')
     ext(regular_polygon(fx, fy, 768, 12, math.pi / 12), 1024, CEIL_CONC, shade=12,
@@ -889,13 +892,14 @@ def outside(m, hall):
     for (dx, dy, pic, a) in ((-420, -200, LEAVES, 300), (380, 260, 3819, 900), (150, -470, 3818, 1500),
                              (-300, 420, LITTER_CANS, 200), (470, -150, PUDDLE, 0)):
         floor_sprite(m, fx + dx, fy + dy, pic, 30, 30, ang=a, layer=0)
-    for (bx, ang) in ((fx - 1760, 0), (fx + 1760, 1024)):            # backs to the planters: the walk past
-        bench(m, bx, fy, ang)                                       # the fountain stays clear
+    bench(m, 1248, 11264, 1024)             # its back to the east planter, facing the open plaza (round 6b: the
+                                            # west bench and planter gave way to the fountain)
     ambient(m, fx + 384, fy, SND_BUBBLES, 3000)
-    camera(m, 1792, 10176, CAN_Z, 896, CAM_GROUP, sweep=160, tilt=-20)          # under the canopy, on the fountain
-    # planters with palms either side of the fountain, tree pits along the annex
+    camera(m, 1792, 10176, CAN_Z, 940, CAM_GROUP, sweep=160, tilt=-12)          # under the canopy, on the fountain
+    # a planter with a palm east of the doors (round 6b: the west one gave way to the fountain), tree pits along
+    # the annex
     sky_ceil = lambda a, b: Surface(SKYZ)
-    for (x1, x2) in ((-3456, -2432), (1408, 2432)):
+    for (x1, x2) in ((1408, 2432),):
         planter(m, x1, 10624, x2, 11648, sky_ceil, [((x1 + x2) // 2, 11136, PALM, 40, x1 > 0)], floor_tex=PAVING,
                 container=plaza, layer=0)
     for x in (4096, 7168, 10240):
@@ -903,7 +907,7 @@ def outside(m, hall):
                 container=plaza, layer=0)
     for (x, y) in ((-3328, 12032), (2304, 12032), (5632, 12032), (8704, 12032), (11776, 12032)):
         lamp(m, x, y)
-    vox(m, -2880, 10560, VOX_LITTER_BIN, ang=1600)
+    vox(m, -3328, 10432, VOX_LITTER_BIN, ang=1600)         # (round 6b: off the fountain's new rim)
     vox(m, 1856, 10560, VOX_LITTER_BIN, ang=1472)
     newsbox(m, 3200, 11904, 512)                            # (round 5b, MEA-238: a block, its front to the lot)
     # STARLIGHT 6 now showing: poster cases on the annex face, the cinema's sign above them
@@ -920,7 +924,7 @@ def outside(m, hall):
         m.sector(rect(x, ANNEX_Y, x + 32, ANNEX_Y + 32), Surface(SKY_OLD - 512, picnum=CEIL_CONC),
                  Surface(SKYZ, picnum=T.SKY, stat=PARALLAX), facing=W(TRIM, units=(64, 1024), shade=10),
                  name='downpipe')
-    for (x, y, a) in ((-2000, 10900, 300), (900, 11900, 1300), (2900, 11500, 800), (6400, 11700, 100)):
+    for (x, y, a) in ((-1100, 11700, 300), (900, 11900, 1300), (2900, 11500, 800), (6400, 11700, 100)):
         floor_sprite(m, x, y, LEAVES, 30, 30, ang=a, layer=0)
     floor_sprite(m, -800, 9700, LITTER_PAPER, 30, 30, ang=700, layer=0)
     bed_w = W(CURB, units=(1024, 48), cstat=W_ALIGNBOTTOM)
