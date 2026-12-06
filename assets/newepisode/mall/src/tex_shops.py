@@ -1138,52 +1138,87 @@ def poster_robopig():
 
 @tex(22319, 'popcorn_machine', kind='sprite')
 def popcorn_machine():
-    """Red cinema popcorn cart, long abandoned: the red faded and dull, the brass tarnished, the glass box filmed
-    with grease and dust over stale popcorn, kettle, POPCORN header, spoked wheels; a plain panel (no emblem)."""
+    """Red cinema popcorn cart, long abandoned, 32x64 sprite, drawn as a straight front view (it stands flat
+    against a back wall): the red dulled to a dusty brick, the brass gone brown, the POPCORN header faded; behind
+    the greasy, dusty glass (the right pane cracked from its corner) the steel kettle hangs empty and grey with
+    dust, a few old kernels on the cabinet floor; the plain lower cabinet scuffed, the spoked wheels grey.
+    Round 3: no contour line round the silhouette, no popcorn."""
+    from tex_remake import YX, nz, wash, edge_of
+    from tex_round3 import _crack_paths, _crack_mask
     w, h = 32, 64
     rng = R(319)
     c = Canvas(w, h)
-    red, dark, gold = (140, 58, 54), (82, 34, 32), (160, 136, 84)
-    for wx in (7, 25):
-        circ(c, (24, 24, 26), wx, 57.5, 5)
-        circ(c, (110, 110, 118), wx, 57.5, 3.8)
+    Y, X = YX(c)
+    red, dark, brass = (112, 60, 54), (80, 44, 40), (120, 106, 78)
+    for wx in (7, 25):                                                    # the wheels, grey with dust
+        circ(c, (58, 56, 56), wx, 57.5, 5)
+        circ(c, (96, 96, 98), wx, 57.5, 3.8)
+        circ(c, (66, 64, 64), wx, 57.5, 3.0)
         for a in range(6):
-            line(c, (40, 40, 44), [(wx, 57.5), (wx + 3.8 * math.cos(a), 57.5 + 3.8 * math.sin(a))], 0.6)
-        circ(c, (150, 150, 150), wx, 57.5, 1.1)
-    rect(c, dark, 3, 34, 29, 55)
-    rect(c, red, 3.5, 34.5, 28.5, 54.5)
-    rect(c, gold, 3, 34, 29, 36)
-    rect(c, gold, 3, 53, 29, 55)
-    rect(c, gold, 7, 39, 25, 50)
+            line(c, (104, 104, 104), [(wx, 57.5), (wx + 3.2 * math.cos(a + 0.3), 57.5 + 3.2 * math.sin(a + 0.3))], 0.6)
+        circ(c, (122, 118, 110), wx, 57.5, 1.1)
+        c.mul(1.15, c.mask().ellipse(wx - 5, 52.5, wx + 5, 57).arr() * np.clip((Y - 52.5) / 2, 0, 1) * (Y < 54.5))
+    rect(c, red, 3, 34, 29, 55)                                           # the lower cabinet
+    c.mul(0.88, c.mask().rect(27.5, 34, 29, 55).arr())                    # its right edge turning away
+    rect(c, brass, 3, 34, 29, 36)
+    rect(c, brass, 3, 53, 29, 55)
+    rect(c, (100, 88, 66), 7, 39, 25, 50)
     rect(c, dark, 8, 40, 24, 49)
-    rect(c, (104, 50, 46), 9, 41, 23, 48)
-    rect(c, (40, 30, 30), 3, 13, 29, 34)
+    rect(c, (98, 54, 48), 9, 41, 23, 48)
+    rect(c, (60, 50, 46), 3, 13, 29, 34)                                  # the glass box
     inside = c.mask().rect(4.5, 14.5, 27.5, 34).arr()
-    c.over((70, 40, 30), inside)
-    pops = [c.mask() for _ in range(3)]
-    for i in range(200):
-        px, py = rng.uniform(4, 28), rng.uniform(22, 34)
-        if py > 24 + 3 * math.sin(px * 0.6):
-            pops[int(rng.integers(0, 3))].circle(px, py, rng.uniform(0.8, 1.3))
-    for colr, m in zip(((196, 188, 160), (186, 168, 120), (160, 138, 88)), pops):
-        c.over(colr, m.arr() * inside)
-    ell(c, (120, 120, 128), 10, 15.5, 22, 22)
-    ell(c, (150, 150, 152), 10.5, 15.5, 21.5, 20.5)
-    rect(c, (90, 90, 96), 15.5, 13, 16.5, 16)
-    for k in range(5):
-        circ(c, (190, 182, 156), 12 + k * 2, 16.5 + (k % 2), 1.0)
-    c.over((150, 140, 116), inside * 0.3)                          # grease and dust on the glass
-    poly(c, (200, 200, 196), [(6, 15), (9, 15), (5, 26), (5, 20)], 0.2)
-    rect(c, gold, 3, 13, 4.5, 34)
-    rect(c, gold, 27.5, 13, 29, 34)
-    poly(c, dark, [(1.5, 13.5), (30.5, 13.5), (27.5, 5.5), (4.5, 5.5)])
+    c.over(ramp(np.clip((Y - 14.5) / 19.5, 0, 1), [(0, (52, 44, 40)), (1, (66, 56, 50))]), inside)
+    c.over((86, 80, 72), c.mask().rect(4.5, 31.6, 27.5, 34).arr())        # the cabinet floor, dusty
+    kern = c.mask()
+    for _ in range(6):                                                    # a few old kernels
+        kx = rng.uniform(6, 26)
+        ky = 31.6 + rng.uniform(0, 1.6)
+        kern.ellipse(kx - 0.5, ky, kx + 0.5, ky + 0.8)
+    c.over((150, 128, 84), kern.arr() * 0.8)
+    # the kettle: a steel pot hung from the roof on its rod, empty, grey under dust, its lid shut
+    rect(c, (92, 92, 94), 15.4, 13, 16.6, 16.2)
+    pot = c.mask().poly([(10.0, 17.0), (22.0, 17.0), (21.4, 21.5), (19.5, 23.2), (12.5, 23.2), (10.6, 21.5)]).arr()
+    c.over(ramp(np.clip((X - 10) / 12, 0, 1), [(0, (84, 84, 86)), (0.35, (122, 122, 122)), (1, (78, 78, 80))]), pot)
+    lid = c.mask().ellipse(10.0, 15.6, 22.0, 18.0).arr()
+    c.over((112, 112, 112), lid)
+    c.mul(1.12, c.mask().ellipse(10.5, 15.6, 21.5, 16.8).arr() * lid)
+    rect(c, (70, 70, 72), 10, 19.2, 22, 19.8, 0.8)                        # the pot's rim band
+    wash(c, 0.3 * (0.6 + 0.6 * nz(c, 10, 2, rng)) * np.maximum(pot, lid), (138, 132, 120))
+    c.over((150, 144, 130), np.clip(lid - shift_mask(lid, 0, c.ss), 0, 1) * 0.6)  # dust lying on the lid
+    # the glass: grease and dust, thickest low; a crack from the right pane's corner
+    film = 0.3 + 0.25 * np.clip((Y - 14) / 20, 0, 1) * (0.6 + 0.6 * nz(c, 6, 2, rng))
+    wash(c, film * inside, (128, 120, 106))
+    poly(c, (176, 174, 166), [(6, 15), (8.5, 15), (5, 26), (5, 20)], 0.14)
+    pane_r = c.mask().rect(16.6, 14.5, 27.5, 34).arr()
+    paths = _crack_paths(rng, 27.3, 15.0, 2.25, 14, step=(1.2, 2.2), wander=0.35, fork=0.3)
+    paths += _crack_paths(rng, 27.3, 15.0, 1.75, 8, step=(1.2, 2.0), wander=0.35, fork=0.2, depth=1)
+    c.over((196, 194, 186), _crack_mask(c, paths) * pane_r * 0.75)
+    rect(c, brass, 3, 13, 4.5, 34)                                        # the posts and the centre bar
+    rect(c, brass, 27.5, 13, 29, 34)
+    rect(c, (104, 92, 70), 15.6, 14.5, 16.6, 34)
+    # the roof and the header
+    poly(c, (100, 58, 52), [(3.5, 6.6), (28.5, 6.6), (25.5, 4.2), (6.5, 4.2)])   # the cap over the header
+    c.mul(1.15, c.mask().rect(6.5, 4.2, 25.5, 5.0).arr())
     rect(c, red, 1, 6.5, 31, 13)
-    rect(c, gold, 1, 12, 31, 13.5)
-    ptext(c, 'POPCORN', 16, 7, (196, 176, 110), align='center')
-    rect(c, gold, 15.4, 2, 16.6, 6)
-    circ(c, gold, 16, 2.6, 1.6)
-    _dirt(c, rng, 0.6, 0.9, 0.3, 4)
-    return px_outline(hard_alpha(c.result()), (40, 8, 12))
+    rect(c, brass, 1, 12, 31, 13.5)
+    ptext(c, 'POPCORN', 16, 7, (176, 158, 112), align='center')
+    rect(c, brass, 15.4, 2, 16.6, 6)
+    circ(c, brass, 16, 2.6, 1.6)
+    # years of it: the red dull and chalky, scuffs on the cabinet, verdigris and grime on the brass, dust on top
+    reds = (c.mask().rect(1, 6.5, 31, 12).rect(3.5, 34.5, 28.5, 53).arr())
+    wash(c, 0.18 * (0.6 + 0.7 * nz(c, 4, 2, rng)) * reds, (132, 116, 108))
+    sc = c.mask()
+    for _ in range(12):
+        sx, sy = rng.uniform(4, 28), rng.uniform(35, 53)
+        a, L = rng.uniform(-0.5, 0.5), rng.uniform(1.2, 4)
+        sc.line([(sx, sy), (sx + L * math.cos(a), sy + L * math.sin(a))], 0.35)
+    c.over((150, 124, 112), sc.arr() * reds * 0.45)
+    c.over((92, 100, 82), (nz(c, 28, 2, rng) > 0.66) * c.mask().rect(3, 34, 29, 36).rect(3, 53, 29, 55).rect(1, 12, 31, 13.5).arr() * 0.45)
+    top = np.clip(c.a - shift_mask(c.a, 0, c.ss), 0, 1)
+    c.over((150, 144, 130), blur(top, 2) * 1.5 * c.a * 0.5)
+    c.mul(1 - 0.22 * np.clip((Y - 44) / 11, 0, 1) * stretch(nz(c, 8, 2, rng), 0.3, 0.8) * (Y < 55))
+    _dirt(c, rng, 0.6, 0.9, 0.22, 4)
+    return hard_alpha(c.result())
 
 
 @tex(22320, 'concession_counter')
@@ -1706,41 +1741,97 @@ def air_hockey():
 
 @tex(22344, 'alien_egg_cage', kind='sprite')
 def alien_egg_cage():
-    """Small pet cage holding a leathery alien egg, half open and glowing; tag: EXOTIC PET - DO NOT FEED."""
+    """PET PANIC's exotic-pet carrier, left empty, 64x64 sprite (transparent round it and between the wires):
+    a galvanised wire cage gone dull and rust-spotted on a scuffed mid-grey plastic base, its front door forced
+    and bent open on its hinge, old straw on the floor poking out through the door and the bars and spilled on the
+    base's lip; a yellowed card slotted in the base's front reading EXOTIC PET / DO NOT FEED in lettering big
+    enough that the X stays an X.  Nothing in it.  (Round 3: replaces the egg; the tile keeps its name.)"""
+    from tex_remake import YX, nz, wash, vtext, noise_rgb
     w = h = 64
     rng = R(344)
     c = Canvas(w, h)
-    egg = c.mask().ellipse(20, 22, 44, 54).arr()
-    c.over((30, 30, 18), dilate(egg, 4))
-    c.over(vgrad(w, h, [(0, (150, 150, 100)), (1, (70, 66, 40))], 22, 54), egg)
-    md = c.mask()
-    for k in range(6):
-        x0 = 23 + k * 3.6
-        md.line([(x0, 34), (x0 + rng.uniform(-2, 2), 42), (x0 + rng.uniform(-2, 2), 52)], 0.5)
-    c.over((60, 58, 34), md.arr() * egg)
-    mouth = c.mask().ellipse(26, 22, 38, 30).arr()
-    glow(c, mouth, (120, 255, 140), 12, 1.0)
-    c.over((30, 60, 30), mouth)
-    c.over((200, 255, 190), c.mask().ellipse(29, 24, 35, 28).arr())
-    for pts in ([(26, 26), (21, 18), (25, 17), (30, 23)], [(38, 26), (43, 18), (39, 17), (34, 23)],
-                [(29, 23), (31, 15), (34, 15), (35, 23)]):
-        m2 = c.mask().poly(pts).arr()
-        c.over((30, 30, 18), dilate(m2, 3))
-        c.over((140, 140, 94), m2)
-    bars = c.mask()
-    for x in range(6, 60, 4):
-        bars.rect(x, 12, x + 1, 54)
-    bars.rect(5, 11, 59, 13).rect(5, 32, 59, 33.4).rect(5, 53, 59, 55)
-    c.over((160, 166, 176), bars.arr())
-    line(c, (160, 166, 176), [(22, 11), (24, 4), (40, 4), (42, 11)], 1.4)
-    rect(c, (40, 40, 46), 3, 54, 61, 62)
-    rect(c, (70, 70, 80), 3, 54, 61, 56)
-    line(c, (200, 190, 150), [(28, 33), (24, 42)], 0.5)
-    rect(c, (90, 80, 50), 8.5, 41.5, 55.5, 54.5)
-    rect(c, (250, 240, 200), 9, 42, 55, 54)
-    ptext(c, 'EXOTIC PET', 32, 43, (40, 40, 40), align='center')
-    ptext(c, 'DO NOT FEED', 32, 49, (200, 20, 20), align='center')
-    return px_outline(hard_alpha(c.result()), (16, 16, 20))
+    Y, X = YX(c)
+    wire, wire_d = (128, 130, 132), (76, 78, 80)
+    x0, x1, ytop, yfl = 5.0, 59.0, 9.0, 44.0                                # the front panel and the floor line
+    # the back panel, seen through the front: the same wires, up and to the right, darker
+    back = c.mask()
+    for x in range(int(x0) + 3, int(x1) + 2, 4):
+        back.rect(x, ytop - 2, x + 1, yfl - 2)
+    back.rect(x0 + 2, ytop - 2, x1 + 2, ytop - 1).rect(x0 + 2, 26, x1 + 2, 27).rect(x0 + 2, yfl - 3, x1 + 2, yfl - 2)
+    c.over(wire_d, back.arr())
+    # the floor inside: the base's tray, then the straw
+    c.over((70, 68, 66), c.mask().poly([(x0, yfl), (x1, yfl), (x1 + 2, yfl - 2.5), (x0 + 2, yfl - 2.5)]).arr())
+    straw = c.mask()
+    straw_cols = [(176, 160, 112), (156, 140, 96), (134, 120, 84), (190, 176, 128)]
+    smasks = [c.mask() for _ in straw_cols]
+    for _ in range(150):
+        sx = rng.uniform(x0 + 1, x1 + 1)
+        heap = 1.5 + 3.5 * math.exp(-((sx - 30) / 14) ** 2)
+        sy = yfl - rng.uniform(0, heap)
+        a, L = rng.uniform(-0.6, 0.6) + (math.pi if rng.random() < 0.5 else 0), rng.uniform(2, 5)
+        k = int(rng.integers(len(straw_cols)))
+        smasks[k].line([(sx, sy), (sx + L * math.cos(a), sy + L * math.sin(a) * 0.5 - rng.uniform(0, 1.2))], rng.uniform(0.6, 0.8))
+    for _ in range(14):                                                      # strands out on the base's lip
+        sx = rng.uniform(12, 50)
+        a, L = rng.uniform(-0.4, 0.4) + (math.pi if rng.random() < 0.5 else 0), rng.uniform(2, 4.5)
+        smasks[int(rng.integers(len(straw_cols)))].line([(sx, yfl + 0.8), (sx + L * math.cos(a), yfl + 0.8 + rng.uniform(-0.4, 1.6))], 0.7)
+    for colr, sm in zip(straw_cols, smasks):
+        c.over(colr, sm.arr())
+    del straw
+    # the front panel: bars, frame wires, the door opening (bars cut away) and the carry handle
+    dx0, dx1, dy0, dy1 = 21.0, 41.0, 15.0, 42.0
+    front = c.mask()
+    for x in range(int(x0), int(x1) + 1, 4):
+        if dx0 < x < dx1 - 0.5:
+            front.rect(x, ytop, x + 1, dy0).rect(x, dy1, x + 1, yfl)
+        else:
+            front.rect(x, ytop, x + 1, yfl)
+    front.rect(x0, ytop, x1 + 1, ytop + 1).rect(x0, 27, dx0, 28).rect(dx1, 27, x1 + 1, 28).rect(x0, yfl - 1, x1 + 1, yfl)
+    front.rect(dx0 - 0.2, dy0 - 1, dx1, dy0).rect(dx0 - 0.2, dy1, dx1, dy1 + 1)              # the opening's frame
+    front.line([(25, ytop), (27, 3.2), (37, 3.2), (39, ytop)], 1.2)                        # the carry handle
+    fm = front.arr()
+    c.over(ramp(np.clip((Y - 3) / 44, 0, 1), [(0, (140, 142, 144)), (1, wire)]), fm)
+    # the door: hinged on the opening's left edge, swung out toward the eye (foreshortened), its free corner bent
+    hinge_x = dx0
+    top_free, bot_free = (hinge_x - 9.0, dy0 - 3.5), (hinge_x - 11.5, dy1 + 2.5)
+    door = c.mask()
+    door.line([(hinge_x, dy0), top_free, (top_free[0] - 0.6, (top_free[1] + bot_free[1]) / 2), bot_free, (hinge_x, dy1)], 1.3)
+    for k in range(1, 3):                                                     # its bars, the lower ends kinked
+        t = k / 3.0
+        xt = hinge_x + (top_free[0] - hinge_x) * t
+        yt = dy0 + (top_free[1] - dy0) * t
+        xb = hinge_x + (bot_free[0] - hinge_x) * t
+        yb = dy1 + (bot_free[1] - dy1) * t
+        door.line([(xt, yt), (xt + (xb - xt) * 0.7, yt + (yb - yt) * 0.7), (xb + 1.2 * t, yb - 0.5)], 0.9)
+    door.line([((hinge_x + top_free[0]) / 2, (dy0 + top_free[1]) / 2 + 13), ((hinge_x + bot_free[0]) / 2 + 0.6, (dy1 + bot_free[1]) / 2 - 3)], 0.8)
+    dm = door.arr()
+    c.over((162, 164, 164), dm)
+    c.over((130, 132, 134), dm * np.clip((Y - 30) / 14, 0, 1))
+    wires = np.maximum(np.maximum(fm, dm), back.arr())
+    c.over((112, 74, 50), wires * (nz(c, 30, 2, rng) > 0.73) * 0.6)        # rust spots
+    c.over((150, 144, 132), np.clip(wires - shift_mask(wires, 0, c.ss), 0, 1) * 0.4)   # dust on the wires' tops
+    # the base: mid-grey plastic, scuffed and dusty, the card slotted in its front
+    base = rr_mask(c, 2, yfl, 62, 63, 1.5)
+    c.over(ramp(np.clip((Y - yfl) / 17, 0, 1), [(0, (92, 92, 94)), (1, (72, 72, 74))]), base)
+    c.mul(1.18, c.mask().rect(2.5, yfl, 61.5, yfl + 0.8).arr())
+    sc = c.mask()
+    for _ in range(14):
+        sx, sy = rng.uniform(3, 61), rng.uniform(yfl + 1, 62.5)
+        a, L = rng.uniform(-0.5, 0.5), rng.uniform(1, 4)
+        sc.line([(sx, sy), (sx + L * math.cos(a), sy + L * math.sin(a))], 0.35)
+    c.over((128, 126, 122), sc.arr() * base * 0.6)
+    card = c.mask().rect(5, yfl + 1.8, 59, 61.8).arr()
+    c.over((84, 82, 80), c.mask().rect(4.4, yfl + 1.4, 59.6, 62.1).arr())  # the slot
+    c.over(noise_rgb(c, rng, [(0, (186, 176, 140)), (1, (204, 194, 160))], 8, 2), card)
+    ink, red = (52, 48, 46), (150, 54, 46)
+    c.over(ink, vtext(c, 'EXOTIC PET', 32, yfl + 3.2, 1.05, 1.08, 0.95, spacing=1.25) * card)
+    c.over(red, vtext(c, 'DO NOT FEED', 32, yfl + 11.6, 0.9, 0.75, 0.85, spacing=1.15) * card * 0.92)
+    stains = stretch(nz(c, 4, 3, rng), 0.55, 0.75) * card
+    c.over((168, 150, 106), stains * 0.35)
+    wash(c, 0.15 * (0.6 + 0.6 * nz(c, 5, 2, rng)) * card, (170, 164, 150))
+    wash(c, 0.18 * (0.6 + 0.6 * nz(c, 5, 2, rng)) * base * (1 - card), (140, 136, 128))
+    c.mul(0.85, c.mask().rect(2, 62, 62, 63).arr())
+    return hard_alpha(c.result())
 
 
 @tex(22347, 'pet_floor')

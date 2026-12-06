@@ -139,20 +139,30 @@ def graffiti_wolverines():
 @tex(22464, 'sign_lamp', kind='sprite')
 def sign_lamp():
     """A gooseneck sign lamp, 32x32 (seen from the front): a faded green enamel shade on a curved arm, rust at
-    its rim, and under it only the dull, dusty inside of the shade and a dead grey bulb (nothing lit)."""
+    its rim, and under it only the dull, dusty inside of the shade and a dead grey bulb (nothing lit).  Round 3:
+    no contour line round the shade and the arm; the shade is shaded across instead, chalky and rust-spotted."""
+    from tex_remake import YX, nz, wash
     w, h = 32, 32
     rng = R(464)
     c = Canvas(w, h)
-    line(c, (52, 64, 54), [(16, 0), (16, 8), (16.6, 13)], 2.2)                 # the arm from the wall above
-    poly(c, (58, 76, 62), [(6, 22), (10, 13), (22, 13), (26, 22)])              # the shade, chalky
-    rect(c, (84, 104, 88), 10, 13, 22, 14.4)
-    c.mul(0.9 + 0.2 * fbm(c.W, c.H, 6, 2, rng), c.mask().poly([(6, 22), (10, 13), (22, 13), (26, 22)]).arr())
-    ell(c, (74, 72, 64), 6, 20, 26, 24)                                      # the rim, rusty
-    ell(c, (100, 72, 48), 6, 20, 26, 24, 0.35)
-    ell(c, (50, 50, 46), 9, 21, 23, 24)                                      # the dull, dusty inside
+    Y, X = YX(c)
+    arm = c.mask().line([(16, 0), (16, 8), (16.6, 13)], 2.2).arr()             # the arm from the wall above
+    c.over(ramp(np.clip((X - 14.8) / 2.6, 0, 1), [(0, (60, 70, 60)), (0.4, (78, 90, 78)), (1, (48, 56, 50))]), arm)
+    shade_pts = [(6, 22), (10, 13), (22, 13), (26, 22)]
+    sm = c.mask().poly(shade_pts).arr()                                       # the shade, chalky enamel
+    c.over(ramp(np.clip((X - 6) / 20, 0, 1), [(0, (62, 80, 66)), (0.35, (86, 106, 90)), (1, (54, 68, 58))]), sm)
+    c.over((92, 112, 96), c.mask().rect(10, 13, 22, 14.4).arr())
+    c.mul(0.9 + 0.2 * fbm(c.W, c.H, 6, 2, rng), sm)
+    chip = (nz(c, 24, 2, rng) > 0.68).astype(float) * sm                      # enamel chipped to rust
+    c.over((102, 74, 52), chip * 0.75)
+    wash(c, 0.22 * (0.6 + 0.6 * nz(c, 4, 2, rng)) * sm, (150, 150, 138))       # chalky, dusty
+    rim = c.mask().ellipse(6, 20, 26, 24).arr()                               # the rim, rusty
+    c.over((84, 80, 70), rim)
+    c.over((106, 74, 50), rim * stretch(nz(c, 16, 2, rng), 0.4, 0.8) * 0.6)
+    ell(c, (56, 56, 52), 9, 21, 23, 24)                                      # the dull, dusty inside
     ell(c, (96, 94, 88), 13.5, 21.4, 18.5, 23.6)                             # the dead bulb
-    ell(c, (120, 116, 106), 14.5, 21.6, 16.5, 22.6, 0.5)
+    ell(c, (118, 114, 104), 14.5, 21.6, 16.5, 22.6, 0.5)
     _dirt(c, rng, 0.62, 0.9, 0.2, 4)
     out = c.result()
     out[..., 3] = np.where(out[..., 3] >= 110, 255, 0)
-    return px_outline(out, (18, 24, 18))
+    return out

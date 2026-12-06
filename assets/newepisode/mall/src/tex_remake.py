@@ -752,8 +752,8 @@ def sign_closed_note():
 def sign_return_carts():
     """RETURN CARTS HERE, 128x64: a sheet-metal lot sign, years in the sun: the blue faded to a chalky slate in
     blotches, the white border yellowed and grimy, lettering only and a faded yellow arrow pointing down; rust bleeding from
-    the four bolt holes, the lower left corner dented and creased (paint cracked off to bare metal), a peeling
-    parking-permit sticker, scratches."""
+    the four bolt holes, the lower left corner dented and creased (paint cracked off to bare metal), scratches.
+    Round 3: the sticker by the arrow's tip is gone (it read as a cart icon), the arrow more sun-faded."""
     w, h = 128, 64
     rng = R(384)
     c = Canvas(w, h)
@@ -770,7 +770,8 @@ def sign_return_carts():
         c.over(white, wm * 0.95)
         cm = np.maximum(cm, wm)
     arrow = c.mask().poly([(100, 22), (112, 22), (112, 38), (118, 38), (106, 52), (94, 38), (100, 38)]).arr()
-    c.over((178, 150, 62), arrow)
+    c.over((170, 146, 70), arrow)
+    wash(c, 0.3 * (0.6 + 0.6 * nz(c, 4, 2, rng)) * arrow, (150, 146, 128))   # the yellow sun-faded, chalky
     flake = (nz(c, 60, 2, rng) > 0.66) * (nz(c, 8, 2, rng) > 0.45)
     c.over((150, 154, 160), flake * np.maximum(cm, arrow) * 0.6)
     # the dented corner: a crease, light and shadow either side, paint cracked off to grey metal and rust
@@ -782,15 +783,6 @@ def sign_return_carts():
     bare = (nz(c, 40, 3, rng) > 0.55) * np.exp(-(d / 3) ** 2) * (X < 22) * (Y > 42)
     c.over((128, 124, 118), bare * 0.9)
     c.over((120, 70, 40), blur(bare.astype(float), 3) * 0.4)
-    # the sticker, peeling at one corner
-    sm = c.mask().poly([(104, 49), (121, 48.5), (121.5, 56), (108, 57.5), (104.5, 57)]).arr()
-    c.over((0, 0, 0), blur(shift_mask(sm, 2, 2), 3) * 0.35)
-    c.over((196, 192, 176), sm)
-    c.over((150, 62, 52), c.mask().rect(104, 49, 122, 51.2).arr() * sm * 0.8)
-    for k in range(2):
-        c.over((110, 108, 104), c.mask().rect(107, 52.5 + k * 2, 118 - k * 3, 53.3 + k * 2).arr() * sm * 0.7)
-    curl = c.mask().poly([(104, 57), (108, 57.5), (106, 54)]).arr()
-    c.over((150, 146, 132), curl)
     bolts = [(6, 6), (122, 6), (6, 58), (122, 58)]
     rust_runs(c, rng, bolts, length=18, k=0.6, width=1.0)
     for (bx, by) in bolts:
@@ -861,8 +853,8 @@ def aframe_sign():
 @tex(22285, 'stay_puffy', kind='sprite')
 def stay_puffy():
     """A torn, sun-faded cardboard standee lying face up on the floor (a floor sprite), 64x128: the printed figure
-    torn away leaving a ragged stump of bare corrugated board (the flutes showing where the liner peeled) and a
-    few scraps of the pale print, above the base panel with faded STAY PUFFY / MARSHMALLOWS lettering on
+    torn away leaving a ragged stump of bare corrugated board (the flutes showing where the liner peeled) with
+    the pale print still on its lower part, above the base panel with faded STAY PUFFY / MARSHMALLOWS lettering on
     sun-bleached blue; footprint scuffs, a water stain, a fold across the middle."""
     w, h = 64, 128
     rng = R(285)
@@ -889,10 +881,9 @@ def stay_puffy():
     c.mul(0.9 + 0.12 * relief(c.mask().ellipse(4, 60, 60, 120).arr(), 30, 8), tl)
     c.over((214, 208, 194), edge_of(tl, c, 0.5) * 0.8)
     c.over((198, 188, 168), edge_of(stump, c, 0.5) * 0.6)
-    scrap = ragged(c, c.mask().poly([(24, 8), (44, 4), (49, 18), (40, 24), (28, 22)]).arr(), rng, 1, 0.6, 30)
-    c.over(board, scrap)
-    c.over((170, 164, 150), scrap * (nz(c, 8, 2, rng) > 0.55))
-    whole = np.clip(whole + scrap, 0, 1)
+    # (round 3: the loose scrap of board that lay above the stump is gone, it read as a floating chunk; the two
+    # noise draws it made are kept so the rest of the drawing stays as it was)
+    ragged(c, blank_mask(c), rng, 1, 0.6, 30), nz(c, 8, 2, rng)
     # the base panel: bleached blue print with the lettering
     c.over(noise_rgb(c, rng, [(0, (92, 108, 136)), (1, (120, 134, 156))], 8, 3), base)
     wash(c, 0.35 * nz(c, 4, 3, rng), (176, 180, 182), base)
@@ -1366,17 +1357,45 @@ def _sleeve(c, rng, x, y, s, style, bg, word):
     return m
 
 
+def _lp_gaps(c, spans, y0, cols, seed):
+    """Round 3: where records were taken from a spine shelf: the bin's back in shade, dust on its floor, and in
+    each gap a record left leaning across it or, where the gap is long enough, lying flat."""
+    r = R(seed)
+    for (a, b) in spans:
+        g = c.mask().rect(a, y0, b, y0 + 18).arr()
+        c.over((34, 31, 32), g * c.mask().rect(a, y0 + 6, b, y0 + 18).arr())
+        c.over((86, 80, 74), c.mask().rect(a, y0 + 17.2, b, y0 + 18).arr() * 0.5)
+        colr = tuple(col(cols[int(r.integers(0, len(cols)))]) * r.uniform(0.85, 1.05))
+        if b - a >= 16.5 and r.random() < 0.6:
+            x = a + r.uniform(0.3, b - a - 16.2)
+            c.over(colr, c.mask().rect(x, y0 + 16.5, x + 16, y0 + 18).arr())
+            c.mul(1.15, c.mask().rect(x, y0 + 16.6, x + 16, y0 + 17).arr())
+            if b - x - 16 > 2.5:                                             # and one leaning on the side
+                d = min(b - x - 16 - 1, 5.0)
+                c.over(tuple(col(cols[int(r.integers(0, len(cols)))])),
+                       c.mask().poly([(b, y0 + 18), (b - 1.0, y0 + 18), (b - 1.0 - d, y0 + 3.4), (b - d, y0 + 3.0)]).arr())
+        else:
+            d = min(b - a - 1.5, 9.0)
+            c.over(colr, c.mask().poly([(b, y0 + 18), (b - 1.1, y0 + 18), (b - 1.1 - d, y0 + 3.2 + d * 0.15),
+                                        (b - d, y0 + 2.8 + d * 0.15)]).arr())
+            c.mul(0.8, c.mask().poly([(b - 1.1, y0 + 18), (b - 0.5, y0 + 18), (b - 0.5 - d, y0 + 3 + d * 0.15),
+                                      (b - 1.1 - d, y0 + 3.2 + d * 0.15)]).arr())
+
+
 def up_rgb(a, c):
     return np.repeat(np.repeat(a, c.ss, 0), c.ss, 1)
 
 
-def _lp_wall(seed, plan):
+def _lp_wall(seed, plan, gone=(), gaps=None):
     """SPIN CITY's LP shelving, 64x128 (512 x 1024 units, ceiling to floor), seamless across: a dark band, two
     ledges of face-out sleeves (plan: per slot a style, 'empty' or 'tilt:<style>'), three shelves of spines with
-    gaps and leaning records, a cabinet below; everything sun-faded, dusty and muted."""
+    gaps and leaning records, a cabinet below; everything sun-faded, dusty and muted.  Round 3, for the looted
+    wall: gone, slots whose sleeve has been taken (still drawn off-canvas, so the rest match the stocked wall);
+    gaps, per spine shelf a list of (x0, x1) where the records have been taken (see _lp_gaps)."""
     w, h = 64, 128
     rng = R(seed)
     c = Canvas(w, h)
+    gone_at = []
     Y, X = YX(c)
     c.put_rgb(noise_rgb(c, rng, [(0, (50, 46, 50)), (1, (64, 58, 62))], 4, 3))
     c.over((30, 28, 30), c.mask().rect(0, 0, w, 5).arr())
@@ -1402,6 +1421,9 @@ def _lp_wall(seed, plan):
                 sm = rot_mask(sc, sm, x0 + 13, y + 13, -14)
                 sc.rgb = np.stack([rot_mask(sc, sc.rgb[..., i], x0 + 13, y + 13, -14) for i in range(3)], -1)
                 sc.rgb = sc.rgb / np.maximum(sm[..., None], 1e-3)
+            if k - 1 in gone:
+                gone_at.append((x0, y))
+                continue
             soft_shadow(c, sm, 0.8, 0.8, 3, 0.4)
             c.over(sc.rgb, sm)
         c.over(wood_l, c.mask().rect(0, y + 13, w, y + 14.2).arr())
@@ -1411,9 +1433,15 @@ def _lp_wall(seed, plan):
     desat(c, 0.35, sl)
     wash(c, 0.22 * (0.5 + 0.8 * nz(c, 4, 3, rng)), (176, 180, 186), sl)
     tint(c, sl * 0.3, (0.9, 0.95, 1.06))
+    for (x0, y) in gone_at:                       # a sleeve taken: the backing it kept from the sun and dust
+        gm = c.mask().rect(x0, y, x0 + 13, y + 13).arr()
+        c.mul(0.8, blur(gm, 2))
+        tint(c, gm * 0.5, (1.06, 0.98, 1.04))
+        c.mul(0.82, c.mask().rect(x0, y + 13, x0 + 13, y + 13.6).arr())
+        c.over((150, 146, 138), c.mask().rect(x0 + 9.5, y + 0.6, x0 + 12.4, y + 2.0).arr() * 0.55)   # its price tag, left
     spine_cols = [(36, 34, 36), (60, 56, 54), (150, 144, 132), (110, 64, 56), (70, 84, 104), (120, 110, 80),
                   (84, 70, 90), (52, 70, 62), (180, 172, 156), (96, 90, 86)]
-    for y0 in (50, 70, 90):
+    for si, y0 in enumerate((50, 70, 90)):
         c.over((22, 20, 22), c.mask().rect(0, y0, w, y0 + 18).arr())
         x = 0.0
         gap_at = rng.uniform(4, 54)
@@ -1426,9 +1454,12 @@ def _lp_wall(seed, plan):
             wd = rng.choice([0.7, 0.9, 1.1])
             colr = col(spine_cols[int(rng.integers(0, 10))]) * rng.uniform(0.85, 1.1)
             hgt = rng.uniform(15.2, 17.3)
-            if w - x > 0.5:
+            taken = gaps is not None and any(a <= x < b for a, b in gaps[si])
+            if w - x > 0.5 and not taken:
                 c.over(tuple(colr), c.mask().rect(x, y0 + 18 - hgt, min(w, x + wd), y0 + 18).arr())
             x += wd + 0.12
+        if gaps is not None:
+            _lp_gaps(c, gaps[si], y0, spine_cols, seed * 10 + si)
         for dx in rng.uniform(4, 60, 2):
             c.over((150, 146, 138), c.mask().rect(dx, y0 - 1, dx + 1.2, y0 + 18).arr())
         c.over(wood_l, c.mask().rect(0, y0 + 18, w, y0 + 19).arr())
@@ -1797,42 +1828,140 @@ def _sweets_in(c, rng, region, kind, pal, s, dens, fade=0.3, a0=None):
                s * rng.uniform(0.94, 1.04), colr, a=a0 + rng.uniform(-0.35, 0.35))
 
 
+def _stamp(c, cx, cy, polys, colr, R=4, lit=True, ao=0.0, hi=0.5, edge=0.62, alpha=1.0):
+    """Draw one small piece fast and seamlessly: polys (polygons in final px relative to the piece's centre) are
+    filled in a local window 2R final px across, which is composited into the canvas at (cx, cy) with wrapped
+    indices (the tile repeats).  lit: the piece's lower right in shade and a small highlight up-left (light from
+    the top left); ao: a soft contact shadow down-right on what lies under it.  Returns the local mask and the
+    index grid it was composited at."""
+    from PIL import Image as _Im, ImageDraw as _Dr
+    s = c.ss
+    n = int(2 * R * s)
+    img = _Im.new('L', (n, n), 0)
+    d = _Dr.Draw(img)
+    fx, fy = cx - math.floor(cx * s) / s, cy - math.floor(cy * s) / s        # sub-texel part of the position
+    for pts in polys:
+        d.polygon([((R + fx + x) * s, (R + fy + y) * s) for x, y in pts], fill=255)
+    m = np.asarray(img, dtype=float) / 255.0
+    oy, ox = int(math.floor(cy * s)) - int(R * s), int(math.floor(cx * s)) - int(R * s)
+    ix = np.ix_((np.arange(n) + oy) % c.H, (np.arange(n) + ox) % c.W)
+    rgb = c.rgb[ix]
+    colr = col(colr)
+    if ao:
+        k = max(1, int(0.6 * s))
+        sh = blur(np.roll(np.roll(m, k, 0), k, 1), max(1, int(0.7 * s)))
+        rgb = rgb * (1 - ao * sh * (1 - m))[..., None]
+    mm = m[..., None] * alpha
+    if lit:
+        k = max(1, int(0.45 * s))
+        rgb = rgb * (1 - mm) + colr * edge * mm
+        body = (np.roll(np.roll(m, -k, 0), -k, 1) * m)[..., None] * alpha
+        rgb = rgb * (1 - body) + colr * body
+        hl = (np.roll(np.roll(m, -2 * k, 0), -2 * k, 1) * np.roll(np.roll(m, k, 0), k, 1) * m)[..., None] * hi * alpha
+        rgb = rgb * (1 - hl) + np.minimum(colr * 1.15 + 40, 255) * hl
+    else:
+        rgb = rgb * (1 - mm) + colr * mm
+    c.rgb[ix] = rgb
+    return m, ix
+
+
+def _candy_polys(kind, rng, sz=1.0):
+    """One sweet as polygons about its centre, 2-4 texels across: drop (a round hard candy), bean, lozenge (a
+    square caramel), twist (a little wrapped sweet with its two crimped ends), disc (a flat round mint)."""
+    a = rng.uniform(0, math.pi)
+    ca, sa = math.cos(a), math.sin(a)
+    if kind == 'drop':
+        r = rng.uniform(1.0, 1.45) * sz
+        return [_ell_pts(0, 0, r, r * rng.uniform(0.85, 1.0), a, 12)]
+    if kind == 'disc':
+        r = rng.uniform(1.4, 1.75) * sz
+        return [_ell_pts(0, 0, r, r * 0.92, a, 14)]
+    if kind == 'bean':
+        return [_ell_pts(0, 0, rng.uniform(1.4, 1.8) * sz, rng.uniform(0.8, 1.0) * sz, a, 12)]
+    if kind == 'lozenge':
+        hs = rng.uniform(1.0, 1.3) * sz
+        return [[(hs * (ca * u - sa * v), hs * (sa * u + ca * v)) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]]
+    nx, ny = -sa, ca                                                        # twist
+    out = [_ell_pts(0, 0, 1.15 * sz, 0.9 * sz, a, 12)]
+    for sg in (-1, 1):
+        bx, by = sg * 0.9 * sz * ca, sg * 0.9 * sz * sa
+        ex, ey = sg * 2.25 * sz * ca, sg * 2.25 * sz * sa
+        out.append([(bx + 0.25 * sz * nx, by + 0.25 * sz * ny), (ex + 0.85 * sz * nx, ey + 0.85 * sz * ny),
+                    (ex - 0.85 * sz * nx, ey - 0.85 * sz * ny), (bx - 0.25 * sz * nx, by - 0.25 * sz * ny)])
+    return out
+
+
+def _bar_poly(x0, y0, x1, y1, wd):
+    """A thin quadrilateral from (x0, y0) to (x1, y1), wd final px wide."""
+    L = max(1e-6, math.hypot(x1 - x0, y1 - y0))
+    nx, ny = -(y1 - y0) / L * wd / 2, (x1 - x0) / L * wd / 2
+    return [(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)]
+
+
+def _spaced_points(rng, w, h, dmin, tries=9000):
+    """Random points at least dmin apart, measured round the wrap (the tile repeats)."""
+    pts = []
+    for _ in range(tries):
+        x, y = rng.uniform(0, w), rng.uniform(0, h)
+        ok = True
+        for (px, py) in pts:
+            dx, dy = abs(x - px), abs(y - py)
+            dx, dy = min(dx, w - dx), min(dy, h - dy)
+            if dx * dx + dy * dy < dmin * dmin:
+                ok = False
+                break
+        if ok:
+            pts.append((x, y))
+    return pts
+
+
+# the bins' candy, faded and gone dusty: muted pink, rose, amber, honey, caramel brown, chocolate, pale green, mint,
+# cream and a dull red (no blues: under the dust they read as ice)
+CANDY_MUTED = [(184, 128, 132), (160, 98, 100), (190, 142, 70), (174, 130, 78), (124, 84, 56), (96, 66, 50),
+               (148, 168, 122), (166, 182, 148), (198, 188, 160), (156, 80, 70)]
+
+
+NCOL[22288] = 24                      # the sweets' mixed colours need the extra shades
+
+
 @tex(22288, 'candy_bin_top')
 def candy_bin_top():
-    """Loose sweets in a gondola's bins seen from above, 64x64 floor (seamless): a 4 x 4 grid of compartments
-    behind dusty acrylic dividers, each with one kind of sweet drawn big enough to read (twist-wrapped candies
-    with their crimped ends, striped hard candies, gumballs, jelly beans, wrapped bars), faded, dusty; two
-    compartments nearly empty, one bare."""
+    """Loose sweets in SUGAR RUSH's bins seen from above, 64x64 floor, seamless both ways (laid on the sloped bin
+    tops at 8-16 units a texel): a jumble of small round and wrapped sweets, 2-4 texels each (hard drops, beans,
+    square caramels, twist-wrapped sweets with their crimped ends, flat mints) in faded, dusty pink, amber, brown,
+    pale green and cream; a shaded lower layer under a top layer of separate pieces, each lit from the top left with
+    a soft contact shadow; grey-beige dust settled in the gaps and filmed over everything."""
     w, h = 64, 64
     rng = R(288)
     c = Canvas(w, h)
-    Y, X = YX(c)
-    c.put_rgb(noise_rgb(c, rng, [(0, (70, 66, 62)), (1, (88, 84, 78))], 16, 3))
-    fills = [('twist', SWEET_PAL[:6], 0.95), ('round', [SWEET_PAL[0], SWEET_PAL[2], SWEET_PAL[3]], 1.0),
-             ('gum', SWEET_PAL[:8], 1.0), ('bean', SWEET_PAL, 1.0), ('bar', [SWEET_PAL[8], SWEET_PAL[0], SWEET_PAL[2]], 0.95),
-             ('twist', [SWEET_PAL[1], SWEET_PAL[4], SWEET_PAL[5]], 0.95), ('round', [SWEET_PAL[6], SWEET_PAL[7], SWEET_PAL[9]], 1.0),
-             ('twist', [SWEET_PAL[9], SWEET_PAL[10], SWEET_PAL[3]], 0.95)]
-    order = rng.permutation(16)
-    for j in range(16):
-        gx, gy = (j % 4) * 16, (j // 4) * 16
-        cell = c.mask().rect(gx + 1, gy + 1, gx + 15, gy + 15).arr()
-        o = int(order[j])
-        kind, pal, sc = fills[o % 8]
-        dens = {3: 0.25, 9: 0.15, 13: 0.0}.get(o, 0.92)
-        c.mul(0.82, cell)                                                   # the bin's floor, in shadow
-        if dens:
-            if dens > 0.5:                                                  # the heap under the top layer, in shade
-                _sweets_in(c, rng, cell, kind, pal, sc * 0.9, 1.0)
-                c.mul(0.76, cell)
-            _sweets_in(c, rng, cell, kind, pal, sc, dens)
-        c.mul(1 - 0.3 * blur(np.clip(cell - shift_mask(cell, c.ss * 2, c.ss * 2), 0, 1), 4))      # shade under divider
-    div = c.mask()
-    for g in range(0, 65, 16):
-        div.rect(g - 0.7, 0, g + 0.7, h).rect(0, g - 0.7, w, g + 0.7)
-    dm = div.arr()
-    c.over((126, 130, 126), dm * 0.7)
-    c.mul(1.15, c.mask().rect(0, 0, w, 0.3).arr() * dm)
-    wash(c, 0.2 * stretch(nz(c, 8, 3, rng), 0.3, 0.8), (150, 144, 132))   # dust over everything
+    c.put_rgb(noise_rgb(c, rng, [(0, (50, 46, 42)), (1, (66, 60, 54))], 8, 3))
+    kinds = ['drop', 'drop', 'twist', 'bean', 'lozenge', 'disc', 'drop', 'twist', 'lozenge', 'drop']
+    pal = [_faded(p, 0.08) for p in CANDY_MUTED + CANDY_MUTED[:2] + CANDY_MUTED[6:8]]
+    for _ in range(300):                                  # the heap under the top layer, then pushed into shade
+        _stamp(c, rng.uniform(0, w), rng.uniform(0, h), _candy_polys(kinds[int(rng.integers(len(kinds)))], rng, 1.15),
+               pal[int(rng.integers(len(pal)))], hi=0.3)
+    c.mul(0.64 + 0.1 * nz(c, 6, 2, rng))
+    union = blank_mask(c)
+    for (x, y) in _spaced_points(rng, w, h, 3.6):        # the top layer: separate pieces
+        kd = kinds[int(rng.integers(len(kinds)))]
+        colr = col(pal[int(rng.integers(len(pal)))]) * rng.uniform(0.9, 1.08)
+        m, ix = _stamp(c, x, y, _candy_polys(kd, rng, 1.2), tuple(colr), ao=0.6, edge=0.58,
+                       hi=0.8 if kd in ('drop', 'disc') else 0.45)
+        union[ix] = np.maximum(union[ix], m)
+        if kd == 'twist':                                 # crinkled cellophane catching the light
+            _stamp(c, x + rng.uniform(-0.3, 0.3), y + rng.uniform(-0.3, 0.3),
+                   [_ell_pts(0, 0, 0.5, 0.35, rng.uniform(0, 3), 6)], tuple(np.minimum(colr * 1.15 + 36, 255)),
+                   lit=False, alpha=0.5)
+        elif kd == 'disc' and rng.random() < 0.6:         # a mint's pale stripe
+            a = rng.uniform(0, math.pi)
+            _stamp(c, x, y, [_bar_poly(-1.3 * math.cos(a), -1.3 * math.sin(a), 1.3 * math.cos(a), 1.3 * math.sin(a), 0.6)],
+                   (206, 198, 180), lit=False, alpha=0.45)
+    # dust: settled thick in the gaps between the top pieces, a thinner film over them, heavier in drifts
+    gaps = blur(1 - union, 2, wrap=True) * (1 - union)
+    drift = stretch(nz(c, 4, 3, rng), 0.25, 0.85)
+    wash(c, np.clip(gaps * (0.25 + 0.3 * drift), 0, 1), (112, 106, 96))
+    wash(c, 0.08 + 0.12 * drift, (150, 142, 128))
+    c.over((150, 144, 130), up((rng.random((h, w)) < 0.03).astype(float), c) * (1 - union) * 0.4)   # sugar grains
     _dirt_soft(c, rng, 0.12, 4)
     return c.result()
 

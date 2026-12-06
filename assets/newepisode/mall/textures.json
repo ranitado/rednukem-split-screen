@@ -484,9 +484,10 @@
   "grp": "surf"
  },
  "22288": {
+  "dither": false,
   "grade": {
-   "fine": 2.5,
-   "grain": 3,
+   "fine": 2.0,
+   "grain": 2.5,
    "sat": 0.34,
    "soften": 0.0,
    "stain": 0.03
@@ -591,6 +592,7 @@
   "grade": {
    "fine": 0,
    "grain": 0,
+   "sigma": 1.0,
    "soften": 0.6
   },
   "grp": "sprite"
@@ -677,7 +679,12 @@
   "grade": {
    "fine": 0,
    "grain": 0,
-   "soften": 0.6
+   "luma": [
+    0,
+    88
+   ],
+   "sigma": 1.0,
+   "soften": 0.5
   },
   "grp": "sprite"
  },
@@ -883,8 +890,8 @@
  },
  "22387": {
   "grade": {
-   "fine": 4,
-   "grain": 8
+   "fine": 2.5,
+   "grain": 3.5
   },
   "grp": "sprite"
  },
@@ -1359,257 +1366,282 @@
  },
  "22500": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22501": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22502": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22503": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22504": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22505": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22506": {
+  "grade": {
+   "fine": 4,
+   "grain": 4,
+   "stain": 0.02
+  },
   "grp": "surf"
  },
  "22510": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22511": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22512": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22513": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22514": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22515": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22516": {
+  "grade": {
+   "fine": 4,
+   "grain": 4,
+   "stain": 0.02
+  },
   "grp": "surf"
  },
  "22520": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22521": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22522": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22523": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22524": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22525": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22526": {
+  "grade": {
+   "fine": 4,
+   "grain": 4,
+   "stain": 0.02
+  },
   "grp": "surf"
  },
  "22530": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22531": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22532": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22533": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22534": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22535": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22536": {
+  "grade": {
+   "fine": 4,
+   "grain": 4,
+   "stain": 0.02
+  },
   "grp": "surf"
  },
  "22540": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22541": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22542": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22543": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22544": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22545": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22546": {
+  "grade": {
+   "fine": 4,
+   "grain": 4,
+   "stain": 0.02
+  },
   "grp": "surf"
  },
  "22550": {
@@ -1665,155 +1697,170 @@
  },
  "22560": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22561": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22562": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22563": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22564": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22565": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22566": {
+  "grade": {
+   "fine": 4,
+   "grain": 4,
+   "stain": 0.02
+  },
   "grp": "surf"
  },
  "22570": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22571": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22572": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22573": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22574": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22575": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22576": {
+  "grade": {
+   "fine": 4,
+   "grain": 4,
+   "stain": 0.02
+  },
   "grp": "surf"
  },
  "22580": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22581": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22582": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22583": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22584": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22585": {
   "grade": {
-   "fine": 6,
-   "grain": 12,
-   "soften": 0.3
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
   },
   "grp": "sign"
  },
  "22586": {
+  "grade": {
+   "fine": 4,
+   "grain": 4,
+   "stain": 0.02
+  },
   "grp": "surf"
  },
  "22590": {
@@ -1890,6 +1937,271 @@
    "soften": 0.3
   },
   "grp": "sign"
+ },
+ "22604": {
+  "grade": {
+   "sat": 0.12
+  },
+  "grp": "sprite"
+ },
+ "22610": {
+  "grade": {
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
+  },
+  "grp": "sign"
+ },
+ "22611": {
+  "grade": {
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
+  },
+  "grp": "sign"
+ },
+ "22612": {
+  "grade": {
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
+  },
+  "grp": "sign"
+ },
+ "22613": {
+  "grade": {
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
+  },
+  "grp": "sign"
+ },
+ "22614": {
+  "grade": {
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
+  },
+  "grp": "sign"
+ },
+ "22615": {
+  "grade": {
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
+  },
+  "grp": "sign"
+ },
+ "22616": {
+  "grade": {
+   "fine": 4,
+   "grain": 4,
+   "stain": 0.02
+  },
+  "grp": "surf"
+ },
+ "22620": {
+  "grade": {
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
+  },
+  "grp": "sign"
+ },
+ "22621": {
+  "grade": {
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
+  },
+  "grp": "sign"
+ },
+ "22622": {
+  "grade": {
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
+  },
+  "grp": "sign"
+ },
+ "22623": {
+  "grade": {
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
+  },
+  "grp": "sign"
+ },
+ "22624": {
+  "grade": {
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
+  },
+  "grp": "sign"
+ },
+ "22625": {
+  "grade": {
+   "fine": 4.5,
+   "grain": 4.5,
+   "soften": 0.15
+  },
+  "grp": "sign"
+ },
+ "22626": {
+  "grade": {
+   "fine": 4,
+   "grain": 4,
+   "stain": 0.02
+  },
+  "grp": "surf"
+ },
+ "22630": {
+  "grade": {
+   "fine": 4.5,
+   "grain": 4,
+   "luma": [
+    24,
+    140
+   ],
+   "stain": 0.04
+  },
+  "grp": "surf"
+ },
+ "22631": {
+  "grade": {
+   "fine": 4.5,
+   "grain": 4,
+   "luma": [
+    24,
+    140
+   ],
+   "stain": 0.04
+  },
+  "grp": "surf"
+ },
+ "22632": {
+  "grp": "sign"
+ },
+ "22633": {
+  "grp": "sign"
+ },
+ "22634": {
+  "grp": "sign"
+ },
+ "22635": {
+  "grp": "sign"
+ },
+ "22636": {
+  "grp": "sign"
+ },
+ "22637": {
+  "grade": {
+   "soften": 0.1
+  },
+  "grp": "surf"
+ },
+ "22638": {
+  "grp": "surf",
+  "grade": {
+   "grain": 4,
+   "fine": 2.5,
+   "stain": 0.04,
+   "soften": 0.2
+  }
+ },
+ "22639": {
+  "grade": {
+   "fine": 3.5,
+   "grain": 4,
+   "soften": 0.2,
+   "stain": 0.04
+  },
+  "grp": "surf"
+ },
+ "22640": {
+  "grade": {
+   "fine": 5.5,
+   "grain": 4.5,
+   "luma": [
+    30,
+    140
+   ],
+   "sat": 0.34,
+   "soften": 0.0,
+   "stain": 0.03
+  },
+  "grp": "surf"
+ },
+ "22641": {
+  "grp": "sprite"
+ },
+ "22642": {
+  "grade": {
+   "luma": [
+    18,
+    140
+   ]
+  },
+  "grp": "surf"
+ },
+ "22643": {
+  "grp": "surf"
+ },
+ "22644": {
+  "grade": {
+   "grain": 4,
+   "lstd": 28,
+   "sat": 0.32,
+   "stain": 0.05
+  },
+  "grp": "surf"
+ },
+ "22645": {
+  "grp": "surf"
+ },
+ "22646": {
+  "dither": false,
+  "grade": {
+   "luma": [
+    0,
+    100
+   ]
+  },
+  "grp": "sprite"
+ },
+ "22647": {
+  "dither": false,
+  "grade": {
+   "fine": 0,
+   "grain": 0.6,
+   "luma": [
+    0,
+    100
+   ],
+   "soften": 0.5
+  },
+  "grp": "sprite"
+ },
+ "22648": {
+  "dither": false,
+  "grade": {
+   "luma": [
+    0,
+    100
+   ]
+  },
+  "grp": "sprite"
+ },
+ "22649": {
+  "dither": false,
+  "grade": {
+   "luma": [
+    0,
+    100
+   ]
+  },
+  "grp": "sprite"
  },
  "22700": {
   "grade": false,

@@ -198,7 +198,7 @@ WHEEL_XR, WHEEL_YR = 22, 26          # 3952 at this size: a wheel 308 wide, 318 
 
 def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=7680, roof=11264, shade=0,
           glass=CAR_GLASS, wheels=None, nose_drop=0, side_drop=0, roof_drop=0, door=None, lightbar=None,
-          interior=None, liner=395, box=None, box_rear=None):
+          interior=None, liner=395, box=None, box_rear=None, wheel=None):
     """A car of sectors standing in cont, centred at (cx, cy), nose toward ang (any angle).
 
     kind: 'sedan' (body block to the beltline, cabin of rear glass | roof | windscreen set 64 in from the sides),
@@ -211,7 +211,8 @@ def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=
     nose_drop: the nose sits that much lower (missing front wheels, a crash); side_drop: the right side (> 0)
     or the left (< 0) sits lower (flat tyres).  roof_drop caves the roof in.
     door: 'fl' or 'fr', that front door hangs open (a thin block, inside face `door` trim 22603).
-    lightbar: a tile for a light bar across the roof (police).  Returns the sectors made."""
+    lightbar: a tile for a light bar across the roof (police).  wheel: the wheel tile (default the ROM's 3952;
+    another must be drawn at its size).  Returns the sectors made."""
     P = frame(cx, cy, ang)
     u0, u1 = -(L // 2), L - L // 2
     v0, v1 = -(Wd // 2), Wd - Wd // 2
@@ -296,17 +297,18 @@ def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=
         body.floor.slope_to(P(u1, 0), zt - belt + nose_drop)
     elif side_drop:
         body.floor.slope_to(P(0, v1 if side_drop > 0 else v0), zt - belt + abs(side_drop))
-    # wheels: one-sided wall sprites just outside the body, facing out
+    # wheels: one-sided wall sprites just outside the body, facing out (8 off it, not 1: at 1 the GL renderer let
+    # the side wall win the depth test from some distances and the painted arch showed empty)
     wh = dict(fl='ok', fr='ok', rl='ok', rr='ok')
     wh.update(wheels or {})
     for key, u in (('r', S(384)), ('f', u1 - int(round(416 * L / 2048.0)))):
-        for side, v, a in (('l', v0 - 1, 1536), ('r', v1 + 1, 512)):
+        for side, v, a in (('l', v0 - 8, 1536), ('r', v1 + 8, 512)):
             state = wh[key + side]
             if not state:
                 continue
             x, y = P(u, v)
             xr, yr = (WHEEL_XR + 3, WHEEL_YR - 8) if state == 'flat' else (WHEEL_XR, WHEEL_YR)
-            m.sprite(x, y, CAR_WHEEL, z=zt, ang=(ang + a) & 2047, cstat=S_WALL | S_ONESIDED, xrepeat=xr, yrepeat=yr,
+            m.sprite(x, y, wheel or CAR_WHEEL, z=zt, ang=(ang + a) & 2047, cstat=S_WALL | S_ONESIDED, xrepeat=xr, yrepeat=yr,
                      shade=shade + 6, layer=cont.layer)
     if door:
         out.append(_car_door(m, cont, P, u1, v0, v1, L, belt, liv, shade, door))
@@ -392,7 +394,7 @@ def food_truck(m, cont, cx, cy, ang, L=2816, Wd=1024, belt=6144, box_top=16000, 
     cont.set_wall(P(u0, v0), P(u0, 0), skirt)
     cont.set_wall(P(u0, 0), P(u0, v1), skirt)
     for u in (u0 + 512, u1 - 480):
-        for v, a in ((v0 - 1, 1536), (v1 + 1, 512)):
+        for v, a in ((v0 - 8, 1536), (v1 + 8, 512)):
             x, y = P(u, v)
             m.sprite(x, y, CAR_WHEEL, z=zt, ang=(ang + a) & 2047, cstat=S_WALL | S_ONESIDED, xrepeat=WHEEL_XR + 2,
                      yrepeat=WHEEL_YR + 2, shade=shade + 6, layer=cont.layer)
@@ -522,7 +524,7 @@ def _edge_index(pts, a, b):
 
 def arcade_cab(m, cont, cx, cy, ang, Wd=352, screen=CAB_SCREEN, marquee=None, smashed=False, shade=None,
                screen_shade=-12, side_pic=CAB_SIDE, back_pic=CAB_SIDE, side_units=(480, 704), back_units=None,
-               screen_pan=(0, 0), marquee_style=None, cheek=0):
+               screen_pan=(0, 0), marquee_style=None, cheek=0, side_cstat=0, edge_pic=None, panel_pic=CAB_PANEL):
     """An upright arcade cabinet of sectors standing in cont, centred at (cx, cy), its front toward ang (any
     angle), 480 deep: the control panel (4146, sloped 5376 at the front -> 5888), the screen (160 deep, steep,
     glowing; smashed: a broken one, dark), the top 192 deep at 11264 with the marquee on its step face above
@@ -532,7 +534,10 @@ def arcade_cab(m, cont, cx, cy, ang, Wd=352, screen=CAB_SCREEN, marquee=None, sm
     whole style (units and panning that frame the marquee band of the picture); cheek: side panels that
     thick, to the cabinet's top, along the screen and the panel (the screen and the marquee between them are
     then Wd - 2 cheek wide; DN64 draws nothing where it looks into the screen sector from the side over the
-    slope, so open sides showed black).  Returns [panel, screen, top]."""
+    slope, so open sides showed black).  side_cstat: extra wall cstat for the side panels (W_ALIGNBOTTOM: their
+    stripe level with the front's); edge_pic: the cheeks' front edges and inner faces (default side_pic);
+    panel_pic: the control panel's top.
+    Returns [panel, screen, top]."""
     P = frame(cx, cy, ang)
     h = Wd // 2
     sh = cont.floor.shade if shade is None else shade
@@ -540,11 +545,11 @@ def arcade_cab(m, cont, cx, cy, ang, Wd=352, screen=CAB_SCREEN, marquee=None, sm
         screen = CAB_SMASHED[(abs(cx) // 64 + abs(cy) // 64) % 2]
         screen_shade = sh + 4
     hs = h - cheek
-    panel = sloped(m, cont, _rr(P, 112, -hs, 240, hs), 1, 5376, 5888, CAB_PANEL, shade=sh, name='cab_panel')
+    panel = sloped(m, cont, _rr(P, 112, -hs, 240, hs), 1, 5376, 5888, panel_pic, shade=sh, name='cab_panel')
     scr = sloped(m, cont, _rr(P, -48, -hs, 112, hs), 1, 6144, 9472, screen, shade=screen_shade, name='cab_screen')
     cheeks = []
     if cheek:
-        inner = W(side_pic, units=(288, 704), shade=sh + 4, restart=True, cstat_remove=W_ALIGNBOTTOM)
+        inner = W(edge_pic or side_pic, units=(288, 704), shade=sh + 4, restart=True, cstat_remove=W_ALIGNBOTTOM)
         for (v0, v1) in ((-h, -hs), (hs, h)):
             c = blk(m, cont, _rr(P, -48, v0, 240, v1), 11264, CAB_SIDE, shade=sh, name='cab_cheek')
             m.style_between(scr, c, inner)
@@ -563,7 +568,7 @@ def arcade_cab(m, cont, cx, cy, ang, Wd=352, screen=CAB_SCREEN, marquee=None, sm
         mq = W(CAB_MARQUEE, units=(Wd, 112), restart=True)
     m.style_between(scr, top, mq.merged(W(shade=min(sh, 0))))
     m.style_between(panel, scr, W(CAB_SIDE, units=(Wd, 256), shade=sh + 4, restart=True))
-    side = W(side_pic, units=side_units, shade=sh + 2, restart=True)
+    side = W(side_pic, units=side_units, shade=sh + 2, restart=True, cstat_add=side_cstat)
     for (u0, u1) in ((112, 240), (-48, 112), (-240, -48)):
         cont.set_wall(P(u0, -h), P(u1, -h), side)
         cont.set_wall(P(u0, h), P(u1, h), side)
@@ -571,7 +576,8 @@ def arcade_cab(m, cont, cx, cy, ang, Wd=352, screen=CAB_SCREEN, marquee=None, sm
     if cheek:
         cont.set_wall(P(240, -hs), P(240, hs), W(CAB_FRONT, units=(2 * hs, 336), shade=sh, restart=True))
         for (v0, v1) in ((-h, -hs), (hs, h)):
-            cont.set_wall(P(240, v0), P(240, v1), W(side_pic, units=(cheek * 4, 704), shade=sh + 2, restart=True))
+            cont.set_wall(P(240, v0), P(240, v1), W(edge_pic or side_pic, units=(cheek * 4, 704), shade=sh + 2,
+                                                    restart=True))
     cont.set_wall(P(-240, -h), P(-240, h), W(back_pic, units=back_units or (Wd, 704), shade=sh + 4, restart=True))
     return [panel, scr, top]
 
