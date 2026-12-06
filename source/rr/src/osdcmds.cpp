@@ -277,7 +277,8 @@ static int osdcmd_map(osdcmdptr_t parm)
     ud.m_respawn_items = 0;
     ud.m_respawn_inventory = 0;
 
-    ud.multimode = 1;
+    if (!REALITY)  // DN64: split-screen players keep playing (the map gets a level slot of its own)
+        ud.multimode = 1;
 
     if (g_player[myconnectindex].ps->gm & MODE_GAME)
     {
@@ -1624,6 +1625,7 @@ int32_t registerosdcommands(void)
     OSD_RegisterFunction("exit","exit: exits the game immediately", osdcmd_quit);
 
     OSD_RegisterFunction("restartmap", "restartmap: restarts the current map", osdcmd_restartmap);
+    RT_RegisterMapCommands();
     OSD_RegisterFunction("restartsound","restartsound: reinitializes the sound system",osdcmd_restartsound);
     OSD_RegisterFunction("restartvid","restartvid: reinitializes the video mode",osdcmd_restartvid);
 

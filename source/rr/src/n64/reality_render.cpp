@@ -3,6 +3,7 @@
 #include "build.h"
 #include "colmatch.h"
 #include "texcache.h"
+#include "mdsprite.h"
 #include "reality.h"
 #include "../duke3d.h"
 #include "../cmdline.h"
@@ -387,6 +388,29 @@ static float rt_globaldepth;
 static int rt_fxtile = 0;
 
 vec3f_t rt_sky_color[2];
+
+// New-episode looks (RT_MapLook): colour fog, the sky picture, voxel models, sloped sprites.
+static GLint rt_sfogcolorloc = -1, rt_sfogeyeloc = -1, rt_sfograngeloc = -1, rt_stintloc = -1;
+static int rt_fogactive;                                // the world of a map with colour fog is being drawn
+static GLfloat rt_fogcolor[4];                          // u_fogcolor: rgb, a = 1 when what is drawn now is fogged
+static GLfloat rt_fogeye[4] = { 0.f, 0.f, 0.f, -1.f };  // u_fogeye: the eye; w = a fixed fog amount, or -1
+static GLfloat rt_fogrange[2];                          // u_fogrange: start, 1 / (end - start), in view units
+static float rt_fogstart, rt_foginvlen;                 // the same in Build units
+static GLfloat rt_tint[4] = { 1.f, 1.f, 1.f, 1.f };     // u_tint: times the vertex colour (voxel models)
+
+// A voxel model's mesh for the DN64 renderer, made once (RT_GetVoxMesh).
+struct rt_voxvert_t
+{
+    GLfloat x, y, z, u, v;
+    uint8_t color[4];  // brightness of the face (direction)
+};
+struct rt_voxmesh_t
+{
+    voxmodel_t *model;  // made from this model (made again if voxmodels[] changes)
+    GLuint vbo, ibo, tex;
+    int32_t indexcount;
+};
+static rt_voxmesh_t rt_voxmesh[MAXVOXELS];
 
 static float rt_globalhoriz;
 static float rt_globalposx, rt_globalposy, rt_globalposz;
@@ -1013,6 +1037,14 @@ void RT_SetShader(void)
     glUniform4fv(rt_scolor1loc, 1, rt_scolor1);
     glUniform4fv(rt_scolor2loc, 1, rt_scolor2);
     glUniform2f(rt_texclamploc, rt_texclamp.x, rt_texclamp.y);
+    rt_sfogcolorloc = glGetUniformLocation(rt_shaderprogram, "u_fogcolor");
+    rt_sfogeyeloc = glGetUniformLocation(rt_shaderprogram, "u_fogeye");
+    rt_sfograngeloc = glGetUniformLocation(rt_shaderprogram, "u_fogrange");
+    rt_stintloc = glGetUniformLocation(rt_shaderprogram, "u_tint");
+    glUniform4fv(rt_sfogcolorloc, 1, rt_fogcolor);
+    glUniform4fv(rt_sfogeyeloc, 1, rt_fogeye);
+    glUniform2fv(rt_sfograngeloc, 1, rt_fogrange);
+    glUniform4fv(rt_stintloc, 1, rt_tint);
 #endif
 }
 
@@ -1066,6 +1098,79 @@ void RT_SetTexClamp(char clamp)
 #endif
 }
 
+// Colour fog (RT_MapLook()->fog): the world of a new-episode map fades toward a colour with the
+// distance (in the shader, per pixel) instead of to black. Full-bright surfaces (shade -1 or less) are
+// not fogged, as they are not faded. Only between RT_FogBegin and RT_FogEnd (the world, not the sky or
+// the HUD).
+static void RT_FogUniforms(void)
+{
+#ifdef USE_OPENGL
+    if (rt_renderactive == 3)
+    {
+        glUniform4fv(rt_sfogcolorloc, 1, rt_fogcolor);
+        glUniform4fv(rt_sfogeyeloc, 1, rt_fogeye);
+    }
+#endif
+}
+
+static void RT_FogBegin(void)
+{
+#ifdef USE_OPENGL
+    rt_maplook_t const *const look = RT_MapLook();
+    rt_fogactive = look->fog && rt_renderactive == 3;
+    if (!rt_fogactive)
+        return;
+    rt_fogstart = (float)look->fogStart;
+    rt_foginvlen = 1.f / (float)(look->fogEnd - look->fogStart);
+    // the view's units: Build x and y / 4, z / 64 (RT_SetupMatrix)
+    rt_fogrange[0] = rt_fogstart * 0.25f;
+    rt_fogrange[1] = rt_foginvlen * 4.f;
+    glUniform2fv(rt_sfograngeloc, 1, rt_fogrange);
+    for (int i = 0; i < 3; i++)
+        rt_fogcolor[i] = look->fogColor[i] * (1.f / 255.f);
+    rt_fogcolor[3] = 1.f;
+    rt_fogeye[0] = rt_globalposx * 0.5f;
+    rt_fogeye[1] = rt_globalposy * 0.5f;
+    rt_fogeye[2] = rt_globalposz * 0.5f;
+    rt_fogeye[3] = -1.f;
+    RT_FogUniforms();
+#endif
+}
+
+static void RT_FogEnd(void)
+{
+#ifdef USE_OPENGL
+    if (!rt_fogactive)
+        return;
+    rt_fogactive = 0;
+    rt_fogcolor[3] = 0.f;
+    rt_fogeye[3] = -1.f;
+    RT_FogUniforms();
+#endif
+}
+
+// Before drawing something of this shade: fogged unless full bright (as RT_CalculateShade).
+static void RT_FogShade(int shade)
+{
+#ifdef USE_OPENGL
+    if (!rt_fogactive)
+        return;
+    GLfloat const weight = (shade < 0 || shade > 126) ? 0.f : 1.f;
+    if (weight != rt_fogcolor[3])
+    {
+        rt_fogcolor[3] = weight;
+        RT_FogUniforms();
+    }
+#endif
+}
+
+// The fog amount at a point (Build coordinates), for what is drawn in screen space (face sprites).
+static float RT_FogAt(int x, int y, int z)
+{
+    float const dx = float(x - globalposx), dy = float(y - globalposy), dz = float(z - globalposz) * (1.f / 16.f);
+    return clamp((sqrtf(dx * dx + dy * dy + dz * dz) - rt_fogstart) * rt_foginvlen, 0.f, 1.f);
+}
+
 void RT_GLInit(void)
 {
 #ifdef USE_OPENGL
@@ -1074,8 +1179,11 @@ void RT_GLInit(void)
     const char* const RT_VERTEX_SHADER =
         "#version 110\n\
          \n\
+         uniform vec4 u_tint;\n\
+         \n\
          varying vec4 v_color;\n\
          varying float v_distance;\n\
+         varying vec3 v_pos;\n\
          \n\
          const float c_zero = 0.0;\n\
          const float c_one  = 1.0;\n\
@@ -1090,8 +1198,9 @@ void RT_GLInit(void)
             \n\
             gl_FogFragCoord = abs(eyeCoordPosition.z);\n\
             //gl_FogFragCoord = clamp((gl_Fog.end-abs(eyeCoordPosition.z))*gl_Fog.scale, c_zero, c_one);\n\
+            v_pos = eyeCoordPosition.xyz;\n\
             \n\
-            v_color = gl_Color;\n\
+            v_color = gl_Color * u_tint;\n\
          }\n\
          ";
     const char* const RT_FRAGMENT_SHADER =
@@ -1103,9 +1212,13 @@ void RT_GLInit(void)
          uniform vec4 u_color2;\n\
          uniform float u_texcomb;\n\
          uniform vec2 u_clamp;\n\
+         uniform vec4 u_fogcolor;\n\
+         uniform vec4 u_fogeye;\n\
+         uniform vec2 u_fogrange;\n\
          \n\
          varying vec4 v_color;\n\
          varying float v_distance;\n\
+         varying vec3 v_pos;\n\
          \n\
          const float c_zero = 0.0;\n\
          const float c_onem = 0.999;\n\
@@ -1133,6 +1246,12 @@ void RT_GLInit(void)
             \n\
             color = mix(color, colorcomb, u_texcomb);\n\
             \n\
+            if (u_fogcolor.a > c_zero)\n\
+            {\n\
+                float fogf = u_fogeye.w >= c_zero ? u_fogeye.w : clamp((length(v_pos - u_fogeye.xyz) - u_fogrange.x) * u_fogrange.y, c_zero, c_one);\n\
+                color.rgb = mix(color.rgb, u_fogcolor.rgb, fogf * u_fogcolor.a);\n\
+            }\n\
+            \n\
             gl_FragData[0] = color;\n\
          }\n\
          ";
@@ -1143,6 +1262,9 @@ void RT_GLInit(void)
     glAttachShader(rt_shaderprogram, vertexshaderid);
     glAttachShader(rt_shaderprogram, fragmentshaderid);
     glLinkProgram(rt_shaderprogram);
+
+    // a new GL context: the voxel meshes of the old one are gone
+    Bmemset(rt_voxmesh, 0, sizeof(rt_voxmesh));
 #endif
 }
 
@@ -1406,15 +1528,82 @@ void unsetfxcolor(void)
 #endif
 }
 
+// The map's sky picture (RT_MapLook()->skyTile): a 360-degree panorama on a sphere round the eye, so it
+// turns with the view's yaw and pitch. Equirectangular by default (top edge straight up, bottom edge
+// straight down); a picture covering less is clamped at its edges. False: no picture (or it can't be
+// loaded), the N64 sky then.
+static bool RT_DisplaySkyPicture(void)
+{
+#ifdef USE_OPENGL
+    rt_maplook_t const *const look = RT_MapLook();
+    int const tile = look->skyTile;
+    if (tile < 0 || tile >= MAXTILES || tilesiz[tile].x <= 0 || tilesiz[tile].y <= 0)
+        return false;
+    if (!waloff[tile])
+        tileLoad(tile);
+    int const method = (faketile[tile>>3]&pow2char[tile&7]) ? 0 : DAMETH_N64;
+    pthtyp *const pth = texcache_fetch(tile, 0, 0, method);
+    if (!pth)
+        return false;
+
+    buildgl_bindTexture(GL_TEXTURE_2D, pth->glpic);
+    if (!buildgl_samplerObjectsEnabled())
+    {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    }
+    else
+        buildgl_bindSamplerObject(0, pth->flags | PTH_HIGHTILE);
+    rt_globalpicnum = -1;
+
+    buildgl_setDisabled(GL_BLEND);
+    buildgl_setDisabled(GL_ALPHA_TEST);
+    buildgl_setDisabled(GL_CULL_FACE);
+    RT_SetTexComb(0);
+    RT_SetTexClamp(2);
+    glColor4f(1.f, 1.f, 1.f, 1.f);
+
+    int const slices = 32, stacks = 16;
+    float const radius = 8192.f;  // view units * 2 (the view matrix halves): well inside the far plane
+    float const repeat = look->skyRepeat;
+    float const u0 = look->skyAng * (1.f / 2048.f) * repeat;
+    float const vscale = 1.f / float(look->skyTop - look->skyBottom);
+    for (int j = 0; j < stacks; j++)
+    {
+        float const p1 = 90.f - 180.f * j / stacks, p2 = 90.f - 180.f * (j + 1) / stacks;  // pitch, degrees
+        float const v1 = (look->skyTop - p1) * vscale, v2 = (look->skyTop - p2) * vscale;
+        float const c1 = cosf(p1 * (fPI / 180.f)), s1 = sinf(p1 * (fPI / 180.f));
+        float const c2 = cosf(p2 * (fPI / 180.f)), s2 = sinf(p2 * (fPI / 180.f));
+        glBegin(GL_QUAD_STRIP);
+        for (int i = 0; i <= slices; i++)
+        {
+            float const a = 2.f * fPI * i / slices;  // Build angle: x east, y south, z down
+            float const ca = cosf(a), sa = sinf(a);
+            float const u = repeat * i / slices - u0;
+            glTexCoord2f(u, v1);
+            glVertex3f(rt_globalposx + radius * c1 * ca, rt_globalposy + radius * c1 * sa, rt_globalposz - radius * s1);
+            glTexCoord2f(u, v2);
+            glVertex3f(rt_globalposx + radius * c2 * ca, rt_globalposy + radius * c2 * sa, rt_globalposz - radius * s2);
+        }
+        glEnd();
+    }
+    return true;
+#else
+    return false;
+#endif
+}
+
 void RT_DisplaySky(void)
 {
 #ifdef USE_OPENGL
     buildgl_setDisabled(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
     rt_globaldepth = 0.f;
+    bool const picture = RT_DisplaySkyPicture();
     setfxcolor(rt_sky_color[1].x, rt_sky_color[1].y, rt_sky_color[1].z, rt_sky_color[0].x, rt_sky_color[0].y, rt_sky_color[0].z);
     buildgl_setDisabled(GL_BLEND);
-    RT_DisplayTileWorld(x_vt, y_vt + rt_globalhoriz - 100.f, 52.f * ((float)xdim / float(ydim)) * (240.f/320.f), 103.f, 3976, 0);
+    if (!picture)
+        RT_DisplayTileWorld(x_vt, y_vt + rt_globalhoriz - 100.f, 52.f * ((float)xdim / float(ydim)) * (240.f/320.f), 103.f, 3976, 0);
     glDepthMask(GL_TRUE);
     buildgl_setEnabled(GL_DEPTH_TEST);
 #endif
@@ -1644,7 +1833,7 @@ void RT_CalculateShade(int x, int y, int z, int shade)
     int dx = abs(globalposx/2 - x);
     int dy = abs(globalposy/2 - y);
     globalcolorblue = 256 - ((min(dx, dy) >> 3) + max(dx, dy) + (min(dx, dy) >> 2)) / 60;
-    if (shade == 256)
+    if (shade == 256 || rt_fogactive)
         globalcolorblue = 256;
 
     int sectnum;
@@ -1714,6 +1903,7 @@ void RT_DrawCeiling(int sectnum)
     RT_SetTexture(sector[sectnum].ceilingpicnum);
     rt_globalpal = sect->ceilingpal;
     rt_globalshade = sect->ceilingshade;
+    RT_FogShade(rt_globalshade);
     glBegin(GL_TRIANGLES);
     for (int i = 0; i < rt_sect->ceilingvertexnum * 3; i++)
     {
@@ -1740,6 +1930,7 @@ void RT_DrawFloor(int sectnum)
     RT_SetTexture(sector[sectnum].floorpicnum);
     rt_globalpal = sect->floorpal;
     rt_globalshade = sect->floorshade;
+    RT_FogShade(rt_globalshade);
     glBegin(GL_TRIANGLES);
     for (int i = 0; i < rt_sect->floorvertexnum * 3; i++)
     {
@@ -2392,8 +2583,19 @@ void RT_DrawSpriteFace(float x, float y, float z, int pn)
     float tt = (1.f - sz) * rt_worldspritefactor;
 
     glColor4f(globalcolorred * (1.f / 255.f), globalcolorgreen * (1.f / 255.f), globalcolorblue * (1.f / 255.f), rt_globalalpha * (1.f / 255.f));
+    if (rt_fogactive)
+    {
+        RT_FogShade(rt_tspriteptr->shade);
+        rt_fogeye[3] = RT_FogAt(rt_tspriteptr->x, rt_tspriteptr->y, rt_tspriteptr->z);
+        RT_FogUniforms();
+    }
     RT_DisplayTileWorld(sx * x_vs + x_vt, -sy * y_vs + y_vt, rt_tspriteptr->xrepeat * tt * 4.f, rt_tspriteptr->yrepeat * tt * 4.f,
         rt_tspritepicnum, rt_tspriteptr->cstat, 0);
+    if (rt_fogactive)
+    {
+        rt_fogeye[3] = -1.f;
+        RT_FogUniforms();
+    }
     //RT_DisplayTileWorld(sx * x_vs + x_vt, -sy * y_vs + y_vt, 4.f, 4.f,
     //    rt_tspriteptr->picnum, rt_tspriteptr->cstat);
 #endif
@@ -2565,6 +2767,7 @@ void RT_DrawSpriteFlat(int spritenum, int sectnum, int distance)
         buildgl_bindSamplerObject(0, pth->flags | PTH_HIGHTILE);
     }
     //rt_globalalpha = 128;
+    RT_FogShade(rt_tspriteptr->shade);
     glColor4f(globalcolorred * (1.f / 255.f), globalcolorgreen * (1.f / 255.f), globalcolorblue * (1.f / 255.f), rt_globalalpha * (1.f / 255.f));
     glBegin(GL_QUADS);
     glTexCoord2f(v1, 0.f); glVertex3f(v3e, v46, sz);
@@ -2660,6 +2863,24 @@ void RT_DrawSpriteFloor(void)
     }
 
     glColor4f(globalcolorred * (1.f / 255.f), globalcolorgreen * (1.f / 255.f), globalcolorblue * (1.f / 255.f), alpha * (1.f / 255.f));
+    RT_FogShade(rt_tspriteptr->shade);
+
+    if ((rt_tspriteptr->cstat & 48) == 48)
+    {
+        // sloped sprite (RT_MapLook()->slopedSprites): the same corners, each at the slope's height there
+        float const cx[4] = { x + sx * dc + sy * ds, x - sx * dc + sy * ds, x - sx * dc - sy * ds, x + sx * dc - sy * ds };
+        float const cy[4] = { y - sy * dc + sx * ds, y - sy * dc - sx * ds, y + sy * dc - sx * ds, y + sy * dc + sx * ds };
+        float const cu[4] = { u1, u2, u2, u1 };
+        float const cv[4] = { v2, v2, v1, v1 };
+        glBegin(GL_QUADS);
+        for (int i = 0; i < 4; i++)
+        {
+            glTexCoord2f(cu[i], cv[i]);
+            glVertex3f(cx[i], cy[i], tspriteGetZOfSlopeFloat(rt_tspriteptr, cx[i] * 2.f, cy[i] * 2.f) * (1.f / 32.f));
+        }
+        glEnd();
+        return;
+    }
 
     glBegin(GL_QUADS);
     glTexCoord2f(u1, v2); glVertex3f(x + sx * dc + sy * ds, y - sy * dc + sx * ds, -z);
@@ -2667,6 +2888,171 @@ void RT_DrawSpriteFloor(void)
     glTexCoord2f(u2, v1); glVertex3f(x - sx * dc - sy * ds, y + sy * dc - sx * ds, -z);
     glTexCoord2f(u1, v1); glVertex3f(x + sx * dc - sy * ds, y + sy * dc + sx * ds, -z);
     glEnd();
+#endif
+}
+
+// The DN64 renderer's mesh of voxel model voxid, made the first time it is needed: the engine's voxel
+// quads (voxmodel_t, made from the def's voxel at start-up) with a brightness per face direction, and
+// the model's own colours (the KVX palette, true colour). Null: no such model.
+static rt_voxmesh_t *RT_GetVoxMesh(int const voxid)
+{
+#ifdef USE_OPENGL
+    voxmodel_t *const m = voxmodels[voxid];
+    if (!m || !m->vertex || !m->index || m->qcnt <= 0 || !m->mytex || m->mytexx <= 0 || m->mytexy <= 0)
+        return nullptr;
+    rt_voxmesh_t &mesh = rt_voxmesh[voxid];
+    if (mesh.model == m && mesh.vbo)
+        return &mesh;
+
+    int32_t const vertexcount = m->qcnt * 4;
+    rt_voxvert_t *const verts = (rt_voxvert_t *)Xmalloc(vertexcount * sizeof(rt_voxvert_t));
+    for (int32_t q = 0; q < m->qcnt; q++)
+    {
+        GLfloat const *const p = &m->vertex[q * 4 * 5];
+        float const ax = p[5] - p[0], ay = p[6] - p[1], az = p[7] - p[2];
+        float const bx = p[10] - p[0], by = p[11] - p[1], bz = p[12] - p[2];
+        float const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        // voxel z grows downwards: tops brightest, undersides darkest, the four sides in between
+        uint8_t bright;
+        if (fabsf(nz) >= fabsf(nx) && fabsf(nz) >= fabsf(ny))
+            bright = nz > 0.f ? 255 : 150;
+        else if (fabsf(nx) >= fabsf(ny))
+            bright = nx > 0.f ? 225 : 200;
+        else
+            bright = ny > 0.f ? 185 : 238;
+        for (int k = 0; k < 4; k++)
+        {
+            rt_voxvert_t &v = verts[q * 4 + k];
+            v.x = p[k * 5 + 0], v.y = p[k * 5 + 1], v.z = p[k * 5 + 2], v.u = p[k * 5 + 3], v.v = p[k * 5 + 4];
+            v.color[0] = v.color[1] = v.color[2] = bright;
+            v.color[3] = 255;
+        }
+    }
+
+    // the model's colours: blue, green, red (6-bit levels * 4) and the palette index in each int32
+    int32_t const texels = m->mytexx * m->mytexy;
+    uint8_t *const pic = (uint8_t *)Xmalloc(texels * 4);
+    for (int32_t i = 0; i < texels; i++)
+    {
+        uint32_t const c = (uint32_t)m->mytex[i];
+        pic[i * 4 + 0] = (c >> 16) & 255;
+        pic[i * 4 + 1] = (c >> 8) & 255;
+        pic[i * 4 + 2] = c & 255;
+        pic[i * 4 + 3] = 255;
+    }
+
+    if (mesh.vbo)  // a new model in the same slot (same GL context)
+    {
+        glDeleteBuffers(1, &mesh.vbo);
+        glDeleteBuffers(1, &mesh.ibo);
+        glDeleteTextures(1, &mesh.tex);
+    }
+    glGenBuffers(1, &mesh.vbo);
+    glGenBuffers(1, &mesh.ibo);
+    buildgl_bindBuffer(GL_ARRAY_BUFFER, mesh.vbo);
+    glBufferData(GL_ARRAY_BUFFER, vertexcount * sizeof(rt_voxvert_t), verts, GL_STATIC_DRAW);
+    buildgl_bindBuffer(GL_ARRAY_BUFFER, 0);
+    buildgl_bindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh.ibo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, m->qcnt * 6 * sizeof(GLuint), m->index, GL_STATIC_DRAW);
+    buildgl_bindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    glGenTextures(1, &mesh.tex);
+    buildgl_bindTexture(GL_TEXTURE_2D, mesh.tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, m->mytexx, m->mytexy, 0, GL_RGBA, GL_UNSIGNED_BYTE, pic);
+    rt_globalpicnum = -1;
+    Xfree(pic);
+    Xfree(verts);
+
+    mesh.model = m;
+    mesh.indexcount = m->qcnt * 6;
+    return &mesh;
+#else
+    return nullptr;
+#endif
+}
+
+// A face or wall sprite whose tile has a def voxel, in a map that asks for voxel models
+// (RT_MapLook()->voxels): drawn as that 3D model. Placed as Build places voxels: the model's pivot at
+// the sprite, its bottom on the sprite's z (its pivot with cstat 128), turned to the sprite's angle; one
+// voxel is repeat / 4 Build units every way (times the def's scale). Lit as the sprite would be (shade,
+// tint, colour fog), with a brightness per face direction. False: not a voxel sprite.
+static bool RT_DrawVoxelSprite(void)
+{
+#ifdef USE_OPENGL
+    tspritetype *const tspr = rt_tspriteptr;
+    if (!RT_MapLook()->voxels || !usevoxels || (tspr->cstat & 32) || rt_fxcolor != 0)
+        return false;
+    int const voxid = tiletovox[rt_tspritepicnum];
+    if ((unsigned)voxid >= MAXVOXELS)
+        return false;
+    rt_voxmesh_t *const mesh = RT_GetVoxMesh(voxid);
+    if (!mesh)
+        return false;
+    voxmodel_t const *const m = voxmodels[voxid];
+
+    RT_SetSpriteShade(tspr);
+    RT_FogShade(tspr->shade);
+    float alpha = 1.f;
+    if (tspr->cstat & 2)
+        alpha = (tspr->cstat & 512) ? 0.5f : 0.75f;
+
+    float const sxy = tspr->xrepeat * 0.125f * m->scale;  // view units (Build / 2) per voxel
+    float const sz = tspr->yrepeat * 0.125f * m->scale;
+    float const zoff = (tspr->cstat & 128) ? m->piv.z : m->siz.z * 0.5f + m->piv.z;
+    int32_t const z = tspr->z - ((tspr->yoffset * tspr->yrepeat) << 2);
+    bool const yflip = (tspr->cstat & 8) != 0;
+
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glTranslatef(tspr->x * 0.5f, tspr->y * 0.5f, z * (1.f / 32.f));
+    glRotatef(tspr->ang * (360.f / 2048.f), 0.f, 0.f, 1.f);
+    glScalef((tspr->cstat & 4) ? -sxy : sxy, sxy, yflip ? -sz : sz);
+    glTranslatef(-m->piv.x, -m->piv.y, yflip ? -(m->siz.z - zoff) : -zoff);
+
+    glDepthMask(GL_TRUE);
+    if (alpha >= 1.f)
+        buildgl_setDisabled(GL_BLEND);
+    RT_SetTexComb(0);
+    RT_SetTexClamp(0);
+    buildgl_bindTexture(GL_TEXTURE_2D, mesh->tex);
+    buildgl_bindSamplerObject(0, PTH_CLAMPED);
+    rt_globalpicnum = -1;
+    rt_tint[0] = globalcolorred * (1.f / 255.f);
+    rt_tint[1] = globalcolorgreen * (1.f / 255.f);
+    rt_tint[2] = globalcolorblue * (1.f / 255.f);
+    rt_tint[3] = alpha;
+    if (rt_renderactive == 3)
+        glUniform4fv(rt_stintloc, 1, rt_tint);
+
+    buildgl_bindBuffer(GL_ARRAY_BUFFER, mesh->vbo);
+    buildgl_bindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh->ibo);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glClientActiveTexture(GL_TEXTURE0);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+    glVertexPointer(3, GL_FLOAT, sizeof(rt_voxvert_t), (GLvoid *)0);
+    glTexCoordPointer(2, GL_FLOAT, sizeof(rt_voxvert_t), (GLvoid *)(3 * sizeof(GLfloat)));
+    glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(rt_voxvert_t), (GLvoid *)(5 * sizeof(GLfloat)));
+    glDrawElements(GL_TRIANGLES, mesh->indexcount, GL_UNSIGNED_INT, 0);
+    glDisableClientState(GL_COLOR_ARRAY);
+    buildgl_bindBuffer(GL_ARRAY_BUFFER, 0);
+    buildgl_bindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+
+    rt_tint[0] = rt_tint[1] = rt_tint[2] = rt_tint[3] = 1.f;
+    if (rt_renderactive == 3)
+        glUniform4fv(rt_stintloc, 1, rt_tint);
+    glColor4f(1.f, 1.f, 1.f, 1.f);
+    glPopMatrix();
+    glDepthMask(GL_FALSE);
+    buildgl_setEnabled(GL_BLEND);
+    return true;
+#else
+    return false;
 #endif
 }
 
@@ -2812,6 +3198,19 @@ void RT_DrawSprite(int spritenum, int sectnum, int distance)
     }
     rt_spritezbufferhack = (rt_tspriteptr->cstat & 16384) != 0;
     rt_tspritesect = sectnum;
+    if (RT_DrawVoxelSprite())
+        return;
+    if ((rt_tspriteptr->cstat & 48) == 48 && RT_MapLook()->slopedSprites)
+    {
+        if (rt_tspriteptr->cstat & 64)  // one-sided: seen from above only (from below with cstat 8)
+        {
+            bool const above = globalposz < tspriteGetZOfSlope(rt_tspriteptr, globalposx, globalposy);
+            if (above == ((rt_tspriteptr->cstat & 8) != 0))
+                return;
+        }
+        RT_DrawSpriteFloor();
+        return;
+    }
     if ((rt_tspriteptr->cstat & 48) == 16 && (rt_tspriteptr->cstat&64))
     {
         int ang = getangle(rt_tspriteptr->x - globalposx, rt_tspriteptr->y - globalposy) - rt_tspriteptr->ang;
@@ -2856,6 +3255,7 @@ void RT_DrawWall(int wallnum)
     rt_hasoneway = (rt_wallcalcres & 4) != 0;
     int j = 0;
     RT_SetTexture(wall[wallnum].picnum);
+    RT_FogShade(rt_globalshade);
     glBegin(GL_QUADS);
     for (int i = 0; i < (rt_haswhitewall + rt_hastopwall) * 4; i++)
     {
@@ -3302,6 +3702,7 @@ void RT_DrawMaskWall(int wallnum)
 
     RT_SetTexClamp(clamp);
 
+    RT_FogShade(w.shade);
     glBegin(GL_QUADS);
     for (int i = 0; i < 4; i++)
     {
@@ -3890,6 +4291,43 @@ void RT_BOSS2Draw(int x, int y, int z, int ang)
 #endif
 }
 
+// dn64fps (test aid): frames drawn over some seconds (counted at the first view of each frame).
+static int rt_fpsSeconds, rt_fpsFrames;
+static double rt_fpsStart, rt_fpsLast, rt_fpsMinMs, rt_fpsMaxMs;
+
+void RT_FpsMeasure(int seconds)
+{
+    rt_fpsSeconds = max(seconds, 1);
+    rt_fpsFrames = -1;
+}
+
+static void RT_FpsFrame(void)
+{
+    if (rt_fpsSeconds <= 0)
+        return;
+    double const now = timerGetFractionalTicks();
+    if (rt_fpsFrames < 0)
+    {
+        rt_fpsStart = rt_fpsLast = now;
+        rt_fpsFrames = 0;
+        rt_fpsMinMs = 1e9;
+        rt_fpsMaxMs = 0.0;
+        return;
+    }
+    double const frameMs = now - rt_fpsLast;
+    rt_fpsLast = now;
+    rt_fpsFrames++;
+    rt_fpsMinMs = min(rt_fpsMinMs, frameMs);
+    rt_fpsMaxMs = max(rt_fpsMaxMs, frameMs);
+    if (now - rt_fpsStart >= rt_fpsSeconds * 1000.0)
+    {
+        double const total = now - rt_fpsStart;
+        OSD_Printf("dn64fps: %d frames in %.0f ms: %.1f fps (frames %.2f to %.2f ms)\n", rt_fpsFrames, total,
+                   rt_fpsFrames * 1000.0 / total, rt_fpsMinMs, rt_fpsMaxMs);
+        rt_fpsSeconds = 0;
+    }
+}
+
 // The view RT_DrawRooms last set up: world (x/4, y/4, z/64) to clip coordinates (16 floats).
 void RT_GetViewProjection(float *m)
 {
@@ -3957,8 +4395,11 @@ void RT_DrawRooms(int x, int y, int z, fix16_t ang, fix16_t horiz, int16_t sectn
     rt_globalang = fix16_to_float(ang);
     RT_SetupMatrix();
     RT_DisplaySky();
+    RT_FogBegin();
     rt_fxcolor = 0;
     sortspritescnt = 0;
+    if (g_redSplitDrawingView <= 0)
+        RT_FpsFrame();
 
     glColor4f(1.f, 1.f, 1.f, 1.f);
     buildgl_setEnabled(GL_TEXTURE_2D);
@@ -4014,6 +4455,7 @@ void RT_DrawRooms(int x, int y, int z, fix16_t ang, fix16_t horiz, int16_t sectn
         RT_BOSS2Draw(rt_boss2_x, rt_boss2_y, 8192, rt_boss2_ang);
 
     RT_DrawMasks();
+    RT_FogEnd();
 
     //for (int i = 0; i < MAXSPRITES; i++)
     //{
@@ -4071,6 +4513,14 @@ static void RT_MS_Add_(int sectnum)
     }
     if (ms_list_cnt >= MOVESECTNUM)
         return;
+    // A sector whose vertices don't all fit isn't moved at all (RT_MS_Update_ and the drawing go
+    // through all of a listed sector's vertices). The ROM boards never get there; a .map can.
+    if (ms_vtx_cnt + vc > MOVESECTVTXNUM)
+    {
+        OSD_Printf("Moving sector %d: too many floor/ceiling vertices (%d, %d already in use of %d); it stays still.\n",
+                   sectnum, vc, ms_vtx_cnt, MOVESECTVTXNUM);
+        return;
+    }
     ms_list[ms_list_cnt] = sectnum;
     ms_listvtxptr[ms_list_cnt] = ms_vtx_cnt;
     ms_list_cnt++;

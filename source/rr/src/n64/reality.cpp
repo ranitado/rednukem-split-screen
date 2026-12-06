@@ -243,6 +243,12 @@ void RT_Init(void)
     if (testkopen(DN64SPLITTHUMBSDEF, 0))
         G_AddDefModule(DN64SPLITTHUMBSDEF);
 
+    // The new episode: its maps, textures (a .def of tilefromtexture) and level list, in one pk3
+    // next to the game. Loose files of the same names work too (for map makers).
+    initgroupfile(RT_NEWEPISODE_GRP);
+    if (testkopen(RT_NEWEPISODE_DEF, 0))
+        G_AddDefModule(RT_NEWEPISODE_DEF);
+
     // Optional level music. DN64 has none, so each level asks for a Duke 3D track
     // (rt_musicdefs: stalker.mid and so on, or an .ogg of the same name). They are found
     // loose or in a "music" folder, or in this one zip, which is easier to copy to the
@@ -594,6 +600,8 @@ int RT_PrepareScript(void)
         C_DefineMusic(rt_musicdefs[i].volume, rt_musicdefs[i].level, rt_musicdefs[i].filename);
     }
 
+    RT_SetupCustomLevels();
+
     return 0;
 }
 
@@ -665,7 +673,15 @@ static void RT_LoadPalette(void)
 void RT_LoadBoard(int boardnum)
 {
     const uint32_t baseOffset = 0x8035a800;
+    if ((unsigned)boardnum >= RT_BOARDNUM)
+    {
+        initprintf("RT_LoadBoard: no board %d in the ROM\n", boardnum);
+        boardnum = 0;
+    }
     rt_boardnum = boardnum;
+    // ROM boards have no map file: the best time is kept under the same key as before any .map was
+    // loaded (engineLoadBoard sets this for a .map).
+    Bmemset(g_loadedMapHack.md4, 0, sizeof(g_loadedMapHack.md4));
     auto board = &boardinfo[boardnum];
     uint32_t siz = board->dataend - board->datastart;
     char *boardbuf = (char*)Xmalloc(siz);
@@ -851,6 +867,8 @@ void RT_LoadBoard(int boardnum)
 
 int RT_NextLevel(void)
 {
+    if (RT_IsCustomLevel(rt_levelnum))
+        return RT_NextCustomLevel(rt_levelnum);
 #if 0
     if (ud.multimode > 1 && !ud.coop && dukematch_mode != 1)
     {

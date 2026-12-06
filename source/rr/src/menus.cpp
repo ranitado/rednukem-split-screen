@@ -1054,10 +1054,29 @@ static int32_t g_replayLevelMaxSecrets[MAXVOLUMES * MAXLEVELS];
 static int32_t g_replayLevelBabes[MAXVOLUMES * MAXLEVELS];
 static int32_t g_replayLevelMaxBabes[MAXVOLUMES * MAXLEVELS];
 static int32_t g_replayLevelBestTimes[MAXVOLUMES * MAXLEVELS];
+static int32_t g_replayLevelNumbers[MAXVOLUMES * MAXLEVELS];  // "Level N" (the new episode's own count)
 static int32_t g_replayLevelCount = 0;
 static int32_t g_replayLevelSelectedIndex = 0;
 static int32_t g_replayLevelSecretTotalCache[MAXVOLUMES * MAXLEVELS];
 static int32_t g_replayLevelReached[MAXVOLUMES];
+// DN64's new episode (levels 34-41, all in volume 0 like the ROM's) keeps its own furthest level:
+// the campaign's Levels list (episodes 1-3) must not grow to level 34, and the new episode's list
+// shows only its own levels.
+static int32_t g_replayNewEpisodeReached = -1;
+
+static int32_t Menu_IsNewEpisodeLevel(int32_t const volumeIndex, int32_t const levelIndex)
+{
+    return REALITY && volumeIndex == 0 && levelIndex >= RT_CUSTOMLEVEL_FIRST
+           && levelIndex < RT_CUSTOMLEVEL_FIRST + RT_CUSTOMLEVEL_MAX;
+}
+
+static void Menu_NoteReplayLevelReached(int32_t const volumeIndex, int32_t const levelIndex)
+{
+    if (Menu_IsNewEpisodeLevel(volumeIndex, levelIndex))
+        g_replayNewEpisodeReached = max<int32_t>(g_replayNewEpisodeReached, levelIndex);
+    else
+        g_replayLevelReached[volumeIndex] = max<int32_t>(g_replayLevelReached[volumeIndex], levelIndex);
+}
 static int32_t g_replayLevelPlayed[MAXVOLUMES * MAXLEVELS];
 static int32_t g_replayLevelCompleted[MAXVOLUMES * MAXLEVELS];
 static int32_t g_replayLevelCampaignSecrets[MAXVOLUMES * MAXLEVELS];
@@ -2536,6 +2555,15 @@ static Menu_t * m_parentMenu;
 MenuID_t g_currentMenu;
 static MenuID_t g_previousMenu;
 
+// DN64 New Game's episode choice comes after Single Player or the co-op player count: back from it
+// returns there.
+static void Menu_SetEpisodeMenuParent(MenuID_t const parent)
+{
+    for (auto &menu : Menus)
+        if (menu.menuID == MENU_EPISODE)
+            menu.parentID = parent;
+}
+
 #define MenuMenu_ChangeEntryList(m, el)\
     do {\
         m.entrylist = el;\
@@ -2770,6 +2798,21 @@ void Menu_Init(void)
     if (REALITY)
     {
         M_EPISODE.numEntries = 3;
+        // New Game: when the new episode (dn64newepisode.txt) has at least one of its maps, Single
+        // Player and the co-op player count go on to a choice of episode before the skill: the DN64
+        // campaign or the new episode. Without it, New Game is as it was (straight to the skill).
+        if (RT_NewEpisodeFirstLevel() >= 0)
+        {
+            MEL_EPISODE[0] = &ME_EPISODE[0];
+            ME_EPISODE[0] = ME_EPISODE_TEMPLATE;
+            ME_EPISODE[0].name = "Duke Nukem 64";
+            MEL_EPISODE[1] = &ME_EPISODE[1];
+            ME_EPISODE[1] = ME_EPISODE_TEMPLATE;
+            ME_EPISODE[1].name = rt_newEpisodeName;
+            M_EPISODE.numEntries = 2;
+            MEO_NEWGAMEMODE_SINGLE.linkID = MENU_EPISODE;
+            MEO_COOPPLAYERS.linkID = MENU_EPISODE;
+        }
         for (j = 0; j < (int32_t)ARRAY_SIZE(MEOSV_DUKEMATCH_LEVELS); ++j)
         {
             int32_t const levelNum = MEOSV_DUKEMATCH_LEVELS[j];
@@ -2795,7 +2838,7 @@ void Menu_Init(void)
     MEOSV_NetEpisodes[k] = MAXVOLUMES;
     MEOS_NETOPTIONS_EPISODE.numOptions = k + 1;
     NetEpisode = MEOSV_NetEpisodes[0];
-    MMF_Top_Episode.pos.y = (58 + (3-k)*6)<<16;
+    MMF_Top_Episode.pos.y = (58 + (3-(REALITY ? M_EPISODE.numEntries : k))*6)<<16;
     if (g_skillCnt == 0)
         MEO_EPISODE.linkID = MENU_NULL;
     M_EPISODE.currentEntry = ud.default_volume;
@@ -6991,6 +7034,7 @@ static void Menu_EntryLinkActivate(MenuEntry_t *entry)
             g_redSplitPendingNewGameMode = 0;
             g_redSplitPendingNewGamePlayerCount = 1;
             Menu_PrepareNewGameFirstLevel();
+            Menu_SetEpisodeMenuParent(MENU_NEWGAMEMODE);
             if (g_skillCnt == 0)
                 Menu_StartGameWithoutSkill();
         }
@@ -7014,6 +7058,7 @@ static void Menu_EntryLinkActivate(MenuEntry_t *entry)
             g_redSplitPendingNewGamePlayerCount = 4;
 
         Menu_PrepareNewGameFirstLevel();
+        Menu_SetEpisodeMenuParent(MENU_COOPPLAYERS);
         if (g_skillCnt == 0)
             Menu_StartGameWithoutSkill();
         break;
@@ -7077,18 +7122,11 @@ static void Menu_EntryLinkActivate(MenuEntry_t *entry)
         {
             if (REALITY)
             {
-                switch (M_EPISODE.currentEntry)
-                {
-                default:
-                    ud.m_level_number = 0;
-                    break;
-                case 1:
-                    ud.m_level_number = 8;
-                    break;
-                case 2:
-                    ud.m_level_number = 19;
-                    break;
-                }
+                // New Game's episode choice (only there with the new episode): the DN64 campaign, or
+                // the first level of the new episode whose map is there.
+                int32_t const newEpisodeLevel = RT_NewEpisodeFirstLevel();
+                ud.m_volume_number = 0;
+                ud.m_level_number = (M_EPISODE.currentEntry == 1 && newEpisodeLevel >= 0) ? newEpisodeLevel : 0;
             }
             else
             {
@@ -7944,7 +7982,7 @@ static int32_t Menu_ReadReplayProgressMetadataPath(char const * const fn, int32_
             g_replayLevelCampaignBabes[progressIndex] = clampedBabes;
             g_replayLevelCampaignMaxBabes[progressIndex] = clampedMaxBabes;
             g_replayLevelCampaignBestTimes[progressIndex] = max<int32_t>(bestTime, 0);
-            g_replayLevelReached[volumeIndex] = max<int32_t>(g_replayLevelReached[volumeIndex], levelIndex);
+            Menu_NoteReplayLevelReached(volumeIndex, levelIndex);
         }
     }
 
@@ -8024,6 +8062,7 @@ void M_ResetReplayCampaignProgress(void)
 {
     for (auto &level : g_replayLevelReached)
         level = -1;
+    g_replayNewEpisodeReached = -1;
     for (auto &played : g_replayLevelPlayed)
         played = 0;
     for (auto &completed : g_replayLevelCompleted)
@@ -8047,7 +8086,7 @@ static void Menu_RecordReplayLevelReached(int32_t const volumeIndex, int32_t con
     if ((unsigned)volumeIndex >= MAXVOLUMES || (unsigned)levelIndex >= MAXLEVELS)
         return;
 
-    g_replayLevelReached[volumeIndex] = max<int32_t>(g_replayLevelReached[volumeIndex], levelIndex);
+    Menu_NoteReplayLevelReached(volumeIndex, levelIndex);
 }
 
 static int32_t Menu_GetReplayLevelReached(int32_t const volumeIndex)
@@ -8213,7 +8252,7 @@ static int32_t Menu_CanUseReplayLevels(void)
 {
     DukePlayer_t const * const ps = g_player[myconnectindex].ps;
     return ps != nullptr && (ps->gm & MODE_GAME) && !G_HaveUserMap() && !g_netServer && !g_netClient && !g_survivalMode
-           && !g_redSplitDukeMatchMode;
+           && !g_redSplitDukeMatchMode && !(REALITY && ud.level_number == RT_USERMAP_LEVEL);
 }
 
 static void Menu_UpdateCurrentReplayLevelProgress(void)
@@ -8285,6 +8324,8 @@ void M_RecordReplayCurrentLevelCompleted(void)
         return;
 
     int32_t const completedLevel = ud.last_level > 0 ? ud.last_level - 1 : ud.level_number;
+    if (REALITY && completedLevel == RT_USERMAP_LEVEL)
+        return;
     int32_t const bestTime = g_player[myconnectindex].ps != nullptr ? g_player[myconnectindex].ps->player_par : 0;
     Menu_RecordReplayLevelCompleted(ud.volume_number, completedLevel, bestTime);
 }
@@ -8320,6 +8361,8 @@ static int32_t Menu_ReplayLevelHasValidInfo(int32_t const volumeIndex, int32_t c
         return 0;
 
     auto const &mapInfo = g_mapInfo[volumeIndex * MAXLEVELS + levelIndex];
+    if (Menu_IsNewEpisodeLevel(volumeIndex, levelIndex) && !RT_CustomLevelExists(levelIndex))
+        return 0;  // left out of the new episode (its map is missing)
     return mapInfo.name != nullptr && mapInfo.name[0] != '\0';
 }
 
@@ -8329,17 +8372,26 @@ static void Menu_PopulateReplayLevelMenu(void)
 
     int32_t entryCount = 0;
     int32_t selectedEntry = 0;
+    int32_t const inNewEpisode = Menu_IsNewEpisodeLevel(ud.volume_number, ud.level_number);
 
     for (int32_t volumeIndex = 0; volumeIndex < g_volumeCnt && entryCount < ARRAY_SSIZE(g_replayLevelNames); ++volumeIndex)
     {
+        int32_t firstLevel = 0;
         int32_t maxReachedLevel = Menu_GetReplayLevelReached(volumeIndex);
+        if (inNewEpisode)
+        {
+            if (volumeIndex != ud.volume_number)
+                continue;
+            firstLevel = RT_CUSTOMLEVEL_FIRST;
+            maxReachedLevel = g_replayNewEpisodeReached;
+        }
         if (volumeIndex == ud.volume_number)
             maxReachedLevel = max<int32_t>(maxReachedLevel, ud.level_number);
 
         if (maxReachedLevel < 0)
             continue;
 
-        for (int32_t levelIndex = 0; levelIndex <= maxReachedLevel && levelIndex < MAXLEVELS && entryCount < ARRAY_SSIZE(g_replayLevelNames); ++levelIndex)
+        for (int32_t levelIndex = firstLevel; levelIndex <= maxReachedLevel && levelIndex < MAXLEVELS && entryCount < ARRAY_SSIZE(g_replayLevelNames); ++levelIndex)
         {
             if (!Menu_ReplayLevelHasValidInfo(volumeIndex, levelIndex))
                 continue;
@@ -8380,6 +8432,8 @@ static void Menu_PopulateReplayLevelMenu(void)
             g_replayLevelBabes[entryCount] = babes;
             g_replayLevelMaxBabes[entryCount] = maxBabes;
             g_replayLevelBestTimes[entryCount] = bestTime;
+            // the new episode counts only its levels that are there (its list holds nothing else)
+            g_replayLevelNumbers[entryCount] = inNewEpisode ? entryCount + 1 : levelIndex + 1;
 
             if (volumeIndex == ud.volume_number && levelIndex == ud.level_number)
                 selectedEntry = entryCount;
@@ -8410,6 +8464,7 @@ static void Menu_PopulateReplayLevelMenu(void)
         g_replayLevelBabes[0] = babes;
         g_replayLevelMaxBabes[0] = maxBabes;
         g_replayLevelBestTimes[0] = 0;
+        g_replayLevelNumbers[0] = inNewEpisode ? 1 : currentLevel + 1;
         entryCount = 1;
         selectedEntry = 0;
     }
@@ -8488,6 +8543,9 @@ static int32_t Menu_GetRealityEpisodeForLevel(int32_t const levelIndex)
 
 static char const *Menu_GetReplayEpisodeName(int32_t const entryIndex)
 {
+    if (Menu_IsNewEpisodeLevel(g_replayLevelVolumes[entryIndex], g_replayLevelIndices[entryIndex]))
+        return rt_newEpisodeName;
+
     int32_t episode = g_replayLevelVolumes[entryIndex];
 
     if (REALITY)
@@ -8619,7 +8677,7 @@ static void Menu_DrawReplayLevelDetails(vec2_t const origin)
     char tempbuf[128];
     mgametext(origin.x + (infoX<<16), origin.y + (infoY<<16), Menu_GetReplayEpisodeName(entryIndex));
 
-    Bsnprintf(tempbuf, sizeof(tempbuf), "Level %d", g_replayLevelIndices[entryIndex] + 1);
+    Bsnprintf(tempbuf, sizeof(tempbuf), "Level %d", g_replayLevelNumbers[entryIndex]);
     mgametext(origin.x + (infoX<<16), origin.y + ((infoY + 13)<<16), tempbuf);
 
     Bsnprintf(tempbuf, sizeof(tempbuf), "Secrets: %d/%d", g_replayLevelSecrets[entryIndex], g_replayLevelMaxSecrets[entryIndex]);

@@ -980,6 +980,7 @@ n64_objs := \
     reality_sbar.cpp \
     reality_screens.cpp \
     reality_sound.cpp \
+    reality_usermap.cpp \
     reality_util.cpp \
 
 n64_cflags :=

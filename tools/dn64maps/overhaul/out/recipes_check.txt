@@ -1,0 +1,26 @@
+recipe             sect walls  spr | outdoor x20                  | indoor x20
+sedan                 4    32    4 | 27 per container, ok         | 27 per container, ok
+sedan nose west       4    32    4 | 27 per container, ok         | 27 per container, ok
+sedan_wreck           5    38    4 | 27 per container, ok         | 27 per container, ok
+car_flipped           1     8    4 | 34 per container, ok         | 34 per container, ok
+arcade_upright        3    20    0 | 22 per container, ok         | 22 per container, ok
+pinball               2    14    0 | 27 per container, ok         | 27 per container, ok
+cockpit               4    26    0 | 18 per container, ok         | 18 per container, ok
+gondola 1536x512      5    32    0 | 16 per container, ok         | 16 per container, ok
+wall_shelf            3    20    0 | 22 per container, ok         | 22 per container, ok
+counter_register      3    26    0 | 34 per container, ok         | 34 per container, ok
+kiosk_lite            4    40    3 | 17 per container, ok         | 17 per container, ok
+phone_booth           1     8    4 | 34 per container, ok         | 34 per container, ok
+dumpster              2    16    0 | 34 per container, ok         | 34 per container, ok
+newsbox               1     8    0 | 34 per container, ok         | 34 per container, ok
+lamp                  1     8    1 | 34 per container, ok         | (outdoor only)
+jersey_run            3    20    0 | 22 per container, ok         | 22 per container, ok
+fence_zone_split      1     8    0 | 34 per container, ok         | (outdoor only)
+rubble                6    24    0 | 27 per container, ok         | 27 per container, ok
+billboard             2    16    3 | 18 per container, ok         | (outdoor only)
+ac_unit               2    16    0 | 34 per container, ok         | 34 per container, ok
+water_tower           4    32   10 |  9 per container, ok         | (outdoor only)
+fountain              5   120    0 | 16 per container, ok         | 16 per container, ok
+building              5    88    0 |  8 per container, ok         | (outdoor only)
+closed_tower          1     8    0 | 34 per container, ok         | (outdoor only)
+errors in 0 runs

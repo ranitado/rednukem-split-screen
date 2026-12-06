@@ -332,6 +332,9 @@
     <ClCompile Include="..\..\source\rr\src\n64\reality_util.cpp">
       <Filter>Source Files\n64</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\source\rr\src\n64\reality_usermap.cpp">
+      <Filter>Source Files\n64</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\source\rr\src\n64\reality_player.cpp">
       <Filter>Source Files\n64</Filter>
     </ClCompile>

@@ -554,6 +554,9 @@
     <ClCompile Include="..\..\source\rr\src\n64\reality_sound.cpp">
       <ObjectFileName>$(IntDir)rr\</ObjectFileName>
     </ClCompile>
+    <ClCompile Include="..\..\source\rr\src\n64\reality_usermap.cpp">
+      <ObjectFileName>$(IntDir)rr\</ObjectFileName>
+    </ClCompile>
     <ClCompile Include="..\..\source\rr\src\n64\reality_util.cpp">
       <ObjectFileName>$(IntDir)rr\</ObjectFileName>
     </ClCompile>
@@ -690,6 +693,10 @@ echo )shader^&quot;; &gt;&gt; $(IntermediateOutputPath)%(Filename)%(Extension).c
     <None Include="..\..\dn64widescreen.pk3">
       <DeploymentContent>true</DeploymentContent>
       <Link>dn64widescreen.pk3</Link>
+    </None>
+    <None Include="..\..\dn64newepisode.pk3">
+      <DeploymentContent>true</DeploymentContent>
+      <Link>dn64newepisode.pk3</Link>
     </None>
     <None Include="..\..\splitscreen_levelthumbs.def">
       <DeploymentContent>true</DeploymentContent>

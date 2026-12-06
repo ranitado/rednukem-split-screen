@@ -1,0 +1,25 @@
+STARLIGHT MALL textures: third-party sources
+============================================
+
+Every mall texture (tiles 22000-22999) is drawn by the generator in src/ (original work), except the ones
+listed below, which start from a CC0 photo and go through src/cc0_tex.py (crop, seamless, downscale, the
+mall grade, 16 colours).  Sources allowed: ambientCG (https://ambientcg.com) and Poly Haven
+(https://polyhaven.com), CC0 1.0 only (https://creativecommons.org/publicdomain/zero/1.0/).  The raw
+downloads are not in the repository.
+
+The sky picture (22990, src/make_sky.py) and the voxel models (voxels/22800-22811, src/make_voxels.py) are
+generated the same way: original work, no third-party input.
+
+Maps also refer to tiles of the Duke Nukem 64 ROM by number; no ROM pixels are in the repository.
+
+tile   texture                  site        asset                    licence  url
+-----  -----------------------  ----------  -----------------------  -------  ---
+22700  cc0_asphalt              Poly Haven  worn_asphalt             CC0 1.0  https://polyhaven.com/a/worn_asphalt
+22701  cc0_garage_floor         Poly Haven  garage_floor             CC0 1.0  https://polyhaven.com/a/garage_floor
+22702  cc0_concrete             Poly Haven  dirty_concrete           CC0 1.0  https://polyhaven.com/a/dirty_concrete
+22703  cc0_plaster              Poly Haven  worn_plaster_wall        CC0 1.0  https://polyhaven.com/a/worn_plaster_wall
+22704  cc0_tiles                Poly Haven  dirty_tiles              CC0 1.0  https://polyhaven.com/a/dirty_tiles
+22705  cc0_carpet               Poly Haven  dirty_carpet             CC0 1.0  https://polyhaven.com/a/dirty_carpet
+22706  cc0_shutter              Poly Haven  worn_shutter             CC0 1.0  https://polyhaven.com/a/worn_shutter
+
+(each from the asset's 1k diffuse map, <asset>_diff_1k.jpg; licence page https://polyhaven.com/license)

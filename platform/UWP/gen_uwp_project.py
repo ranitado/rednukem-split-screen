@@ -70,7 +70,7 @@ INCLUDE_DIRS = ";".join([
 RUNTIME_DLLS = ["SDL2.dll", "opengl32.dll", "libgallium_wgl.dll", "libglapi.dll", "z-1.dll", "dxil.dll"]
 
 # Game files shipped inside the package (paths relative to the repo root).
-GAME_FILES = ["dn64widescreen.pk3", "splitscreen_levelthumbs.def"]
+GAME_FILES = ["dn64widescreen.pk3", "dn64newepisode.pk3", "splitscreen_levelthumbs.def"]
 GAME_DIRS = ["levelthumbs"]
 
 
