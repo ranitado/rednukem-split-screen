@@ -2555,15 +2555,6 @@ static Menu_t * m_parentMenu;
 MenuID_t g_currentMenu;
 static MenuID_t g_previousMenu;
 
-// DN64 New Game's episode choice comes after Single Player or the co-op player count: back from it
-// returns there.
-static void Menu_SetEpisodeMenuParent(MenuID_t const parent)
-{
-    for (auto &menu : Menus)
-        if (menu.menuID == MENU_EPISODE)
-            menu.parentID = parent;
-}
-
 #define MenuMenu_ChangeEntryList(m, el)\
     do {\
         m.entrylist = el;\
@@ -2798,21 +2789,6 @@ void Menu_Init(void)
     if (REALITY)
     {
         M_EPISODE.numEntries = 3;
-        // New Game: when the new episode (dn64newepisode.txt) has at least one of its maps, Single
-        // Player and the co-op player count go on to a choice of episode before the skill: the DN64
-        // campaign or the new episode. Without it, New Game is as it was (straight to the skill).
-        if (RT_NewEpisodeFirstLevel() >= 0)
-        {
-            MEL_EPISODE[0] = &ME_EPISODE[0];
-            ME_EPISODE[0] = ME_EPISODE_TEMPLATE;
-            ME_EPISODE[0].name = "Duke Nukem 64";
-            MEL_EPISODE[1] = &ME_EPISODE[1];
-            ME_EPISODE[1] = ME_EPISODE_TEMPLATE;
-            ME_EPISODE[1].name = rt_newEpisodeName;
-            M_EPISODE.numEntries = 2;
-            MEO_NEWGAMEMODE_SINGLE.linkID = MENU_EPISODE;
-            MEO_COOPPLAYERS.linkID = MENU_EPISODE;
-        }
         for (j = 0; j < (int32_t)ARRAY_SIZE(MEOSV_DUKEMATCH_LEVELS); ++j)
         {
             int32_t const levelNum = MEOSV_DUKEMATCH_LEVELS[j];
@@ -2838,7 +2814,7 @@ void Menu_Init(void)
     MEOSV_NetEpisodes[k] = MAXVOLUMES;
     MEOS_NETOPTIONS_EPISODE.numOptions = k + 1;
     NetEpisode = MEOSV_NetEpisodes[0];
-    MMF_Top_Episode.pos.y = (58 + (3-(REALITY ? M_EPISODE.numEntries : k))*6)<<16;
+    MMF_Top_Episode.pos.y = (58 + (3-k)*6)<<16;
     if (g_skillCnt == 0)
         MEO_EPISODE.linkID = MENU_NULL;
     M_EPISODE.currentEntry = ud.default_volume;
@@ -7034,7 +7010,6 @@ static void Menu_EntryLinkActivate(MenuEntry_t *entry)
             g_redSplitPendingNewGameMode = 0;
             g_redSplitPendingNewGamePlayerCount = 1;
             Menu_PrepareNewGameFirstLevel();
-            Menu_SetEpisodeMenuParent(MENU_NEWGAMEMODE);
             if (g_skillCnt == 0)
                 Menu_StartGameWithoutSkill();
         }
@@ -7058,7 +7033,6 @@ static void Menu_EntryLinkActivate(MenuEntry_t *entry)
             g_redSplitPendingNewGamePlayerCount = 4;
 
         Menu_PrepareNewGameFirstLevel();
-        Menu_SetEpisodeMenuParent(MENU_COOPPLAYERS);
         if (g_skillCnt == 0)
             Menu_StartGameWithoutSkill();
         break;
@@ -7122,11 +7096,18 @@ static void Menu_EntryLinkActivate(MenuEntry_t *entry)
         {
             if (REALITY)
             {
-                // New Game's episode choice (only there with the new episode): the DN64 campaign, or
-                // the first level of the new episode whose map is there.
-                int32_t const newEpisodeLevel = RT_NewEpisodeFirstLevel();
-                ud.m_volume_number = 0;
-                ud.m_level_number = (M_EPISODE.currentEntry == 1 && newEpisodeLevel >= 0) ? newEpisodeLevel : 0;
+                switch (M_EPISODE.currentEntry)
+                {
+                default:
+                    ud.m_level_number = 0;
+                    break;
+                case 1:
+                    ud.m_level_number = 8;
+                    break;
+                case 2:
+                    ud.m_level_number = 19;
+                    break;
+                }
             }
             else
             {
