@@ -4182,39 +4182,46 @@ enum
     REDSPLIT_SURVIVALHUD_TALL,
 };
 
-// Survival's kill streak at the top left of a view, level with the corner block's first line: the
-// status bar's digits (RT_PrintNumber's), about as tall as the corner block's letters, tinted the
+// Survival's kill streak at the top left of a view, from the corner block's first line down: a
+// skull (the game has none of its own: the clearest one in the bone wall, tile 1129), then the
+// status bar's digits (RT_PrintNumber's), twice as tall as the corner block's letters, tinted the
 // way the status bar tints its numbers (RT_RotateSpriteSetColor): white, warming through its
-// yellow (255,255,64) to its red (255,64,64) at 12 and over, over a dark shadow that keeps it
-// readable on light walls. When it goes up it pops: a quarter bigger (and so while it counts up),
-// back to its size in a fifth of a second, around its left edge.
+// yellow (255,255,64) to its red (255,64,64) at 12 and over, over a dark shadow that keeps them
+// readable on light walls. When the number goes up they pop: 70% bigger and flashing white (and so
+// while it counts up), back in a third of a second, around their left edge.
 static void RedSplit_DrawSurvivalStreak(RedSplitViewport_t const &view, int32_t const number, int32_t const alpha, int32_t const popTics)
 {
     int32_t const zeroTile = 3689 + '0';
-    if (!REALITY || tilesiz[zeroTile].y <= 0)
+    int32_t const skullTile = 1129;
+    static int const skullCrop[4] = { 44, 25, 64, 56 };  // texels
+    if (!REALITY || tilesiz[zeroTile].y <= 0 || tilesiz[skullTile].x < skullCrop[2] || tilesiz[skullTile].y < skullCrop[3])
         return;
 
     char text[12];
     Bsnprintf(text, sizeof(text), "%d", number);
 
-    float pop = 1.25f;
+    // The pop, 1 to 0: big for most of its third of a second (1 - t^3); the flash, shorter.
+    float big = 1.f, flash = 1.f;
     if (popTics >= 0)
     {
-        float const t = ((float)popTics + calc_smoothratio(totalclock, ototalclock) / 65536.f) / (REALGAMETICSPERSEC / 5.f);
-        pop = t < 1.f ? 1.f + 0.25f * (1.f - t) * (1.f - t) : 1.f;
+        float const t = min(((float)popTics + calc_smoothratio(totalclock, ototalclock) / 65536.f) / (REALGAMETICSPERSEC / 3.f), 1.f);
+        big = 1.f - t * t * t;
+        flash = (1.f - t) * (1.f - t);
     }
+    float const pop = 1.f + 0.7f * big;
 
-    // In pixels: 5 view units tall, 5 in from the top and left (a unit: a hundredth of the view's
-    // height); the shadow half a texel down and to the right.
+    // In pixels: 10 view units tall, 5 in from the top and left at rest (a unit: a hundredth of
+    // the view's height); the shadow half a digit texel down and to the right.
     float const unit = (float)RedSplit_ViewHeight(view) / 100.f;
-    float const height = 5.f * unit;
-    float const texel = height * pop / (float)tilesiz[zeroTile].y;
+    float const height = 10.f * unit * pop;
     float const x = (float)view.x1 + 5.f * unit;
-    float const y = (float)view.y1 + 5.f * unit - height * (pop - 1.f) * 0.5f;
+    float const y = (float)view.y1 + 10.f * unit - height * 0.5f;
+    float const texel = height / (float)tilesiz[zeroTile].y;
+    float const skullTexel = height / (float)(skullCrop[3] - skullCrop[1]);
 
     int32_t const warm = clamp((number - 2) * 512 / 10, 0, 512);
-    int32_t const blue = 255 - min(warm, 256) * 191 / 256;
-    int32_t const green = 255 - max(warm - 256, 0) * 191 / 256;
+    int32_t const blue = 255 - (int32_t)((float)(min(warm, 256) * 191 / 256) * (1.f - flash));
+    int32_t const green = 255 - (int32_t)((float)(max(warm - 256, 0) * 191 / 256) * (1.f - flash));
 
     int32_t const savedTextDrawing = g_redSplitQuoteTextDrawing;
     g_redSplitQuoteTextDrawing = 4;  // RT_RotateSpriteText: plain 320 x 200 screen coordinates
@@ -4226,7 +4233,9 @@ static void RedSplit_DrawSurvivalStreak(RedSplitViewport_t const &view, int32_t 
         else
             RT_RotateSpriteSetColor(255, green, blue, alpha);
         float const offset = shadow * texel * 0.5f;
-        float digitX = x + offset;
+        RT_RotateSpriteText((x + offset) * 320.f / xdim, (y + offset) * 200.f / ydim, skullTexel * 32000.f / xdim, skullTexel * 20000.f / ydim,
+                            skullTile, 0, false, skullCrop);
+        float digitX = x + offset + (float)(skullCrop[2] - skullCrop[0]) * skullTexel + texel;
         for (char const *ch = text; *ch != '\0'; ++ch)
         {
             RT_RotateSpriteText(digitX * 320.f / xdim, (y + offset) * 200.f / ydim, texel * 32000.f / xdim, texel * 20000.f / ydim, 3689 + *ch, 0, false);
