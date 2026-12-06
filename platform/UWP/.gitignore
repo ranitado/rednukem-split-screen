@@ -1,6 +1,8 @@
 /obj/
 /bin/x64/Debug/
 /bin/x64/Release/
+/bin/x64/Debug-dev/
+/bin/x64/Release-dev/
 /AppPackages/
 /Generated Files/
 *.pfx

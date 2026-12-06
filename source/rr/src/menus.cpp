@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "cheats.h"
 #include "cmdline.h"
 #include "premap.h"
+#include "devfeedback.h"
 #include "kplib.h"
 
 #include "in_android.h"
@@ -10362,6 +10363,14 @@ static void Menu_PostDraw(MenuID_t cm, const vec2_t origin)
 }
 #else
 static FORCE_INLINE void Menu_PostDraw(MenuID_t, const vec2_t) {}
+#endif
+
+#ifdef REDNUKEM_DEVFEEDBACK
+// devfeedback.cpp: the version line of a feedback report.
+void DevFeedback_GetGameVersion(char *buf, int32_t size)
+{
+    Bsnprintf(buf, size, "%s build %d", REDNUKEM_SPLITSCREEN_VERSION, REDNUKEM_SPLITSCREEN_BUILD);
+}
 #endif
 
 typedef enum MenuMovement_t

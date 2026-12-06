@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "screens.h"
 #include "renderlayer.h"
 #include "cmdline.h"
+#include "devfeedback.h"
 
 int32_t g_commandSetup = 0;
 int32_t g_noSetup = 0;
@@ -305,7 +306,11 @@ void G_CheckCommandLine(int32_t argc, char const * const * argv)
                 {
                     int32_t dukeMatchArg = i;
                     if (DukeMatch_ParseCommandLineArg(c+1, argc, argv, &dukeMatchArg)
-                        || Survival_ParseCommandLineArg(c+1, argc, argv, &dukeMatchArg))
+                        || Survival_ParseCommandLineArg(c+1, argc, argv, &dukeMatchArg)
+#ifdef REDNUKEM_DEVFEEDBACK
+                        || DevFeedback_ParseCommandLineArg(c+1, argc, argv, &dukeMatchArg)
+#endif
+                        )
                     {
                         i = (int16_t)dukeMatchArg;
                         continue;

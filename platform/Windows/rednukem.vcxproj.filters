@@ -165,6 +165,9 @@
     <ClInclude Include="..\..\source\rr\src\survival.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\source\rr\src\devfeedback.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\source\rr\src\arena.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -279,6 +282,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\source\rr\src\survival.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\source\rr\src\devfeedback.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\source\rr\src\arena.cpp">

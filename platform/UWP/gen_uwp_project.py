@@ -69,6 +69,36 @@ INCLUDE_DIRS = ";".join([
 # sign the shaders it compiles; unsigned DXIL can be rejected by D3D12).
 RUNTIME_DLLS = ["SDL2.dll", "opengl32.dll", "libgallium_wgl.dll", "libglapi.dll", "z-1.dll", "dxil.dll"]
 
+# Development build with the in-game feedback tool (source/rr/src/devfeedback.cpp):
+#     msbuild platform/UWP/rednukem-uwp.vcxproj ... -p:RednukemDevFeedback=true
+# Defines REDNUKEM_DEVFEEDBACK, and keeps the dev build apart from the release one: its own
+# objects, output and AppPackages\dev folder, and its own package identity (".Dev", shown as
+# "(dev)"), so it installs next to the release app with a LocalState of its own. The dev manifest
+# is made from Package.appxmanifest at build time, so it always has the release manifest's version.
+DEV_FEEDBACK_XML = r'''  <PropertyGroup Condition="'$(RednukemDevFeedback)'=='true'">
+    <OutDir>$(ProjectDir)bin\$(Platform)\$(Configuration)-dev\</OutDir>
+    <IntDir>$(ProjectDir)obj\$(Platform)\$(Configuration)-dev\</IntDir>
+    <AppxPackageDir>$(ProjectDir)AppPackages\dev\</AppxPackageDir>
+    <RednukemDevManifest>$(ProjectDir)obj\$(Platform)\$(Configuration)-dev\Package.dev.appxmanifest</RednukemDevManifest>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(RednukemDevFeedback)'=='true'">
+    <ClCompile>
+      <PreprocessorDefinitions>REDNUKEM_DEVFEEDBACK=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <Target Name="RednukemDevManifest" BeforeTargets="PrepareForBuild" Condition="'$(RednukemDevFeedback)'=='true'">
+    <PropertyGroup>
+      <_RednukemManifest>$([System.IO.File]::ReadAllText('$(ProjectDir)Package.appxmanifest'))</_RednukemManifest>
+      <_RednukemManifest>$(_RednukemManifest.Replace('Name="Ranitado.RednukemSplitScreen"', 'Name="Ranitado.RednukemSplitScreen.Dev"'))</_RednukemManifest>
+      <_RednukemManifest>$(_RednukemManifest.Replace('PhoneProductId="6d3b6f0e-', 'PhoneProductId="6d3b6f0f-'))</_RednukemManifest>
+      <_RednukemManifest>$(_RednukemManifest.Replace('>Duke Nukem 64 Split-Screen&lt;', '>Duke Nukem 64 Split-Screen (dev)&lt;'))</_RednukemManifest>
+      <_RednukemManifest>$(_RednukemManifest.Replace('DisplayName="Duke Nukem 64 Split-Screen"', 'DisplayName="Duke Nukem 64 Split-Screen (dev)"'))</_RednukemManifest>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntDir)" />
+    <WriteLinesToFile File="$(RednukemDevManifest)" Lines="$(_RednukemManifest)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+'''
+
 # Game files shipped inside the package (paths relative to the repo root).
 GAME_FILES = ["dn64widescreen.pk3", "dn64newepisode.pk3", "splitscreen_levelthumbs.def"]
 GAME_DIRS = ["levelthumbs"]
@@ -229,6 +259,7 @@ def main():
     </Link>
   </ItemDefinitionGroup>
 ''')
+    w(DEV_FEEDBACK_XML)
     w('  <ItemGroup>\n')
     # C++/CX (/ZW) is incompatible with /permissive- and /J.
     w('    <ClCompile Include="uwp_main.cpp">\n      <CompileAsWinRT>true</CompileAsWinRT>\n      <ConformanceMode>false</ConformanceMode>\n'
@@ -243,7 +274,8 @@ def main():
     w('  <ItemGroup>\n')
     w(''.join(custom_xml))
     w('  </ItemGroup>\n')
-    w('  <ItemGroup>\n    <AppxManifest Include="Package.appxmanifest">\n      <SubType>Designer</SubType>\n    </AppxManifest>\n  </ItemGroup>\n')
+    w('  <ItemGroup Condition="\'$(RednukemDevFeedback)\'!=\'true\'">\n    <AppxManifest Include="Package.appxmanifest">\n      <SubType>Designer</SubType>\n    </AppxManifest>\n  </ItemGroup>\n')
+    w('  <ItemGroup Condition="\'$(RednukemDevFeedback)\'==\'true\'">\n    <AppxManifest Include="$(RednukemDevManifest)" />\n  </ItemGroup>\n')
     w('  <ItemGroup>\n')
     for asset in sorted(os.listdir(os.path.join(HERE, "Assets"))):
         w(f'    <Image Include="Assets\\{asset}" />\n')

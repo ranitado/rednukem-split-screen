@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "osdfuncs.h"
 #include "savegame.h"
 #include "sbar.h"
+#include "devfeedback.h"
 
 #ifdef LUNATIC
 # include "lunatic_game.h"
@@ -1633,6 +1634,9 @@ int32_t registerosdcommands(void)
     DukeMatch_RegisterOsdCommands();
     Survival_RegisterOsdCommands();
     Arena_RegisterOsdCommands();
+#ifdef REDNUKEM_DEVFEEDBACK
+    DevFeedback_RegisterOsdCommands();
+#endif
 
     OSD_RegisterFunction("spawn","spawn <picnum> [palnum] [cstat] [ang] [x y z]: spawns a sprite with the given properties",osdcmd_spawn);
 
