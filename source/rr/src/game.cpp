@@ -3586,8 +3586,9 @@ int32_t RedSplit_MallAlpha(void)
 #define REDSPLIT_ALPHA_PAL (MAXPALOOKUPS - RESERVEDPALS - 2)  // (the HUD text's tint in a quarter view)
 
 // view: one whose middle is the crosshair (a split view, a tall view's middle band or a band of the
-// top half's size across the middle of the screen).
-static void RedSplit_DrawMallAlphaBanner(RedSplitViewport_t const &view)
+// top half's size across the middle of the screen). tall: it is a tall view's band (the corner
+// lines are higher up, in the band above).
+static void RedSplit_DrawMallAlphaBanner(RedSplitViewport_t const &view, int32_t const tall = 0)
 {
     DukePlayer_t const * const ps = g_player[myconnectindex].ps;
     if (!RedSplit_MallAlpha() || ps == nullptr || ps->player_par >= 6 * REALGAMETICSPERSEC || (ps->gm & MODE_MENU)
@@ -3596,7 +3597,7 @@ static void RedSplit_DrawMallAlphaBanner(RedSplitViewport_t const &view)
 
     RedSplitMinimalHudLayout_t const layout = RedSplit_MinimalHudLayout(view);
     int32_t const quarter = RedSplit_IsQuarterViewport(view);
-    int32_t const onLeft = quarter && !RedSplit_HudIsTall();  // (a tall view's corner lines are higher up)
+    int32_t const onLeft = quarter && !tall;
     int32_t const x = onLeft ? layout.healthIconX : 160;
     int32_t const align = onLeft ? 0 : TEXT_XCENTER;
     int32_t const y = 24;
@@ -4975,7 +4976,7 @@ static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
         RT_DrawWeaponWheelForPlayer(playerNum, false);
         g_redSplitHudDrawingView = -1;
         RedSplit_DrawMinimalHudForPlayer(playerNum, hudView);
-        RedSplit_DrawMallAlphaBanner(tall ? bandMiddle : view);
+        RedSplit_DrawMallAlphaBanner(tall ? bandMiddle : view, tall);
         if (tall)
         {
             RedSplit_DrawDukeMatchHudForPlayer(playerNum, bandTop, &bandMiddle);
