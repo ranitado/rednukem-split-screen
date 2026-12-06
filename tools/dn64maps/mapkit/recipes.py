@@ -199,7 +199,7 @@ WHEEL_XR, WHEEL_YR = 22, 26          # 3952 at this size: a wheel 308 wide, 318 
 def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=7680, roof=11264, shade=0,
           glass=CAR_GLASS, wheels=None, nose_drop=0, side_drop=0, roof_drop=0, door=None, lightbar=None,
           interior=None, liner=395, box=None, box_rear=None, wheel=None, side_glass=None, box_front=None,
-          hood_pop=0):
+          hood_pop=0, bay=None, skirt=None, rear_low=None, cab_door=None):
     """A car of sectors standing in cont, centred at (cx, cy), nose toward ang (any angle).
 
     kind: 'sedan' (body block to the beltline, cabin of rear glass | roof | windscreen set 64 in from the sides),
@@ -216,7 +216,10 @@ def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=
     another must be drawn at its size).  side_glass: a side-window tile drawn as one window (body-colour pillars
     at its ends, the roof rail along its top), laid once along each piece of the cabin (default: the glass tile
     repeated).  box_front: the step van's upright windscreen face (kind 'van').  hood_pop: the hood sprung, its
-    front edge lifted that much over the beltline, the dark engine bay showing under it.  Every face hangs from
+    front edge lifted that much over the beltline, the dark engine bay showing under it (bay: its tile, drawn
+    with engine shapes; default the burned interior, darker).  Step van only: skirt (its low sides, both the same
+    tile, wheel arches drawn in), rear_low (its low rear face, one tile across), cab_door (the front 512 of each
+    box side).  Every face hangs from
     the top of its block: the container's W_ALIGNBOTTOM (the street's, the
     lot's) would peg it to the sky and shift it by whatever the sky's height leaves over.  Returns the sectors
     made."""
@@ -231,6 +234,10 @@ def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=
         return _car_flipped3d(m, cont, P, u0, u1, v0, v1, liv, shade)
     body_pts = [P(u0, v0), P(u1, v0), P(u1, 0), P(u1, v1), P(u0, v1), P(u0, 0)]
     first = 0 if side_drop > 0 else 3 if side_drop < 0 else 5        # the hinge: the side that stays up
+    one_tail = kind == 'van' and rear_low is not None                # (the van's low rear: one face, one tile)
+    if one_tail:
+        body_pts = body_pts[:5]
+        first = min(first, 4)
     body = blk(m, cont, body_pts, belt, liv['top'], shade=shade + 2, name='car_body', first_wall=first)
     out = [body]
     frame_w = W(glass, units=(512, 256), shade=shade + (16 if glass == CAR_GLASS else 10), cstat_remove=W_ALIGNBOTTOM)   # side windows
@@ -261,10 +268,18 @@ def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=
                           shade=shade + 4))
     elif kind == 'van':
         # (round 5, EXT-2) a step van: the box from the tail to an upright windscreen (box_front) set back under
-        # the roof's lip, a short hood in front of it (was a sloped windscreen like a car's)
+        # the roof's lip, a short hood in front of it (was a sloped windscreen like a car's).  (Round 5b, VEH-219:
+        # the box 8 in from the body's sides and tail, so it reads flush, not a crate on a car (it was 24 / 32 in,
+        # a ledge all round); with cab_door the front 512 of each side is the cab's door)
         ub = u1 - int(round(448 * L / 2048.0))
-        vA, vB = v0 + 24, v1 - 24
-        bx = blk(m, cont, _rr(P, u0 + 32, vA, ub, vB), roof, liv['top'], shade=shade + 8, name='van_box')
+        ua = u0 + 8
+        vA, vB = v0 + 8, v1 - 8
+        uc = ub - 512 if cab_door is not None else None
+        if uc is None:
+            box_pts = _rr(P, ua, vA, ub, vB)
+        else:
+            box_pts = [P(ua, vA), P(uc, vA), P(ub, vA), P(ub, vB), P(uc, vB), P(ua, vB)]
+        bx = blk(m, cont, box_pts, roof, liv['top'], shade=shade + 8, name='van_box')
         out.append(bx)                      # (its faces are per edge: no glass round the box)
         bh = (roof - belt) // 16
         body.set_wall(P(ub, vA), P(ub, vB), W(box_front or glass, units=(vB - vA, bh), shade=shade + 4,
@@ -273,10 +288,14 @@ def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=
         m.sprite(lx, ly, liv['top'], z=zt - roof - 16, ang=ang & 2047, cstat=S_FLOOR, xrepeat=(vB - vA) // 16,
                  yrepeat=6, shade=shade + 14, layer=cont.layer)
         sw = W(box or liv['side_r'], units=(1024, bh), shade=shade + 4, restart=True, cstat_remove=W_ALIGNBOTTOM)
-        body.set_wall(P(u0 + 32, vA), P(ub, vA), sw)
-        body.set_wall(P(u0 + 32, vB), P(ub, vB), sw)
-        body.set_wall(P(u0 + 32, vA), P(u0 + 32, vB), W(box_rear or liv['tail'][0], units=(vB - vA, bh),
-                                                         shade=shade + 6, restart=True, cstat_remove=W_ALIGNBOTTOM))
+        body.set_wall(P(ua, vA), P(uc or ub, vA), sw)
+        body.set_wall(P(ua, vB), P(uc or ub, vB), sw)
+        if uc is not None:
+            for v_, fl in ((vA, 0), (vB, W_XFLIP)):
+                body.set_wall(P(uc, v_), P(ub, v_), W(cab_door, units=(512, bh), shade=shade + 4, restart=True,
+                                                      cstat_add=fl, cstat_remove=W_ALIGNBOTTOM))
+        body.set_wall(P(ua, vA), P(ua, vB), W(box_rear or liv['tail'][0], units=(vB - vA, bh),
+                                              shade=shade + 6, restart=True, cstat_remove=W_ALIGNBOTTOM))
     elif kind == 'pickup':
         c0, c1, uw = S(864), S(1312), S(1664)
         cab.append(blk(m, cont, _rr(P, c0, vA, c1, vB), roof, liv['top'], shade=shade + 10, name='pickup_cab'))
@@ -306,19 +325,28 @@ def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=
     hu = belt // 16
     full = liv.get('repeat') is None
     su = (L if full else liv['repeat'], hu)
-    cont.set_wall(P(u0, v0), P(u1, v0), W(liv['side_l'], units=su, shade=shade + 4, restart=True, cstat_remove=W_ALIGNBOTTOM))
-    cont.set_wall(P(u0, v1), P(u1, v1), W(liv['side_r'], units=su, shade=shade + 8, restart=True, cstat_remove=W_ALIGNBOTTOM))
+    cont.set_wall(P(u0, v0), P(u1, v0), W(skirt or liv['side_l'], units=su, shade=shade + 4, restart=True,
+                                          cstat_remove=W_ALIGNBOTTOM))
+    cont.set_wall(P(u0, v1), P(u1, v1), W(skirt or liv['side_r'], units=su, shade=shade + 8, restart=True,
+                                          cstat_remove=W_ALIGNBOTTOM))
     eu = (Wd // 2, hu)
     # seen from the front the viewer's left half is the car's right side (v1); from behind it is the left (v0)
     cont.set_wall(P(u1, v0), P(u1, 0), W(liv['front'][1], units=eu, shade=shade + 4, restart=True, cstat_remove=W_ALIGNBOTTOM))
     cont.set_wall(P(u1, 0), P(u1, v1), W(liv['front'][0], units=eu, shade=shade + 4, restart=True, cstat_remove=W_ALIGNBOTTOM))
-    cont.set_wall(P(u0, v0), P(u0, 0), W(liv['tail'][0], units=eu, shade=shade + 6, restart=True, cstat_remove=W_ALIGNBOTTOM))
-    cont.set_wall(P(u0, 0), P(u0, v1), W(liv['tail'][1], units=eu, shade=shade + 6, restart=True, cstat_remove=W_ALIGNBOTTOM))
+    if one_tail:
+        cont.set_wall(P(u0, v0), P(u0, v1), W(rear_low, units=(Wd, hu), shade=shade + 6, restart=True,
+                                              cstat_remove=W_ALIGNBOTTOM))
+    else:
+        cont.set_wall(P(u0, v0), P(u0, 0), W(liv['tail'][0], units=eu, shade=shade + 6, restart=True,
+                                             cstat_remove=W_ALIGNBOTTOM))
+        cont.set_wall(P(u0, 0), P(u0, v1), W(liv['tail'][1], units=eu, shade=shade + 6, restart=True,
+                                             cstat_remove=W_ALIGNBOTTOM))
     if hood_pop:                    # (round 5, EXT-5) the hood sprung, the engine bay dark under it
         hu0 = S(1697) + 24
         hd = sloped(m, cont, _rr(P, hu0, v0 + 40, u1 - 40, v1 - 40), 3, belt + 48, belt + hood_pop, liv['top'],
                     shade=shade + 6)
-        m.style_between(body, hd, W(22602, units=(512, 64), shade=shade + 14, cstat_remove=W_ALIGNBOTTOM))
+        m.style_between(body, hd, W(bay or 22602, units=(512, 64), shade=shade + (6 if bay else 14),
+                                    cstat_remove=W_ALIGNBOTTOM))
         out.append(hd)
     if nose_drop:
         body.floor.slope_to(P(u1, 0), zt - belt + nose_drop)

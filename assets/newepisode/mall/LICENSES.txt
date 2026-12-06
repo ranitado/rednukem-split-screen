@@ -23,3 +23,16 @@ tile   texture                  site        asset                    licence  ur
 22706  cc0_shutter              Poly Haven  worn_shutter             CC0 1.0  https://polyhaven.com/a/worn_shutter
 
 (each from the asset's 1k diffuse map, <asset>_diff_1k.jpg; licence page https://polyhaven.com/license)
+
+The cc0_tex.py options each tile was made with (python -I src/cc0_tex.py <photo> <tile> <name> [options];
+anything not listed at its default: --size 128, the largest centred square, --grp surf, --ncol 16):
+
+tile   options
+-----  ---------------------------------
+22700  --desat 0.85 --gain 1.1
+22701  --desat 0.6 --gain 0.85
+22702  (none recorded: the defaults)
+22703  (none recorded: the defaults)
+22704  --size 256 --desat 0.6 --gain 1.5
+22705  (none recorded: the defaults)
+22706  --gain 1.15

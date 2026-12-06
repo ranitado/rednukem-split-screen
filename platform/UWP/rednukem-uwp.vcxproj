@@ -1018,6 +1018,10 @@ echo )shader^&quot;; &gt;&gt; $(IntermediateOutputPath)%(Filename)%(Extension).c
       <DeploymentContent>true</DeploymentContent>
       <Link>levelthumbs\levelthumb_dn64_l33.png</Link>
     </None>
+    <None Include="..\..\levelthumbs\levelthumb_dn64_l34.png">
+      <DeploymentContent>true</DeploymentContent>
+      <Link>levelthumbs\levelthumb_dn64_l34.png</Link>
+    </None>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

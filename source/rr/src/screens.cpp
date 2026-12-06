@@ -1343,7 +1343,7 @@ void G_DisplayRest(int32_t smoothratio)
 
     G_PrintGameQuotes(screenpeek);
 
-    if (ud.show_level_text && hud_showmapname && g_levelTextTime > 1 && g_redSplitDrawingView < 0)
+    if (ud.show_level_text && hud_showmapname && g_levelTextTime > 1 && g_redSplitDrawingView < 0 && !RedSplit_MallAlpha())
     {
         int32_t o = 10|16;
 
@@ -1585,6 +1585,9 @@ void G_DisplayRest(int32_t smoothratio)
     }
     else if (BUTTON(gamefunc_Show_DukeMatch_Scores) && !RedSplit_HudIsTall())
         G_ShowScores();
+
+    if (g_redSplitHudDrawingView < 0)
+        RedSplit_DrawMallAlphaBannerFullScreen();
 
     if (g_Debug)
         G_ShowCacheLocks();

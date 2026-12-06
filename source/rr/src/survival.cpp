@@ -10783,7 +10783,7 @@ int32_t Survival_RunInBackground(void)
     return s_cmdQuitSeconds > 0;
 }
 
-// -survival humans,level,difficulty[,wave]   start a Survival game (level 27, 30-33, 0, 1; difficulty 0-3)
+// -survival humans,level,difficulty[,wave]   start a Survival game (level 27, 30, 32, 33, 0, 1, and 34 when its map is there; difficulty 0-3)
 // -svlog [level]                             wave events and status every 10 s (2: every enemy)
 // -svquit seconds                            quit after this many seconds of play
 // -svshot seconds                            screenshot at this time (repeatable)
