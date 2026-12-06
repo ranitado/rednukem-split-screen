@@ -566,23 +566,27 @@ def car_door_inner():
 
 # ------------------------------------------------------------------------------ DUKE DOGS food truck (22590-)
 
+TRUCK_RED = (128, 54, 46)            # round 4 (EXT-155): the truck's red dulled about a third (was 150, 42, 34)
+
+
 def _truck_box(left):
     """The box side, 256x80 (2048 long, beltline to roof 6144..16000 z): faded cream with a red band, the
-    DUKE DOGS name (lettering only) over SINCE 1979, the closed serving hatch with its counter."""
+    DUKE DOGS name (lettering only) over SINCE 1979, the closed serving hatch with its counter.  Round 4 (EXT-155):
+    the reds dulled about a third like the cab, the mustard rule over the band faded to a dirty ochre."""
     rng = R(22590 + left)
     w, h = 256, 80
     base = col((198, 186, 150)) * (0.88 + 0.16 * fbm(w, h, 4, 3, rng))[..., None] * np.ones((h, w, 1))
     c = Canvas(w, h, bg=base)
-    c.over((150, 40, 32), c.mask().rect(0, 58, w, 68).arr())
-    c.over((206, 164, 60), c.mask().rect(0, 56, w, 58).arr())
+    c.over(TRUCK_RED, c.mask().rect(0, 58, w, 68).arr())
+    c.over((170, 146, 92), c.mask().rect(0, 56, w, 58).arr())
     hx = 120 if not left else 32                       # the hatch toward the nose (nose at the right on the right side)
     c.over((88, 86, 82), c.mask().rect(hx, 14, hx + 104, 50).arr())         # roll-up hatch, closed
     for y in range(16, 50, 3):
         c.mul(0.72, c.mask().rect(hx + 1, y, hx + 103, y + 1).arr())
     c.over((140, 136, 128), c.mask().rect(hx - 4, 50, hx + 108, 53).arr())  # counter
     tx = 60 if not left else w - 60
-    draw_text(c, 'DUKE', tx, 7, 3.2, 2.3, (176, 40, 32), width=1.25, align='center', shadow=(60, 30, 20), sd=(1, 1))
-    draw_text(c, 'DOGS', tx, 25, 3.2, 2.3, (176, 40, 32), width=1.25, align='center', shadow=(60, 30, 20), sd=(1, 1))
+    draw_text(c, 'DUKE', tx, 7, 3.2, 2.3, (150, 62, 52), width=1.25, align='center', shadow=(70, 44, 34), sd=(1, 1))
+    draw_text(c, 'DOGS', tx, 25, 3.2, 2.3, (150, 62, 52), width=1.25, align='center', shadow=(70, 44, 34), sd=(1, 1))
     draw_text(c, 'SINCE 1979', tx, 45, 1.1, 1.0, (120, 60, 40), width=0.9, align='center')
     draw_text(c, 'HOT DOGS - CHILI - SODA', w / 2, 70, 0.9, 0.8, (60, 30, 24), align='center')
     _wear(c, rng, w, h, amount=1.3, rust=0.5)
@@ -610,18 +614,19 @@ def truck_box_rear():
         for y in (14, 62):
             c.over((90, 88, 84), c.mask().rect(x, y, x + 3, y + 6).arr())
     c.over((120, 118, 112), c.mask().rect(58, 36, 70, 40).arr())
-    c.over((150, 40, 32), c.mask().rect(0, 58, 128, 68).arr())
-    draw_text(c, 'DUKE DOGS', 32, 26, 0.8, 0.9, (150, 40, 32), width=1.1, align='center')
+    c.over(TRUCK_RED, c.mask().rect(0, 58, 128, 68).arr())
+    draw_text(c, 'DUKE DOGS', 32, 26, 0.8, 0.9, (140, 62, 52), width=1.1, align='center')
     _wear(c, rng, 128, 80, amount=1.2, rust=0.5)
     return c.result()
 
 
 @tex(22593, 'truck_cab_side', kind='sign')
 def truck_cab_side():
-    """The cab's door below the window, 64x64 (a 384-long cab, beltline 6144..floor), red with a step."""
-    L = dict(paint=(150, 42, 34), trim='chrome', seed=22593)
+    """The cab's door below the window, 64x64 (a 384-long cab, beltline 6144..floor), red with a step.  Round 4
+    (EXT-155): the red dulled about a third."""
+    L = dict(paint=TRUCK_RED, trim='chrome', seed=22593)
     rng = R(22593)
-    c = Canvas(64, 64, bg=_paint(L, 64, 64, rng))
+    c = Canvas(64, 64, bg=_dull(_paint(L, 64, 64, rng), 0.12))
     _bevel_v(c, 6, 0, 46)
     _bevel_v(c, 56, 0, 46)
     c.over(TRIM['chrome'][0], c.mask().rect(14, 10, 22, 12).arr())
@@ -633,20 +638,70 @@ def truck_cab_side():
 
 @tex(22594, 'truck_front', kind='sign')
 def truck_front():
-    """The truck's nose, 128x64: a tall chrome grille, round headlights, bumper with the plate."""
-    L = dict(paint=(150, 42, 34), trim='chrome', seed=22594, plate='DOGS 1')
+    """The truck's nose, 128x64: a tall grille, headlights, bumper with the plate.  Round 4 (EXT-155: two round
+    lamps, one white and one black, either side of the slats on bright red read as a face): rectangular sealed-beam
+    lamps in dull bezels, both lenses yellowed and filmed with grime, the right one cracked, a piece broken out of
+    its corner along a jagged edge showing the dull reflector behind (no dark hole); the grille's slats dull grey steel, grime packed between them, rust at their feet, one slat bent; the red
+    dulled about a third; a hood line, rust and dirt."""
+    from tex_round3 import _crack_paths, _crack_mask
+    L = dict(paint=TRUCK_RED, trim='chrome', seed=22594, plate='DOGS 1')
     rng = R(22594)
-    c = Canvas(128, 64, bg=_paint(L, 128, 64, rng))
-    c.over((30, 30, 32), c.mask().rect(40, 6, 88, 34).arr())
-    for x in range(42, 88, 4):
-        c.over((180, 180, 186), c.mask().rect(x, 7, x + 2, 33).arr() * 0.8)
-    for cx in (18, 110):
-        c.over((26, 26, 28), c.mask().circle(cx, 18, 9).arr())
-        c.over((176, 172, 150) if cx == 18 else (18, 16, 16), c.mask().circle(cx, 18, 7).arr())
-    c.over(TRIM['chrome'][0], c.mask().rect(0, 38, 128, 46).arr())
+    w, h = 128, 64
+    c = Canvas(w, h, bg=_dull(_paint(L, w, h, rng), 0.12))
+    Y = np.arange(c.H)[:, None] / c.ss * np.ones((1, c.W))
+    X = np.arange(c.W)[None, :] / c.ss * np.ones((c.H, 1))
+    _bevel_h(c, 4, 0, w, light=(1.12,), dark=0.74)                          # the hood's front edge
+    # the grille: a dark recess, dull steel slats with grime between them, rust at their feet, one slat bent
+    gm = c.mask().rect(40, 7, 88, 34).arr()
+    c.over((40, 38, 36), gm)
+    c.over((70, 64, 56), gm * stretch(fbm(c.W, c.H, 20, 2, rng, cy=12), 0.4, 0.8) * 0.6)    # packed grime
+    sl = c.mask()
+    for k, x in enumerate(range(42, 88, 4)):
+        if k == 7:
+            sl.poly([(x, 8), (x + 2, 8), (x + 3.2, 20), (x + 2, 33), (x, 33), (x + 1.2, 20)])
+        else:
+            sl.rect(x, 8, x + 2, 33)
+    slm = sl.arr()
+    c.over(ramp(fbm(c.W, c.H, 6, 2, rng), [(0, (104, 102, 98)), (1, (130, 128, 122))]), slm)
+    c.mul(1.15, slm * (np.roll(slm, c.ss // 2, 1) < 0.5))                   # their lit left edges
+    c.mul(0.78, slm * np.clip((Y - 24) / 9, 0, 1))
+    c.over((112, 74, 48), slm * stretch(fbm(c.W, c.H, 30, 2, rng), 0.5, 0.8) * np.clip((Y - 25) / 8, 0, 1) * 0.8)
+    c.over((134, 128, 116), slm * np.clip(1 - (Y - 8) / 1.5, 0, 1) * 0.5)   # dust on their tops
+    frame = np.clip(c.mask().rect(38, 5, 90, 36).arr() - gm, 0, 1)
+    c.over((96, 94, 90), frame)
+    c.mul(1.15, frame * (Y < 6))
+    # the headlights: rectangular sealed beams in dull bezels
+    lamps = ((6, 12, 32, 25), (96, 12, 122, 25))
+    for i, (x0, y0, x1, y1) in enumerate(lamps):
+        bez = c.mask().rect(x0 - 1.5, y0 - 1.5, x1 + 1.5, y1 + 1.5).arr()
+        c.over((88, 86, 82), bez)
+        c.mul(0.82, bez * (Y > y1))
+        lm = c.mask().rect(x0, y0, x1, y1).arr()
+        c.over(ramp(np.clip((Y - y0) / (y1 - y0), 0, 1), [(0, (138, 134, 116)), (1, (112, 106, 88))]), lm)
+        flutes = 0.93 + 0.07 * np.cos((X - x0) * 2 * math.pi / 2.2)      # the lens's moulded fluting
+        c.mul(flutes, lm)
+        c.mul(0.92, lm * (np.abs(Y - (y0 + y1) / 2) < 0.4))
+        c.over((92, 84, 68), lm * np.clip((Y - y0 - 6) / 7, 0, 1) * 0.5)  # grime film, thickest low
+        c.over((150, 148, 136), lm * np.exp(-((X - x0 - 4) / 2.0) ** 2) * np.clip(1 - (Y - y0) / 6, 0, 1) * 0.25)
+        if i == 1:                                                         # cracked, a corner broken out
+            brk = c.mask().poly([(x1, y0), (x1 - 9.5, y0), (x1 - 8.0, y0 + 2.2), (x1 - 9.4, y0 + 3.6),
+                                 (x1 - 6.2, y0 + 5.0), (x1 - 6.8, y0 + 7.4), (x1 - 3.6, y0 + 7.0),
+                                 (x1 - 2.0, y0 + 9.8), (x1, y0 + 8.4)]).arr() * lm
+            c.over((76, 74, 70), brk)                                      # the reflector, dull and dusty
+            ring = (((X - (x1 - 3)) ** 2 + (Y - (y0 + 3)) ** 2) ** 0.5) % 2.0
+            c.mul(0.9 + 0.1 * (ring < 1.0), brk)
+            c.over((156, 152, 140), np.clip(dilate(brk, c.ss // 2) - brk, 0, 1) * lm * 0.7)  # the broken edge
+            paths = _crack_paths(rng, x1 - 7.0, y0 + 6.0, 2.6, 18, step=(1.4, 2.6), wander=0.3, fork=0.25)
+            paths += _crack_paths(rng, x1 - 9.0, y0 + 2.5, 3.4, 10, step=(1.4, 2.4), wander=0.3, fork=0.2, depth=1)
+            ck = _crack_mask(c, paths) * lm * (1 - brk)
+            c.over((170, 166, 150), ck * 0.7)
+    c.over(TRIM['chrome'][0], c.mask().rect(0, 38, w, 46).arr())
+    c.over(TRIM['chrome'][1], c.mask().rect(0, 38, w, 39.4).arr() * 0.4)
+    c.mul(0.8, c.mask().rect(0, 44.6, w, 46).arr())
+    c.mul(0.76 + 0.16 * fbm(c.W, c.H, 40, 2, rng, cy=6), c.mask().rect(0, 38, w, 46).arr())   # milky, pitted
     _plate(c, 46, 39, 82, 47, L['plate'], rng)
-    _wear(c, rng, 128, 64, amount=1.0, rust=0.4)
-    _shadow_band(c, 128, 64)
+    _wear(c, rng, w, h, amount=1.2, rust=0.5)
+    _shadow_band(c, w, h)
     return c.result()
 
 
@@ -656,10 +711,10 @@ def truck_awning():
     rng = R(22595)
     c = Canvas(64, 16)
     for i in range(8):
-        c.over((156, 46, 36) if i % 2 == 0 else (206, 196, 162), c.mask().rect(i * 8, 0, i * 8 + 8, 12).arr())
+        c.over(TRUCK_RED if i % 2 == 0 else (198, 188, 158), c.mask().rect(i * 8, 0, i * 8 + 8, 12).arr())
     sc = c.mask()
     for i in range(8):
         sc.ellipse(i * 8, 9, i * 8 + 8, 15)
-    c.over((156, 46, 36), sc.arr() * c.mask().rect(0, 9, 64, 16).arr())
+    c.over(TRUCK_RED, sc.arr() * c.mask().rect(0, 9, 64, 16).arr())
     _dirt(c, rng, 0.5, 0.85, 0.35, 4)
     return c.result()

@@ -185,7 +185,7 @@ desaturados.
 | 22100 | skylight_glass | claraboya |
 | 22101 | skylight_broken | claraboya con paneles rotos |
 | 22102 | steel_beam | acero pintado de la estructura |
-| 22110 | plant_bush | mata frondosa (sprite) |
+| 22110 | plant_bush | (quitada en la ronda 4, TEX-156: en su lugar el agave de vóxel y hierbas de la ROM) |
 | 22111 | plant_tall | planta alta de hojas largas (sprite) |
 | 22112 | vines_long | enredadera larga colgante (sprite 32×128) |
 | 22113 | vines_short | enredadera corta (sprite) |
@@ -1518,25 +1518,31 @@ Nada de esto cambia el juego: la ruta, los 6 secretos, los 50 enemigos, los obje
   - LIT-111 (la ciudad pintada y el muro de musgo) es el trabajo de fuera de esta ronda.
 - **Las medidas (LIT-112, 113 y 119)**: en «Números».
 
-### Una regla para este mapa y los siguientes: los voladores y los sectores apilados
+### Una regla para este mapa y los siguientes: los voladores y su techo
+
+(Corregida en la ronda 4: la causa que se dio aquí en la ronda 3, los sectores apilados, era falsa.)
 
 La partida que mata a los 50 enemigos (LIT-119) encontró un fallo de verdad, no solo de la prueba.
 
 - **Lo que pasó.** El octabrain de la azotea se despierta, persigue al jugador, que está mucho más abajo, y se
   hunde 4608 unidades por el suelo de la azotea. Queda metido en el macizo de debajo, donde no le llega ningún
   disparo. Con eso nadie puede llegar a 50 de 50.
-- **Por qué.** Build no separa por altura los sectores que se solapan. El sprite sigue con el número de sector
-  de la azotea, pero toma los límites de altura del sector apilado debajo: en cada comprobación estaba
-  exactamente a -42496, el techo del auditorio (-45056) más 2560, también en puntos donde debajo no hay nada.
-  El enemigo no nace dentro del suelo: nace 8832 por encima.
-- **La regla.**
-  - Un enemigo que vuela no puede tener a su alcance un sitio con otro sector apilado debajo (o encima) dentro
-    de su distancia de choque.
-  - Las zonas de los voladores van donde no hay nada apilado. Si no, entre el suelo de arriba y el techo de
-    abajo tiene que quedar un hueco que no deje pasar al enemigo, y los sectores de arriba no se conectan con
-    la cadena de los de abajo.
-- **Para este mapa**: el arreglo va en la ronda 4, que ya rehace la azotea (decisión del coordinador). Se puede
-  mover el sitio donde nace, si así queda arreglado el nivel para los jugadores y no solo la prueba.
+- **Por qué.** El código de Duke para los voladores (`VM_Move`, en `gameexec.cpp`) no deja que un enemigo que
+  sube se acerque al techo de su sector: lo pone como mínimo 16896 por debajo (66 << 8; al dron, 12800). Si
+  del suelo al techo hay menos que eso, lo coloca por debajo del suelo. El cielo de la azotea estaba solo
+  12288 por encima del suelo (-59392), así que el octabrain quedaba en -59392 + 16896 = -42496, 4608 por
+  debajo. Que eso coincida con el techo del auditorio más 2560 fue casualidad, y en la ronda 3 llevó a culpar
+  a los sectores apilados.
+- **La regla.** Todo sitio al que llegue un enemigo que vuela deja al menos 18432 entre el suelo y el techo
+  (el cielo también cuenta como techo).
+- **El arreglo (ronda 4, solo en el mapa).**
+  - El cielo de la azotea está ahora 40960 por encima del suelo.
+  - La caseta del montacargas es un bloque con su propio techo, con 18432 de hueco abierto encima.
+  - En el juego, el octabrain se mueve ahora justo por encima del suelo de la azotea.
+  - El octabrain de PET PANIC nacía junto al borde de la pecera, donde solo quedaban 13824 hasta el techo:
+    nace ahora 1200 más allá, en la misma tienda.
+  - Quedan tapas bajas de muebles (estanterías, góndolas) por encima de las que un volador podría subir; ninguna
+    está donde vive o patrulla uno.
 
 ### La revisión (antes de dar la ronda por cerrada)
 
@@ -1695,8 +1701,8 @@ Los arreglos no los ha vuelto a mirar un agente nuevo. Están en las hojas 323-3
       donde están ahora.
     - Al final, un enemigo por turno: el salto en un segundo y los cohetes en el siguiente. En un solo
       fotograma, el cohete no siempre apunta al enemigo al que se acaba de saltar.
-    - Los de la azotea van los últimos, y su octabrain el último de todos (abajo, «los voladores y los
-      sectores apilados»).
+    - Los de la azotea van los últimos, y su octabrain el último de todos (arriba, «los voladores y su
+      techo»).
   - **Los 6 secretos**: 6 de 6, con 3 muertos y 47 restantes.
   - **La ruta normal entera** hasta la pantalla de resultados, con 5 muertos y 45 restantes: el interruptor y
     la persiana, la tarjeta azul, el montacargas y la salida por la azotea.
@@ -1744,6 +1750,347 @@ Los arreglos no los ha vuelto a mirar un agente nuevo. Están en las hojas 323-3
   - EXT-2, EXT-5 (los coches quemado y naranja), INT-65 a INT-68 e INT-70;
   - la furgoneta y su caja MAIL (4096);
   - los dos dudosos de la hoja de texturas: la figura de ZOLTAR y las dos pantallas encendidas de B1.
+
+## Revisión gráfica, ronda 4: el anillo medio y el lejano, la azotea, y lo que faltaba del anillo cercano
+
+La ronda que pidió el coordinador después de la 3: el anillo medio y el lejano alrededor de la zona de juego,
+la azotea (E9) y el túnel más hondo (EXT-147). Con ella va el anillo cercano que no se hizo en la ronda 3, en
+la versión pequeña que el coordinador dejó escrita en el brief (§5.2, EXT-146): coches destrozados y un
+autobús en la calle (E3), la lavandería abierta con una escalera a su tejado (E7, sin secreto), el callejón
+abierto a una calle de servicio que acaba en un muelle de carga (E8 y E5). El aparcamiento de varias plantas
+hace de gasolinera (E6) y la autopista caída no se hace (E4). Y las entradas de la revisión de la ronda 3
+marcadas «now, with round 4». Nada de esto cambia el juego: la ruta, los 6 secretos, los 50 enemigos, los
+objetos y las salidas son los mismos.
+
+### Lo hecho
+
+- **Los coches destrozados y el autobús (E3)** (`wrecks()` en `levels/mall.py`).
+  - Un autobús urbano quemado, cruzado en la calle transversal detrás de la barricada del oeste. Cierra la
+    vista del final de la calle, y la calle sigue por detrás. Visto a través de la valla, es una banda oscura.
+  - Tres coches boca abajo en los carriles, fuera de la línea de la cámara de la calle (y 18944).
+  - Son bloques de un sector, con el techo de verdad: el tejado de la lavandería los ve desde arriba.
+  - Las texturas son nuevas: el lateral, los extremos y el techo del autobús (22656-22658), el lateral del coche
+    volcado (22659) y sus bajos (22660). Los extremos de los coches son las mitades de la librea quemada,
+    giradas 180 grados (volteadas en los dos sentidos).
+- **La lavandería, abierta (E7)** (`laundromat()`).
+  - Se entra por la puerta de delante, bajo una columna con el letrero COIN LAUNDRY.
+  - Dentro:
+    - las lavadoras de monedas a lo largo de la pared oeste (22661, nueva) y una isla espalda con espalda;
+    - las secadoras apiladas en la pared este;
+    - un mostrador para doblar la ropa;
+    - un cuarto de atrás con la caldera;
+    - el suelo de baldosas de la lavandería (22662, nueva).
+  - Una escalera de incendios de hormigón sube por su lado oeste desde el solar: dos tramos y un rellano. Llega
+    al tejado (z -34560; el límite del brief era -34816).
+  - Desde el tejado se ve la calle hacia el mall, y hacia el sur el anillo lejano.
+  - Sin secreto, como pidió el coordinador. Las rejas siguen en los dos escaparates; la puerta queda libre.
+  - El dintel de la puerta es hormigón fino liso. Con el yeso de la fachada, la banda de mugre del pie del
+    tile caía encima de la puerta como musgo (EXT-148 otra vez).
+- **El callejón, la calle de servicio y el muelle de carga (E8 y E5)** (`service_road()`).
+  - La valla del callejón está tirada en el suelo, de lado a lado de la boca. El callejón sale a una calle de
+    servicio detrás de la fila de tiendas y de las oficinas.
+  - En su lado sur está la trasera de un supermercado muerto:
+    - un muelle elevado a lo largo de la pared, con cuatro persianas enrollables (una de otra marca);
+    - topes de goma en la cara del muelle, como sprites de pared (22652, el suelo de goma, nuevo);
+    - un contenedor y cajas.
+  - La calle acaba en el bloque de detrás del aparcamiento.
+- **El aparcamiento de varias plantas hace de gasolinera (E6)**, como decidió el coordinador. **La autopista
+  caída (E4) no se hace**: el presupuesto de fps no la deja (abajo, «Lo que costaba»).
+- **El túnel más hondo (EXT-147)** (`tunnel()`).
+  - La calle entra 9216 en el túnel, bajo el aparcamiento de varias plantas.
+  - Tiene columnas cuadradas por el centro, y las paredes en nichos de 256 de hondo entre pilastras.
+  - Al fondo hay una valla de tela metálica y una barricada de barreras de hormigón. La ilumina una lámpara de
+    obra sobre un poste: un charco de luz de sombra 2 y su lente encendida. Al lado hay un bidón.
+  - Pasada la barricada, la calle sigue a oscuras (sombra 28). Ya no acaba en una pared negra.
+- **El anillo medio y el lejano** (`ring()`).
+  - Dos sectores vacíos rodean la zona de juego. No son cerrados: tienen el suelo abierto y un cielo de
+    paralaje bajo, así que el renderizador sigue mirando dentro.
+    - En la planta 0, una U alrededor del exterior: al oeste de los bloques del cruce, al sur de la línea de
+      atrás de la fila de enfrente y al este del aparcamiento de varias plantas.
+    - En la planta 3, la azotea del cine por sus bordes norte y este.
+  - **El anillo medio** son masas cerradas con fachadas de la ROM a su escala de verdad. Todas son más altas que
+    cualquier ojo que las vea:
+    - en la planta 0, 49152 o más (el ojo más alto es el de la escalera de la lavandería, a -44616);
+    - en la planta 3, 65536 o más (el ojo de la azotea está a -56904).
+  - **El anillo lejano** son torres cerradas en dos filas al tresbolillo, cerca del borde de fuera de los
+    vacíos, de 65536 a 480000 de alto. La niebla las convierte en el horizonte.
+  - Hay una luz roja de aviación (22663, nueva; sombra -1, sin niebla) en lo alto de las más altas: siete en
+    total.
+  - Las esquinas de los vacíos van cortadas para que se cumpla la guarda de distancia; `ring_guard()` lo
+    comprueba.
+  - Cada fila de la calle llega ahora a la línea de atrás (`BACK_S`), donde empieza el vacío.
+- **La azotea (E9)**.
+  - El borde norte de la azotea baja está 384 más afuera, pasada la pared norte del mall. Su borde este da al
+    vacío de la planta 3, donde están el anillo medio y el lejano. Los bordes oeste y sur siguen siendo la
+    pantalla de rejillas.
+  - La caseta del montacargas es ahora un bloque elevado de 18432 de alto, con el botón de salida en su cara
+    sur. El hueco del montacargas está abierto al cielo, a la altura de la caseta.
+  - El cielo de la azotea está ahora a 40960 sobre el suelo. Es el arreglo del octabrain que se hundía (abajo,
+    «los voladores y su techo», corregida en esta ronda).
+- **El cielo.** El brief (§1.5) pedía comparar en esta ronda las paletas A, B y C del degradado. Ya no hace
+  falta: desde la ronda 2 el cielo es la foto del anochecer (`sky_picture`), y el degradado C solo se ve si se
+  apaga (`dn64look sky 0`). Se queda C.
+- **Una regla nueva: el cielo, nunca por debajo del ojo.** Un techo de paralaje (cielo) más bajo que el ojo del
+  que mira se dibuja como cielo encima de ese sector y de todo lo que hay detrás.
+  - Desde el tejado de la lavandería (ojo a -44360), cada bloque con su cielo a 1024 sobre su tejado tapaba con
+    cielo plano todo lo de detrás.
+  - Ahora `bldg()` da a cada bloque el cielo en `min(-h - 1024, SKYZ)`. El supermercado y el patio de detrás de
+    la lavandería llevan `SKYZ`.
+  - Regla para los mapas siguientes: un bloque que se vea desde un sitio alto lleva su cielo a la altura del ojo
+    más alto que lo vea, o por encima.
+
+### Lo de la revisión de la ronda 3 (las entradas «ahora, con la ronda 4»)
+
+- **EXT-145: la sombra por cara, fuera.**
+  - Fuera, el pase de luz hacía `max(sombra de la pared, 0, facing)`. Los edificios van a sombra 6-14 y
+    `facing()` da 0-8, así que siempre ganaba la sombra de la pared y todas las caras quedaban iguales.
+  - Ahora suma: `min(30, max(0, sombra + facing - 4))`. Cada cara se aclara o se oscurece hasta 4 pasos según
+    hacia dónde mira. Vale para todas las paredes de fuera: fachadas, bordillos y carrocerías.
+  - En la calle hacia el oeste (captura 378), el bloque de la derecha da 58 en su cara este y 53 en la de la
+    calle; en la ronda 3, 60 y 60. El de la izquierda es ahora de ladrillo (EXT-152): 60 y 73.
+- **FIX-137: los caramelos de SUGAR RUSH.**
+  - La textura de las cubetas (22288) está redibujada texel a texel: piezas de 3-4 texels con su brillo y su
+    sombra, huecos oscuros entre ellas y algún caramelo con envoltorio. Los colores son rosa apagado, ámbar y
+    marrón, sin el verde grisáceo.
+  - Las tapas de las cubetas llevan `SMOOSH`: 8 unidades por texel, la mitad que antes.
+  - La tanda que se ve desde la puerta es una de las vacías (22640).
+- **FIX-138: los huecos del falso techo.** El hueco lleva ahora un pleno casi negro (22655, nuevo) a sombra
+  26, en las paredes y en el techo. También el agujero del techo de SUGAR RUSH.
+- **FIX-139: VIDEO VAULT.** Las estanterías de la isla y el mostrador llevan el techo de la tienda (la losa
+  desnuda): ya no queda la tira de falso techo encima.
+- **FIX-140: la luz de las recreativas y de las tiendas con moqueta.**
+  - En GAME OVER y ZAP ZONE, el techo va 9 pasos más oscuro que el suelo. Las dos lámparas de GAME OVER y la de
+    ZAP ZONE tienen cada una su charco de luz en el pasillo, con el techo de la sala.
+  - KICKZ tiene un suelo que no usa ninguna otra tienda: losetas de goma (22652, nueva).
+  - En TOY BUNKER, la moqueta está arrancada bajo su única lámpara (22653, nueva), para que el charco se lea.
+- **FIX-141: las palomitas del cine.**
+  - La máquina de palomitas (22319) es bastante más clara: el rojo es un salmón desteñido y el cristal un gris
+    polvoriento. Sigue vacía y apagada.
+  - El mostrador y la pared de atrás suben 6 pasos (`DARK_TILE_LIFT` y `ROOM_WALL_LIFT`).
+  - Una de las dos lámparas del vestíbulo está ahora delante del mostrador.
+  - La captura de las palomitas da 33,6; en la ronda 3, 28,6.
+- **FIX-142: la palmera del food court.** El tronco es 1536 más alto, así que la copa sale por encima del borde
+  del tragaluz. La copa sube 4 pasos y la falda 2.
+- **FIX-143: las tiendas, saqueadas de verdad.**
+  - La pared norte de AMMO DEPOT lleva una segunda pared de armas saqueada (22650, nueva).
+  - La estantería del medio de VIDEO VAULT está medio vacía (22651, nueva).
+  - Las cosas sueltas de AMMO DEPOT y de VIDEO VAULT están ahora dentro de la vista de su captura.
+- **FIX-144: los pares, desde la cámara de la 2b.**
+  - Rehechos desde las cámaras de la 2b (`r2bG.txt`), en las capturas 370-375: la 302 (MEGAVOLT), la 303 (las
+    pantallas de GAME OVER), la 307 (la palmera), la 317 (la garra y el hockey) y la 320 (el corral).
+  - La 318 se llama ahora LIT-111/LIT-120 (el jardín y el poste): se rehízo el archivo con la etiqueta buena.
+- **EXT-148: la mugre de los pilares.** Las alturas de las fachadas con banda de mugre son múltiplos exactos de
+  1152, así que la banda cae en el suelo: la torre 89856, los apartamentos 57600 y tres bloques del oeste (52992, 65664 y
+  41472). La
+  lavandería está rehecha.
+- **EXT-149: la marquesina.** El techo de la marquesina ya no tiene celdas encendidas, y va 4 pasos más oscuro
+  que la plaza (sombra 14).
+- **EXT-150: las farolas.** Cada farola que funciona tiene una lente encendida bajo la cabeza (22654, nueva;
+  sombra -1, sin sombreado).
+- **EXT-152: el pasillo de espejos.** El bloque de la esquina es ahora de ladrillo y más bajo (40960, con una
+  antena), así que el final de la calle ya no son dos fachadas iguales.
+- **EXT-154: RETURN CARTS y la barrera.**
+  - El azul del cartel tiene un tercio menos de color, desteñido a manchas. Las letras están desconchadas, la
+    flecha está rota y oxidada y hay churretes de óxido desde los tornillos.
+  - La barrera del aparcamiento tiene las franjas desteñidas y rozadas.
+- **EXT-155: el camión DUKE DOGS.**
+  - El morro lleva la textura una sola vez (`recipes.py`: una pared, no dos).
+  - Los faros son rectangulares y apagados, uno roto. La rejilla está sucia y el rojo, un tercio más apagado
+    en todo el camión.
+  - Sin el aro naranja del paso de rueda.
+  - Las ruedas de atrás y el parachoques de la caja siguen en la ronda 5.
+- **TEX-156: el arbusto de dibujo (22110), quitado.** Las 15 veces que salía son ahora agaves de vóxel o hierbas
+  de la ROM por número (1219 y 803) sobre el asfalto. El tile 22110 ya no está en el juego de texturas.
+- **TEX-159: los cristales de anochecer.** El montante ya no tiene la silueta de ciudad: es un degradado de cielo
+  suave, distinto en cada variante. La pedrada son ahora líneas desde el punto del golpe, de brillo variable.
+- **MEA-160: fps a 4 jugadores en el exterior.** En el PC sin tope, con filas para el punto 1, el punto 2 y la
+  calle hacia el oeste, y dos más para la lavandería y la mezcla de la ronda 3. Están abajo, en «Números».
+  La medida en la Series S la toma el coordinador.
+- **MEA-161: ZAP ZONE y el vestíbulo del cine**: se entregan los dos fotogramas.
+  - ZAP ZONE es el par 359: 37,6 ahora, con el techo más oscuro (FIX-140).
+  - El vestíbulo es el par 369, desde la cámara de la 2b: 36,0 en el mapa de la ronda 3 y 37,4 ahora. Es la
+    cámara de la medida de 35,3 de la ronda 3; la lámpara que se movió delante del mostrador se ve arriba.
+- **MEA-162: la 294.** Rehecha con la etiqueta «captura vieja: su CHEEET!!! es de entonces».
+- **Cuatro texturas cambian sin querer**: el anuncio del autobús (22213), los dos carteles del cine (22311 y
+  22312) y las zapatillas (22426). Cambian solo en el grano del ruido, al regenerar el juego de texturas; a
+  la vista son iguales (captura 389).
+
+### Lo que costaba el anillo: fps y la escalera de incendios
+
+- **La primera medida sin tope** (`r_vsync 0`, `r_maxfps -2`) del mapa casi final dio, en el punto 2, 145 fps
+  a 1 jugador. El mapa de la ronda 3 da 316. En el tejado de la lavandería, 67.
+- **La causa: la escalera de incendios.** `RT_ScanSector`
+  (`source/rr/src/n64/reality_render.cpp`) recorre los portales por cada camino posible, sin apuntar los
+  sectores que ya ha visto. Los dos tramos, uno al lado del otro y con cada peldaño abierto al del otro tramo,
+  formaban una escalera de mano de portales, y el número de caminos se multiplicaba.
+- **El arreglo**: un muro cerrado (suelo igual al techo, techo de cielo) entre los dos tramos, que corta los
+  caminos. Un sector cerrado para la búsqueda, pero sus caras se siguen dibujando.
+
+  | vista (1 jugador) | antes del muro | con el muro | ronda 3 |
+  | --- | --- | --- | --- |
+  | punto 2, la calle | 145 | 229 | 316 |
+  | tejado de la lavandería, al norte | 67 | 217 | - |
+  | tejado de la lavandería, al oeste | 98 | 195 | - |
+
+- **Lo que queda en el punto 2**, quitando cada cosa en un mapa de prueba (ya con el muro): sin la calle de
+  servicio, 263; sin el anillo, 252; sin los coches destrozados, 232. Todo se queda: a 4 jugadores en el PC, ninguna
+  vista de fuera baja de 94. Si la Series S no llega, el orden del §6 vale aquí: primero la calle de servicio,
+  luego un anillo más basto.
+- **Regla para los mapas siguientes**: dos filas de sectores pegadas, abiertas una a otra por muchos portales
+  (escaleras paralelas, peldaños junto a una rampa), llevan un sector cerrado en medio.
+
+### Números
+
+- **Mapa**: 0 errores y los mismos 6 avisos de densidad de la ronda 3:
+  - las libreas del coche rojo y del descapotable (22500/22501, 22570/22571);
+  - la caja MAIL de la furgoneta (4096, ronda 5);
+  - el aire acondicionado de la azotea (4176).
+
+  904 sectores, 7188 paredes y 1395 sprites: +113, +1031 y +55 sobre la ronda 3. El anillo y la lavandería son
+  la mayor parte. Los sprites suben poco: se fueron los arbustos de dibujo y los topes del muelle son ahora
+  sprites de pared, no bloques.
+- **La luz de dentro** (objetivo 32-55): luminancia media de 0 a 255, medida sobre los archivos que se entregan
+  (la derecha de los pares).
+
+  | sitio | media | sitio | media |
+  | --- | --- | --- | --- |
+  | GAME OVER desde la puerta | 34,3 | VIDEO VAULT | 36,7 |
+  | GAME OVER desde el noreste | 32,2 | AMMO DEPOT | 42,5 |
+  | SUGAR RUSH desde la puerta | 43,2 | BRANDT'S | 40,7 |
+  | SUGAR RUSH desde el fondo | 44,9 | KICKZ | 48,9 |
+  | ZAP ZONE | 37,6 | la palmera del food court | 53,3 |
+  | BYTE SHACK | 42,7 | atrio, los cristales | 52,9 |
+  | PET PANIC | 40,1 | atrio, el caballete | 49,8 |
+  | MEGAVOLT | 53,8 | IRON PUMP | 43,5 |
+  | SPIN CITY | 46,7 | la garra y el hockey | 32,0 |
+  | TOY BUNKER | 45,4 | la pantalla de cerca | 39,8 |
+  | el cine, las palomitas | 33,6 | el vestíbulo del cine (369) | 37,4 |
+
+  - Todas dentro. Las más justas son GAME OVER (34,3 y 32,2) y la garra (32,0). Las tres son las salas negras
+    a propósito, ahora con el techo oscuro (FIX-140).
+  - Desde las cámaras de la 2b (pares 370-375): MEGAVOLT 51,0, GAME OVER 32,3, la palmera 59,2, la garra y el
+    hockey 39,8, el corral 57,3, el jardín y el poste 63,3.
+- **La luz de fuera** (16 vistas de la ronda 3, sin objetivo):
+
+  | vista | media | vista | media |
+  | --- | --- | --- | --- |
+  | inicio | 57,1 | marquesina | 69,4 |
+  | aparcamiento (punto 1) | 52,2 | anexo, pilastras | 77,0 |
+  | calle desde el este (punto 2) | 46,7 | muro del jardín | 56,8 |
+  | calle hacia el oeste | 50,1 | coche oliva | 47,7 |
+  | barricada | 47,5 | coche crema | 54,9 |
+  | calle hacia el este (túnel) | 36,8 | farola y su charco | 61,2 |
+  | acera de enfrente | 58,6 | fachada del jardín | 65,6 |
+  | lavandería | 71,6 | tiendas de enfrente | 70,2 |
+
+  Las vistas nuevas (390-408) dan entre 31,9 (la calle de servicio) y 66,5 (el tejado de la lavandería). Las
+  del túnel dan 25,3 y 18,6: está oscuro a propósito, con su charco de luz al fondo.
+- **fps en el PC, sin tope** (`r_vsync 0`, `r_maxfps -2`, 1920 × 1080, sin enemigos). Pantallas completas por
+  segundo. «Ronda 3» es el mapa de `bca7fb700` dentro del mismo pk3.
+
+  | 1 jugador | ronda 3 | ronda 4 |
+  | --- | --- | --- |
+  | inicio | 287 | 277 |
+  | punto 1, aparcamiento | 296 | 289 |
+  | punto 2, la calle | 300 | 213 |
+  | punto 4, el atrio | 128 | 130 |
+  | la palmera del food court | 4590 | 4440 |
+  | GAME OVER desde la puerta | 2112 | 2055 |
+  | GAME OVER desde el noreste | 1504 | 1469 |
+  | SUGAR RUSH desde el fondo | 2119 | 2118 |
+  | atrio, los cristales | 181 | 182 |
+  | la calle hacia el oeste | 1927 | 1379 |
+  | tejado de la lavandería (nueva) | - | 219 |
+  | azotea del cine, al norte | 5929 | 4888 |
+
+  | 4 jugadores (pantalla partida) | ronda 3 | ronda 4 |
+  | --- | --- | --- |
+  | punto 1 (cuatro vistas: N, O, E y S) | 122 | 100 |
+  | punto 2 (cuatro vistas) | 158 | 119 |
+  | la calle hacia el oeste (cuatro vistas) | 134 | 114 |
+  | tejado de la lavandería (cuatro vistas) | - | 94 |
+  | la mezcla de la ronda 3 (inicio, atrio, food court, garaje) | 87 | 86 |
+
+  - Cada pantalla tarda menos de 12 ms a 4 jugadores y menos de 8 ms a 1. Lo más caro sigue estando dentro:
+    el atrio, que no ha cambiado.
+  - Entre dos pasadas seguidas, las cifras bailan hasta un 7 % (el punto 2 dio 231 y 213). Las dos columnas de
+    1 jugador son de la misma sesión, una detrás de otra.
+  - La vista hacia el túnel no entra: el juego admite 64 órdenes por la línea de comandos. El túnel sale en las
+    vistas de la calle.
+  - La Series S la mide el coordinador (MEA-160).
+- **Inventario** (contra el final de la ronda 3):
+  - el arbusto de dibujo (22110), fuera de todas partes: el food court, el atrio, el vestíbulo de entrada, el
+    aparcamiento y la calle. En su lugar, 6 agaves de vóxel y hierbas de la ROM;
+  - el camión DUKE DOGS: sus cuatro ruedas de la ROM (3952), cambiadas por la rueda nueva (22604);
+  - la calle:
+    - la valla del solar con un hueco delante de la escalera, y la del callejón tirada (más trozos de malla);
+    - las cuatro persianas del muelle (tres de la ROM, 843, y una de otra marca, 22706) y tres puertas de
+      servicio (4158);
+    - el letrero COIN LAUNDRY, más pequeño y en su columna; la valla I'D BUY THAT FOR A DOLLAR, más pequeña;
+    - un caballete, un poste, una antena y un aire acondicionado;
+  - en la lavandería, sillas, un carrito y una mesa de vóxel;
+  - las siete luces rojas de aviación (22663);
+  - en el cine, las dos máquinas de palomitas un poco más pequeñas;
+  - en la plaza, las dos celdas encendidas de la marquesina, apagadas (EXT-149).
+- **Filtros** (las texturas que usa el mapa):
+
+  | grupo | ronda 3 | ronda 4 | objetivo |
+  | --- | --- | --- | --- |
+  | superficies | 97 de 100 (97 %) | 104 de 107 (97 %; duros, 107 de 107) | 80 % |
+  | letreros | 161 de 161 (100 %) | 164 de 164 (100 %) | 75 % |
+  | sprites | 78 de 105 (74 %) | 79 de 106 (75 %) | 70 % |
+
+  Las tres superficies que fallan un blando de más son las de la ronda 3: el laminado de las recreativas
+  (22642) y los techos de dos libreas (22506 y 22616).
+- **Regresión**, con el mapa final:
+  - **Una partida que mata a los 50 enemigos**: 50 muertos y 0 restantes, hasta la pantalla de resultados.
+    - Como en la ronda 3: cuatro pasadas de cohetes, cada una en un fotograma, y una tanda de supervivientes.
+    - El trooper de TOY BUNKER duerme durante todas las pasadas, y un enemigo dormido no recibe daño. Cuando
+      despierta, se va andando antes de que llegue su turno. La primera partida de esta ronda acabó con 49
+      muertos y 1 restante.
+    - Por eso, después de la tanda de supervivientes vienen ahora 12 rondas de comprobar, saltar y disparar.
+      Cada salto va adonde está el superviviente en ese momento. En la comprobación 13 ya no queda nadie.
+    - Para que quepa en las 64 órdenes, esta partida acaba saltando al botón de salida de la azotea. La ruta
+      entera es la tercera partida.
+  - **Los 6 secretos**: 6 de 6, con 1 muerto y 49 restantes.
+  - **La ruta normal entera**, hasta la pantalla de resultados, con 3 muertos y 47 restantes: el interruptor y
+    la persiana, la tarjeta azul, el montacargas y la salida por la azotea.
+
+  Captura 412: las tres pantallas de resultados.
+- **Capturas 355-412** (y la 294 y la 318, rehechas):
+  - 355-368: los pares de la revisión de la ronda 3 de dentro, la ronda 3 junto a la 4 desde la misma cámara:
+    GAME OVER desde la puerta y desde el noreste, SUGAR RUSH desde la puerta y desde el fondo, ZAP ZONE, TOY
+    BUNKER, KICKZ, VIDEO VAULT, AMMO DEPOT, BRANDT'S, PET PANIC, la palmera, las palomitas del cine, la garra
+    y el hockey;
+  - 369: el vestíbulo del cine (MEA-161);
+  - 370-375: FIX-144, la 2b junto a la ronda 4 desde la cámara de la 2b (rehacen la 302, 303, 307, 317, 320 y
+    318);
+  - 376-386: los pares de fuera, la ronda 3 junto a la 4: el inicio, la calle desde el este, la calle hacia el
+    oeste, la barricada y el autobús, la calle hacia el túnel, el camión DUKE DOGS, la marquesina, la farola,
+    los cristales de enfrente, la lavandería y la esquina de ladrillo;
+  - 387 y 388: las tablas de luminancia de dentro y de fuera; 389: las texturas nuevas y cambiadas;
+  - 390-408: las vistas nuevas: el tejado de la lavandería (al norte, al sur y al oeste), la escalera, el
+    rellano, la lavandería por dentro, el callejón, la calle de servicio, el muelle, el autobús, un coche
+    volcado, el túnel y su barricada, la azotea del cine (al norte y al este), el horizonte desde el
+    aparcamiento y la puerta abierta de la lavandería;
+  - 409 y 410: la pantalla partida a 4 jugadores (la calle en el punto 2 y el tejado de la lavandería);
+  - 411: la tabla de fps; 412: los resultados de la regresión.
+
+### Queda para más adelante
+
+- **Ronda 5** (los vehículos):
+  - EXT-151: los cristales y los marcos de las cabinas de los coches;
+  - TEX-157: los frentes y las colas, que salen todos de una plantilla;
+  - lo que ya estaba: EXT-2, EXT-5, INT-65 a INT-68 e INT-70, la furgoneta y su caja MAIL (4096), las ruedas
+    de atrás y el parachoques del camión (EXT-11), y los dos dudosos de la hoja de texturas;
+  - el fps de la calle de servicio y del anillo, si la Series S lo pide (arriba, «Lo que costaba»).
+- **Pulido (ronda 6)**:
+  - EXT-153 (las copas de los árboles de cerca) y TEX-158 (el montón de ropa de BRANDT'S);
+  - la fachada del aparcamiento de varias plantas sobre la boca del túnel, que sigue siendo una repetición
+    plana de PARK_BAY (EXT-147 pedía nichos o una planta abierta; se hicieron dentro del túnel);
+  - el aire acondicionado de la azotea (4176), que sigue con su aviso de densidad;
+  - el depósito de agua de sectores, si hace falta.
+- **La medida en la Series S** (MEA-160), del coordinador.
 
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 

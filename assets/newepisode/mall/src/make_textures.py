@@ -880,10 +880,7 @@ def _bush(seed, w, h, n, spread, lmin, lmax, wmin, wmax, droop, upright=False):
     return c.result()
 
 
-@tex(22110, 'plant_bush', kind='sprite')
-def plant_bush():
-    """Overgrown leafy clump spilling over the planter."""
-    return _bush(110, 64, 64, 90, 0.9, 34, 60, 2.8, 4.8, 0.32)
+# 22110 plant_bush was dropped in round 4 (TEX-156); the tile number is free.
 
 
 @tex(22111, 'plant_tall', kind='sprite')
@@ -1414,7 +1411,7 @@ def gallery_edge():
 NCOL = {t[0]: 24 for t in TWO_STOREY}
 
 # more tiles, drawn in their own modules with the same @tex decorator (they may add to NCOL)
-for _mod in ('tex_outdoor', 'tex_shops', 'tex_video', 'tex_exterior', 'tex_court', 'tex_records', 'tex_toys', 'tex_kitchen', 'tex_garage', 'tex_roof', 'tex_baynums', 'tex_extras', 'tex_vehicles', 'tex_remake', 'tex_remake_b', 'tex_round3'):
+for _mod in ('tex_outdoor', 'tex_shops', 'tex_video', 'tex_exterior', 'tex_court', 'tex_records', 'tex_toys', 'tex_kitchen', 'tex_garage', 'tex_roof', 'tex_baynums', 'tex_extras', 'tex_vehicles', 'tex_remake', 'tex_remake_b', 'tex_round3', 'tex_round4'):
     if os.path.exists(os.path.join(HERE, _mod + '.py')):
         __import__(_mod)
 

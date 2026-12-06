@@ -109,7 +109,7 @@ for vx, v in ((40, vl), (330, vs), (420, vl), (600, vs), (880, vl)):
 # --- ground floor props in front: planter with plants, kiosk, litter
 pl_w, pl_h = 256, 56
 planter = tile(t('planter_side'), pl_w, pl_h, 1.0, pl_h / 64)
-bush = scaled(t('plant_bush'), 2.0)
+bush = scaled(t('plant_tall'), 2.0)          # plant_bush (22110) was dropped in round 4
 tall = scaled(t('plant_tall'), 2.2)
 img.alpha_composite(tall, (110, FLOOR - pl_h - tall.size[1] + 22))
 img.alpha_composite(bush, (180, FLOOR - pl_h - bush.size[1] + 26))

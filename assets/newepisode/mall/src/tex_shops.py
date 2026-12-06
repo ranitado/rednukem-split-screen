@@ -1142,81 +1142,84 @@ def popcorn_machine():
     against a back wall): the red dulled to a dusty brick, the brass gone brown, the POPCORN header faded; behind
     the greasy, dusty glass (the right pane cracked from its corner) the steel kettle hangs empty and grey with
     dust, a few old kernels on the cabinet floor; the plain lower cabinet scuffed, the spoked wheels grey.
-    Round 3: no contour line round the silhouette, no popcorn."""
+    Round 3: no contour line round the silhouette, no popcorn.  Round 4 (FIX-141: too dark to read against the
+    concession's back wall): the whole machine a good deal lighter in value (the red a faded brick-salmon, the
+    glass a pale dusty grey with the kettle a light dull steel behind it, the lettering pale), still empty, dusty
+    and switched off."""
     from tex_remake import YX, nz, wash, edge_of
     from tex_round3 import _crack_paths, _crack_mask
     w, h = 32, 64
     rng = R(319)
     c = Canvas(w, h)
     Y, X = YX(c)
-    red, dark, brass = (112, 60, 54), (80, 44, 40), (120, 106, 78)
+    red, dark, brass = (156, 88, 78), (120, 70, 62), (160, 142, 104)
     for wx in (7, 25):                                                    # the wheels, grey with dust
-        circ(c, (58, 56, 56), wx, 57.5, 5)
-        circ(c, (96, 96, 98), wx, 57.5, 3.8)
-        circ(c, (66, 64, 64), wx, 57.5, 3.0)
+        circ(c, (84, 82, 80), wx, 57.5, 5)
+        circ(c, (128, 126, 124), wx, 57.5, 3.8)
+        circ(c, (96, 94, 92), wx, 57.5, 3.0)
         for a in range(6):
-            line(c, (104, 104, 104), [(wx, 57.5), (wx + 3.2 * math.cos(a + 0.3), 57.5 + 3.2 * math.sin(a + 0.3))], 0.6)
-        circ(c, (122, 118, 110), wx, 57.5, 1.1)
+            line(c, (138, 136, 132), [(wx, 57.5), (wx + 3.2 * math.cos(a + 0.3), 57.5 + 3.2 * math.sin(a + 0.3))], 0.6)
+        circ(c, (156, 150, 140), wx, 57.5, 1.1)
         c.mul(1.15, c.mask().ellipse(wx - 5, 52.5, wx + 5, 57).arr() * np.clip((Y - 52.5) / 2, 0, 1) * (Y < 54.5))
     rect(c, red, 3, 34, 29, 55)                                           # the lower cabinet
     c.mul(0.88, c.mask().rect(27.5, 34, 29, 55).arr())                    # its right edge turning away
     rect(c, brass, 3, 34, 29, 36)
     rect(c, brass, 3, 53, 29, 55)
-    rect(c, (100, 88, 66), 7, 39, 25, 50)
+    rect(c, (136, 122, 94), 7, 39, 25, 50)
     rect(c, dark, 8, 40, 24, 49)
-    rect(c, (98, 54, 48), 9, 41, 23, 48)
-    rect(c, (60, 50, 46), 3, 13, 29, 34)                                  # the glass box
+    rect(c, (138, 80, 70), 9, 41, 23, 48)
+    rect(c, (94, 82, 76), 3, 13, 29, 34)                                  # the glass box
     inside = c.mask().rect(4.5, 14.5, 27.5, 34).arr()
-    c.over(ramp(np.clip((Y - 14.5) / 19.5, 0, 1), [(0, (52, 44, 40)), (1, (66, 56, 50))]), inside)
-    c.over((86, 80, 72), c.mask().rect(4.5, 31.6, 27.5, 34).arr())        # the cabinet floor, dusty
+    c.over(ramp(np.clip((Y - 14.5) / 19.5, 0, 1), [(0, (96, 88, 80)), (1, (112, 102, 92))]), inside)
+    c.over((134, 126, 112), c.mask().rect(4.5, 31.6, 27.5, 34).arr())     # the cabinet floor, dusty
     kern = c.mask()
     for _ in range(6):                                                    # a few old kernels
         kx = rng.uniform(6, 26)
         ky = 31.6 + rng.uniform(0, 1.6)
         kern.ellipse(kx - 0.5, ky, kx + 0.5, ky + 0.8)
-    c.over((150, 128, 84), kern.arr() * 0.8)
+    c.over((180, 158, 110), kern.arr() * 0.8)
     # the kettle: a steel pot hung from the roof on its rod, empty, grey under dust, its lid shut
-    rect(c, (92, 92, 94), 15.4, 13, 16.6, 16.2)
+    rect(c, (126, 126, 126), 15.4, 13, 16.6, 16.2)
     pot = c.mask().poly([(10.0, 17.0), (22.0, 17.0), (21.4, 21.5), (19.5, 23.2), (12.5, 23.2), (10.6, 21.5)]).arr()
-    c.over(ramp(np.clip((X - 10) / 12, 0, 1), [(0, (84, 84, 86)), (0.35, (122, 122, 122)), (1, (78, 78, 80))]), pot)
+    c.over(ramp(np.clip((X - 10) / 12, 0, 1), [(0, (120, 120, 120)), (0.35, (166, 164, 160)), (1, (110, 110, 110))]), pot)
     lid = c.mask().ellipse(10.0, 15.6, 22.0, 18.0).arr()
-    c.over((112, 112, 112), lid)
-    c.mul(1.12, c.mask().ellipse(10.5, 15.6, 21.5, 16.8).arr() * lid)
-    rect(c, (70, 70, 72), 10, 19.2, 22, 19.8, 0.8)                        # the pot's rim band
-    wash(c, 0.3 * (0.6 + 0.6 * nz(c, 10, 2, rng)) * np.maximum(pot, lid), (138, 132, 120))
-    c.over((150, 144, 130), np.clip(lid - shift_mask(lid, 0, c.ss), 0, 1) * 0.6)  # dust lying on the lid
+    c.over((152, 150, 146), lid)
+    c.mul(1.1, c.mask().ellipse(10.5, 15.6, 21.5, 16.8).arr() * lid)
+    rect(c, (100, 100, 100), 10, 19.2, 22, 19.8, 0.8)                     # the pot's rim band
+    wash(c, 0.3 * (0.6 + 0.6 * nz(c, 10, 2, rng)) * np.maximum(pot, lid), (170, 164, 150))
+    c.over((184, 178, 162), np.clip(lid - shift_mask(lid, 0, c.ss), 0, 1) * 0.6)  # dust lying on the lid
     # the glass: grease and dust, thickest low; a crack from the right pane's corner
     film = 0.3 + 0.25 * np.clip((Y - 14) / 20, 0, 1) * (0.6 + 0.6 * nz(c, 6, 2, rng))
-    wash(c, film * inside, (128, 120, 106))
-    poly(c, (176, 174, 166), [(6, 15), (8.5, 15), (5, 26), (5, 20)], 0.14)
+    wash(c, film * inside, (158, 150, 136))
+    poly(c, (196, 194, 186), [(6, 15), (8.5, 15), (5, 26), (5, 20)], 0.14)
     pane_r = c.mask().rect(16.6, 14.5, 27.5, 34).arr()
     paths = _crack_paths(rng, 27.3, 15.0, 2.25, 14, step=(1.2, 2.2), wander=0.35, fork=0.3)
     paths += _crack_paths(rng, 27.3, 15.0, 1.75, 8, step=(1.2, 2.0), wander=0.35, fork=0.2, depth=1)
-    c.over((196, 194, 186), _crack_mask(c, paths) * pane_r * 0.75)
+    c.over((206, 204, 196), _crack_mask(c, paths) * pane_r * 0.75)
     rect(c, brass, 3, 13, 4.5, 34)                                        # the posts and the centre bar
     rect(c, brass, 27.5, 13, 29, 34)
-    rect(c, (104, 92, 70), 15.6, 14.5, 16.6, 34)
+    rect(c, (138, 122, 92), 15.6, 14.5, 16.6, 34)
     # the roof and the header
-    poly(c, (100, 58, 52), [(3.5, 6.6), (28.5, 6.6), (25.5, 4.2), (6.5, 4.2)])   # the cap over the header
+    poly(c, (140, 82, 72), [(3.5, 6.6), (28.5, 6.6), (25.5, 4.2), (6.5, 4.2)])   # the cap over the header
     c.mul(1.15, c.mask().rect(6.5, 4.2, 25.5, 5.0).arr())
     rect(c, red, 1, 6.5, 31, 13)
     rect(c, brass, 1, 12, 31, 13.5)
-    ptext(c, 'POPCORN', 16, 7, (176, 158, 112), align='center')
+    ptext(c, 'POPCORN', 16, 7, (220, 204, 160), align='center')
     rect(c, brass, 15.4, 2, 16.6, 6)
     circ(c, brass, 16, 2.6, 1.6)
     # years of it: the red dull and chalky, scuffs on the cabinet, verdigris and grime on the brass, dust on top
     reds = (c.mask().rect(1, 6.5, 31, 12).rect(3.5, 34.5, 28.5, 53).arr())
-    wash(c, 0.18 * (0.6 + 0.7 * nz(c, 4, 2, rng)) * reds, (132, 116, 108))
+    wash(c, 0.2 * (0.6 + 0.7 * nz(c, 4, 2, rng)) * reds, (168, 148, 136))
     sc = c.mask()
     for _ in range(12):
         sx, sy = rng.uniform(4, 28), rng.uniform(35, 53)
         a, L = rng.uniform(-0.5, 0.5), rng.uniform(1.2, 4)
         sc.line([(sx, sy), (sx + L * math.cos(a), sy + L * math.sin(a))], 0.35)
-    c.over((150, 124, 112), sc.arr() * reds * 0.45)
-    c.over((92, 100, 82), (nz(c, 28, 2, rng) > 0.66) * c.mask().rect(3, 34, 29, 36).rect(3, 53, 29, 55).rect(1, 12, 31, 13.5).arr() * 0.45)
+    c.over((186, 160, 146), sc.arr() * reds * 0.45)
+    c.over((124, 130, 108), (nz(c, 28, 2, rng) > 0.66) * c.mask().rect(3, 34, 29, 36).rect(3, 53, 29, 55).rect(1, 12, 31, 13.5).arr() * 0.45)
     top = np.clip(c.a - shift_mask(c.a, 0, c.ss), 0, 1)
-    c.over((150, 144, 130), blur(top, 2) * 1.5 * c.a * 0.5)
-    c.mul(1 - 0.22 * np.clip((Y - 44) / 11, 0, 1) * stretch(nz(c, 8, 2, rng), 0.3, 0.8) * (Y < 55))
+    c.over((184, 178, 162), blur(top, 2) * 1.5 * c.a * 0.5)
+    c.mul(1 - 0.2 * np.clip((Y - 44) / 11, 0, 1) * stretch(nz(c, 8, 2, rng), 0.3, 0.8) * (Y < 55))
     _dirt(c, rng, 0.6, 0.9, 0.22, 4)
     return hard_alpha(c.result())
 

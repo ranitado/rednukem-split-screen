@@ -70,20 +70,47 @@ def booth_wall():
 
 @tex(22386, 'barrier_arm', kind='sprite')
 def barrier_arm():
-    """A snapped parking barrier arm: red and white stripes, a jagged broken end on the right."""
+    """A snapped parking barrier arm, 128x16: red and white stripes, a jagged broken end on the right.  Round 4
+    (EXT-154, aged like the RETURN CARTS sign): no outline; the red sun-faded to a chalky brick, unevenly, the white
+    gone a dirty cream-grey; scuffed and scratched through to the grey aluminium, chipped along the edges, grime
+    gathered along its underside and rain runs; the snapped end shows the bare metal of the tube, torn."""
+    from tex_remake import YX, nz, wash, desat, edge_of, streaks
     w, h = 128, 16
+    rng = R(386)
     c = Canvas(w, h)
+    Y, X = YX(c)
     arm = c.mask().poly([(0, 5), (112, 5), (116, 3), (119, 7), (124, 4), (121, 9), (126, 11), (110, 11), (0, 11)]).arr()
-    c.over((20, 20, 22), dilate(arm, 2))
-    stripes = np.zeros((c.H, c.W))
-    X = np.arange(c.W)[None, :] / c.ss * np.ones((c.H, 1))
-    Y = np.arange(c.H)[:, None] / c.ss * np.ones((1, c.W))
     stripes = (((X + Y) // 12) % 2 == 0).astype(float)
-    c.over((240, 240, 236), arm)
-    c.over((210, 30, 30), arm * stripes)
-    c.over((0, 0, 0), arm * c.mask().rect(0, 9.5, 128, 11).arr() * 0.35)
-    c.over((255, 255, 255), arm * c.mask().rect(0, 5, 128, 6).arr() * 0.3)
-    return px_outline(hard_alpha(c.result()), (18, 18, 20))
+    white = ramp(nz(c, 30, 2, rng, cy=4), [(0, (166, 162, 150)), (1, (186, 182, 168))])
+    red = ramp(nz(c, 30, 2, rng, cy=4), [(0, (134, 62, 54)), (1, (156, 78, 66))])
+    c.over(white, arm)
+    c.over(red, arm * stripes)
+    sun = stretch(nz(c, 6, 3, rng, cy=1), 0.25, 0.85)                           # the sun-fade, uneven along the arm
+    wash(c, (0.12 + 0.3 * sun) * arm * stripes, (170, 140, 128))
+    wash(c, 0.12 * sun * arm * (1 - stripes), (150, 146, 136))
+    # the tube: lit along its top, its underside in shade with the grime gathered there
+    c.mul(1 + 0.16 * np.exp(-((Y - 5.8) / 0.8) ** 2), arm)
+    c.mul(1 - 0.38 * np.clip((Y - 8.2) / 2.8, 0, 1), arm)
+    c.over((84, 76, 66), arm * np.clip((Y - 8.6) / 2.4, 0, 1) * stretch(nz(c, 24, 2, rng, cy=3), 0.3, 0.8) * 0.5)
+    # chips along the edges and scuffs through to the aluminium
+    edge = edge_of(arm, c, 0.8)
+    chips = edge * (nz(c, 50, 2, rng, cy=6) > 0.6)
+    sc = c.mask()
+    for _ in range(22):
+        sx, sy = rng.uniform(1, 110), rng.uniform(5.6, 10.4)
+        L, a = rng.uniform(1.5, 6.5), rng.uniform(-0.25, 0.25)
+        sc.line([(sx, sy), (sx + L * math.cos(a), sy + L * math.sin(a))], rng.uniform(0.3, 0.6))
+    scuff = np.clip(sc.arr() + chips, 0, 1) * arm
+    c.over((140, 140, 136), scuff * 0.8)
+    c.over((112, 76, 52), scuff * (nz(c, 40, 2, rng) > 0.62) * 0.6)
+    # the snapped end: the tube's bare, torn metal
+    end = arm * np.clip((X - 109) / 3, 0, 1)
+    c.over(ramp(nz(c, 20, 2, rng), [(0, (110, 108, 104)), (1, (150, 148, 142))]), end * 0.85)
+    c.mul(0.7, end * (nz(c, 30, 2, rng) > 0.6))
+    streaks(c, rng, 0.3, 60, colour=(0.74, 0.7, 0.64))
+    desat(c, 0.1)
+    c.a = c.a * arm
+    return hard_alpha(c.result())
 
 
 @tex(22387, 'briefcase_glow', kind='sprite')

@@ -446,27 +446,25 @@ def dirt_lot():
 
 def _shop_glass(seed, cracked):
     """A shop's plate glass in a dark bronze aluminium frame, 64x128 (drawn 448 x 896): the dusk sky reflected
-    grey-violet at the top above the dark roofline of the buildings across the street, two soft diagonal
-    reflection bands, the empty shop only just showing through low down (shelf lines, a counter); a film of
-    dust thickest at the bottom, rain runs, a transom bar and a kick plate.  cracked: the pane broken at its lower
-    left corner (a shard gone, the dark shop showing through), one long crack wandering up across the glass from
-    there and forking, two shorter ones; no star, no round hole.  No lettering, no light inside."""
+    as a plain soft gradient, two soft diagonal reflection bands, the empty shop only just showing through low
+    down (shelf lines, a counter); a film of dust thickest at the bottom, rain runs, a transom bar and a kick
+    plate.  cracked: the pane broken at its lower left corner (a shard gone, the dark shop showing through), the
+    cracks running out from the impact there in long and short radial lines of uneven brightness.  No lettering,
+    no light inside.  Round 4 (TEX-159): the stepped roofline reflected in every transom read as a painted city
+    and is gone: only the sky's gradient, and it differs between the two panes (the whole one a grey-violet
+    warming toward a dusty rose low in the transom, the cracked one a cooler slate going to a pale grey-blue)."""
     w, h = 64, 128
     rng = R(seed)
     c = Canvas(w, h)
     Y, X = YX(c)
     t = Y / h
-    c.put_rgb(ramp(np.clip(t + 0.1 * (nz(c, 4, 2, rng) - 0.5), 0, 1),
-                   [(0, (118, 116, 138)), (0.3, (92, 92, 112)), (0.62, (62, 63, 76)), (1, (48, 49, 56))]))
-    # the roofline across the street, reflected: blocks of dark building below a stepped edge
-    edge = np.zeros_like(X)
-    x0 = 0.0
-    while x0 < w:
-        bw = rng.uniform(9, 20)
-        edge = np.where((X >= x0) & (X < x0 + bw), rng.uniform(18, 34), edge)
-        x0 += bw
-    bld = np.clip((Y - edge) * 1.5, 0, 1) * np.clip((64 - Y) / 30, 0, 1)
-    c.over((56, 56, 68), bld * 0.55)
+    if not cracked:
+        stops = [(0, (114, 112, 136)), (0.17, (124, 114, 126)), (0.36, (90, 88, 104)), (0.62, (62, 63, 76)),
+                 (1, (48, 49, 56))]
+    else:
+        stops = [(0, (100, 108, 126)), (0.2, (118, 124, 134)), (0.4, (84, 88, 102)), (0.64, (60, 63, 74)),
+                 (1, (47, 49, 55))]
+    c.put_rgb(ramp(np.clip(t + 0.04 * (nz(c, 3, 2, rng) - 0.5) + 0.012 * (X - w / 2) / w, 0, 1), stops))
     # the inside, barely: two shelf lines and a counter, darker than the glass round them
     for yy in (66, 86):
         c.over((36, 37, 42), c.mask().rect(5, yy, 59, yy + 2.5).arr() * 0.45)
@@ -482,14 +480,35 @@ def _shop_glass(seed, cracked):
                               (13.8, 115.0), (15.2, 119)]).arr() * glass
         c.over((26, 26, 30), hole)                                          # the dark shop through the gap
         c.over((40, 40, 46), c.mask().rect(0, 112, 20, 113.2).arr() * hole * 0.8)   # a shelf edge inside
-        paths = _crack_paths(rng, 10.6, 107.6, -1.1, 66, step=(2.0, 4.0), wander=0.16, fork=0.2)
-        paths += _crack_paths(rng, 5.2, 102.8, -1.45, 26, step=(1.8, 3.4), wander=0.3, fork=0.22, depth=1)
-        paths += _crack_paths(rng, 13.8, 115.0, -0.18, 30, step=(1.8, 3.4), wander=0.28, fork=0.25, depth=1)
-        for i, (pts, wd) in enumerate(paths):
-            paths[i] = (pts, wd + 0.22)
-        ck = _crack_mask(c, paths) * glass * (1 - hole)
-        c.over((184, 184, 194), ck * 0.75)
-        c.mul(0.86, shift_mask(ck, c.ss // 2, c.ss // 2) * (1 - ck) * glass)
+        # radial cracks from the impact at the gap's edge: long and short lines fanning up and right (and two short
+        # ones back to the frame), each nearly straight, its brightness uneven along it and from line to line
+        ix, iy = 9.0, 107.0
+        ck = blank_mask(c)
+        for k, a in enumerate(np.linspace(-1.72, 0.18, 10) + rng.uniform(-0.09, 0.09, 10)):
+            L = rng.uniform(16, 74) if k % 3 else rng.uniform(46, 90)
+            md = c.mask()
+            x, y, aa, run = ix, iy, a, 0.0
+            pts = [(x, y)]
+            while run < L:
+                s = rng.uniform(2.0, 4.0)
+                aa += rng.normal(0, 0.07)
+                x, y = x + s * math.cos(aa), y + s * math.sin(aa)
+                pts.append((x, y))
+                run += s
+            md.line(pts, rng.uniform(0.4, 0.6))
+            if rng.random() < 0.5:                                          # a short fork off it
+                j = int(rng.integers(1, max(2, len(pts) - 1)))
+                fa = aa + rng.choice((-1, 1)) * rng.uniform(0.4, 0.8)
+                fx, fy = pts[j]
+                md.line([(fx, fy), (fx + 9 * math.cos(fa), fy + 9 * math.sin(fa))], 0.35)
+            dist = np.sqrt((X - ix) ** 2 + (Y - iy) ** 2)
+            along = np.clip(1.15 - dist / L, 0.2, 1) * (0.7 + 0.3 * nz(c, 12, 2, rng))
+            ck = np.maximum(ck, md.arr() * rng.uniform(0.45, 1.0) * along)
+        for a in (2.3, 2.75):
+            ck = np.maximum(ck, c.mask().line([(ix, iy), (ix + 9 * math.cos(a), iy + 9 * math.sin(a))], 0.45).arr() * 0.6)
+        ck = ck * glass * (1 - hole)
+        c.over((190, 190, 200), ck * 0.85)
+        c.mul(0.86, shift_mask((ck > 0.25).astype(float), c.ss // 2, c.ss // 2) * (ck < 0.25) * glass)
         c.over((196, 196, 204), np.clip(dilate(hole, c.ss // 2) - hole, 0, 1) * glass * 0.8)   # the broken edge
     # dust film (thickest low), rain runs, smears
     wash(c, 0.28 * np.clip(t * 1.3 - 0.15, 0, 1) * (0.6 + 0.6 * nz(c, 6, 3, rng)), (120, 116, 106))

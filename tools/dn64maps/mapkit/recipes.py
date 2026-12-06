@@ -360,7 +360,7 @@ def _car_flipped3d(m, cont, P, u0, u1, v0, v1, liv, shade, h=4096):
 
 def food_truck(m, cont, cx, cy, ang, L=2816, Wd=1024, belt=6144, box_top=16000, cab_roof=11776, shade=0,
                side=(22590, 22591), rear=22592, cab_side=22593, front=22594, top=CAR_TOP, glass=CAR_GLASS,
-               awning=22595, skirt_tile=CAR_TOP):
+               awning=22595, skirt_tile=CAR_TOP, wheel=None):
     """A box food truck (DUKE DOGS): chassis block to the beltline, the box (inset 24) behind a cab with a
     sloped windscreen and a short hood; side = (right, left) box tiles; the awning over the serving hatch is
     a sprite slab on the right-hand side.  Returns the sectors made."""
@@ -369,8 +369,8 @@ def food_truck(m, cont, cx, cy, ang, L=2816, Wd=1024, belt=6144, box_top=16000, 
     v0, v1 = -(Wd // 2), Wd - Wd // 2
     zt = cont.floor.z
     ub = u1 - 768                     # box front
-    body = blk(m, cont, [P(u0, v0), P(ub, v0), P(u1, v0), P(u1, 0), P(u1, v1), P(ub, v1), P(u0, v1), P(u0, 0)], belt,
-               top, shade=shade + 2, name='truck_chassis')
+    body = blk(m, cont, [P(u0, v0), P(ub, v0), P(u1, v0), P(u1, v1), P(ub, v1), P(u0, v1)], belt,
+               top, shade=shade + 2, name='truck_chassis')      # (round 4, EXT-155: the nose one wall, not two)
     vA, vB = v0 + 24, v1 - 24
     bx = blk(m, cont, _rr(P, u0 + 24, vA, ub, vB), box_top, top, shade=shade + 8, name='truck_box')
     cabb = blk(m, cont, _rr(P, ub, vA, u1 - 448, vB), cab_roof, top, shade=shade + 8, name='truck_cab')
@@ -389,15 +389,13 @@ def food_truck(m, cont, cx, cy, ang, L=2816, Wd=1024, belt=6144, box_top=16000, 
     cont.set_wall(P(u0, v1), P(ub, v1), skirt)
     cont.set_wall(P(ub, v0), P(u1, v0), W(cab_side, units=(u1 - ub, hu), shade=shade + 4, restart=True))
     cont.set_wall(P(ub, v1), P(u1, v1), W(cab_side, units=(u1 - ub, hu), shade=shade + 8, restart=True, cstat_add=W_XFLIP))
-    cont.set_wall(P(u1, v0), P(u1, 0), W(front, units=(Wd, hu), shade=shade + 4))
-    cont.set_wall(P(u1, 0), P(u1, v1), W(front, units=(Wd, hu), shade=shade + 4))
-    cont.set_wall(P(u0, v0), P(u0, 0), skirt)
-    cont.set_wall(P(u0, 0), P(u0, v1), skirt)
+    cont.set_wall(P(u1, v0), P(u1, v1), W(front, units=(Wd, hu), shade=shade + 4, restart=True))
+    cont.set_wall(P(u0, v0), P(u0, v1), skirt)
     for u in (u0 + 512, u1 - 480):
         for v, a in ((v0 - 8, 1536), (v1 + 8, 512)):
             x, y = P(u, v)
-            m.sprite(x, y, CAR_WHEEL, z=zt, ang=(ang + a) & 2047, cstat=S_WALL | S_ONESIDED, xrepeat=WHEEL_XR + 2,
-                     yrepeat=WHEEL_YR + 2, shade=shade + 6, layer=cont.layer)
+            m.sprite(x, y, wheel or CAR_WHEEL, z=zt, ang=(ang + a) & 2047, cstat=S_WALL | S_ONESIDED,
+                     xrepeat=WHEEL_XR + 2, yrepeat=WHEEL_YR + 2, shade=shade + 6, layer=cont.layer)
     # the awning over the hatch (drawn on the box at 30-80 % of its length, its top 17 % down): a two-sided
     # floor-sprite slab sticking out of the right-hand side
     hu_ = u0 + 24 + int(0.67 * (ub - u0 - 24))

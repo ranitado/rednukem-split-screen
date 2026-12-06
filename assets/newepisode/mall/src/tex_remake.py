@@ -750,50 +750,79 @@ def sign_closed_note():
 
 @tex(22384, 'sign_return_carts', kind='sign')
 def sign_return_carts():
-    """RETURN CARTS HERE, 128x64: a sheet-metal lot sign, years in the sun: the blue faded to a chalky slate in
-    blotches, the white border yellowed and grimy, lettering only and a faded yellow arrow pointing down; rust bleeding from
-    the four bolt holes, the lower left corner dented and creased (paint cracked off to bare metal), scratches.
-    Round 3: the sticker by the arrow's tip is gone (it read as a cart icon), the arrow more sun-faded."""
+    """RETURN CARTS HERE, 128x64: a sheet-metal lot sign, years in the sun: the white border yellowed and grimy,
+    lettering only; rust bleeding from the four bolt holes, the lower left corner dented and creased (paint cracked
+    off to bare metal), scratches.  Round 3: the sticker by the arrow's tip is gone (it read as a cart icon).
+    Round 4 (EXT-154): the royal blue desaturated by about a third and sun-faded unevenly (palest high up and in
+    blotches and vertical bands); the letters chipped to the blue and to bare galvanised metal in places; the arrow
+    no longer a flat mustard shape but painted in the letters' off-white, faded and badly chipped, rust running down
+    from its chips; long rust streaks running down from the bolts over the blue."""
     w, h = 128, 64
     rng = R(384)
     c = Canvas(w, h)
     Y, X = YX(c)
     c.put_rgb(noise_rgb(c, rng, [(0, (190, 186, 170)), (1, (214, 208, 190))], 16, 3))
     panel = c.mask().rect(3, 3, w - 3, h - 3).arr()
-    blue = noise_rgb(c, rng, [(0, (40, 66, 118)), (1, (54, 82, 134))], 10, 3)
+    blue = noise_rgb(c, rng, [(0, (52, 68, 104)), (1, (64, 82, 118))], 10, 3)       # the blue, a third greyer
     c.over(blue, panel)
-    wash(c, 0.5 * stretch(nz(c, 5, 4, rng), 0.35, 0.8) * np.clip(1.1 - Y / 70, 0.3, 1), (122, 132, 148), panel)
-    white = (204, 204, 194)
+    # the sun: blotchy, palest high up, and in soft vertical bands where it fell longest
+    blot = stretch(nz(c, 5, 4, rng), 0.3, 0.8)
+    bands = stretch(nz(c, 7, 2, rng, cy=1), 0.35, 0.8)
+    wash(c, (0.32 * blot + 0.2 * bands) * np.clip(1.15 - Y / 64, 0.35, 1), (128, 134, 142), panel)
+    desat(c, 0.12 * panel)
+    white = (204, 202, 190)
     cm = blank_mask(c)
     for k, word in enumerate(('RETURN', 'CARTS', 'HERE')):
         wm = vtext(c, word, 52, 7 + k * 15.5, 2.55, 1.9, 2.2, spacing=1.4)
-        c.over(white, wm * 0.95)
         cm = np.maximum(cm, wm)
     arrow = c.mask().poly([(100, 22), (112, 22), (112, 38), (118, 38), (106, 52), (94, 38), (100, 38)]).arr()
-    c.over((170, 146, 70), arrow)
-    wash(c, 0.3 * (0.6 + 0.6 * nz(c, 4, 2, rng)) * arrow, (150, 146, 128))   # the yellow sun-faded, chalky
-    flake = (nz(c, 60, 2, rng) > 0.66) * (nz(c, 8, 2, rng) > 0.45)
-    c.over((150, 154, 160), flake * np.maximum(cm, arrow) * 0.6)
+    paint = np.maximum(cm, arrow)
+    # chips: the paint flaked off in irregular flakes, some to the blue under it, some through to bare metal;
+    # the arrow worst (it took the sun on the right of the sign), its lower half most
+    f1 = nz(c, 16, 3, rng)
+    fl2 = (nz(c, 36, 2, rng) > 0.62).astype(float)
+    worse = arrow * (0.1 + 0.22 * np.clip((Y - 26) / 20, 0, 1))
+    chip_a = np.clip((f1 + worse > 0.6).astype(float) + fl2 * 0.6 * cm, 0, 1) * paint
+    chip_a = (blur(chip_a, 1) > 0.5).astype(float) * paint
+    thin = 0.95 - 0.35 * arrow * stretch(nz(c, 6, 2, rng), 0.2, 0.9)                # the arrow's paint worn thin
+    c.over(white, paint * (1 - chip_a) * thin)
+    wash(c, 0.22 * (0.6 + 0.6 * nz(c, 4, 2, rng)) * paint, (170, 168, 156))       # the white chalky, sun-dulled
+    bare = chip_a * (nz(c, 16, 2, rng) > 0.5)                                       # through to the metal
+    c.over((136, 136, 132), bare * 0.9)
+    c.over((176, 174, 166), np.clip(edge_of(chip_a, c, 0.4) - bare, 0, 1) * paint * 0.5)   # the flake edges
+    rspots = bare * (nz(c, 30, 2, rng) > 0.6)
+    c.over((112, 66, 42), rspots * 0.8)
+    # rust running down from the arrow's worst chips
+    ys, xs = np.nonzero(rspots[::c.ss, ::c.ss] * arrow[::c.ss, ::c.ss])
+    pts = []
+    for i in rng.permutation(len(xs))[:7]:
+        pts.append((xs[i] + 0.5, ys[i] + 0.5))
+    if pts:
+        rust_runs(c, rng, pts, length=14, k=0.5, width=0.5)
     # the dented corner: a crease, light and shadow either side, paint cracked off to grey metal and rust
     d = (X + (h - Y)) - 18
     crease = np.exp(-(d / 1.2) ** 2) * (X < 20) * (Y > 44)
     c.mul(1 - 0.35 * crease)
     c.mul(1 + 0.25 * np.exp(-((d - 2.5) / 1.6) ** 2) * (X < 20) * (Y > 44))
     c.mul(1 - 0.2 * np.clip(-d / 10, 0, 1) * (d < 0))
-    bare = (nz(c, 40, 3, rng) > 0.55) * np.exp(-(d / 3) ** 2) * (X < 22) * (Y > 42)
-    c.over((128, 124, 118), bare * 0.9)
-    c.over((120, 70, 40), blur(bare.astype(float), 3) * 0.4)
+    bare2 = (nz(c, 40, 3, rng) > 0.55) * np.exp(-(d / 3) ** 2) * (X < 22) * (Y > 42)
+    c.over((128, 124, 118), bare2 * 0.9)
+    c.over((120, 70, 40), blur(bare2.astype(float), 3) * 0.4)
+    # the bolts: long rust streaks down from each over the blue and the border, a second fainter run beside them
     bolts = [(6, 6), (122, 6), (6, 58), (122, 58)]
-    rust_runs(c, rng, bolts, length=18, k=0.6, width=1.0)
+    rust_runs(c, rng, bolts[:2], length=40, k=0.62, width=1.0)
+    rust_runs(c, rng, [(bx + rng.uniform(-1.6, 1.6), by + 1.5) for (bx, by) in bolts[:2]], length=24, k=0.4, width=0.6)
+    rust_runs(c, rng, bolts[2:], length=10, k=0.6, width=1.0)
     for (bx, by) in bolts:
+        c.over((112, 66, 40), blur(c.mask().circle(bx, by, 2.6).arr(), 2) * 0.5)
         circ(c, (70, 60, 50), bx, by, 1.6)
         circ(c, (118, 112, 104), bx - 0.3, by - 0.3, 1.0)
     sc = c.mask()
-    for _ in range(14):
+    for _ in range(16):
         sx, sy = rng.uniform(4, 124), rng.uniform(4, 60)
         a, L = rng.uniform(-0.4, 0.4), rng.uniform(2, 7)
         sc.line([(sx, sy), (sx + L * math.cos(a), sy + L * math.sin(a))], 0.35)
-    c.over((150, 156, 164), sc.arr() * 0.5)
+    c.over((150, 154, 160), sc.arr() * 0.5)
     streaks(c, rng, 0.4, 30, colour=(0.66, 0.62, 0.56), top=3)
     c.mul(1 - 0.25 * np.clip((Y - 48) / 16, 0, 1) * stretch(nz(c, 12, 3, rng), 0.3, 0.8))
     bevel(c, 0, 0, w, h, 0.2)
@@ -1926,44 +1955,107 @@ NCOL[22288] = 24                      # the sweets' mixed colours need the extra
 
 @tex(22288, 'candy_bin_top')
 def candy_bin_top():
-    """Loose sweets in SUGAR RUSH's bins seen from above, 64x64 floor, seamless both ways (laid on the sloped bin
-    tops at 8-16 units a texel): a jumble of small round and wrapped sweets, 2-4 texels each (hard drops, beans,
-    square caramels, twist-wrapped sweets with their crimped ends, flat mints) in faded, dusty pink, amber, brown,
-    pale green and cream; a shaded lower layer under a top layer of separate pieces, each lit from the top left with
-    a soft contact shadow; grey-beige dust settled in the gaps and filmed over everything."""
-    w, h = 64, 64
+    """Loose sweets heaped in SUGAR RUSH's bins seen from above, 64x64 floor, seamless both ways (the sloped bin
+    tops at 8 units a texel).  Round 4 (FIX-137: the round 3 jumble still read as terrazzo): drawn texel by texel
+    so every sweet is a separate little lump: 3-4 texel drops, square caramels and beans, each with a one-texel
+    highlight up-left, a darker lower edge and a contact shadow on what lies under it, packed so they overlap and
+    only dark gaps show between them; a few 2x4 twist-wrapped sweets with paler crimped ends; muted pink, rose,
+    amber, honey, caramel and chocolate (no grey-greens); a soft mound shade, the heap darkest at the bin's edges;
+    a thin warm film of dust."""
+    w = h = 64
     rng = R(288)
-    c = Canvas(w, h)
-    c.put_rgb(noise_rgb(c, rng, [(0, (50, 46, 42)), (1, (66, 60, 54))], 8, 3))
-    kinds = ['drop', 'drop', 'twist', 'bean', 'lozenge', 'disc', 'drop', 'twist', 'lozenge', 'drop']
-    pal = [_faded(p, 0.08) for p in CANDY_MUTED + CANDY_MUTED[:2] + CANDY_MUTED[6:8]]
-    for _ in range(300):                                  # the heap under the top layer, then pushed into shade
-        _stamp(c, rng.uniform(0, w), rng.uniform(0, h), _candy_polys(kinds[int(rng.integers(len(kinds)))], rng, 1.15),
-               pal[int(rng.integers(len(pal)))], hi=0.3)
-    c.mul(0.64 + 0.1 * nz(c, 6, 2, rng))
-    union = blank_mask(c)
-    for (x, y) in _spaced_points(rng, w, h, 3.6):        # the top layer: separate pieces
+    pal = [(190, 124, 128), (168, 98, 102), (200, 142, 74), (182, 130, 78), (138, 90, 58), (108, 70, 52),
+           (204, 184, 150), (166, 84, 72), (196, 112, 118), (152, 104, 70)]
+    pw = np.array([3, 2, 3, 2, 2, 1.5, 0.8, 1.2, 1.5, 1.5])
+    pw = pw / pw.sum()
+    # each shape: coverage per texel (1 solid, < 1 a rounded corner blended into what is under it)
+    def rounded(sw, sh, k):
+        a = np.ones((sh, sw))
+        for (yy, xx) in ((0, 0), (0, sw - 1), (sh - 1, 0), (sh - 1, sw - 1)):
+            a[yy, xx] = k
+        return a
+    shapes = {'drop3': rounded(3, 3, 0.45), 'drop4': rounded(4, 4, 0.3), 'cube3': rounded(3, 3, 0.85),
+              'bean_h': rounded(4, 3, 0.4), 'bean_v': rounded(3, 4, 0.4), 'cube4': rounded(4, 3, 0.8)}
+    kinds = ['drop3', 'drop3', 'drop4', 'drop4', 'cube3', 'bean_h', 'bean_v', 'cube4', 'drop3', 'drop4']
+    g = fbm(w, h, 8, 2, rng)
+    rgb = np.stack([56 + 10 * g, 42 + 7 * g, 38 + 6 * g], -1)              # the dark between the sweets
+
+    def put(x0, y0, cov, colr, hi=0.55, shadow=0.5, ends=None):
+        sh, sw = cov.shape
+        ys = (np.arange(sh) + y0) % h
+        xs = (np.arange(sw) + x0) % w
+        solid = cov >= 0.99
+        # the contact shadow, one texel down-right, on whatever lies under the piece
+        sm = np.zeros((sh + 1, sw + 1))
+        sm[1:, 1:] = (cov > 0.5)
+        sm[:sh, :sw] *= (cov < 0.5)
+        sy_ = (np.arange(sh + 1) + y0) % h
+        sx_ = (np.arange(sw + 1) + x0) % w
+        rgb[np.ix_(sy_, sx_)] *= (1 - shadow * sm)[..., None]
+        c0 = col(colr)
+        tile = np.ones((sh, sw, 3)) * c0
+        # the lower edge (and less, the right edge) turned away from the light
+        for yy in range(sh):
+            for xx in range(sw):
+                below = yy + 1 >= sh or cov[yy + 1, xx] < 0.99
+                right = xx + 1 >= sw or cov[yy, xx + 1] < 0.99
+                top = yy == 0 or cov[yy - 1, xx] < 0.99
+                left = xx == 0 or cov[yy, xx - 1] < 0.99
+                f = 1.0
+                if below:
+                    f *= 0.58
+                elif right:
+                    f *= 0.76
+                if (top or left) and not below and not right:
+                    f *= 1.07
+                tile[yy, xx] *= f
+        if ends is not None:                                              # a twist's crimped cellophane ends
+            for (yy, xx) in ends:
+                tile[yy, xx] = np.minimum(c0 * 0.55 + 92, 255) * (0.85 if (yy == sh - 1 or xx == sw - 1) else 1.0)
+        # the highlight: one texel, up and left of the middle
+        hy, hx = (1, 1) if (sh >= 3 and sw >= 3) else (0, 1 if sw > sh else 0)
+        if ends is None:
+            tile[hy, hx] = tile[hy, hx] * (1 - hi) + np.minimum(c0 * 1.18 + 44, 250) * hi
+        sub = rgb[np.ix_(ys, xs)]
+        rgb[np.ix_(ys, xs)] = sub * (1 - cov[..., None]) + tile * cov[..., None]
+
+    def piece(x, y, under=False):
+        colr = col(pal[int(rng.choice(len(pal), p=pw))]) * rng.uniform(0.9, 1.08)
+        if under:
+            colr = colr * 0.72
+        if rng.random() < 0.07 and not under:                              # a twist-wrapped sweet, 2x4
+            horiz = rng.random() < 0.5
+            cov = np.ones((2, 4)) if horiz else np.ones((4, 2))
+            ends = [(0, 0), (1, 0), (0, 3), (1, 3)] if horiz else [(0, 0), (0, 1), (3, 0), (3, 1)]
+            put(x, y, cov, colr, ends=ends)
+            sh, sw = cov.shape
+            hy, hx = (0, 1) if horiz else (1, 0)                           # its body's highlight
+            rgb[(y + hy) % h, (x + hx) % w] = np.minimum(colr * 1.15 + 40, 250)
+            return
         kd = kinds[int(rng.integers(len(kinds)))]
-        colr = col(pal[int(rng.integers(len(pal)))]) * rng.uniform(0.9, 1.08)
-        m, ix = _stamp(c, x, y, _candy_polys(kd, rng, 1.2), tuple(colr), ao=0.6, edge=0.58,
-                       hi=0.8 if kd in ('drop', 'disc') else 0.45)
-        union[ix] = np.maximum(union[ix], m)
-        if kd == 'twist':                                 # crinkled cellophane catching the light
-            _stamp(c, x + rng.uniform(-0.3, 0.3), y + rng.uniform(-0.3, 0.3),
-                   [_ell_pts(0, 0, 0.5, 0.35, rng.uniform(0, 3), 6)], tuple(np.minimum(colr * 1.15 + 36, 255)),
-                   lit=False, alpha=0.5)
-        elif kd == 'disc' and rng.random() < 0.6:         # a mint's pale stripe
-            a = rng.uniform(0, math.pi)
-            _stamp(c, x, y, [_bar_poly(-1.3 * math.cos(a), -1.3 * math.sin(a), 1.3 * math.cos(a), 1.3 * math.sin(a), 0.6)],
-                   (206, 198, 180), lit=False, alpha=0.45)
-    # dust: settled thick in the gaps between the top pieces, a thinner film over them, heavier in drifts
-    gaps = blur(1 - union, 2, wrap=True) * (1 - union)
-    drift = stretch(nz(c, 4, 3, rng), 0.25, 0.85)
-    wash(c, np.clip(gaps * (0.25 + 0.3 * drift), 0, 1), (112, 106, 96))
-    wash(c, 0.08 + 0.12 * drift, (150, 142, 128))
-    c.over((150, 144, 130), up((rng.random((h, w)) < 0.03).astype(float), c) * (1 - union) * 0.4)   # sugar grains
-    _dirt_soft(c, rng, 0.12, 4)
-    return c.result()
+        put(x, y, shapes[kd], colr, hi=0.0 if under else rng.uniform(0.6, 0.85), shadow=0.3 if under else 0.5)
+
+    # the lower layer: sweets deeper in the heap, in shade, so a gap shows more sweets in the dark, not the bin
+    for _ in range(300):
+        piece(int(rng.integers(w)), int(rng.integers(h)), under=True)
+    rgb *= 0.66
+    # the top layer: sweets about 3.5 texels apart (random, not a lattice), so most lie whole, touching or just
+    # overlapping their neighbours; drawn from the top of the tile down, each overlapping the one above it
+    pts = sorted((y, x) for (x, y) in _spaced_points(rng, w, h, 3.4, tries=14000))
+    for (y, x) in pts:
+        piece(int(round(x)) % w, int(round(y)) % h)
+    # the mound: lit in the middle of the bin, the sweets darkening toward its edges (periodic, so it still wraps)
+    yy, xx = np.mgrid[0:h, 0:w]
+    mound = (np.sin(math.pi * (xx + 0.5) / w) ** 2 * np.sin(math.pi * (yy + 0.5) / h) ** 2) ** 0.45
+    rgb *= (0.7 + 0.3 * mound)[..., None]
+    # a thin warm film of dust, a little thicker in drifts and in the gaps
+    drift = stretch(fbm(w, h, 4, 3, rng), 0.3, 0.85)
+    dark = np.clip((90 - (0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2])) / 40, 0, 1)
+    t = (0.05 + 0.08 * drift + 0.08 * dark * drift)[..., None]
+    rgb = rgb * (1 - t) + col((150, 128, 108)) * t
+    # the shadows lifted a little: the gaps read dark brown, not black ink, next to the highlights
+    rgb = 34 + rgb * 0.8 * col((1.0, 0.95, 0.92))
+    return to_u8(rgb)
 
 
 @tex(22446, 'candy_spill', kind='sprite')

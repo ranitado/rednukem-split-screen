@@ -1,11 +1,11 @@
-TOTAL sectors 791, walls 6157, sprites 1340
+TOTAL sectors 904, walls 7188, sprites 1395
 
 area                                  sect  walls |  wall floor  face  other
 plaza + the walk along the annex        34    350 |    30    25    20      1
 garden west of the plaza                10     94 |    13     0    12      0
-parking lot                             63    547 |    48    31    30      0
+parking lot                             63    547 |    48    37    24      0
 garage exit ramp (trench)                3     19 |     0     0     0      0
-bus stop, street, boundary              85    652 |    65    14    60      0
+bus stop, street, boundary             143   1139 |    79    34    68      0
 garage                                  82    611 |    46    28    27     10
 the atrium                              18    106 |     3    13     0      0
 arcades and galleries                   12    241 |    46   156     0      0
@@ -25,7 +25,7 @@ lobby                                    8     54 |     9     0     8      0
 the blue door                            1      4 |     2     0     0      4
 auditorium                               8     48 |    10     0     6      8
 backstage                                4     24 |     1     0     1      4
-the roof                                 7     77 |     4     0    11      0
+the roof                                 8     86 |     4     0    11      0
 SUGAR RUSH                              29    212 |     5    26     8      0
 BYTE SHACK                              16    133 |     3     2     3      0
 kitchen                                  6     58 |     3     0     8      6
@@ -33,10 +33,10 @@ service stair behind the kitchen        16     68 |     0     0     1      3
 FOOD COURT                              22    193 |    31    13    39      0
 entrance hall                           63    456 |    33    14    27     18
 fight and items                          0      0 |     0     0     9      0
-starts                                  55    279 |     0   111    13     18
-SUM                                    791   6157 |   420   482   359     79
+starts                                 109    814 |     7   117    13     18
+SUM                                    904   7188 |   441   514   361     79
 
-PROPS (sprites over 256 units, not decals): 849  (wall 403, face 270, floor above the floor 176)
+PROPS (sprites over 256 units, not decals): 864  (wall 416, face 272, floor above the floor 176)
 area                                 tile                     pic type        w x h    n
 plaza + the walk along the annex     22311                  22311 wall    448x672      1
 plaza + the walk along the annex     22312                  22312 wall    448x672      1
@@ -52,8 +52,7 @@ plaza + the walk along the annex     3877                    3877 wall    160x12
 plaza + the walk along the annex     930                      930 wall   4864x64       1
 plaza + the walk along the annex     AWNING_BAND            22060 wall   1024x192      7
 plaza + the walk along the annex     AWNING_TOP             22061 floor  1024x1024     5
-plaza + the walk along the annex     CEIL                   22010 floor  1024x1024     3
-plaza + the walk along the annex     CEIL_LIGHT             22013 floor  1024x1024     2
+plaza + the walk along the annex     CEIL                   22010 floor  1024x1024     5
 plaza + the walk along the annex     C_CONDEMNED              949 wall    384x288      1
 plaza + the walk along the annex     LAMP_POST              22209 face    224x1792     5
 plaza + the walk along the annex     NEWS_BOX               22227 face    192x384      1
@@ -92,8 +91,6 @@ parking lot                          FIRE                    2271 face    192x33
 parking lot                          GENERIC_POLE             977 face     48x640      1
 parking lot                          GENERIC_POLE             977 face     48x384      1
 parking lot                          LAMP_POST              22209 face    224x1792     5
-parking lot                          PLANT_BUSH             22110 face    288x288      2
-parking lot                          PLANT_BUSH             22110 face    320x320      1
 parking lot                          SIGN_LONE_PINE         22225 wall    768x384      1
 parking lot                          SIGN_RETURN_CARTS      22384 wall    640x320      1
 parking lot                          T.METAL_PLATE            216 wall     32x448      1
@@ -101,7 +98,7 @@ parking lot                          T.METAL_PLATE            216 wall     32x30
 parking lot                          T.TREE1                  908 face   1712x1840     1
 parking lot                          T.TREE1                  908 face   1888x2032     1
 parking lot                          T.TREE2                  910 face    784x896      1
-parking lot                          VOX_AGAVE              22808 face    496x608      8
+parking lot                          VOX_AGAVE              22808 face    496x608      9
 parking lot                          VOX_CART               22800 face    224x384      4
 parking lot                          WHEEL                  22604 wall    304x320     34
 parking lot                          WHEEL                  22604 wall    352x224      5
@@ -110,38 +107,40 @@ bus stop, street, boundary           3874                    3874 wall     96x35
 bus stop, street, boundary           3875                    3875 wall     96x352      2
 bus stop, street, boundary           3876                    3876 wall     96x352      1
 bus stop, street, boundary           3877                    3877 wall     96x352      1
-bus stop, street, boundary           3952                    3952 wall    336x336      4
-bus stop, street, boundary           AC_UNIT                 4176 wall    896x896      3
+bus stop, street, boundary           843                      843 wall    960x960      3
+bus stop, street, boundary           AC_UNIT                 4176 wall    896x896      4
 bus stop, street, boundary           AWNING_TOP             22061 floor  2048x576      1
-bus stop, street, boundary           BILLBOARD_DOLLAR       22381 wall   2560x1280     1
+bus stop, street, boundary           BILLBOARD_DOLLAR       22381 wall   2048x1024     1
 bus stop, street, boundary           BILLBOARD_WORLD        22380 wall   2560x1280     1
 bus stop, street, boundary           BUS_AD                 22213 wall    448x896      1
 bus stop, street, boundary           BUS_SIGN               22214 face    320x1280     1
 bus stop, street, boundary           CEIL                   22010 floor  2048x576      1
-bus stop, street, boundary           C_ANTENNA                608 face    160x1024     4
+bus stop, street, boundary           C_ANTENNA                608 face    160x1024     5
 bus stop, street, boundary           C_CONDEMNED              949 wall    384x288      1
 bus stop, street, boundary           C_DEMOLITION             849 wall    512x192      1
 bus stop, street, boundary           C_MESH                   962 wall    400x896      2
-bus stop, street, boundary           C_MESH                   962 wall    448x896     10
+bus stop, street, boundary           C_MESH                   962 wall    432x896      5
 bus stop, street, boundary           C_MESH                   962 wall    528x896      6
+bus stop, street, boundary           C_MESH                   962 wall    688x896      3
 bus stop, street, boundary           C_NO_ADMITTANCE          841 wall    960x192      1
 bus stop, street, boundary           C_ROLLDOWN              3883 wall    960x736      2
-bus stop, street, boundary           C_SAWHORSE               904 face    448x448      2
+bus stop, street, boundary           C_SAWHORSE               904 face    448x448      3
 bus stop, street, boundary           C_SAWHORSE_DOWN         1026 face    448x256      1
 bus stop, street, boundary           C_TYRES                  819 face    384x384      1
 bus stop, street, boundary           EXT_GLASS_PANE         22206 wall   2048x640      1
 bus stop, street, boundary           GENERIC_POLE             977 face     48x960     23
+bus stop, street, boundary           GENERIC_POLE             977 face     48x1152     1
 bus stop, street, boundary           GLASS_CRACKED          22639 wall    448x896      3
 bus stop, street, boundary           GLASS_DUSK             22638 wall    448x896     13
 bus stop, street, boundary           GRATE                    595 floor   448x448      5
 bus stop, street, boundary           LAMP_POST              22209 face    224x1792     2
 bus stop, street, boundary           NEWS_BOX               22227 face    192x384      1
-bus stop, street, boundary           PLANT_BUSH             22110 face    288x288      1
-bus stop, street, boundary           PLANT_BUSH             22110 face    320x320      1
 bus stop, street, boundary           PLYWOOD                  821 wall    448x896      3
 bus stop, street, boundary           PLYWOOD_TAGGED           822 wall    448x896      1
 bus stop, street, boundary           ROAD_CLOSED            22636 wall   1024x256      2
-bus stop, street, boundary           SIGN_COIN_LAUNDRY      22632 wall   1536x384      1
+bus stop, street, boundary           SERVICE_DOOR            4158 wall    384x768      3
+bus stop, street, boundary           SHUTTER                22706 wall    960x960      1
+bus stop, street, boundary           SIGN_COIN_LAUNDRY      22632 wall    704x176      1
 bus stop, street, boundary           SIGN_FOR_LEASE         22635 wall    384x192      1
 bus stop, street, boundary           SIGN_LIQUOR            22633 wall    896x448      1
 bus stop, street, boundary           SIGN_PAWN              22634 wall    896x448      1
@@ -150,7 +149,11 @@ bus stop, street, boundary           T.LIZTROOP              1680 face    544x78
 bus stop, street, boundary           T.PIGCOP                2000 face    656x784      2
 bus stop, street, boundary           T.TREE2                  910 face    784x896      5
 bus stop, street, boundary           VOX_BENCH              22807 face    672x320      1
+bus stop, street, boundary           VOX_CART               22800 face    224x384      1
+bus stop, street, boundary           VOX_CHAIR              22801 face    160x304      1
 bus stop, street, boundary           VOX_LITTER_BIN         22806 face    192x336      1
+bus stop, street, boundary           VOX_TABLE              22802 face    288x288      1
+bus stop, street, boundary           WHEEL                  22604 wall    336x336      4
 garage                               CCTV                   22263 wall   1152x576      1
 garage                               COFFEE_MACHINE          4372 face    224x368      1
 garage                               EXIT_SIGN                961 wall    288x144      1
@@ -202,12 +205,11 @@ atrium props                         AFRAME                 22120 wall    320x41
 atrium props                         AWNING_BAND            22060 wall    576x256      8
 atrium props                         BANNER                 22044 wall    512x608      1
 atrium props                         BANNER                 22044 wall    576x1152     4
-atrium props                         PLANT_BUSH             22110 face    640x640      1
 atrium props                         ROSE_BOX               22355 face    448x224      1
 atrium props                         SIGN_BIGBITE           22043 wall    768x192      2
 atrium props                         VINES_LONG             22112 wall    192x768     10
 atrium props                         VINES_SHORT            22113 wall    192x384      7
-atrium props                         VOX_AGAVE              22808 face    496x608      1
+atrium props                         VOX_AGAVE              22808 face    496x608      2
 atrium props                         VOX_CART               22800 face    224x384      1
 atrium props                         WOOD_DARK                880 wall    320x416      1
 SPIN CITY                            BANNER_EMPIRE          22415 wall   1536x384      1
@@ -282,7 +284,7 @@ lobby                                22313                  22313 wall    384x57
 lobby                                22314                  22314 wall    384x576      1
 lobby                                22315                  22315 wall    384x576      1
 lobby                                22316                  22316 wall    384x576      1
-lobby                                POPCORN                22319 wall    192x384      2
+lobby                                POPCORN                22319 wall    160x320      2
 lobby                                SIGN_STARLIGHT6        22310 wall   2048x512      1
 lobby                                T.LIZTROOP              1680 face    544x784      1
 lobby                                T.PIGCOP                2000 face    656x784      2
@@ -338,7 +340,6 @@ FOOD COURT                           PALM_CROWN             22641 wall    512x38
 FOOD COURT                           PALM_SKIRT             22469 wall    176x384      6
 FOOD COURT                           PIZZA_BOXES            22436 wall    320x160      1
 FOOD COURT                           PIZZA_OVEN             22431 wall    640x480      1
-FOOD COURT                           PLANT_BUSH             22110 face    384x384      1
 FOOD COURT                           SIGN_CROOK             22403 wall   1280x320      1
 FOOD COURT                           SIGN_FOOD_COURT        22300 wall   2048x512      1
 FOOD COURT                           SIGN_PIZZA             22301 wall   1536x384      1
@@ -348,6 +349,7 @@ FOOD COURT                           SODA_FOUNTAIN          22434 wall    384x28
 FOOD COURT                           T.OCTABRAIN             1820 face    624x912      1
 FOOD COURT                           T.PIGCOP                2000 face    656x784      2
 FOOD COURT                           TACO_LINE              22432 wall   1280x400      1
+FOOD COURT                           VOX_AGAVE              22808 face    496x608      1
 FOOD COURT                           VOX_CHAIR              22801 face    160x304     13
 FOOD COURT                           VOX_STOOL              22809 face    160x288      6
 FOOD COURT                           VOX_TABLE              22802 face    288x288      8
@@ -365,8 +367,6 @@ entrance hall                        MIRROR_REDRUM          22350 wall    512x51
 entrance hall                        OUT_OF_BUSINESS        22045 wall    288x288      1
 entrance hall                        PAYPHONE                 967 wall    192x384      1
 entrance hall                        PHONE_SCAR             22489 wall    384x768      1
-entrance hall                        PLANT_BUSH             22110 face    640x640      1
-entrance hall                        PLANT_BUSH             22110 face    704x704      1
 entrance hall                        PLYWOOD                  821 wall    448x896      4
 entrance hall                        PLYWOOD                  821 wall    448x864      1
 entrance hall                        PLYWOOD_TAGGED           822 wall    448x896      2
@@ -386,7 +386,7 @@ entrance hall                        T.LIZTROOP              1680 face    544x78
 entrance hall                        T.RUBBERCAN             1062 face    272x320      1
 entrance hall                        T.SHOTGUNSPRITE           28 face    672x160      1
 entrance hall                        TOILET                   569 face    256x416      1
-entrance hall                        VOX_AGAVE              22808 face    496x608      1
+entrance hall                        VOX_AGAVE              22808 face    496x608      3
 entrance hall                        VOX_CART               22800 face    224x384      1
 entrance hall                        VOX_CART_DOWN          22811 face    384x224      1
 entrance hall                        WATERFOUNTAIN            563 face    320x224      1
@@ -394,6 +394,7 @@ fight and items                      T.FIRSTAID                53 face    416x32
 fight and items                      T.HEAVYHBOMB              26 face    768x320      1
 fight and items                      T.LIZTROOP              1680 face    544x784      1
 fight and items                      T.PIGCOP                2000 face    656x784      3
+starts                               BEACON_RED             22663 wall    320x320      7
 starts                               CLOTHES_PILE           22648 face    320x160      2
 starts                               T.BATTERYAMMO             41 face    400x176      2
 starts                               T.CHAINGUNSPRITE          22 face    480x352      2
@@ -401,68 +402,40 @@ starts                               T.FIRSTAID                53 face    416x32
 starts                               T.RPGAMMO                 44 face    288x192      1
 starts                               T.SHOTGUNSPRITE           28 face    672x160      2
 
-DIFF against C:/Users/artur/AppData/Local/Temp/claude/355f608f1b4f79d9/08efd53f-a64a-4b81-959b-7b77aee8a5bb/scratchpad/inv_r3_base.txt (+ added, - removed)
-  -1  FOOD COURT FROND_DEAD 22467 wall 208x416
-  -1  FOOD COURT FROND_DEAD 22467 wall 208x480
-  -1  FOOD COURT FROND_DEAD 22467 wall 208x544
-  -1  FOOD COURT FROND_DEAD 22467 wall 208x576
-  -1  FOOD COURT FROND_DEAD 22467 wall 208x608
-  -1  FOOD COURT FROND_DRY 22468 wall 208x480
-  -1  FOOD COURT FROND_DRY 22468 wall 208x544
-  +3  FOOD COURT PALM_CROWN 22641 wall 512x384
-  +1  bus stop, street, boundary 3874 3874 wall 96x352
-  +2  bus stop, street, boundary 3875 3875 wall 96x352
-  +1  bus stop, street, boundary 3876 3876 wall 96x352
-  +1  bus stop, street, boundary 3877 3877 wall 96x352
-  +3  bus stop, street, boundary AC_UNIT 4176 wall 896x896
-  +4  bus stop, street, boundary C_ANTENNA 608 face 160x1024
-  +1  bus stop, street, boundary C_CONDEMNED 949 wall 384x288
-  +1  bus stop, street, boundary C_DEMOLITION 849 wall 512x192
-  +2  bus stop, street, boundary C_MESH 962 wall 400x896
- +10  bus stop, street, boundary C_MESH 962 wall 448x896
-  +6  bus stop, street, boundary C_MESH 962 wall 528x896
-  +1  bus stop, street, boundary C_NO_ADMITTANCE 841 wall 960x192
-  +2  bus stop, street, boundary C_ROLLDOWN 3883 wall 960x736
-  +2  bus stop, street, boundary C_SAWHORSE 904 face 448x448
-  +1  bus stop, street, boundary C_SAWHORSE_DOWN 1026 face 448x256
-  +1  bus stop, street, boundary C_TYRES 819 face 384x384
- +23  bus stop, street, boundary GENERIC_POLE 977 face 48x960
-  +3  bus stop, street, boundary GLASS_CRACKED 22639 wall 448x896
- +13  bus stop, street, boundary GLASS_DUSK 22638 wall 448x896
-  +2  bus stop, street, boundary LAMP_POST 22209 face 224x1792
-  +1  bus stop, street, boundary PLANT_BUSH 22110 face 288x288
-  +1  bus stop, street, boundary PLANT_BUSH 22110 face 320x320
-  +3  bus stop, street, boundary PLYWOOD 821 wall 448x896
-  +1  bus stop, street, boundary PLYWOOD_TAGGED 822 wall 448x896
-  +2  bus stop, street, boundary ROAD_CLOSED 22636 wall 1024x256
-  +1  bus stop, street, boundary SIGN_COIN_LAUNDRY 22632 wall 1536x384
-  +1  bus stop, street, boundary SIGN_FOR_LEASE 22635 wall 384x192
-  +1  bus stop, street, boundary SIGN_LIQUOR 22633 wall 896x448
-  +1  bus stop, street, boundary SIGN_PAWN 22634 wall 896x448
- -23  garage 3952 3952 wall 304x320
-  -2  garage 3952 3952 wall 352x224
- +23  garage WHEEL 22604 wall 304x320
-  +2  garage WHEEL 22604 wall 352x224
-  +2  garden west of the plaza GLASS_CRACKED 22639 wall 448x896
-  +3  garden west of the plaza GLASS_DUSK 22638 wall 448x896
-  +2  garden west of the plaza PLYWOOD 821 wall 448x896
-  +2  garden west of the plaza PLYWOOD_TAGGED 822 wall 448x896
-  -5  garden west of the plaza SHRUB 22383 face 384x192
-  +5  garden west of the plaza VOX_AGAVE 22808 face 496x608
-  -2  lobby POPCORN 22319 face 192x384
-  +2  lobby POPCORN 22319 wall 192x384
- -34  parking lot 3952 3952 wall 304x320
-  -5  parking lot 3952 3952 wall 352x224
-  -2  parking lot FIRE 2271 face 192x336
-  +1  parking lot GENERIC_POLE 977 face 48x384
-  -1  parking lot GENERIC_POLE 977 face 48x640
-  -8  parking lot SHRUB 22383 face 384x192
-  +8  parking lot VOX_AGAVE 22808 face 496x608
- +34  parking lot WHEEL 22604 wall 304x320
-  +5  parking lot WHEEL 22604 wall 352x224
-  -1  plaza + the walk along the annex 949 949 wall 384x288
-  +1  plaza + the walk along the annex C_CONDEMNED 949 wall 384x288
-  -4  plaza + the walk along the annex SHRUB 22383 face 384x192
-  +4  plaza + the walk along the annex VOX_AGAVE 22808 face 496x608
-  +2  starts CLOTHES_PILE 22648 face 320x160
-  -1  the roof WATER_TOWER 22460 face 1024x2048
+DIFF against C:/Users/artur/AppData/Local/Temp/claude/355f608f1b4f79d9/08efd53f-a64a-4b81-959b-7b77aee8a5bb/scratchpad/inv_r3_real.txt (+ added, - removed)
+  -1  FOOD COURT PLANT_BUSH 22110 face 384x384
+  +1  FOOD COURT VOX_AGAVE 22808 face 496x608
+  -1  atrium props PLANT_BUSH 22110 face 640x640
+  +1  atrium props VOX_AGAVE 22808 face 496x608
+  -4  bus stop, street, boundary 3952 3952 wall 336x336
+  +3  bus stop, street, boundary 843 843 wall 960x960
+  +1  bus stop, street, boundary AC_UNIT 4176 wall 896x896
+  +1  bus stop, street, boundary BILLBOARD_DOLLAR 22381 wall 2048x1024
+  -1  bus stop, street, boundary BILLBOARD_DOLLAR 22381 wall 2560x1280
+  +1  bus stop, street, boundary C_ANTENNA 608 face 160x1024
+  +5  bus stop, street, boundary C_MESH 962 wall 432x896
+ -10  bus stop, street, boundary C_MESH 962 wall 448x896
+  +3  bus stop, street, boundary C_MESH 962 wall 688x896
+  +1  bus stop, street, boundary C_SAWHORSE 904 face 448x448
+  +1  bus stop, street, boundary GENERIC_POLE 977 face 48x1152
+  -1  bus stop, street, boundary PLANT_BUSH 22110 face 288x288
+  -1  bus stop, street, boundary PLANT_BUSH 22110 face 320x320
+  +3  bus stop, street, boundary SERVICE_DOOR 4158 wall 384x768
+  +1  bus stop, street, boundary SHUTTER 22706 wall 960x960
+  -1  bus stop, street, boundary SIGN_COIN_LAUNDRY 22632 wall 1536x384
+  +1  bus stop, street, boundary SIGN_COIN_LAUNDRY 22632 wall 704x176
+  +1  bus stop, street, boundary VOX_CART 22800 face 224x384
+  +1  bus stop, street, boundary VOX_CHAIR 22801 face 160x304
+  +1  bus stop, street, boundary VOX_TABLE 22802 face 288x288
+  +4  bus stop, street, boundary WHEEL 22604 wall 336x336
+  -1  entrance hall PLANT_BUSH 22110 face 640x640
+  -1  entrance hall PLANT_BUSH 22110 face 704x704
+  +2  entrance hall VOX_AGAVE 22808 face 496x608
+  +2  lobby POPCORN 22319 wall 160x320
+  -2  lobby POPCORN 22319 wall 192x384
+  -2  parking lot PLANT_BUSH 22110 face 288x288
+  -1  parking lot PLANT_BUSH 22110 face 320x320
+  +1  parking lot VOX_AGAVE 22808 face 496x608
+  +2  plaza + the walk along the annex CEIL 22010 floor 1024x1024
+  -2  plaza + the walk along the annex CEIL_LIGHT 22013 floor 1024x1024
+  +7  starts BEACON_RED 22663 wall 320x320
