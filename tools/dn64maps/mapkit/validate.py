@@ -279,6 +279,10 @@ def validate(m, check_tiles=True, quiet=False):
             bad = sorted(t for t in used if t not in rom and t not in custom)
             if bad:
                 add('warning', 'tiles with no picture (not in the ROM, no PNG in assets/newepisode): %s' % bad[:20])
+    # look checks (checks.py): one warning per kind of hit with the worst few; checks.report(m) lists them all
+    from .checks import look_checks, summary
+    for msg in summary(look_checks(m)):
+        add('warning', msg)
     if not quiet:
         report(out, m.name)
     return out

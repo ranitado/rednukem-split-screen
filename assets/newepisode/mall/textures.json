@@ -2528,6 +2528,60 @@
   },
   "grp": "sprite"
  },
+ "22715": {
+  "grp": "sprite"
+ },
+ "22716": {
+  "grp": "sprite"
+ },
+ "22717": {
+  "grade": {
+   "luma": [
+    0,
+    90
+   ]
+  },
+  "grp": "sprite"
+ },
+ "22718": {
+  "grade": {
+   "luma": [
+    0,
+    90
+   ]
+  },
+  "grp": "sprite"
+ },
+ "22719": {
+  "grp": "sprite"
+ },
+ "22720": {
+  "grp": "sprite"
+ },
+ "22721": {
+  "grp": "surf"
+ },
+ "22722": {
+  "grp": "sign"
+ },
+ "22723": {
+  "grp": "sign"
+ },
+ "22724": {
+  "grade": {
+   "luma": [
+    0,
+    112
+   ]
+  },
+  "grp": "sprite"
+ },
+ "22725": {
+  "grade": {
+   "sat": 0.32
+  },
+  "grp": "surf"
+ },
  "22800": {
   "grade": false,
   "grp": "sprite"

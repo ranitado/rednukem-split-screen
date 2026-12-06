@@ -916,22 +916,25 @@ def trash_can_ext():
 
 @tex(22260, 'garage_wall_b1', kind='sign')
 def garage_wall_b1():
-    """Lower garage wall, like garage_wall_p1: big B1 on a red band, ^ MALL, yellow stripe, damp."""
-    w, h = 128, 64
+    """Lower garage wall, like garage_wall_p1: big B1 on a red band, ^ MALL, yellow stripe, damp.  Round 6: 128x128
+    for the level twice as high (mapped 2048 x 1792 units, floor to ceiling): the band in the lower half where it
+    was, bare damp concrete with its form lines over it, the salts from the top."""
+    w, h = 128, 128
+    o = 64                                           # (round 6: the 5b picture's rows, moved down by o)
     rng = R(2260)
     y, x = yy_xx(w, h)
-    base = ramp(fbm(w, h, 8, 4, rng), [(0, (88, 88, 84)), (1, (120, 118, 112))])
+    base = ramp(fbm(w, h, 8, 4, rng, cy=16), [(0, (88, 88, 84)), (1, (120, 118, 112))])
     base[(y % 32 == 0)] *= 0.8
     c = Canvas(w, h, bg=base)
-    c.over((150, 42, 36), c.mask().rect(0, 16, 128, 48).arr())
-    draw_text(c, 'B1', 8, 19, 3.6, 3.7, (236, 236, 230), width=1.1)
-    draw_text(c, '^ MALL', 54, 26, 1.75, 2.1, (236, 236, 230), width=1.1)
-    c.over((214, 190, 70), c.mask().rect(0, 50, 128, 53).arr())
-    efflo = stretch(fbm(c.W, c.H, 20, 3, rng, cy=2), 0.62, 0.88) * np.clip(1 - np.arange(c.H)[:, None] / c.ss / 40, 0, 1)
+    c.over((150, 42, 36), c.mask().rect(0, 16 + o, 128, 48 + o).arr())
+    draw_text(c, 'B1', 8, 19 + o, 3.6, 3.7, (236, 236, 230), width=1.1)
+    draw_text(c, '^ MALL', 54, 26 + o, 1.75, 2.1, (236, 236, 230), width=1.1)
+    c.over((214, 190, 70), c.mask().rect(0, 50 + o, 128, 53 + o).arr())
+    efflo = stretch(fbm(c.W, c.H, 20, 3, rng, cy=4), 0.62, 0.88) * np.clip(1 - np.arange(c.H)[:, None] / c.ss / 40, 0, 1)
     c.over((200, 200, 190), efflo * 0.45)
-    stain = stretch(fbm(w * 4, h * 4, 6, 4, rng), 0.55, 0.85)
+    stain = stretch(fbm(w * 4, h * 4, 6, 4, rng, cy=12), 0.55, 0.85)
     c.mul(1 - 0.45 * stain)
-    wet = stretch(fbm(c.W, c.H, 6, 3, rng), 0.5, 0.8) * np.clip((np.arange(c.H)[:, None] / c.ss - 52) / 12, 0, 1)
+    wet = stretch(fbm(c.W, c.H, 6, 3, rng, cy=12), 0.5, 0.8) * np.clip((np.arange(c.H)[:, None] / c.ss - 52 - o) / 12, 0, 1)
     c.mul(1 - 0.4 * wet)
     return c.result()
 

@@ -2893,6 +2893,289 @@ usuario): esta ronda no toca nada de Survival. Lo que toca al mapa y al pk3:
 - **De la ronda 5 siguen pendientes:** NEAR-184, RING-187, EXT-153, TEX-158 y RING-198 (pulido de la ronda 6) y
   MEA-192 (cortar el camino del escaneo fuera si la Series S no llega a 60).
 
+## Revisión gráfica, ronda 6: alturas, la azotea, la entrada, el parpadeo, la calle y los objetos
+
+La ronda 6 sale de la prueba del usuario con la 5b (PC y Xbox, Survival incluido): «magnífico, pero agobia». Lo
+que pidió, en el orden del coordinador: alturas generosas en todo el nivel, una azotea del centro comercial a la
+que se sube, la entrada rehecha (las dos caras de una pared iguales, la puerta principal siempre abierta), una
+pasada contra el parpadeo y los solapes (con comprobaciones en el generador), la calle y las aceras algo más
+anchas con menos coches, y los objetos pequeños como los hace Duke (sprites de cara y bloques en vez de vóxeles).
+Survival: nada a propósito. Si algo de esto choca con el brief o con la dirección de arte, manda la prueba del
+usuario; lo que me desvío está junto al final, en «Dónde me aparto».
+
+Lo que cambia el juego está junto, más abajo, en «Lo que cambia en el juego».
+
+### Alturas
+
+Duke tiene el ojo a 10240 sobre el suelo; una puerta pide 11264; el salto solo empieza con más de 14336 de hueco
+y sube el ojo unos 16000, así que un salto entero sin darse en la cabeza pide unos 27300. Las salas de los mapas
+de DN64 (los 34 de la ROM, solo los números de la geometría; área ponderada) tienen una mediana de 32768 (p10
+17408, p25 24576, p75 58368); el 64,8 % del suelo de interior deja saltar entero. Las aberturas entre salas, una
+mediana de 20480; las puertas abiertas, 15360 (p75 21504); los exteriores, del suelo al cielo, p25 78848 y
+mediana 157696.
+
+Toda la estructura del centro comercial es K = 1,75 veces más alta (`kz()` en `mall.py`, redondeado a 32, el paso
+del renderizador): las dos plantas, los escaparates con sus huecos y sus dibujos (así las fachadas pintadas de
+dos pisos siguen casando con sus puertas y ventanas de verdad), el atrio, el vestíbulo, el food court y el cine.
+Los objetos (mostradores, estanterías, cosas del tamaño de una persona) conservan su tamaño. El garaje, el doble.
+
+| Zona | Ronda 5b | Ronda 6 |
+|---|---|---|
+| Tiendas de la planta baja (suelo a techo) | 16384 | 28672 |
+| Tiendas de arriba | 16384 | 28672 |
+| Puertas de la planta baja | 14080 | 24640 |
+| Puertas de arriba | 11520 | 20160 |
+| Garaje B1 | 14336 | 28672 |
+| Food court | 22528 | 39424 |
+| Vestíbulo de la entrada | 28672 | 50176 |
+| Atrio y galerías (suelo a alero) | 40960 | 71680 |
+| Salas pequeñas (almacenes, oficinas) | 12288 | 21504 |
+| Puertas de servicio | la del techo de la sala | 18432 |
+| Cielo de fuera (sobre la calle) | 45056 | 114688 |
+| Tejado de la lavandería, hueco para saltar | 10496 | 80128 |
+| Azotea del centro comercial (nueva, a -75776), hasta el cielo | — | 38912 |
+
+Lo que va detrás: el piso de la galería (L2) pasa de -24576 a -43008, y con él la z de los sprites de la
+cubierta, las escaleras mecánicas (más largas, el mismo peldaño) y las escaleras; la rampa del garaje, más larga
+(B1 a +30720); los puntos de salida de la galería, a la altura del ojo sobre el piso nuevo; el lucernario y el
+atrio, en proporción. Comprobado con el informe de alturas (`mall_heights.py`): ninguna sala por donde se anda
+queda con menos de 11264; las que no dejan saltar son huecos de cosas (cabinas, la máquina de cambio, el
+ZOLTAR), y sobre los fogones de las dos cocinas, entre el aparato y la campana, queda un hueco de 9984 donde solo
+se cabe agachado (era de 4864: no se cabía). Nadie se queda atascado: se sale agachado.
+
+**El cielo.** Con el ojo por encima de un cielo parallax, las paredes de fuera que hay debajo desaparecen (lo
+probé en el juego esta ronda). Así que el cielo de fuera está ahora por encima del ojo más alto que lo ve: el de
+la azotea del cine en lo alto de un salto (-108672). SKYZ = -114688, múltiplo de 16384, para que los dibujos de
+fachada pegados abajo sigan tocando el suelo. Por la misma regla del renderizador (una abertura de un sector de
+fuera a uno cubierto dibuja su pared de arriba hasta el cielo de fuera) hay torres: sobre la entrada (lleva el
+letrero), el pilón de la lavandería y el aparcamiento con su ala sobre la puerta del garaje; y los bloques del
+anillo que se cierran (suelo = techo) son más altos que cualquier ojo.
+
+**Las farolas.** Eran agujeros sólidos (ronda 5b, MEA-238), y las caras de un agujero suben hasta el cielo de su
+sector: con el cielo de la 5b a 45056 eso era la altura de un mástil, pero con el nuevo subían siete pisos y la
+cabeza flotaba allá arriba (se veía en las capturas de prueba del cielo, desde la azotea). Ahora cada poste es un
+bloque de 48 x 48 y 45056 de alto (`pole_block()`, hecho al final como los agujeros), con la cabeza encima, como
+en la 5b. Son 12 sectores más.
+
+**Las texturas, con las alturas nuevas.** Al subir las paredes, algunas texturas ajustadas a la altura de su pared
+se estiraron, y algunas caras estrechas y altas pasaron el área mínima del aviso de densidad. Arreglado:
+- **la pared del garaje** (22260): ahora es de 128 x 128, con la franja B1 ↑ MALL en la mitad de abajo, donde
+  estaba, y hormigón húmedo encima; puesta a 2048 x 1792, se queda en 16 unidades por texel, como en la 5b;
+- **las columnas del paso subterráneo**: a 1024 de ancho, como sus paredes (estaban a 256: 2 unidades por texel,
+  que no se avisaba porque eran más bajas);
+- **los extremos de la persiana del garaje**: el carril, una vez cada 512 (sacaba texels cuadrados de los 128
+  de fondo de la puerta, y con B1 más hondo quedaban a 32);
+- **el respaldo de los bancos** (22723): de 64 x 64 a 64 x 32 (salía a 5,5 unidades por texel, más fino que las
+  paredes de la ROM de al lado).
+
+Se queda la pared del food court (857, a 37). La ROM guarda ese tile a media altura, así que DN64 lo dibuja a 32
+en su tamaño propio. Es un dibujo del suelo al techo, como en la 5b: uno más pequeño pondría dos franjas azules
+en la pared o descuadraría las paredes de las ventanas, que se alinean al techo.
+
+### La azotea
+
+La azotea del centro comercial se pisa: está a -75776 (el techo de la galería y una losa de 4096), con un pretil
+de 1536 todo alrededor que bloquea (nadie se cae ni pasa a la azotea del cine, la salida). Sus bordes se unen a
+lo que hay alrededor (la plaza y el jardín al sur, el vacío del anillo al oeste y al norte, la azotea baja del
+cine y la del ala de servicio al este), así que el pretil es el remate de la fachada. Encima: el tejado elevado
+del food court (bloquea), el cristal del lucernario sobre el atrio (un tejado a dos aguas de suelos inclinados
+dentro de un bordillo, con los huecos oscuros), cinco equipos de aire acondicionado, rejillas, charcos y hojas.
+Desde arriba se ve la ciudad, el cine y la calle; hay sitio para saltar en toda la azotea (38912 hasta el cielo).
+
+**La escalera** sale de una puerta en la pared oeste del food court: dos tramos alrededor de un rellano (8 y 7
+peldaños de 2048), un rellano arriba y una puerta al norte a la azotea; 27648 de techo en todo el hueco (un
+salto entero). La caseta de la escalera es un agujero en la azotea a 128 de sus paredes. Un cartel EMPLOYEES
+ONLY junto a la puerta y una luz rota en el rellano. La azotea baja del cine está ahora a la altura de la del
+centro comercial (estaba a -43008, dentro del vestíbulo, que es más alto, con su cielo debajo del ojo).
+
+### La entrada
+
+- **La puerta principal, siempre abierta.** Las dos puertas de cristal eran puertas que subían (sectores de
+  puerta); ahora son dos huecos abiertos para siempre: los marcos (jambas TRIM) vacíos, el cristal por el suelo a
+  los dos lados y una hoja entera, marco incluido, tirada en las baldosas de fuera. No hay nada que abrir.
+- **Las dos caras de cada pared, iguales.** Las tablas sobre el cristal (821 y 4428) eran sprites de una cara:
+  desde la plaza, tablas marrones; desde el vestíbulo, cristal y nada (la queja del usuario: «puerta marrón por un
+  lado y cristal por el otro»). Ahora son de dos caras, y también el aviso CONDEMNED: desde dentro se ven por el
+  cristal. El hueco abierto de MEGAVOLT lleva tablas por las dos caras (desde la tienda se veía una reja).
+
+### El parpadeo y los solapes
+
+`tools/dn64maps/mapkit/checks.py` (nuevo) mira lo que el renderizador de DN64 dibuja mal en un mapa que por lo
+demás es válido, con los umbrales sacados de los 34 mapas de la ROM (solo números: 2603 de sus 2747 sprites de
+pared llevan cstat 16384, que el renderizador adelanta hacia el ojo, y los que no lo llevan están a 8 o más de su
+pared; los sprites de suelo sobre un suelo, también con 16384). `validate.py` lo llama en cada generación y avisa.
+Lo que comprueba y lo que encontró en el mapa de la 5b (`2589fc05e`):
+
+| Comprobación | Qué es | 5b | Ronda 6 |
+|---|---|---|---|
+| wall_gap | sprite de pared a menos de 4 de su pared (se pelean) | 6 | 0 |
+| wall_cut | sprite de pared que atraviesa una pared, mira hacia ella o sale del techo | 29 | 0 |
+| flat_surface | sprite de suelo a menos de 64 de un suelo o techo | 16 | 0 |
+| flat_flat | dos sprites de suelo que se pisan a menos de 64 | 110 | 0 |
+| wall_wall | dos sprites de pared en el mismo plano que se pisan | 40 | 0 |
+| size | sprites más grandes de lo que DN64 dibuja de su clase (p90 de la ROM x 1,25) | 31 | 28 |
+| two_sided | paredes de dos caras con caras distintas | 0 | 0 |
+| thin_faces | puertas, ventanas y paneles con dos caras distintas | 4 | 0 |
+| back_face | sprites de una cara sobre un cristal o un hueco (por detrás desaparecen) | 13 | 5 |
+
+- **Lo arreglado a mano**: el botón del garaje y los demás interruptores, el botón de salida y el panel de acceso
+  del cine, a 8 de su pared (el kit los ponía a 1); la flecha del garaje, de 640 a 320 (2,5 veces el botón; el
+  botón, 256, ya era el DIPSWITCH de la ROM); la cinta policial de la marquesina, en tramos entre las columnas (la
+  atravesaba dos); los letreros de MEGAVOLT (de 2816 a 1792), KICKZ, FOOD COURT, STARLIGHT 6 de la plaza y del cine
+  (de 2048-2560 a 1536); el hueco de MEGAVOLT con tablas por las dos caras.
+- **Lo arregla el generador** (`settle_looks()` en `mall.py`, antes del pase de luz, con las mismas
+  comprobaciones): los sprites de suelo que se pisan o que tocan un suelo, separados 64 (dos pasos del
+  renderizador); los sprites de pared en un mismo plano, el de delante 6 más adelante (una fila sale alterna); los
+  de pared a menos de 4, a 8; las tablas, persianas, carteles y vallas de una cara sobre un hueco, de dos caras; y
+  los sprites de pared que se pasan de una pared hasta 160, estrechados lo justo. En esta generación: flat_flat
+  95, flat_surface 32, wall_wall 37, wall_cut 14, back_face 8, wall_gap 6 (cada vez que se genera, se cuentan en
+  un INFO).
+- **Lo que queda, a propósito**: los 5 back_face son letreros y menús (el texto saldría al revés por detrás:
+  como en la ROM, de una cara). Los 28 size: el pilón, el letrero STARLIGHT de la torre, la pantalla del cine y
+  las vallas publicitarias, que son arquitectura; y letreros de tienda de 1,1 a 1,5 veces el p90 de la ROM, sobre
+  fachadas 1,75 veces más altas que antes.
+
+### La calle
+
+- **Más ancha.** La acera de este lado, de 1024 a 1536; la calzada, de 2048 a 3072 (dos carriles de 1536 en vez de
+  1024; la línea del centro sigue en y = 512 mod 1024, donde la pinta la textura); la acera de enfrente, de 768 a
+  1024. Lo hace `widen_street()` sobre el mapa terminado: todo lo que está al sur de cada línea se mueve entero
+  (enfrente, la ciudad y el anillo, 1792), y lo que cruza una línea se estira (son rectángulos). Detrás de la fila
+  del sur, en la banda del anillo, el desplazamiento se recoge poco a poco hasta cero, así que las esquinas
+  cortadas del anillo quedan donde las puso la guarda de distancia (62000). La esquina noreste del vacío de la
+  azotea, un poco más cortada (C3 de 6144 a 8192) por lo mismo.
+- **Menos coches en el aparcamiento**: fuera el sedán azul, el descolorido (con sus cristales) y el crema; quedan
+  sus plazas vacías. En la calle siguen el autobús, DUKE DOGS y los dos volcados, ahora con más sitio alrededor.
+
+### Los objetos
+
+Los vóxeles se leían como montones de cubitos. Ahora, como Duke: lo redondo, sprites de cara (un dibujo que
+siempre mira al jugador) y lo cuadrado, bloques. Arte original (`assets/newepisode/mall/src/tex_round6_props.py`,
+22715 a 22725), sin píxeles de la ROM.
+- **Sprites de cara**: los taburetes de los mostradores, las máquinas de chicles, las papeleras, los agaves, y
+  las sillas del food court (de pie y tiradas).
+- **Bloques**: los bancos (un asiento de listones a 2816, que se sube, y un respaldo a 5632 detrás); las mesas,
+  una tapa redonda (un sprite de suelo visto por las dos caras) sobre un poste, para que las bandejas sigan
+  encima. Se hacen al final de la generación, en el sector más pequeño que los contiene; si algo está a menos de
+  32, se corren hacia delante o a un lado hasta quedar libres (los dos bancos de la plaza, 96). Dos, a mano: el
+  del atrio oeste, de espaldas al macetero y fuera de los charcos de luz, y el de la parada, en y = 17648, porque
+  su respaldo encerraba el sprite del cristal de la marquesina y porque el borde del asiento tiene que quedar a
+  más de 163 (el radio con el que el jugador mira suelos y techos) del punto de salida del nivel: queda a 176.
+- **La marquesina de la parada sube de 12288 a 16384** (los postes, el techo y el cristal). Con el banco como
+  bloque, el jugador que nace a su lado tenía el asiento (2816) dentro de su radio: con el ojo 10240 por encima del
+  asiento, el techo de la marquesina (un sprite de suelo a 12544) le quedaba por debajo del ojo y el juego lo
+  ponía encima del techo, a -22469 en vez de -10240. Lo vieron la vista de inicio de la medida y la salida de Duke
+  Match; con la marquesina a 16384 y el banco 48 más atrás, el jugador nace en el suelo.
+- **Las dos variantes de las sillas** (sprite de cara o bloques, `MALL_CHAIRS=blocks`): las de bloques hacen falta
+  28 sectores más y, para no tocar los postes de las mesas ni entre ellas, se corren hasta 500 de su mesa. Quedan
+  los sprites de cara.
+- **Los vóxeles siguen** detrás del interruptor: `MALL_PROPS=voxels` genera el mapa con los de la 5b. Capturas de
+  las dos versiones desde el mismo sitio, más abajo.
+- **Siguen siendo vóxeles**: los carritos (lo pidió el usuario), las cajas registradoras y los dispensadores de
+  golosinas (no hay dibujo nuevo para ellos).
+
+### La foto de la pantalla de niveles (tile 20334)
+
+**No va en el pk3.** Las fotos de la pantalla de niveles viven en el repositorio principal, como las otras 72:
+la 20334 es `levelthumbs/levelthumb_dn64_l34.png` (128 x 72, RGBA), declarada en
+`splitscreen_levelthumbs.def`, y la pone el coordinador. Un tile de 20000 a 20399 definido en el def del pk3
+chocaría con ese, así que el pk3 no define ninguno (`pack.py` mete la 20334 solo si hay un PNG con ese número en
+`textures/`, y ya no lo hay). De aquí sale la cámara y una captura:
+
+- **La cámara**: `dn64cam 0 3000 -53248 1536 108`. El atrio desde la galería del sur, a la altura del ojo,
+  mirando al norte y un poco hacia arriba: la bóveda de cristal del lucernario, las dos galerías, la escalera
+  mecánica en medio y el estandarte de STARLIGHT MALL. Encuadre como las fotos de DN64 (a la altura del ojo,
+  casi horizontal, la sala que define el nivel llenando el cuadro), sin HUD, arma, mira ni contador.
+- **La captura**: la vista entera de 1920 x 1080 reducida a 128 x 72 (captura 682). Lleva tiles de la ROM:
+  con el pk3 de prueba que los pinta de magenta cambia el 5,2 % de la imagen (el interior de las tiendas detrás
+  de los escaparates y tres cosas al pie de la escalera mecánica). Por eso no entra en este
+  repositorio ni en el pk3; se la doy al coordinador en la carpeta compartida, y él decide.
+- **La alternativa sin píxeles de la ROM** (captura 683): el letrero STARLIGHT MALL de la fachada desde muy
+  arriba de la plaza (`dn64cam -512 11000 -40000 1536 100`), cortado al rectángulo 16:9 más grande sin tiles de
+  la ROM (24, 8, 1872 x 1053). Dentro del corte, la captura real y la magenta son iguales píxel a píxel; la
+  prueba es la captura 679. De catorce vistas probadas, solo esta y la azotea vista desde arriba (solo hormigón)
+  salían limpias.
+
+### Lo que cambia en el juego
+
+- **Todo más alto** (arriba, en «Alturas»): se salta en todas partes donde se anda, también en las azoteas; las
+  escaleras mecánicas y las escaleras son más largas; la rampa del garaje, también. Los enemigos, objetos y puntos
+  de salida suben con su piso (la misma posición en su sala).
+- **La azotea del centro comercial**, nueva: se sube por la escalera desde el food court (una puerta en su pared
+  oeste, sin puerta que abrir). Arriba no hay enemigos ni objetos, ni salida; el pretil bloquea.
+- **La entrada**: los dos huecos de la puerta principal, abiertos siempre (antes, puertas que había que abrir). Se
+  ve y se dispara de fuera adentro.
+- **La calle más ancha**: lo que está al sur del aparcamiento (la parada, la calle, la acera de enfrente, la
+  lavandería, el solar, la ciudad de enfrente, la calle de servicio) se ha movido al sur con ella, 512 en la acera
+  de este lado y hasta 1792 en la de enfrente; los enemigos, objetos y puntos de salida que hay ahí se mueven con
+  ella y quedan en el mismo sitio de su calle o de su sala.
+- **Tres coches menos** en el aparcamiento (menos sitios donde cubrirse).
+- **Las farolas**, bloques de 45056 en vez de agujeros hasta el cielo: bloquean igual que antes.
+- **Los objetos**: los bancos son bloques (el asiento se sube; el respaldo bloquea); las mesas, un poste que
+  bloquea y una tapa por la que se pasa; taburetes, sillas, papeleras, máquinas de chicles y agaves bloquean como
+  los vóxeles de antes.
+- **La marquesina de la parada**, de 12288 a 16384 de alto, y su banco 48 más atrás: se puede subir al banco sin
+  acabar encima del techo, y el jugador nace en el suelo.
+- **Lo que no cambia:** la ruta, los 6 secretos, los 50 enemigos, los objetos (su sala y su sitio en ella), las
+  salidas, los puntos de salida de cooperativo y de Duke Match (los mismos 18 sprites de jugador; solo se
+  mueven con su piso o con la calle), Survival.
+
+### Dónde me aparto
+
+- **La foto 20334** no va en el pk3 (lo pidió el coordinador: va en `levelthumbs` del repositorio principal).
+  Doy la cámara y una captura del atrio, que lleva tiles de la ROM, y una alternativa sin ellos.
+- **Las mesas** no son sprites de cara: una tapa redonda (sprite de suelo) sobre un poste, para que las bandejas
+  sigan encima.
+- **Las cajas registradoras y los dispensadores de golosinas** siguen siendo vóxeles (no hay dibujo nuevo).
+- **Los letreros grandes que son arquitectura** (el pilón, STARLIGHT en la torre, la pantalla del cine, las
+  vallas) no se han reducido al p90 de la ROM; los de tienda entre 1,1 y 1,5 veces, tampoco.
+- **La torre de la entrada** sube hasta el cielo: con el cielo nuevo, la pared sobre la puerta subía hasta él de
+  todas formas (regla del renderizador), así que es una torre con el letrero.
+
+### Números
+
+- **fps** (PC sin tope, 1920x1080, sin monstruos, mediana de 3 tiradas alternadas; captura 680). Las dos
+  columnas con el juego de `newep-mall` (con el arreglo del motor); «5b», el mapa de `2589fc05e`. Lo que pidió
+  el coordinador: el punto 4 a 1 jugador, 705 / 714; el punto 4 a 4 jugadores en cuatro vistas, 244 / 229, y los
+  cuatro mirando al norte, 197 / 198 (5,0 ms, el peor caso, igual); la mezcla, 340 / 306.
+  - **Dentro, igual o mejor**: el atrio, los cristales, el food court, GAME OVER, SUGAR RUSH y la azotea del
+    cine, de -1 a +5 %.
+  - **Fuera cuesta más**: a 1 jugador, el inicio 841 / 641 (-24 %), el punto 1 951 / 732 (-23 %), el punto 2
+    970 / 779 (-20 %), la azotea de la lavandería 865 / 713 (-18 %) y la calle hacia el oeste 2141 / 1991 (-7 %).
+    A 4 jugadores, de -10 a -18 %: el punto 1 264 / 231, el punto 2 437 / 365, la calle 318 / 260 y la azotea
+    386 / 343. Las paredes de fuera son 1,75 veces más altas y la calle más ancha: en cada vista se dibuja más.
+  - Lo más lento sigue siendo los cuatro en el punto 4 (198 fps, 5,0 ms); nada de fuera baja de 231 a 4
+    jugadores. La Series S la mide el coordinador.
+- **Regresión**, con el mapa final (captura 681): 50 enemigos muertos y 0 restantes (los 4 que quedaban en la
+  primera tirada estaban sobre el suelo de sprites de la galería, encima del atrio: la prueba los buscaba a la
+  altura del suelo de su sector, 43008 más abajo; ahora va a la altura del enemigo); 6 de 6 secretos; la ruta
+  normal entera hasta el final; la escalera de incendios de la lavandería y la subida a la azotea, andando (de la
+  puerta del food court al pretil); los puntos de salida de Duke Match en la galería y en la calle; el inicio,
+  en el suelo (z -10240).
+- **El mapa**: 0 errores y 9 avisos (los 6 de la 5b, la pared del food court y los dos resúmenes de las
+  comprobaciones nuevas); 1112 sectores, 8844 paredes y 1548 sprites (el de `2589fc05e`: 1002, 7948 y 1547).
+  El pk3 lleva newep1.map, 433 texturas y 5 modelos de vóxel (eran 12); ningún tile de 20000 a 20399.
+- **Capturas** 659 a 683: las vistas nuevas (la entrada, la azotea y su escalera, la calle, el garaje, el
+  atrio, 659 a 674), los objetos en sus tres versiones desde el mismo sitio (675 y 676), la parada con el inicio
+  (677), la subida a la azotea andando (678), la prueba de la alternativa sin la ROM para la foto 20334 (679),
+  la tabla de fps (680), la regresión (681), y la foto del atrio y la alternativa a 128 x 72 (682 y 683).
+
+### Queda para más adelante
+
+- **De la 5b siguen pendientes** (la ronda 6 fue la prueba del usuario, no el pulido que estaba previsto):
+  VEH-226 (los arañazos del coche aplastado), NEAR-184, RING-187, EXT-153, TEX-158, RING-198, ATR-207 (el
+  quiosco volcado del par con la referencia) y la luz de las celdas de luminancia que se salían; MEA-192 lo
+  decide el coordinador con la cifra de la Series S.
+- **La luminancia** no se ha vuelto a medir: con las salas más altas, la luz del pase es la misma, pero las
+  paredes ocupan más de cada vista.
+- **Los avisos de densidad de la 5b** (un coche, la enredadera del macetero, un panel de BYTE SHACK, las rejillas
+  de los equipos de aire acondicionado, ahora también en la azotea nueva, y dos de las bahías de B1) siguen; y el
+  de la pared del food court, que se queda a propósito.
+- **Los 28 letreros grandes**: si el usuario los quiere al tamaño de los de la ROM, se reducen los de tienda (los
+  de arquitectura no tienen sentido más pequeños).
+- **Las cajas registradoras y los dispensadores de golosinas** siguen siendo vóxeles: si se quieren como sprites
+  de cara, hace falta dibujo nuevo.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales
