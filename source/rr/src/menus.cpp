@@ -962,12 +962,15 @@ static char const *MEOSN_DUKEMATCH_LIVES[] = { "1 Life", "3 Lives", "5 Lives", "
 static int32_t MEOSV_DUKEMATCH_LIVES[] = { 1, 3, 5, 10 };
 static char const *MEOSN_DUKEMATCH_BOTSKILL[] = { "Piece Of Cake", "Let's Rock", "Come Get Some", "Damn I'm Good" };
 static char const *MEOSN_DUKEMATCH_TYPE[] = { "Normal", "Time Limit", "Kill Count", "Survivor" };
-static char const *MEOSN_DUKEMATCH_LEVELS[] = { "Stadium", "Castle Dukenstein", "Piracy", "Shaft", "Noctis Labyrinthus", "Hollywood Holocaust", "Gun Crazy" };
-static int32_t MEOSV_DUKEMATCH_LEVELS[] = { 27, 30, 31, 32, 33, 0, 1 };
+// The last one, STARLIGHT MALL (level 34, the new episode's first map, from dn64newepisode.pk3), is an
+// alpha: offered only when its map is there (Menu_Init), never picked by the rotation (dukematch.cpp).
+static char const *MEOSN_DUKEMATCH_LEVELS[] = { "Stadium", "Castle Dukenstein", "Piracy", "Shaft", "Noctis Labyrinthus", "Hollywood Holocaust", "Gun Crazy", "Starlight Mall" };
+static int32_t MEOSV_DUKEMATCH_LEVELS[] = { 27, 30, 31, 32, 33, 0, 1, 34 };
 // Survival's maps: Duke Match's without Piracy, too awkward to move about in against waves of
-// enemies. (survival.cpp's s_survivalLevels is the same list.)
-static char const *MEOSN_SURVIVAL_LEVELS[] = { "Stadium", "Castle Dukenstein", "Shaft", "Noctis Labyrinthus", "Hollywood Holocaust", "Gun Crazy" };
-static int32_t MEOSV_SURVIVAL_LEVELS[] = { 27, 30, 32, 33, 0, 1 };
+// enemies. (survival.cpp's s_survivalLevels is the same list.) The last one, STARLIGHT MALL, is offered
+// only when its map is there (Menu_Init), as in Duke Match.
+static char const *MEOSN_SURVIVAL_LEVELS[] = { "Stadium", "Castle Dukenstein", "Shaft", "Noctis Labyrinthus", "Hollywood Holocaust", "Gun Crazy", "Starlight Mall" };
+static int32_t MEOSV_SURVIVAL_LEVELS[] = { 27, 30, 32, 33, 0, 1, 34 };
 static MenuOptionSet_t MEOS_DUKEMATCH_PLAYERS = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_PLAYERS, NULL, 0x2 );
 static MenuOption_t MEO_DUKEMATCH_PLAYERS = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_DUKEMATCH_PLAYERS, &g_redSplitPendingDukeMatchHumanPlayers );
 static MenuEntry_t ME_DUKEMATCH_PLAYERS = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_DUKEMATCH_PLAYERS, Option );
@@ -989,14 +992,14 @@ static MenuEntry_t ME_DUKEMATCH_FRAGLIMIT = MAKE_MENUENTRY( "", &MF_LevelSetupRo
 static MenuOptionSet_t MEOS_DUKEMATCH_LIVES = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_LIVES, MEOSV_DUKEMATCH_LIVES, 0x2 );
 static MenuOption_t MEO_DUKEMATCH_LIVES = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_DUKEMATCH_LIVES, &g_redSplitPendingDukeMatchLives );
 static MenuEntry_t ME_DUKEMATCH_LIVES = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_DUKEMATCH_LIVES, Option );
-static MenuOptionSet_t MEOS_DUKEMATCH_LEVEL = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_LEVELS, MEOSV_DUKEMATCH_LEVELS, 0x2 );
+static MenuOptionSet_t MEOS_DUKEMATCH_LEVEL = MAKE_MENUOPTIONSETDYN( MEOSN_DUKEMATCH_LEVELS, MEOSV_DUKEMATCH_LEVELS, ARRAY_SIZE(MEOSV_DUKEMATCH_LEVELS) - 1, 0x2 );
 static MenuOption_t MEO_DUKEMATCH_LEVEL = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_DUKEMATCH_LEVEL, &g_redSplitPendingDukeMatchLevel );
 static MenuEntry_t ME_DUKEMATCH_LEVEL = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_LevelSetupMap, &MEO_DUKEMATCH_LEVEL, Option );
 static MenuEntry_t ME_DUKEMATCH_START = MAKE_MENUENTRY( "Start Match", &MF_ReplayBluefont, &MEF_CenterMenu, &MEO_NULL, Link );
 static MenuOptionSet_t MEOS_SURVIVAL_PLAYERS = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_PLAYERS, NULL, 0x2 );
 static MenuOption_t MEO_SURVIVAL_PLAYERS = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_SURVIVAL_PLAYERS, &g_survivalPendingPlayers );
 static MenuEntry_t ME_SURVIVAL_PLAYERS = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_SURVIVAL_PLAYERS, Option );
-static MenuOptionSet_t MEOS_SURVIVAL_LEVEL = MAKE_MENUOPTIONSET( MEOSN_SURVIVAL_LEVELS, MEOSV_SURVIVAL_LEVELS, 0x2 );
+static MenuOptionSet_t MEOS_SURVIVAL_LEVEL = MAKE_MENUOPTIONSETDYN( MEOSN_SURVIVAL_LEVELS, MEOSV_SURVIVAL_LEVELS, ARRAY_SIZE(MEOSV_SURVIVAL_LEVELS) - 1, 0x2 );
 static MenuOption_t MEO_SURVIVAL_LEVEL = MAKE_MENUOPTION( &MF_ReplayBluefont, &MEOS_SURVIVAL_LEVEL, &g_survivalPendingLevel );
 static MenuEntry_t ME_SURVIVAL_LEVEL = MAKE_MENUENTRY( "", &MF_ReplayBluefont, &MEF_LevelSetupMap, &MEO_SURVIVAL_LEVEL, Option );
 static MenuOptionSet_t MEOS_SURVIVAL_DIFFICULTY = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_BOTSKILL, NULL, 0x2 );
@@ -2797,6 +2800,10 @@ void Menu_Init(void)
             if (levelName != nullptr && levelName[0] != '\0')
                 MEOSN_DUKEMATCH_LEVELS[j] = levelName;
         }
+        // STARLIGHT MALL, the last map: offered only when dn64newepisode.pk3 has its map. Its name is
+        // the one dn64newepisode.txt gives (g_mapInfo above, as RT_LevelName returns it).
+        int32_t const mallLevel = MEOSV_DUKEMATCH_LEVELS[ARRAY_SIZE(MEOSV_DUKEMATCH_LEVELS) - 1];
+        MEOS_DUKEMATCH_LEVEL.numOptions = (int32_t)ARRAY_SIZE(MEOSV_DUKEMATCH_LEVELS) - !RT_CustomLevelExists(mallLevel);
         for (j = 0; j < (int32_t)ARRAY_SIZE(MEOSV_SURVIVAL_LEVELS); ++j)
         {
             int32_t const levelNum = MEOSV_SURVIVAL_LEVELS[j];
@@ -2804,6 +2811,7 @@ void Menu_Init(void)
             if (levelName != nullptr && levelName[0] != '\0')
                 MEOSN_SURVIVAL_LEVELS[j] = levelName;
         }
+        MEOS_SURVIVAL_LEVEL.numOptions = (int32_t)ARRAY_SIZE(MEOSV_SURVIVAL_LEVELS) - !RT_CustomLevelExists(mallLevel);
     }
     else
     {
@@ -6027,7 +6035,7 @@ static void Menu_StartGameWithoutSkill(void)
 
 static int32_t Menu_ValidateDukeMatchLevel(int32_t const levelNum)
 {
-    for (int32_t i = 0; i < (int32_t)ARRAY_SIZE(MEOSV_DUKEMATCH_LEVELS); ++i)
+    for (int32_t i = 0; i < MEOS_DUKEMATCH_LEVEL.numOptions; ++i)  // the maps offered
     {
         if (MEOSV_DUKEMATCH_LEVELS[i] == levelNum)
             return levelNum;
@@ -6040,8 +6048,8 @@ static int32_t Menu_ValidateDukeMatchLevel(int32_t const levelNum)
 // which it no longer does.
 static int32_t Menu_ValidateSurvivalLevel(int32_t const levelNum)
 {
-    for (int32_t const level : MEOSV_SURVIVAL_LEVELS)
-        if (level == levelNum)
+    for (int32_t i = 0; i < MEOS_SURVIVAL_LEVEL.numOptions; ++i)  // the maps offered
+        if (MEOSV_SURVIVAL_LEVELS[i] == levelNum)
             return levelNum;
 
     return MEOSV_SURVIVAL_LEVELS[0];

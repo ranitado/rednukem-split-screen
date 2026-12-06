@@ -77,7 +77,9 @@ int32_t g_survivalFriendlyFire = 0;
 
 static int32_t s_maxAlive = 48;  // sv_maxalive
 
-static int32_t const s_survivalLevels[] = { 27, 30, 32, 33, 0, 1 };  // not Piracy (31): too awkward to move about in
+// Not Piracy (31): too awkward to move about in. 34 is STARLIGHT MALL, the new episode's first map
+// (dn64newepisode.pk3), an alpha: playable only when its map is there (Sv_ValidLevel).
+static int32_t const s_survivalLevels[] = { 27, 30, 32, 33, 0, 1, 34 };
 
 //////////////////////////////////////////////////////////////////////////////
 // Randomness (kept apart from the game's random seed)
@@ -8340,7 +8342,7 @@ static int32_t s_spawnAng[MAXPLAYERS];  // the way a respawning player faces (-1
 static int32_t Sv_ValidLevel(int32_t const levelNum)
 {
     for (int32_t const level : s_survivalLevels)
-        if (level == levelNum)
+        if (level == levelNum && (!RT_IsCustomLevel(level) || RT_CustomLevelExists(level)))
             return levelNum;
     return 30;
 }
