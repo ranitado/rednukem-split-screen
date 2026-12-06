@@ -44,6 +44,9 @@ int32_t g_dukeMatchLog      = 0;  // dm_log: 1 = match events and periodic statu
 int32_t g_dukeMatchBotPlay  = 0;  // dm_botplay: the bot AI also plays the human slots (soak tests)
 int32_t g_dukeMatchStatusSeconds = 10;
 
+// The maps of the automatic rotation (and its "Next:" map). STARLIGHT MALL (level 34, the new
+// episode's first map, from dn64newepisode.pk3) is an alpha: it can be chosen (DukeMatch_ValidLevel)
+// but the rotation never picks it; after it the rotation starts again at Stadium.
 static int32_t const s_dukeMatchLevels[] = { 27, 30, 31, 32, 33, 0, 1 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2929,6 +2932,14 @@ static int32_t DukeMatch_ValidLevel(int32_t const levelNum)
         if (level == levelNum)
             return levelNum;
 
+    if (REALITY && levelNum == RT_CUSTOMLEVEL_FIRST)
+    {
+        if (RT_CustomLevelExists(levelNum))
+            return levelNum;
+        OSD_Printf("DM: level %d needs its map in %s: playing level %d instead\n", levelNum, RT_NEWEPISODE_GRP,
+                   s_dukeMatchLevels[1]);
+    }
+
     return s_dukeMatchLevels[1];
 }
 
@@ -3405,6 +3416,9 @@ static char const *DukeMatch_LevelName(int32_t const levelNum)
         case 32: return "Shaft";
         case 33: return "Noctis Labyrinthus";
     }
+    // STARLIGHT MALL (or another .map level): the name its level list gives.
+    if (REALITY && RT_IsCustomLevel(levelNum) && RT_LevelName(levelNum)[0])
+        return RT_LevelName(levelNum);
     return "DukeMatch";
 }
 
@@ -3499,7 +3513,9 @@ void DukeMatch_DrawScoreboard(void)
 //////////////////////////////////////////////////////////////////////////////
 
 // -dukematch humans,bots,level,skill,type,limit   start a DukeMatch right away (all fields optional;
-//                                                levels 27, 30-33, 0 and 1)
+//                                                levels 27, 30-33, 0 and 1, and 34, STARLIGHT
+//                                                MALL, with dn64newepisode.pk3; the rotation
+//                                                skips 34)
 // -dmwindowed [WxH]                              windowed (960x540 or WxH) instead of the forced fullscreen
 // -dmlog [level]                                 log DukeMatch events to the console/log file, with
 //                                                hit rates per bot skill every 10 s; 2 adds bot
