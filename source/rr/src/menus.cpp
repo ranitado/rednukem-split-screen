@@ -8781,6 +8781,23 @@ static void Menu_DrawLevelSetup(vec2_t const origin, int32_t const levelNum)
     else
         Menu_BlackRectangle(picX, picY, picW, picH, 1|32);
 
+    // STARLIGHT MALL, the new episode's first map, is an alpha: a tag across the bottom of its
+    // picture, in amber with a black shadow.
+    if (REALITY && levelNum == RT_CUSTOMLEVEL_FIRST)
+    {
+        int32_t const zoom = 36864;
+        RT_DisablePolymost(0);
+        for (int32_t shadow = 1; shadow >= 0; --shadow)
+        {
+            RT_RotateSpriteSetColor(shadow ? 0 : 255, shadow ? 0 : 192, 0, 256);
+            G_ScreenText(MF_Redfont.tilenum, picX + (picW>>1) + (shadow<<16), picY + picH - (12<<16) + (shadow<<16), zoom, 0, 0,
+                         "ALPHA - WORK IN PROGRESS", 0, 0, 2|8|16|ROTATESPRITE_FULL16, 0, mulscale16(MF_Redfont.emptychar.x, zoom),
+                         mulscale16(MF_Redfont.emptychar.y, zoom), mulscale16(MF_Redfont.between.x, zoom), mulscale16(MF_Redfont.between.y, zoom),
+                         MF_Redfont.textflags | TEXT_XCENTER | TEXT_N64NOPAL, 0, 0, xdim-1, ydim-1);
+        }
+        RT_EnablePolymost();
+    }
+
     // The Levels arrows, always on the map row so it is clear the map can be changed. They work
     // from anywhere on the menu: the mouse clicks them, and L and R on a pad do the same.
     Menu_DrawReplayLevelArrow(origin.x + (29<<16), origin.y + ((LEVELSETUP_MAP_Y - 2)<<16), -1);

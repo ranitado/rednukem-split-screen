@@ -2915,7 +2915,8 @@ static int32_t RedSplit_HudTextWidth(char const * const text, int32_t const zoom
 }
 
 static void RedSplit_DrawMinimalHudTextSprites(RedSplitViewport_t const &view, int32_t x, int32_t const y, char const * const text,
-                                               int32_t const flags, int32_t const baseScalePercent, int32_t const spaceWidth = 5)
+                                               int32_t const flags, int32_t const baseScalePercent, int32_t const spaceWidth = 5,
+                                               int32_t const pal = -1)
 {
     if (text == nullptr)
         return;
@@ -2936,7 +2937,7 @@ static void RedSplit_DrawMinimalHudTextSprites(RedSplitViewport_t const &view, i
         if (tile >= 0 && (unsigned)tile < MAXTILES && tilesiz[tile].x > 0 && tilesiz[tile].y > 0)
         {
             rotatesprite_(RedSplit_HudDrawXFrom320(view, x) << 16, RedSplit_HudDrawYFrom100(view, y) << 16,
-                zoom, 0, tile, 0, MF_Redfont.pal_deselected, RedSplit_HudIconRotateFlags(view),
+                zoom, 0, tile, 0, pal >= 0 ? pal : MF_Redfont.pal_deselected, RedSplit_HudIconRotateFlags(view),
                 0, 0, view.x1, view.y1, view.x2, view.y2);
         }
 
@@ -2947,18 +2948,20 @@ static void RedSplit_DrawMinimalHudTextSprites(RedSplitViewport_t const &view, i
 }
 
 // spaceWidth: 0 = the font's own space; the DukeMatch lines need a wider one to keep words apart.
-static void RedSplit_DrawMinimalHudText(RedSplitViewport_t const &view, int32_t const x, int32_t const y, char const * const text, int32_t const flags = 0, int32_t const baseScalePercent = 66, int32_t const spaceWidth = 0)
+// pal: -1 = the font's own.
+static void RedSplit_DrawMinimalHudText(RedSplitViewport_t const &view, int32_t const x, int32_t const y, char const * const text, int32_t const flags = 0, int32_t const baseScalePercent = 66, int32_t const spaceWidth = 0,
+                                        int32_t const pal = -1)
 {
     if (RedSplit_IsQuarterViewport(view))
     {
-        RedSplit_DrawMinimalHudTextSprites(view, x, y, text, flags, baseScalePercent, spaceWidth > 0 ? spaceWidth : 5);
+        RedSplit_DrawMinimalHudTextSprites(view, x, y, text, flags, baseScalePercent, spaceWidth > 0 ? spaceWidth : 5, pal);
         return;
     }
 
     int32_t const scalePercent = RedSplit_HudDrawScalePercent(view, baseScalePercent);
     int32_t const zoom = scale(MF_Redfont.zoom, scalePercent, 100);
 
-    G_ScreenText(MF_Redfont.tilenum, RedSplit_ViewXFrom320(view, x) << 16, RedSplit_ViewYFrom100(view, y) << 16, zoom, 0, 0, text, 0, MF_Redfont.pal_deselected,
+    G_ScreenText(MF_Redfont.tilenum, RedSplit_ViewXFrom320(view, x) << 16, RedSplit_ViewYFrom100(view, y) << 16, zoom, 0, 0, text, 0, pal >= 0 ? pal : MF_Redfont.pal_deselected,
         RedSplit_HudTextRotateFlags(), 0,
         scale(spaceWidth > 0 ? spaceWidth << 16 : MF_Redfont.emptychar.x, scalePercent, 100), scale(MF_Redfont.emptychar.y, scalePercent, 100),
         scale(MF_Redfont.between.x, scalePercent, 100), scale(MF_Redfont.between.y, scalePercent, 100),
@@ -3568,6 +3571,60 @@ void RedSplit_DrawDukeMatchHudFullScreen(void)
     // screen, the lines get the same size and corner as in a two-player game.
     RedSplitViewport_t const view = { 0, 0, xdim - 1, (ydim >> 1) - 1 };
     RedSplit_DrawDukeMatchHudForPlayer(screenpeek, view);
+}
+
+// STARLIGHT MALL (level 34, the new episode's first map) is an alpha. In Duke Match and Survival it
+// says so in every view for the first 6 seconds of the level, in amber, above the crosshair: in a
+// split view Survival's banners go below it, full screen higher up, and the corner lines stay in
+// the top right (in a quarter view they reach in beside it, so there it goes on the left). The
+// level's title, which would cross it in the lower views, is left out.
+int32_t RedSplit_MallAlpha(void)
+{
+    return REALITY && rt_levelnum == RT_CUSTOMLEVEL_FIRST && (g_survivalMode || g_redSplitDukeMatchMode);
+}
+
+#define REDSPLIT_ALPHA_PAL (MAXPALOOKUPS - RESERVEDPALS - 2)  // (the HUD text's tint in a quarter view)
+
+// view: one whose middle is the crosshair (a split view, a tall view's middle band or a band of the
+// top half's size across the middle of the screen).
+static void RedSplit_DrawMallAlphaBanner(RedSplitViewport_t const &view)
+{
+    DukePlayer_t const * const ps = g_player[myconnectindex].ps;
+    if (!RedSplit_MallAlpha() || ps == nullptr || ps->player_par >= 6 * REALGAMETICSPERSEC || (ps->gm & MODE_MENU)
+        || DukeMatch_ScoreboardVisible())
+        return;
+
+    RedSplitMinimalHudLayout_t const layout = RedSplit_MinimalHudLayout(view);
+    int32_t const quarter = RedSplit_IsQuarterViewport(view);
+    int32_t const onLeft = quarter && !RedSplit_HudIsTall();  // (a tall view's corner lines are higher up)
+    int32_t const x = onLeft ? layout.healthIconX : 160;
+    int32_t const align = onLeft ? 0 : TEXT_XCENTER;
+    int32_t const y = 24;
+    int32_t const lineHeight = quarter ? 9 : 8;
+    int32_t const space = quarter ? 7 : 11;
+
+    // A quarter view draws HUD text sprite by sprite, in a tinted palette; a larger one as N64
+    // text, in the colour set here.
+#ifdef USE_OPENGL
+    hicsetpalettetint(REDSPLIT_ALPHA_PAL, 255, 192, 0, 0, 0, 0, HICTINT_USEONART);
+#endif
+    if (!quarter)
+    {
+        RT_DisablePolymost(0);
+        RT_RotateSpriteSetColor(255, 192, 0, 256);
+    }
+    RedSplit_DrawMinimalHudText(view, x, y, "STARLIGHT MALL", align | TEXT_N64NOPAL, layout.ammoTextScale, space, REDSPLIT_ALPHA_PAL);
+    RedSplit_DrawMinimalHudText(view, x, y + lineHeight + 3, "ALPHA - WORK IN PROGRESS", align | TEXT_N64NOPAL,
+                                scale(layout.ammoTextScale, 75, 100), space, REDSPLIT_ALPHA_PAL);
+    if (!quarter)
+        RT_EnablePolymost();
+}
+
+void RedSplit_DrawMallAlphaBannerFullScreen(void)
+{
+    // A band of the top half's size across the middle of the screen, as Survival's arrows' text.
+    RedSplitViewport_t const band = { 0, ydim >> 2, xdim - 1, (ydim >> 2) + (ydim >> 1) - 1 };
+    RedSplit_DrawMallAlphaBanner(band);
 }
 
 // The HUD text x (in the view's 320 wide space) that lands on screen pixel px. HUD text keeps a
@@ -4803,7 +4860,7 @@ static void RedSplit_SetFullOpenGLViewportWithViewScissor(RedSplitViewport_t con
 
 static void RedSplit_DrawLevelTitleOnce(void)
 {
-    if (!(ud.show_level_text && hud_showmapname && g_levelTextTime > 1))
+    if (!(ud.show_level_text && hud_showmapname && g_levelTextTime > 1) || RedSplit_MallAlpha())
         return;
 
     if (g_mapInfo[(ud.volume_number * MAXLEVELS) + ud.level_number].name == nullptr)
@@ -4918,6 +4975,7 @@ static bool G_DrawMvpLocalSplitScreen(int32_t const smoothRatio)
         RT_DrawWeaponWheelForPlayer(playerNum, false);
         g_redSplitHudDrawingView = -1;
         RedSplit_DrawMinimalHudForPlayer(playerNum, hudView);
+        RedSplit_DrawMallAlphaBanner(tall ? bandMiddle : view);
         if (tall)
         {
             RedSplit_DrawDukeMatchHudForPlayer(playerNum, bandTop, &bandMiddle);

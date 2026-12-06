@@ -98,6 +98,10 @@ static inline int32_t RedSplit_IsTallRect(int32_t const w, int32_t const h)
 }
 // The HUD rect being drawn (g_redSplitHud*) is a tall split view.
 int32_t RedSplit_HudIsTall(void);
+// STARLIGHT MALL, an alpha, in Duke Match or Survival: its banner at the start (single player: over
+// the whole screen) in place of the level's title.
+int32_t RedSplit_MallAlpha(void);
+void RedSplit_DrawMallAlphaBannerFullScreen(void);
 extern int32_t g_redSplitQuoteTextDrawing;
 extern int32_t g_redSplitDukeMatchMode;
 extern int32_t g_redSplitDukeMatchHumanPlayers;
