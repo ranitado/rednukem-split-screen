@@ -24,7 +24,9 @@ assets/newepisode/
 ```
 
 `python tools/dn64maps/build_all.py [level ...]` rebuilds the maps and `dn64newepisode.pk3` (repo root,
-committed; if two branches both change it, just rebuild it after merging). Previews land in
+committed; if two branches both change it, just rebuild it after merging). The pk3 is the release one: only
+the maps named in `dn64newepisode.txt` and the textures and voxel models they use (the kit's test maps and
+textures stay out; every PNG in the pk3 is decoded at every start). `--all` packs everything, for map kit tests. Previews land in
 `tools/dn64maps/out/` (not committed).
 
 API version 1. From now on the API only grows: names and meanings stay.
@@ -265,17 +267,29 @@ over its own roof painted sky over the street behind it; `bldg()` now gives a bl
 the roof take `SKYZ`. Check from the highest places a player can stand, not just from the street.
 
 **Closed separators: only when taller than every eye, with nothing taller behind them.** A closed
-sector (one whose floor meets its ceiling, or a solid block) ends the renderer's scan in plan view:
+sector (one whose floor meets its ceiling with equal slopes, or a hole loop (`holes=[...]`, walls
+with no sector behind them); a raised `blk()` is open and is scanned) ends the renderer's scan in plan view:
 nothing behind it is drawn. That can cut what an expensive view draws, but only if the sector is
 higher than every eye that sees it **and** nothing behind it is higher than it; otherwise it leaves
 holes, and if its sky is below an eye, that eye sees sky drawn over it and over everything behind it
 (the rule above). Round 4 of the mall put a closed sector between the two flights of an outdoor fire
 stair to save frames; its sky was at its floor (z -36864), about 7500 below the eyes on the roof and
 the landing, and those views showed holes. The stair is now one straight run, seen end-on from the
-roof, with no closed sector. Related: two rows of sectors side by side and open to each other through
-many portals (two flights of steps next to each other, steps beside a ramp) make a ladder of portals
-that costs more than it looks; an outdoor stair goes in one run, and if that is still too dear, one
-sloped ramp sector.
+roof, with no closed sector.
+
+**One open area, one sector: no portal ladders.** The portal scan (`RT_ScanSector`) marks a wall done
+only when the wall lies wholly inside the clip window, and it enters a sector again through every
+portal that opens a new window onto it. So an open area split into adjacent open sectors (steps side by
+side, a row of skylight holes, bands of light, strips of floor) is a ladder of portals whose paths are
+scanned again and again, from every view that sees across it. Never split one open area into adjacent
+open strips: use one sector per opening (a sloped ramp for a run of steps, one sector for a gap in a
+skylight however many panes it spans), and if the shading must vary, vary it with the texture or with
+sprites. Each sector also costs on its own, whatever its size: in the mall's atrium a skylight gap cost
+about 0.15 ms a view (its 4 walls and the 4 it cuts in the cell round it). Measured in STARLIGHT MALL:
+round 4 put two flights of a fire stair side by side (now one sloped run); round 5 cut the atrium
+skylight's broken panes as 14 strips 512 wide, open to each other, and the four-player atrium view went
+from 88 to 64 fps (80 with no gaps at all, 72 with one sector a gap); round 5b merged the gaps into four
+bigger ones (DESIGN.md, round 5b, has the numbers).
 
 ## Example
 

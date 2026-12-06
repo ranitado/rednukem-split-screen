@@ -3,7 +3,8 @@
 Each levels/<name>.py defines build() returning a mapkit.Map; the map is validated (errors stop the build),
 saved to assets/newepisode/maps/<map.name>.map, and previewed to tools/dn64maps/out/<map.name>.png.
 
-Usage: python tools/dn64maps/build_all.py [level ...] [--no-pack] [--no-preview]
+Usage: python tools/dn64maps/build_all.py [level ...] [--no-pack] [--no-preview] [--all]
+--all: pack every map and texture (the kit's tests too), not only the release (see pack.py)
 """
 import importlib.util
 import os
@@ -53,7 +54,7 @@ def main(argv):
         p = os.path.join(LEVELS, n if n.endswith('.py') else n + '.py')
         ok = build_level(p, preview='--no-preview' not in argv) and ok
     if '--no-pack' not in argv:
-        ok = pack.main(['pack']) == 0 and ok
+        ok = pack.main(['pack'] + (['--all'] if '--all' in argv else [])) == 0 and ok
     return 0 if ok else 1
 
 
