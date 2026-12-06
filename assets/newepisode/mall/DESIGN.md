@@ -3076,20 +3076,25 @@ siempre mira al jugador) y lo cuadrado, bloques. Arte original (`assets/newepiso
 
 ### La foto de la pantalla de niveles (tile 20334)
 
-Una captura de verdad del juego, con el mapa de esta ronda: el letrero STARLIGHT MALL de la fachada (con la G
-fundida), visto desde muy arriba de la plaza (-512, 11000, z -40000, mirando al norte), sin HUD, arma, mira ni
-contador. De la captura de 1920 x 1080 se corta el rectángulo 16:9 más grande sin tiles de la ROM (24, 8,
-1872 x 1053) y se reduce a 128 x 72: `assets/newepisode/mall/textures/20334_levelpic_starlight.png`.
+**No va en el pk3.** Las fotos de la pantalla de niveles viven en el repositorio principal, como las otras 72:
+la 20334 es `levelthumbs/levelthumb_dn64_l34.png` (128 x 72, RGBA), declarada en
+`splitscreen_levelthumbs.def`, y la pone el coordinador. Un tile de 20000 a 20399 definido en el def del pk3
+chocaría con ese, así que el pk3 no define ninguno (`pack.py` mete la 20334 solo si hay un PNG con ese número en
+`textures/`, y ya no lo hay). De aquí sale la cámara y una captura:
 
-- **Sin píxeles de la ROM.** La misma vista, sacada con un pk3 de prueba que pinta de magenta los 175 tiles de
-  la ROM que usa el mapa: dentro del corte, la captura real y la magenta son iguales píxel a píxel (0
-  diferencias); lo único con tiles de la ROM, la marquesina bajo el letrero, queda fuera del corte. De las
-  catorce vistas probadas, solo dos salían limpias: esta y la azotea vista desde muy arriba, que es solo
-  hormigón. En las demás (la plaza, el atrio, el food court) había tiles de la ROM en medio, y los cortes
-  limpios eran trozos de pared.
-- **El letrero ocupa la mitad de abajo**; la de arriba es pared lisa, sitio para el aviso de ALPHA que pone el
-  coordinador. El nombre sigue siendo STARLIGHT MALL ALPHA.
-- La prueba (la captura con el corte, la magenta y la foto aumentada) es la captura 679.
+- **La cámara**: `dn64cam 0 3000 -53248 1536 108`. El atrio desde la galería del sur, a la altura del ojo,
+  mirando al norte y un poco hacia arriba: la bóveda de cristal del lucernario, las dos galerías, la escalera
+  mecánica en medio y el estandarte de STARLIGHT MALL. Encuadre como las fotos de DN64 (a la altura del ojo,
+  casi horizontal, la sala que define el nivel llenando el cuadro), sin HUD, arma, mira ni contador.
+- **La captura**: la vista entera de 1920 x 1080 reducida a 128 x 72 (captura 682). Lleva tiles de la ROM:
+  con el pk3 de prueba que los pinta de magenta cambia el 5,2 % de la imagen (el interior de las tiendas detrás
+  de los escaparates y tres cosas al pie de la escalera mecánica). Por eso no entra en este
+  repositorio ni en el pk3; se la doy al coordinador en la carpeta compartida, y él decide.
+- **La alternativa sin píxeles de la ROM** (captura 683): el letrero STARLIGHT MALL de la fachada desde muy
+  arriba de la plaza (`dn64cam -512 11000 -40000 1536 100`), cortado al rectángulo 16:9 más grande sin tiles de
+  la ROM (24, 8, 1872 x 1053). Dentro del corte, la captura real y la magenta son iguales píxel a píxel; la
+  prueba es la captura 679. De catorce vistas probadas, solo esta y la azotea vista desde arriba (solo hormigón)
+  salían limpias.
 
 ### Lo que cambia en el juego
 
@@ -3117,8 +3122,8 @@ contador. De la captura de 1920 x 1080 se corta el rectángulo 16:9 más grande 
 
 ### Dónde me aparto
 
-- **La foto 20334** es una vista sin tiles de la ROM, elegida a propósito y comprobada con un pk3 de prueba que
-  pinta de magenta todos los tiles de la ROM que usa el mapa: la captura no tiene magenta. Así puede ir en el pk3.
+- **La foto 20334** no va en el pk3 (lo pidió el coordinador: va en `levelthumbs` del repositorio principal).
+  Doy la cámara y una captura del atrio, que lleva tiles de la ROM, y una alternativa sin ellos.
 - **Las mesas** no son sprites de cara: una tapa redonda (sprite de suelo) sobre un poste, para que las bandejas
   sigan encima.
 - **Las cajas registradoras y los dispensadores de golosinas** siguen siendo vóxeles (no hay dibujo nuevo).
@@ -3149,11 +3154,11 @@ contador. De la captura de 1920 x 1080 se corta el rectángulo 16:9 más grande 
   en el suelo (z -10240).
 - **El mapa**: 0 errores y 9 avisos (los 6 de la 5b, la pared del food court y los dos resúmenes de las
   comprobaciones nuevas); 1112 sectores, 8844 paredes y 1548 sprites (el de `2589fc05e`: 1002, 7948 y 1547).
-  El pk3 lleva newep1.map, 434 texturas (con la 20334) y 5 modelos de vóxel (eran 12).
-- **Capturas** 659 a 681: las vistas nuevas (la entrada, la azotea y su escalera, la calle, el garaje, el
+  El pk3 lleva newep1.map, 433 texturas y 5 modelos de vóxel (eran 12); ningún tile de 20000 a 20399.
+- **Capturas** 659 a 683: las vistas nuevas (la entrada, la azotea y su escalera, la calle, el garaje, el
   atrio, 659 a 674), los objetos en sus tres versiones desde el mismo sitio (675 y 676), la parada con el inicio
-  (677), la subida a la azotea andando (678), la prueba de la foto 20334 (679), la tabla de fps (680) y la
-  regresión (681).
+  (677), la subida a la azotea andando (678), la prueba de la alternativa sin la ROM para la foto 20334 (679),
+  la tabla de fps (680), la regresión (681), y la foto del atrio y la alternativa a 128 x 72 (682 y 683).
 
 ### Queda para más adelante
 
