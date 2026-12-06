@@ -473,7 +473,7 @@ int viswall[MAXWALLS];
 static int viswallnext[MAXWALLS];
 static int viswallhead[MAXWALLS];
 static uint32_t viswallgen[MAXWALLS];
-static uint32_t viswallcurgen;
+static uint32_t viswallcurgen = 1;  // never equal to the zeroed stamps before the first scan
 
 int drawalllist[MAXWALLS];
 int drawfloorlist[MAXSECTORS];
@@ -3438,7 +3438,10 @@ void RT_ScanSector(float lx, float rx, int sectnum, bool firstscan = false)
             //     return;
         }
     }
-    for (int i = oviswalcnt; i < viswallcnt; i++)
+    // Only the entries this call appended: the ones its children append are scanned by those children.
+    // Re-scanning them here repeated a scan that can add nothing new.
+    int const nviswallcnt = viswallcnt;
+    for (int i = oviswalcnt; i < nviswallcnt; i++)
     {
         RT_ScanSector(viswallr1[i], viswallr2[i], wall[viswall[i]].nextsector);
     }
