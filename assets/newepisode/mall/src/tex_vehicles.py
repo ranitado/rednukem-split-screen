@@ -5,7 +5,8 @@
 # Drawn procedurally, no ROM pixels; they go through the overhaul grade like every texture.
 #
 # Layout of one livery, base B:  B+0 right side (tail at the left), B+1 left side (nose at the left),
-#   B+2 / B+3 front, viewer's left / right half, B+4 / B+5 tail, viewer's left / right half, B+6 top.
+#   B+2 / B+3 front, viewer's left / right half, B+4 / B+5 tail, viewer's left / right half, B+6 top,
+#   B+7 windscreen and rear window, B+8 side window (round 5; none on the burned shell).
 # Side 256x64 = a 2048-long body, floor to beltline (7680 z = 480 units); front and tail halves 64x64 = 432 units.
 import math
 
@@ -21,23 +22,27 @@ ARCH_X = (48.0, 204.0)
 ARCH_Y, ARCH_RX, ARCH_RY = 42.8, 21.5, 23.0
 
 LIV = {
-    'red': dict(paint=(130, 58, 52), trim='chrome', seed=22500, plate='3RD 557'),
-    'blue': dict(paint=(56, 78, 120), trim='black', seed=22510, plate='DKN 064'),
-    'white': dict(paint=(186, 182, 170), trim='black', seed=22520, plate='LA 2391'),
+    'red': dict(paint=(130, 58, 52), trim='chrome', seed=22500, plate='3RD 557', lay=0),
+    'blue': dict(paint=(56, 78, 120), trim='black', seed=22510, plate='DKN 064', lay=1),
+    'white': dict(paint=(186, 182, 170), trim='black', seed=22520, plate='LA 2391', lay=2),
     'police': dict(paint=(30, 30, 34), door=(200, 198, 190), trim='black', seed=22530, plate='E 4471',
-                   text='POLICE'),
+                   text='POLICE', lay=1),
     'mallcop': dict(paint=(188, 186, 178), band=(46, 68, 120), trim='black', seed=22540, plate='MALL 07',
-                    text='MALL SECURITY'),
-    'burned': dict(paint=(40, 36, 34), burned=True, trim='rust', seed=22550, plate=None),
-    'silver': dict(paint=(156, 158, 162), brushed=True, trim='dark', seed=22560, plate='OUTATIME'),
-    'roadster': dict(paint=(136, 50, 46), trim='chrome', seed=22570, plate='NRVOUS'),
+                    text='MALL SECURITY', lay=0),
+    'burned': dict(paint=(40, 36, 34), burned=True, trim='rust', seed=22550, plate=None, lay=2),
+    'silver': dict(paint=(156, 158, 162), brushed=True, trim='dark', seed=22560, plate='OUTATIME', lay=2),
+    'roadster': dict(paint=(136, 50, 46), trim='chrome', seed=22570, plate='NRVOUS', lay=0),
     'pickup': dict(paint=(84, 102, 96), paint2=(166, 156, 132), rust=0.55, trim='chrome', seed=22580,
-                   plate='HCK 112'),
-    'olive': dict(paint=(92, 98, 66), trim='black', seed=22610, plate='GRN 1984', rust=0.45),
-    'cream': dict(paint=(190, 176, 140), trim='chrome', seed=22620, plate='BGE 302', rust=0.4),
+                   plate='HCK 112', lay=0),
+    'olive': dict(paint=(92, 98, 66), trim='black', seed=22610, plate='GRN 1984', rust=0.45, lay=1),
+    'cream': dict(paint=(190, 176, 140), trim='chrome', seed=22620, plate='BGE 302', rust=0.4, lay=2),
+    # round 5 (EXT-5): the crushed car's own livery (it wore the ROM's orange crumpled side): a red the sun has
+    # bleached to a chalky rose, the side caved in and scraped
+    'faded': dict(paint=(150, 108, 100), trim='chrome', seed=22680, plate='KRN 518', rust=0.6, lay=1,
+                  crushed=True),
 }
 BASE = {k: 22500 + 10 * i for i, k in enumerate(list(LIV)[:9])}
-BASE.update(olive=22610, cream=22620)
+BASE.update(olive=22610, cream=22620, faded=22680)
 TRIM = {'chrome': ((128, 128, 132), (186, 186, 190)), 'black': ((30, 30, 34), (58, 58, 62)),
         'rust': ((84, 48, 28), (116, 70, 40)), 'dark': ((46, 48, 52), (86, 88, 94))}
 
@@ -272,6 +277,33 @@ def _side_age(c, rng, w, h, L):
     c.over((106, 68, 46), blur(shift_mask(patch, 0, 2 * c.ss), 4) * (1 - patch) * 0.3)              # the stain under it
 
 
+def _crumple(c, rng, w, h):
+    """Round 5 (EXT-5): the side of a car something heavy came down on: the doors caved in a broad dent (dark
+    where it turns from the light), creases running down from the beltline, the top edge pinched where the roof
+    pushed it, long scrapes to bare metal with rust in them."""
+    X = np.arange(c.W)[None, :] / c.ss * np.ones((c.H, 1))
+    Y = np.arange(c.H)[:, None] / c.ss * np.ones((1, c.W))
+    cx = rng.uniform(100, 150)
+    dent = blur(c.mask().ellipse(cx - 62, -8, cx + 62, 40).arr(), 8 * c.ss)
+    c.mul(1 - 0.16 * dent * np.clip((Y + 4) / 30, 0, 1))
+    c.mul(1 + 0.12 * blur(c.mask().ellipse(cx - 70, 30, cx + 70, 44).arr(), 4 * c.ss) * (1 - dent))
+    for _ in range(7):
+        xa = cx + rng.uniform(-70, 70)
+        xb = xa + rng.uniform(-24, 24)
+        pts = [(xa, rng.uniform(-1, 4)), ((xa + xb) / 2 + rng.uniform(-6, 6), rng.uniform(14, 24)),
+               (xb, rng.uniform(32, 50))]
+        c.mul(1 - 0.5 * blur(c.mask().line(pts, 1.6).arr(), c.ss // 2))
+        c.mul(1 + 0.32 * blur(c.mask().line([(x + 1.6, y) for x, y in pts], 1.0).arr(), c.ss // 2))
+    c.mul(1 - 0.3 * blur(c.mask().poly([(cx - 50, 0), (cx + 50, 0), (cx + 30, 5), (cx - 34, 5)]).arr(), 2 * c.ss))
+    for _ in range(5):
+        y = rng.uniform(16, 46)
+        x0 = rng.uniform(0, w - 60)
+        ln = rng.uniform(30, 90)
+        sc = c.mask().line([(x0, y), (x0 + ln, y + rng.uniform(-3, 3))], rng.uniform(0.6, 1.4)).arr()
+        c.over((146, 142, 134), sc * 0.55)
+        c.over((118, 74, 46), sc * stretch(fbm(c.W, c.H, 30, 2, rng), 0.5, 0.8) * 0.7)
+
+
 # ------------------------------------------------------------------------------ the faces
 
 def side(L, left=False):
@@ -323,67 +355,203 @@ def side(L, left=False):
             c.over(col(L['band']) * 0.9, t * (0.8 + 0.2 * fbm(c.W, c.H, 30, 2, rng)))
     if not burned:
         _side_age(c, rng, w, h, L)
+    if L.get('crushed'):
+        _crumple(c, R(L['seed'] + 90 + (1 if left else 0)), w, h)
     _wear(c, rng, w, h, amount=1.6 if burned else 1.0, rust=0.9 if burned else L.get('rust', 0.3), burned=burned)
     _arches(c, rng, [w - ax for ax in ARCH_X] if left else ARCH_X, burned, L.get('rust', 0.3), L['seed'])
     _shadow_band(c, w, h)
     return c.result()
 
 
+def _inset(c, m, halo=0.2):
+    """Round 5 (TEX-157): a lamp or grille pressed into the body with no dark frame round it: a faint soft
+    shadow in the paint round it and a soft lit lip along its lower edge (call before filling it)."""
+    c.mul(1 - halo * np.clip(blur(m, 2 * c.ss) - m, 0, 1))
+    lip = np.clip(shift_mask(m, 0, c.ss) - m, 0, 1)
+    c.mul(1 + 0.14 * blur(lip, c.ss // 2))
+
+
+def _inset_top(c, m):
+    """After the fill: the lens or grille a little darker just inside its upper edge (the body's lip shades it)."""
+    top_in = np.clip(m - shift_mask(m, 0, c.ss), 0, 1)
+    c.mul(1 - 0.22 * blur(top_in, c.ss // 2) * m)
+
+
+def _lens(c, m, y0, y1, hi, lo, X=None, flute=None):
+    """A lens: a soft vertical gradient (no highlight square), the grime film thickest low."""
+    Y = np.arange(c.H)[:, None] / c.ss * np.ones((1, c.W))
+    t = np.clip((Y - y0) / max(1.0, y1 - y0), 0, 1)
+    c.over(ramp(t, [(0, hi), (1, lo)]), m)
+    if flute is not None and X is not None:
+        c.mul(0.94 + 0.06 * np.cos(X * 2 * math.pi / flute), m)
+    c.over((96, 86, 70), m * np.clip((t - 0.45) / 0.55, 0, 1) * 0.35)
+
+
+def _broken(c, rng, m, cx, cy, kind, glass, socket=(58, 56, 52)):
+    """One broken lamp, varied per car (round 5, TEX-157): 'smashed' (a piece of the lens gone along a jagged
+    edge, the dull reflector behind it), 'cracked' (the lens whole, a star of cracks) or 'missing' (the whole lens
+    gone: the empty bowl, grey and dusty, the bulb socket in it; no black hole)."""
+    from tex_round3 import _crack_paths, _crack_mask
+    X = np.arange(c.W)[None, :] / c.ss * np.ones((c.H, 1))
+    Y = np.arange(c.H)[:, None] / c.ss * np.ones((1, c.W))
+    if kind == 'missing':
+        r = np.hypot(X - cx, Y - cy)
+        c.over(ramp(np.clip(r / 8.0, 0, 1), [(0, tuple(v * 0.8 for v in socket)), (1, socket)]), m)
+        c.over((40, 38, 36), c.mask().circle(cx, cy, 1.3).arr() * m)
+        c.over((120, 114, 100), m * stretch(fbm(c.W, c.H, 12, 2, rng), 0.5, 0.9) * 0.3)      # dust in the bowl
+        return
+    if kind == 'smashed':
+        pts = []
+        for k in range(9):
+            a = 2 * math.pi * k / 9 + rng.uniform(-0.2, 0.2)
+            rr = rng.uniform(2.5, 6.0)
+            pts.append((cx + 1.5 + rr * math.cos(a), cy - 1 + rr * 0.8 * math.sin(a)))
+        brk = c.mask().poly(pts).arr() * m
+        c.over(socket, brk)
+        c.mul(0.9 + 0.1 * ((np.hypot(X - cx, Y - cy) % 2.0) < 1.0), brk)
+        c.over(tuple(min(255, v + 30) for v in glass), np.clip(dilate(brk, c.ss // 2) - brk, 0, 1) * m * 0.7)
+    else:
+        brk = 0
+    paths = _crack_paths(rng, cx, cy, rng.uniform(0, 2 * math.pi), 9, step=(1.2, 2.2), wander=0.35, fork=0.3)
+    paths += _crack_paths(rng, cx, cy, rng.uniform(0, 2 * math.pi), 7, step=(1.2, 2.2), wander=0.35, fork=0.2,
+                          depth=1)
+    c.over(tuple(min(255, v + 40) for v in glass), _crack_mask(c, paths) * m * (1 - brk) * 0.6)
+
+
 def _end(L, front):
-    """Front or tail, 128x64, split into two 64x64 halves by the caller."""
+    """Front or tail, 128x64, split into two 64x64 halves by the caller.  Round 5 (TEX-157): three layouts so the
+    cars are not one face repeated (L['lay']): 0 twin round lamps a side, a barred grille with a badge; 1 wide
+    rectangular lamps with the indicators under them, an egg-crate grille; 2 slim lamps wrapping round the corners,
+    a low mesh grille.  Tails: 0 wide lights with moulded ribs, 1 tall lights up the corners, 2 twin round lights.
+    The lamps sit pressed into the paint (a soft shadow and lip, no dark frames), the lenses take no highlight
+    square, and which lamp is broken, and how, changes from car to car."""
     rng = R(L['seed'] + (2 if front else 3))
+    br = R(L['seed'] + (82 if front else 83))
     w, h = 128, 64
+    lay = L.get('lay', 0)
     burned = L.get('burned')
     c = Canvas(w, h, bg=_burned(w, h, rng) if burned else _paint(L, w, h, rng, two_tone_row=20, dull=True))
     tr = TRIM[L['trim']]
-    dead = (16, 14, 14)
+    dead = (34, 30, 28)
+    X = np.arange(c.W)[None, :] / c.ss * np.ones((c.H, 1))
+    bside = int(br.integers(2))                                   # which side's lamp is broken
+    bkind = ('smashed', 'cracked', 'missing')[int(br.integers(3))]
     if front:
-        for x0 in (6, 96):                                         # headlights, long dead (the right one smashed)
-            c.over((30, 30, 32), c.mask().rect(x0 - 1, 9, x0 + 27, 23).arr())
-            if burned or x0 == 96:
-                c.over(dead, c.mask().rect(x0, 10, x0 + 26, 22).arr())
-                for k in range(4):
-                    a = rng.uniform(0, math.pi)
-                    c.over((110, 114, 116), c.mask().line([(x0 + 13, 16), (x0 + 13 + 9 * math.cos(a), 16 + 5 * math.sin(a))], 0.45).arr() * 0.5)
+        if lay == 0:
+            lamps = [('c', x, 17, 5.6) for x in (13, 27, 101, 115)]
+            grille = (36, 9, 92, 27)
+            bump, plate = (31, 40), (46, 31, 82, 41)
+            ind = [(6, 33, 18, 36), (110, 33, 122, 36)]
+        elif lay == 1:
+            lamps = [('r', 6, 10, 34, 22), ('r', 94, 10, 122, 22)]
+            grille = (37, 10, 91, 27)
+            bump, plate = (30, 40), (46, 30, 82, 40)
+            ind = [(9, 24, 31, 27), (97, 24, 119, 27)]
+        else:
+            lamps = [('r', 3, 12, 36, 19), ('r', 92, 12, 125, 19)]
+            grille = (42, 16, 86, 28)
+            bump, plate = (32, 42), (46, 32, 82, 42)
+            ind = [(0, 12, 3, 19), (125, 12, 128, 19)]
+            _bevel_h(c, 6, 0, w, light=(1.1,), dark=0.8)          # the hood's front edge
+        gm = c.mask().rect(*grille).arr()
+        if not burned:
+            _inset(c, gm, 0.25)
+        c.over((38, 36, 34) if not burned else (22, 20, 18), gm)
+        if lay == 0:                                               # horizontal bars and a badge
+            for y in range(grille[1] + 2, grille[3] - 1, 3):
+                c.over(tr[1] if not burned else (60, 46, 36), c.mask().rect(grille[0] + 1, y, grille[2] - 1, y + 1.2).arr() * 0.55)
+            c.over(tr[1] if not burned else (54, 44, 36), c.mask().circle(64, 18, 2.6).arr() * 0.8)
+        elif lay == 1:                                             # egg-crate
+            for y in range(grille[1] + 3, grille[3], 4):
+                c.over(tr[0] if not burned else (56, 44, 34), c.mask().rect(grille[0], y, grille[2], y + 1).arr() * 0.7)
+            for x in range(grille[0] + 3, grille[2], 6):
+                c.over(tr[0] if not burned else (56, 44, 34), c.mask().rect(x, grille[1], x + 1, grille[3]).arr() * 0.7)
+        else:                                                      # fine mesh
+            mesh = ((np.floor(X * 1.0) + np.floor(np.arange(c.H)[:, None] / c.ss * 1.0)) % 2 < 1) * gm
+            c.over((70, 68, 64) if not burned else (40, 34, 30), mesh * 0.5)
+        if not burned:
+            _inset_top(c, gm)
+        for k, lp in enumerate(lamps):
+            if lp[0] == 'c':
+                _, cx, cy, r = lp
+                lm = c.mask().circle(cx, cy, r).arr()
+                y0, y1 = cy - r, cy + r
             else:
-                c.over((120, 120, 112), c.mask().rect(x0, 10, x0 + 26, 22).arr())
-                c.over((150, 150, 140), c.mask().rect(x0 + 3, 12, x0 + 12, 17).arr() * 0.5)
-                c.over((110, 104, 88), c.mask().rect(x0, 18, x0 + 26, 22).arr() * 0.4)  # yellowed, dirty lens
-            c.over((126, 94, 54) if not burned else dead, c.mask().rect(x0 + 4, 24, x0 + 22, 27).arr())
-        c.over((24, 24, 26), c.mask().rect(36, 10, 92, 27).arr())        # grille
-        for y in range(12, 27, 3):
-            c.over(tr[1] if not burned else (60, 46, 36), c.mask().rect(37, y, 91, y + 1).arr() * 0.6)
-        bump = (30, 40)
-        plate = (46, 31, 82, 41)
-    else:
-        for x0 in (4, 94):                                         # tail lights (the left one cracked)
-            c.over(tr[0] if not burned else (40, 34, 30), c.mask().rect(x0 - 1, 7, x0 + 31, 23).arr())   # bezel
-            c.mul(0.8, c.mask().rect(x0 - 1, 22, x0 + 31, 23).arr())
-            c.over((104, 34, 30) if not burned else dead, c.mask().rect(x0, 8, x0 + 30, 22).arr())
+                _, x0, y0, x1, y1 = lp
+                lm = c.mask().rect(x0, y0, x1, y1).arr()
+                cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
             if not burned:
-                for y in range(9, 22, 2):                          # moulded lens ribs
-                    c.mul(0.84, c.mask().rect(x0, y, x0 + 30, y + 0.6).arr())
-                for xs in (x0 + 10, x0 + 20):
-                    c.mul(0.8, c.mask().rect(xs, 8, xs + 0.6, 22).arr())
-                c.over((150, 146, 140), c.mask().rect(x0 + 20 if x0 < 64 else x0 + 2, 9, x0 + 28 if x0 < 64 else x0 + 10, 15).arr() * 0.5)
-                c.over((140, 100, 56), c.mask().rect(x0 + 2 if x0 < 64 else x0 + 20, 16, x0 + 10 if x0 < 64 else x0 + 28, 21).arr() * 0.6)
-            if x0 == 4 or burned:
-                for k in range(5):
-                    a = rng.uniform(0, 2 * math.pi)
-                    c.over((40, 22, 20), c.mask().line([(x0 + 15, 15), (x0 + 15 + 10 * math.cos(a), 15 + 6 * math.sin(a))], 0.4).arr() * 0.7)
+                _inset(c, lm)
+            if burned:
+                c.over(dead, lm)
+                continue
+            _lens(c, lm, y0, y1, (140, 138, 126), (110, 106, 94), X, 2.4 if lp[0] == 'r' else None)
+            _inset_top(c, lm)
+            on_side = (k < len(lamps) // 2) == (bside == 0)
+            if on_side and (lp[0] == 'r' or k in (0, len(lamps) - 1)):
+                _broken(c, br, lm, cx, cy, bkind, (126, 122, 110))
+        for x0, y0, x1, y1 in ind:                                 # indicators, amber gone dull
+            im = c.mask().rect(x0, y0, x1, y1).arr()
+            c.over((132, 96, 58) if not burned else dead, im)
+            c.mul(0.86, im * (np.arange(c.H)[:, None] / c.ss > (y0 + y1) / 2))
+    else:
+        if lay == 0:
+            lamps = [(4, 8, 34, 22), (94, 8, 124, 22)]
+            bump, plate = (34, 44), (46, 21, 82, 31)
+        elif lay == 1:
+            lamps = [(2, 4, 15, 30), (113, 4, 126, 30)]
+            bump, plate = (34, 44), (46, 20, 82, 30)
+        else:
+            lamps = None
+            bump, plate = (34, 44), (46, 21, 82, 31)
+        if lamps is None:                                          # twin round lights a side
+            rounds = [(x, 15, 5.4) for x in (12, 26, 102, 116)]
+            for k, (cx, cy, r) in enumerate(rounds):
+                lm = c.mask().circle(cx, cy, r).arr()
+                if burned:
+                    c.over(dead, lm)
+                    continue
+                _inset(c, lm)
+                outer = k in (0, 3)
+                _lens(c, lm, cy - r, cy + r, (124, 42, 36) if outer else (140, 120, 104), (92, 30, 26) if outer else (112, 92, 80))
+                ring = c.mask().circle(cx, cy, r * 0.55).arr()
+                c.mul(0.9, np.clip(lm - ring, 0, 1) * ((np.hypot(X - cx, np.arange(c.H)[:, None] / c.ss - cy) % 1.6) < 0.8))
+                _inset_top(c, lm)
+                if outer and (k == 0) == (bside == 0):
+                    _broken(c, br, lm, cx, cy, bkind, (120, 50, 44), socket=(70, 64, 58))
+        else:
+            for k, (x0, y0, x1, y1) in enumerate(lamps):
+                lm = c.mask().rect(x0, y0, x1, y1).arr()
+                if burned:
+                    c.over(dead, lm)
+                    continue
+                _inset(c, lm)
+                _lens(c, lm, y0, y1, (124, 42, 36), (92, 30, 26))
+                if lay == 0:                                       # moulded ribs, a reverse lamp inboard
+                    for y in range(y0 + 1, y1, 2):
+                        c.mul(0.86, c.mask().rect(x0, y, x1, y + 0.6).arr())
+                    rx = (x1 - 9, x1 - 1) if k == 0 else (x0 + 1, x0 + 9)
+                    rm = c.mask().rect(rx[0], y0 + 1, rx[1], y1 - 1).arr()
+                    _lens(c, rm, y0, y1, (150, 144, 134), (118, 112, 102))
+                else:                                              # red over amber over the reverse lamp
+                    am = c.mask().rect(x0, y1 - 9, x1, y1 - 5).arr()
+                    c.over((134, 92, 54), am)
+                    wm = c.mask().rect(x0, y1 - 5, x1, y1).arr()
+                    _lens(c, wm, y1 - 5, y1, (148, 142, 132), (116, 110, 100))
+                _inset_top(c, lm)
+                if k == bside:
+                    _broken(c, br, lm, (x0 + x1) / 2, (y0 + y1) / 2 - 2, bkind, (120, 50, 44), socket=(70, 64, 58))
         c.mul(0.8, c.mask().rect(6, 3.0, 122, 3.6).arr())                 # boot lid shut line
         c.mul(1.07, c.mask().rect(6, 3.6, 122, 4.2).arr())
-        c.over((62, 62, 66), c.mask().circle(64, 13, 2.0).arr() * 0.6)  # the lock
-        c.mul(0.7, c.mask().rect(40, 20, 88, 33).arr())                 # plate recess
-        bump = (34, 44)
-        plate = (46, 21, 82, 31)
+        c.over((62, 62, 66), c.mask().circle(64, 13 if lay != 1 else 12, 2.0).arr() * 0.6)  # the lock
+        pr = c.mask().rect(plate[0] - 6, plate[1] - 1, plate[2] + 6, plate[3] + 2).arr()   # plate recess, soft
+        c.mul(1 - 0.25 * blur(pr, c.ss))
         c.over((40, 38, 36), c.mask().ellipse(98, 46, 108, 51).arr())    # exhaust
         c.over((12, 12, 12), c.mask().ellipse(100, 47, 106, 50).arr())
     c.over(tr[0], c.mask().rect(0, bump[0], w, bump[1]).arr())
     c.over(tr[1], c.mask().rect(0, bump[0], w, bump[0] + 1.6).arr() * 0.5)
     c.mul(0.8, c.mask().rect(0, bump[1] - 1.5, w, bump[1]).arr())
     if not burned:
-        Y = np.arange(c.H)[:, None] / c.ss * np.ones((1, c.W))
         corners = (c.mask().rect(0, bump[0], 10, bump[1]).arr() + c.mask().rect(118, bump[0], 128, bump[1]).arr())
         _rust_spots(c, rng, corners, 6, 0.5, 1.3)
     if not burned:                                                 # pressed metal and moulded plastic: no razor edges
@@ -396,6 +564,97 @@ def _end(L, front):
             c.rgb[..., ch] = c.rgb[..., ch] * (1 - pz) + blur(c.rgb[..., ch], 1) * pz
     _wear(c, rng, w, h, amount=1.4 if burned else 0.9, rust=0.8 if burned else L.get('rust', 0.25), burned=burned)
     _shadow_band(c, w, h)
+    return c.result()
+
+
+# ------------------------------------------------------------------------------ cabin glass (round 5, EXT-151)
+# The windscreen and rear window (a sloped block, RELATIVE alignment at 16 units a texel: x across the car from its
+# first wall, y down the slope from the roof) and the side windows (the wall between the body and each cabin piece,
+# hanging from the piece's top, one window along it).  Both framed in the body's own paint: no black frames, no
+# glint squares; old glass reflecting the dusk, a film of dust, a seal of grey rubber.
+
+def _dusk_glass(c, rng, gm, x0, y0, x1, y1, side=False):
+    X = np.arange(c.W)[None, :] / c.ss * np.ones((c.H, 1))
+    Y = np.arange(c.H)[:, None] / c.ss * np.ones((1, c.W))
+    t = np.clip((Y - y0) / max(1.0, y1 - y0), 0, 1)
+    if side:
+        g = ramp(t, [(0, (64, 70, 82)), (0.6, (52, 56, 64)), (1, (60, 58, 60))])
+    else:
+        g = ramp(t, [(0, (62, 70, 86)), (0.55, (88, 86, 94)), (1, (112, 98, 90))])   # the dusk sky in it
+    c.over(g, gm)
+    band = np.exp(-(((X - x0) - (Y - y0) * 1.6 - (x1 - x0) * 0.35) / ((x1 - x0) * 0.12)) ** 2)
+    c.over((150, 146, 150), blur(band * gm, 2 * c.ss) * (0.12 if side else 0.16))     # a broad soft reflection
+    if side:                                                       # a headrest's shadow behind the glass
+        c.mul(0.82, blur(c.mask().ellipse(x0 + (x1 - x0) * 0.42, y0 + (y1 - y0) * 0.35,
+                                          x0 + (x1 - x0) * 0.62, y1 + 2).arr(), 2 * c.ss) * gm)
+    film = stretch(fbm(c.W, c.H, 8, 3, rng), 0.25, 0.85) * (0.4 + 0.6 * t)
+    c.over((128, 120, 106), gm * film * 0.32)                     # dust, thickest low
+    for _ in range(18):                                            # dried rain spots
+        x, y = rng.uniform(x0, x1), rng.uniform(y0, y1)
+        c.over((140, 132, 118), c.mask().circle(x, y, rng.uniform(0.3, 0.6)).arr() * gm * 0.35)
+    c.mul(1 - 0.25 * np.clip(blur(1 - gm, c.ss) - (1 - gm), 0, 1) * gm)                 # the edge in the seal's shade
+
+
+def _seal(c, gm, k=0.8):
+    ring = np.clip(dilate(gm, max(1, int(0.7 * c.ss))) - gm, 0, 1)
+    c.over((58, 58, 60), ring * k)
+
+
+def _frame_paint(L, w, h, rng):
+    if L.get('door') is not None and L.get('roof_paint'):
+        p = col(L['roof_paint'])
+    else:
+        p = col(L['paint'])
+    rgb = p * (0.95 + 0.07 * fbm(w, h, 2, 2, rng))[..., None] * np.ones((h, w, 1))
+    return _dull(mix(rgb, col((170, 166, 158)), 0.14), 0.26)
+
+
+def glass(L):
+    """The windscreen / rear window, 64x64: on a car 864 wide the glass spans 46 x 25 texels from the corner, the
+    glass in x 3-43, y 3-21 with rounded corners, the body's paint round it (the pillars, the roof's edge, the cowl
+    under it), a thin grey seal; the rest of the tile is paint."""
+    rng = R(L['seed'] + 7)
+    w, h = 64, 64
+    c = Canvas(w, h, bg=_frame_paint(L, w, h, rng))
+    x0, y0, x1, y1 = 3, 3, 43, 21.5
+    k = 2.2
+    gm = c.mask().poly([(x0 + k, y0), (x1 - k, y0), (x1, y0 + k), (x1, y1 - k * 0.6), (x1 - k * 0.6, y1),
+                        (x0 + k * 0.6, y1), (x0, y1 - k * 0.6), (x0, y0 + k)]).arr()
+    _inset(c, gm, 0.15)
+    _dusk_glass(c, rng, gm, x0, y0, x1, y1)
+    if rng.random() < 0.5:                                         # some windscreens cracked across
+        from tex_round3 import _crack_paths, _crack_mask
+        sx, sy = rng.uniform(x0 + 8, x1 - 8), rng.uniform(y0 + 4, y1 - 4)
+        paths = _crack_paths(rng, sx, sy, rng.uniform(0, 6.28), 16, step=(1.6, 3.0), wander=0.3, fork=0.25)
+        paths += _crack_paths(rng, sx, sy, rng.uniform(0, 6.28), 12, step=(1.6, 3.0), wander=0.3, fork=0.2)
+        c.over((160, 156, 150), _crack_mask(c, paths) * gm * 0.5)
+    _seal(c, gm)
+    c.mul(1.08, c.mask().rect(0, 0, w, 1.0).arr())                  # the roof's edge catching the light
+    c.mul(0.86, c.mask().rect(0, 23, w, 24).arr())                 # the cowl's seam under the glass
+    _wear(c, rng, w, h, amount=0.5, rust=L.get('rust', 0.25) * 0.5)
+    return c.result()
+
+
+def window(L):
+    """A side window, 64x32, laid once along each piece of the cabin (beltline to roof): the pillars in the body's
+    paint at the ends (x 0-5 and 58-63), the roof rail along the top (rows 0-2), the glass between (rows 3-26),
+    a trim strip along the sill, paint under it."""
+    rng = R(L['seed'] + 8)
+    w, h = 64, 32
+    c = Canvas(w, h, bg=_frame_paint(L, w, h, rng))
+    tr = TRIM[L['trim']]
+    x0, y0, x1, y1 = 6, 3, 58, 26.5
+    k = 1.8
+    gm = c.mask().poly([(x0 + k, y0), (x1 - k, y0), (x1, y0 + k), (x1, y1), (x0, y1), (x0, y0 + k)]).arr()
+    _inset(c, gm, 0.15)
+    _dusk_glass(c, rng, gm, x0, y0, x1, y1, side=True)
+    _seal(c, gm, 0.6)          # (the texture gates: a softer seal and more wear spread the grain, hfconc <= .68)
+    c.mul(0.84, c.mask().rect(0, 2.2, w, 2.8).arr() * (1 - gm))   # the drip rail
+    c.over(tr[0], c.mask().rect(0, 27, w, 28.6).arr())             # the sill strip
+    c.over(tr[1], c.mask().rect(0, 27, w, 27.6).arr() * 0.5)
+    for xx in (0, 63):                                             # the pillars' edges, soft
+        c.mul(0.88, c.mask().rect(xx, 0, xx + 1, h).arr())
+    _wear(c, rng, w, h, amount=0.8, rust=0)
     return c.result()
 
 
@@ -487,6 +746,9 @@ def _register(name):
     tex(b + 4, 'car_%s_tail_a' % name, kind='sign')(lambda: _get(name, 'tail')[0])
     tex(b + 5, 'car_%s_tail_b' % name, kind='sign')(lambda: _get(name, 'tail')[1])
     tex(b + 6, 'car_%s_top' % name, kind='wall')(lambda: _get(name, 'top'))
+    if not LIV[name].get('burned'):                 # round 5 (EXT-151): the cabin glass in the body's paint
+        tex(b + 7, 'car_%s_glass' % name, kind='wall')(lambda: glass(LIV[name]))
+        tex(b + 8, 'car_%s_window' % name, kind='wall')(lambda: window(LIV[name]))
 
 
 for _n in LIV:

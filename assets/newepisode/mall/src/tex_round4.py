@@ -296,27 +296,30 @@ def floor_rubber_tile():
 
 @tex(22653, 'carpet_torn')
 def carpet_torn():
-    """A dark shop carpet torn up in patches, 64x64 floor, seamless both ways: charcoal blue-grey loop pile with
-    lighter and darker flecks, ripped away in ragged patches (about a third of the floor) to the pale vinyl tile
-    under it, the tile's joints showing, combed ridges of old yellow-brown adhesive on it with tufts of fibre stuck
-    in them; the carpet's cut edges showing its pale jute backing and frayed fibres, a soft shadow on the tile at
-    its edge; dust and grit.  (It lies under the one working light, so it is clearly lighter on average than the
-    shop's dark carpet: mean luma about 70.)"""
+    """TOY BUNKER's own rust-brown carpet, worn and torn up in patches under its one working light (round 5,
+    FIX-163: the round 4 version was a blue-grey rug with pale blobs that read as a separate camouflage mat).
+    64x64 floor, seamless both ways: a rust-brown loop pile with dark brown flecks, the hue of the shop's carpet
+    (by eye from the shots), a little lighter and flatter (trodden, under the light); ripped away in ragged
+    patches (about a quarter of the floor) to the bare grey screed under it, with combed arcs of old yellow-brown
+    adhesive and tufts of fibre stuck in it; the cut edges darker, frayed, a soft shadow on the screed beside
+    them; dust and grit."""
     w = h = 64
     rng = R(653)
     c = Canvas(w, h)
     Y, X = YX(c)
-    # the carpet: loop pile in tufted rows, flecked
-    pile = noise_rgb(c, rng, [(0, (44, 46, 56)), (1, (60, 62, 72))], 8, 3)
+    # the carpet: rust-brown loop pile in tufted rows, dark flecks, a few lighter
+    pile = noise_rgb(c, rng, [(0, (104, 52, 32)), (1, (128, 66, 40))], 8, 3)
     c.put_rgb(pile)
     c.mul(0.9 + 0.2 * nz(c, 48, 2, rng))
-    c.mul(1 - 0.08 * (np.floor(Y * 2) % 2))                                  # the tufting rows
-    fl = up((rng.random((h, w)) < 0.07).astype(float), c)
-    c.over((88, 88, 98), fl * 0.5)
-    c.over((30, 30, 36), up((rng.random((h, w)) < 0.06).astype(float), c) * 0.6)
+    c.mul(1 - 0.07 * (np.floor(Y * 2) % 2))                                  # the tufting rows
+    c.over((52, 26, 18), up((rng.random((h, w)) < 0.10).astype(float), c) * 0.7)
+    c.over((150, 88, 58), up((rng.random((h, w)) < 0.04).astype(float), c) * 0.4)
+    # trodden: a flatter, greyer wear lane
+    lane = stretch(nz(c, 3, 2, rng), 0.45, 0.8)
+    c.over((120, 76, 56), lane * 0.15)
     # the torn patches: a few irregular pieces pulled up, one a long strip, their edges ragged (wrapped)
-    patches = [(15.0, 17.0, 13.0, 0.8, 0.4), (46.0, 43.0, 13.5, 0.9, -0.3), (52.0, 9.0, 7.0, 1.0, 0.0),
-               (14.0, 50.0, 17.0, 0.34, 0.45)]
+    patches = [(15.0, 17.0, 11.0, 0.8, 0.4), (46.0, 43.0, 12.0, 0.9, -0.3), (52.0, 9.0, 6.0, 1.0, 0.0),
+               (14.0, 50.0, 15.0, 0.30, 0.45)]
     hole = blank_mask(c)
     for (px, py, rad, asp, rot) in patches:
         n = 14
@@ -329,40 +332,27 @@ def carpet_torn():
         hole = np.maximum(hole, wrapxy(c, lambda dx, dy: c.mask().poly([(px + x + dx, py + y + dy) for x, y in pts]).arr()))
     hole = ragged(c, hole, rng, 1, 1.0, 64)
     hole = (hole > 0.5).astype(float)
-    # the tile under it: pale vinyl, 32-texel tiles, glue in combed ridges, fibre stuck in it
-    tile = noise_rgb(c, rng, [(0, (160, 154, 138)), (1, (180, 174, 158))], 6, 3)
-    for ty in range(2):
-        for tx in range(2):
-            tile = tile * np.where(c.mask().rect(tx * 32, ty * 32, tx * 32 + 32, ty * 32 + 32).arr()[..., None] > 0.5,
-                                   rng.uniform(0.95, 1.04), 1.0)
-    c.over(tile, hole)
-    jm = c.mask().rect(0, 16, w, 16.6).rect(0, 48, w, 48.6).rect(16, 0, 16.6, h).rect(48, 0, 48.6, h).arr()
-    c.over((112, 106, 94), jm * hole * 0.7)
-    # the old adhesive, combed in arcs by the layer's trowel, yellow-brown; grey felt of the backing torn off in it
+    # under it: bare grey screed, mottled, a hairline crack
+    screed = noise_rgb(c, rng, [(0, (112, 110, 104)), (1, (136, 133, 126))], 6, 3)
+    c.over(screed, hole)
+    c.mul(1 - 0.10 * stretch(nz(c, 10, 3, rng), 0.55, 0.8) * hole)
+    # the old adhesive, combed in arcs by the layer's trowel, yellow-brown; fibre tufts stuck in it
     d = np.sqrt((X % 16 - 8) ** 2 + (Y % 16 + 6) ** 2)
     comb = 0.5 + 0.5 * np.sin(d * 2 * math.pi / 2.2)
     glue = stretch(nz(c, 5, 3, rng), 0.25, 0.6) * hole
-    c.over((132, 108, 68), glue * (0.3 + 0.5 * (comb > 0.5)))
-    c.mul(1 - 0.14 * glue * (comb < 0.35))
-    felt = stretch(nz(c, 12, 3, rng), 0.6, 0.75) * hole
-    c.over((96, 92, 86), felt * 0.7)
+    c.over((120, 98, 62), glue * (0.25 + 0.45 * (comb > 0.5)))
+    c.mul(1 - 0.12 * glue * (comb < 0.35))
     tufts = up((rng.random((h, w)) < 0.06).astype(float), c) * glue
-    c.over((52, 54, 64), blur(tufts, 1) * 0.8)
-    # the edge: a soft shadow on the tile, the jute backing and frayed fibres along the cut
+    c.over((96, 50, 32), blur(tufts, 1) * 0.8)
+    # the edge: a soft shadow on the screed, the cut darker and frayed (no pale backing showing)
     rim = edge_of(1 - hole, c, 0.7)
-    c.over((0, 0, 0), blur(np.roll(np.roll(1 - hole, c.ss // 2, 0), c.ss // 2, 1), 3, wrap=True) * hole * 0.3)
-    c.over((150, 132, 98), rim * (0.6 + 0.4 * (nz(c, 40, 2, rng) > 0.45)) * 0.9)
+    c.over((0, 0, 0), blur(np.roll(np.roll(1 - hole, c.ss // 2, 0), c.ss // 2, 1), 3, wrap=True) * hole * 0.35)
+    c.over((58, 30, 20), rim * (0.6 + 0.4 * (nz(c, 40, 2, rng) > 0.45)) * 0.9)
     fr = dilate(rim * (nz(c, 60, 2, rng) > 0.62), c.ss // 2)
-    c.over((76, 76, 86), np.roll(np.roll(fr, c.ss // 2, 0), -c.ss // 2, 1) * hole * 0.8)   # frayed fibres
-    # a flap of carpet torn back and lying folded over, its pale backing up, a shadow under its edge
-    flap = c.mask().poly([(30.5, 40.0), (37.0, 33.5), (39.5, 41.5), (35.0, 46.0)]).arr()
-    c.over((0, 0, 0), blur(np.roll(np.roll(flap, c.ss, 0), c.ss, 1), 3, wrap=True) * (1 - flap) * 0.4)
-    c.over(noise_rgb(c, rng, [(0, (124, 110, 82)), (1, (150, 134, 102))], 30, 2), flap)
-    c.mul(1 - 0.08 * (np.floor((X + Y) * 1.4) % 2), flap)                  # its woven backing
-    c.over((60, 62, 72), edge_of(flap, c, 0.5) * 0.7)
+    c.over((80, 42, 28), np.roll(np.roll(fr, c.ss // 2, 0), -c.ss // 2, 1) * hole * 0.8)   # frayed fibres
     # dust and grit over all of it
-    wash(c, 0.08 + 0.1 * stretch(nz(c, 4, 3, rng), 0.3, 0.85), (130, 124, 112))
-    c.over((170, 162, 146), up((rng.random((h, w)) < 0.02).astype(float), c) * 0.35)
+    wash(c, 0.03 + 0.05 * stretch(nz(c, 4, 3, rng), 0.3, 0.85), (120, 100, 86))
+    c.over((150, 140, 124), up((rng.random((h, w)) < 0.02).astype(float), c) * 0.3)
     _dirt_soft(c, rng, 0.15, 4)
     return c.result()
 

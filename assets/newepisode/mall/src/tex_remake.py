@@ -3215,7 +3215,8 @@ def arcade_street_brawler():
 def zoltar():
     """ZOLTAR SPEAKS, 64x128 (a wall face, 448 x 896 units): the fortune teller's booth, dead: a dark carved
     wood cabinet with an arched crown, ZOLTAR in faded gold on its marquee, the ring of bulbs all dead or gone;
-    the window's glass dark and cracked, the fortune teller inside shrouded under a dusty sheet; the ZOLTAR SPEAKS
+    the window's glass dark and cracked, the fortune teller gone from it (his bare stand left, his dusty sheet
+    in a heap on the table, round 5); the ZOLTAR SPEAKS
     plate and the coin plate tarnished, the card slot empty."""
     w, h = 64, 128
     rng = R(408)
@@ -3244,13 +3245,18 @@ def zoltar():
     win = c.mask().rect(9, 24, 55, 71).arr()
     c.over((12, 12, 14), win)
     c.over((20, 18, 18), c.mask().rect(9, 64, 55, 71).arr())                          # his table top
-    head = c.mask().ellipse(24, 30, 40, 46).arr()
-    drape = c.mask().poly([(14, 71), (16, 56), (22, 47), (26, 44), (38, 44), (42, 47), (48, 56), (50, 71)]).arr()
-    sheet = np.maximum(head, drape) * win
-    folds = 0.65 + 0.35 * (0.5 + 0.5 * np.sin((X - 32) * 1.3 + 3 * nz(c, 6, 2, rng)))
-    lit = np.clip(1.15 - (Y - 30) / 60, 0.5, 1.1)
-    c.over(col((112, 108, 98))[None, None, :] * (folds * lit)[..., None], sheet)
-    c.over((150, 144, 128), sheet * np.clip(1 - (Y - 30) / 8, 0, 1) * 0.4)              # dust on its top
+    # (round 5: the shrouded figure read as a hooded ghost; now the figure is gone, the bare stand he was bolted
+    # to left in the window, his sheet slid off into a heap on the table)
+    post = c.mask().rect(31, 34, 33, 62).arr() * win
+    c.over((70, 66, 60), post)
+    c.over((96, 92, 84), c.mask().rect(31, 34, 31.6, 62).arr() * win * 0.7)
+    c.over((64, 60, 54), c.mask().rect(27, 33, 37, 35).arr() * win)                   # the bracket at its top
+    c.over((58, 54, 50), c.mask().rect(28, 61, 36, 64).arr() * win)                   # its foot
+    heap = c.mask().poly([(12, 71), (13, 66), (18, 62), (24, 63), (29, 60), (35, 62), (40, 59), (46, 62),
+                          (51, 66), (52, 71)]).arr() * win
+    folds = 0.65 + 0.35 * (0.5 + 0.5 * np.sin((X - 32) * 1.7 + (Y - 60) * 0.9 + 3 * nz(c, 6, 2, rng)))
+    c.over(col((112, 108, 98))[None, None, :] * folds[..., None], heap)
+    c.over((150, 144, 128), heap * np.clip(1 - (Y - 59) / 4, 0, 1) * 0.4)             # dust on its top
     Yi = (Y - 24) / 47
     refl = np.exp(-(((X - 9) - (Y - 24) * 0.6 - 18) / 3.0) ** 2)
     c.over((110, 116, 116), refl * win * 0.18)
@@ -3442,9 +3448,9 @@ def crt_magic_word():
 
 @tex(22263, 'cctv_monitors', kind='sign')
 def cctv_monitors():
-    """The security office's CCTV bank, 128x64: eight monitors in a black rack; six dead (dark glass, the CAM
-    labels burned faintly in), one of those cracked; two still on, dim grainy grey views of an empty corridor and
-    a parking deck, no colour; dust."""
+    """The security office's CCTV bank, 128x64: eight monitors in a black rack, all dead (dark glass, the CAM
+    labels burned faintly in), two of them cracked (round 5: the two left on are off; the office has no power);
+    dust."""
     w, h = 128, 64
     rng = R(263)
     c = Canvas(w, h)
@@ -3459,7 +3465,7 @@ def cctv_monitors():
             c.over(noise_rgb(c, rng, [(0, (48, 48, 50)), (1, (60, 60, 62))], 20, 2), case)
             bevel(c, x0, y0, x1, y1, 0.25)
             s = rr_mask(c, x0 + 2, y0 + 2, x1 - 2, y1 - 5, 2.5)
-            if i in (2, 5):
+            if i in ():                     # (round 5: none still on; the office has no power)
                 g = rng.random((h, w))
                 base = 70 + 30 * nz(c, 4, 2, rng)
                 Ys = (Y - (y0 + 2)) / (y1 - y0 - 7)
@@ -3484,7 +3490,7 @@ def cctv_monitors():
                 c.over((58, 68, 66), burn * s * 0.85)
                 d = np.sqrt(((X - (x0 + 9)) / 25) ** 2 + ((Y - (y0 + 8)) / 22) ** 2)
                 c.over((80, 86, 86), s * np.exp(-(d / 0.3) ** 2) * 0.3)
-                if i == 7:
+                if i in (3, 7):
                     cm = _crack_star(c, rng, x0 + 17, y0 + 11, 9, 0.0)
                     c.over((150, 154, 150), cm * s * 0.6)
             c.over((120, 114, 104), s * stretch(nz(c, 30, 2, rng), 0.5, 0.9) * 0.2)

@@ -1226,10 +1226,11 @@ def popcorn_machine():
 
 @tex(22320, 'concession_counter')
 def concession_counter():
-    """Cinema concession counter: glass case of candy boxes over a padded red front with gold trim."""
+    """Cinema concession counter: glass case of candy boxes over a padded red front with gold trim.  (Round 5,
+    FIX-168: the vinyl a faded, lighter red and the grime lighter, so the front reads at about L 25 in game.)"""
     w = h = 64
     rng = R(320)
-    c = Canvas(w, h, bg=(40, 10, 16))
+    c = Canvas(w, h, bg=(62, 26, 30))
     rect(c, (60, 16, 24), 0, 3, 64, 30)
     boxes = [(230, 200, 40), (40, 120, 200), (200, 40, 40), (250, 140, 30), (120, 60, 160), (60, 170, 80), (240, 240, 236)]
     for bx in (0, 32):
@@ -1252,14 +1253,14 @@ def concession_counter():
     rect(c, (240, 240, 246), 0, 30, 64, 31)
     Y, X = np.mgrid[0:c.H, 0:c.W] / c.ss
     tuft = 0.86 + 0.16 * np.cos((X % 16) / 16 * 2 * math.pi) * np.cos(((Y - 33) % 13) / 13 * 2 * math.pi)
-    c.over(ramp(np.clip(tuft - 0.7, 0, 1) * 2.4, [(0, (110, 12, 20)), (1, (200, 34, 40))]), c.mask().rect(0, 33, 64, 60).arr())
+    c.over(ramp(np.clip(tuft - 0.7, 0, 1) * 2.4, [(0, (150, 60, 60)), (1, (206, 96, 88))]), c.mask().rect(0, 33, 64, 60).arr())
     for yy in (39, 53):
         rect(c, (230, 180, 60), 0, yy, 64, yy + 1.5)
     for bx in (16, 48):
         poly(c, (230, 180, 60), star_pts(bx, 46, 4, 1.7))
     rect(c, (20, 14, 14), 0, 60, 64, 64)
     rect(c, (70, 60, 56), 0, 60, 64, 61)
-    _dirt(c, rng, 0.56, 0.86, 0.4, 4)
+    _dirt(c, rng, 0.72, 0.94, 0.4, 4)
     return c.result()
 
 

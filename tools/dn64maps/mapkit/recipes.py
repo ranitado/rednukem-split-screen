@@ -198,7 +198,8 @@ WHEEL_XR, WHEEL_YR = 22, 26          # 3952 at this size: a wheel 308 wide, 318 
 
 def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=7680, roof=11264, shade=0,
           glass=CAR_GLASS, wheels=None, nose_drop=0, side_drop=0, roof_drop=0, door=None, lightbar=None,
-          interior=None, liner=395, box=None, box_rear=None, wheel=None):
+          interior=None, liner=395, box=None, box_rear=None, wheel=None, side_glass=None, box_front=None,
+          hood_pop=0):
     """A car of sectors standing in cont, centred at (cx, cy), nose toward ang (any angle).
 
     kind: 'sedan' (body block to the beltline, cabin of rear glass | roof | windscreen set 64 in from the sides),
@@ -212,8 +213,16 @@ def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=
     or the left (< 0) sits lower (flat tyres).  roof_drop caves the roof in.
     door: 'fl' or 'fr', that front door hangs open (a thin block, inside face `door` trim 22603).
     lightbar: a tile for a light bar across the roof (police).  wheel: the wheel tile (default the ROM's 3952;
-    another must be drawn at its size).  Returns the sectors made."""
+    another must be drawn at its size).  side_glass: a side-window tile drawn as one window (body-colour pillars
+    at its ends, the roof rail along its top), laid once along each piece of the cabin (default: the glass tile
+    repeated).  box_front: the step van's upright windscreen face (kind 'van').  hood_pop: the hood sprung, its
+    front edge lifted that much over the beltline, the dark engine bay showing under it.  Every face hangs from
+    the top of its block: the container's W_ALIGNBOTTOM (the street's, the
+    lot's) would peg it to the sky and shift it by whatever the sky's height leaves over.  Returns the sectors
+    made."""
     P = frame(cx, cy, ang)
+    ca, sa = math.cos(ang * math.pi / 1024.0), math.sin(ang * math.pi / 1024.0)
+    P_inv = lambda p: int(round((p[0] - cx) * ca + (p[1] - cy) * sa))     # noqa: E731  u of a map point
     u0, u1 = -(L // 2), L - L // 2
     v0, v1 = -(Wd // 2), Wd - Wd // 2
     zt = cont.floor.z
@@ -224,7 +233,7 @@ def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=
     first = 0 if side_drop > 0 else 3 if side_drop < 0 else 5        # the hinge: the side that stays up
     body = blk(m, cont, body_pts, belt, liv['top'], shade=shade + 2, name='car_body', first_wall=first)
     out = [body]
-    frame_w = W(glass, units=(512, 256), shade=shade + (16 if glass == CAR_GLASS else 10))   # side windows
+    frame_w = W(glass, units=(512, 256), shade=shade + (16 if glass == CAR_GLASS else 10), cstat_remove=W_ALIGNBOTTOM)   # side windows
     ins = 64
     vA, vB = v0 + ins, v1 - ins
     cab = []
@@ -251,17 +260,23 @@ def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=
         cab.append(sloped(m, cont, _rr(P, st[2], vA, st[3], vB), 3, roof - roof_drop // 2, belt, glass,
                           shade=shade + 4))
     elif kind == 'van':
-        ub, uw = u1 - 704, u1 - 320
-        vA, vB = v0 + 32, v1 - 32
+        # (round 5, EXT-2) a step van: the box from the tail to an upright windscreen (box_front) set back under
+        # the roof's lip, a short hood in front of it (was a sloped windscreen like a car's)
+        ub = u1 - int(round(448 * L / 2048.0))
+        vA, vB = v0 + 24, v1 - 24
         bx = blk(m, cont, _rr(P, u0 + 32, vA, ub, vB), roof, liv['top'], shade=shade + 8, name='van_box')
         out.append(bx)                      # (its faces are per edge: no glass round the box)
-        cab.append(sloped(m, cont, _rr(P, ub, vA, uw, vB), 3, roof, belt + 512, glass, shade=shade + 4))
         bh = (roof - belt) // 16
-        sw = W(box or liv['side_r'], units=(1024, bh), shade=shade + 4, restart=True)
+        body.set_wall(P(ub, vA), P(ub, vB), W(box_front or glass, units=(vB - vA, bh), shade=shade + 4,
+                                              restart=True, cstat_remove=W_ALIGNBOTTOM))
+        lx, ly = P(ub + 24, 0)              # the roof's lip over the windscreen (a floor sprite, seen from below)
+        m.sprite(lx, ly, liv['top'], z=zt - roof - 16, ang=ang & 2047, cstat=S_FLOOR, xrepeat=(vB - vA) // 16,
+                 yrepeat=6, shade=shade + 14, layer=cont.layer)
+        sw = W(box or liv['side_r'], units=(1024, bh), shade=shade + 4, restart=True, cstat_remove=W_ALIGNBOTTOM)
         body.set_wall(P(u0 + 32, vA), P(ub, vA), sw)
         body.set_wall(P(u0 + 32, vB), P(ub, vB), sw)
         body.set_wall(P(u0 + 32, vA), P(u0 + 32, vB), W(box_rear or liv['tail'][0], units=(vB - vA, bh),
-                                                         shade=shade + 6, restart=True))
+                                                         shade=shade + 6, restart=True, cstat_remove=W_ALIGNBOTTOM))
     elif kind == 'pickup':
         c0, c1, uw = S(864), S(1312), S(1664)
         cab.append(blk(m, cont, _rr(P, c0, vA, c1, vB), roof, liv['top'], shade=shade + 10, name='pickup_cab'))
@@ -280,19 +295,31 @@ def car3d(m, cont, cx, cy, ang, liv=ROM_CAR, kind='sedan', L=2048, Wd=864, belt=
         out.append(pit)
     out += cab
     for c in cab:
-        m.style_between(body, c, frame_w)
+        if side_glass:              # (round 5, EXT-151) one window per cabin piece, hanging from its top
+            us = [P_inv(p) for p in c.outer]
+            span = max(us) - min(us)
+            m.style_between(body, c, W(side_glass, units=(span, max(1, (roof - belt) // 16)), shade=shade + 6,
+                                       restart=True, cstat_remove=W_ALIGNBOTTOM))
+        else:
+            m.style_between(body, c, frame_w)
     # the body's faces: the container's walls round the car (hanging from the car's top, each face restarting)
     hu = belt // 16
     full = liv.get('repeat') is None
     su = (L if full else liv['repeat'], hu)
-    cont.set_wall(P(u0, v0), P(u1, v0), W(liv['side_l'], units=su, shade=shade + 4, restart=True))
-    cont.set_wall(P(u0, v1), P(u1, v1), W(liv['side_r'], units=su, shade=shade + 8, restart=True))
+    cont.set_wall(P(u0, v0), P(u1, v0), W(liv['side_l'], units=su, shade=shade + 4, restart=True, cstat_remove=W_ALIGNBOTTOM))
+    cont.set_wall(P(u0, v1), P(u1, v1), W(liv['side_r'], units=su, shade=shade + 8, restart=True, cstat_remove=W_ALIGNBOTTOM))
     eu = (Wd // 2, hu)
     # seen from the front the viewer's left half is the car's right side (v1); from behind it is the left (v0)
-    cont.set_wall(P(u1, v0), P(u1, 0), W(liv['front'][1], units=eu, shade=shade + 4, restart=True))
-    cont.set_wall(P(u1, 0), P(u1, v1), W(liv['front'][0], units=eu, shade=shade + 4, restart=True))
-    cont.set_wall(P(u0, v0), P(u0, 0), W(liv['tail'][0], units=eu, shade=shade + 6, restart=True))
-    cont.set_wall(P(u0, 0), P(u0, v1), W(liv['tail'][1], units=eu, shade=shade + 6, restart=True))
+    cont.set_wall(P(u1, v0), P(u1, 0), W(liv['front'][1], units=eu, shade=shade + 4, restart=True, cstat_remove=W_ALIGNBOTTOM))
+    cont.set_wall(P(u1, 0), P(u1, v1), W(liv['front'][0], units=eu, shade=shade + 4, restart=True, cstat_remove=W_ALIGNBOTTOM))
+    cont.set_wall(P(u0, v0), P(u0, 0), W(liv['tail'][0], units=eu, shade=shade + 6, restart=True, cstat_remove=W_ALIGNBOTTOM))
+    cont.set_wall(P(u0, 0), P(u0, v1), W(liv['tail'][1], units=eu, shade=shade + 6, restart=True, cstat_remove=W_ALIGNBOTTOM))
+    if hood_pop:                    # (round 5, EXT-5) the hood sprung, the engine bay dark under it
+        hu0 = S(1697) + 24
+        hd = sloped(m, cont, _rr(P, hu0, v0 + 40, u1 - 40, v1 - 40), 3, belt + 48, belt + hood_pop, liv['top'],
+                    shade=shade + 6)
+        m.style_between(body, hd, W(22602, units=(512, 64), shade=shade + 14, cstat_remove=W_ALIGNBOTTOM))
+        out.append(hd)
     if nose_drop:
         body.floor.slope_to(P(u1, 0), zt - belt + nose_drop)
     elif side_drop:
@@ -330,9 +357,9 @@ def _car_door(m, cont, P, u1, v0, v1, L, belt, liv, shade, which):
     pts = _cw(pts)
     d = blk(m, cont, pts, belt + 1024, liv['top'], shade=shade + 6, name='car_door')
     hu = (belt + 1024) // 16
-    cont.set_wall(P(*H), P(*E), W(liv['top'], units=(ln, hu), shade=shade + 6, restart=True))
+    cont.set_wall(P(*H), P(*E), W(liv['top'], units=(ln, hu), shade=shade + 6, restart=True, cstat_remove=W_ALIGNBOTTOM))
     cont.set_wall(P(E[0] + n[0] * th, E[1] + n[1] * th), P(H[0] + n[0] * th, H[1] + n[1] * th),
-                  W(22603, units=(ln, hu), shade=shade + 8, restart=True))
+                  W(22603, units=(ln, hu), shade=shade + 8, restart=True, cstat_remove=W_ALIGNBOTTOM))
     return d
 
 
@@ -343,12 +370,12 @@ def _car_flipped3d(m, cont, P, u0, u1, v0, v1, liv, shade, h=4096):
     hu = h // 16
     full = liv.get('repeat') is None
     su = (u1 - u0 if full else liv['repeat'], hu)
-    cont.set_wall(P(u0, v0), P(u1, v0), W(liv['side_l'], units=su, shade=shade + 6, cstat_add=W_YFLIP, restart=True))
-    cont.set_wall(P(u0, v1), P(u1, v1), W(liv['side_r'], units=su, shade=shade + 8, cstat_add=W_YFLIP, restart=True))
+    cont.set_wall(P(u0, v0), P(u1, v0), W(liv['side_l'], units=su, shade=shade + 6, cstat_add=W_YFLIP, restart=True, cstat_remove=W_ALIGNBOTTOM))
+    cont.set_wall(P(u0, v1), P(u1, v1), W(liv['side_r'], units=su, shade=shade + 8, cstat_add=W_YFLIP, restart=True, cstat_remove=W_ALIGNBOTTOM))
     cont.set_wall(P(u1, v0), P(u1, v1), W(liv['front'][0], units=(v1 - v0, hu), shade=shade + 6, cstat_add=W_YFLIP,
-                                          restart=True))
+                                          restart=True, cstat_remove=W_ALIGNBOTTOM))
     cont.set_wall(P(u0, v0), P(u0, v1), W(liv['tail'][0], units=(v1 - v0, hu), shade=shade + 6, cstat_add=W_YFLIP,
-                                          restart=True))
+                                          restart=True, cstat_remove=W_ALIGNBOTTOM))
     L = u1 - u0
     for u in (u0 + int(round(384 * L / 2048.0)), u1 - int(round(416 * L / 2048.0))):
         for v in (v0 + 150, v1 - 150):
@@ -360,10 +387,11 @@ def _car_flipped3d(m, cont, P, u0, u1, v0, v1, liv, shade, h=4096):
 
 def food_truck(m, cont, cx, cy, ang, L=2816, Wd=1024, belt=6144, box_top=16000, cab_roof=11776, shade=0,
                side=(22590, 22591), rear=22592, cab_side=22593, front=22594, top=CAR_TOP, glass=CAR_GLASS,
-               awning=22595, skirt_tile=CAR_TOP, wheel=None):
+               awning=22595, skirt_tile=CAR_TOP, wheel=None, side_glass=None, rear_low=None):
     """A box food truck (DUKE DOGS): chassis block to the beltline, the box (inset 24) behind a cab with a
     sloped windscreen and a short hood; side = (right, left) box tiles; the awning over the serving hatch is
-    a sprite slab on the right-hand side.  Returns the sectors made."""
+    a sprite slab on the right-hand side.  rear_low: the chassis's back face under the box (bumper, the rear
+    tyres in the dark under the body, the plate); default the skirt tile.  Returns the sectors made."""
     P = frame(cx, cy, ang)
     u0, u1 = -(L // 2), L - L // 2
     v0, v1 = -(Wd // 2), Wd - Wd // 2
@@ -376,21 +404,31 @@ def food_truck(m, cont, cx, cy, ang, L=2816, Wd=1024, belt=6144, box_top=16000, 
     cabb = blk(m, cont, _rr(P, ub, vA, u1 - 448, vB), cab_roof, top, shade=shade + 8, name='truck_cab')
     ws = sloped(m, cont, _rr(P, u1 - 448, vA, u1 - 160, vB), 3, cab_roof, belt + 256, glass, shade=shade + 4)
     bh = (box_top - belt) // 16
-    body.set_wall(P(u0 + 24, vB), P(ub, vB), W(side[0], units=(ub - u0 - 24, bh), shade=shade + 6, restart=True))
-    body.set_wall(P(u0 + 24, vA), P(ub, vA), W(side[1], units=(ub - u0 - 24, bh), shade=shade + 4, restart=True))
-    body.set_wall(P(u0 + 24, vA), P(u0 + 24, vB), W(rear, units=(vB - vA, bh), shade=shade + 6, restart=True))
-    m.style_between(body, cabb, W(CAR_GLASS, units=(512, 512), shade=shade + 16))
-    m.style_between(body, ws, W(CAR_GLASS, units=(512, 512), shade=shade + 16))
-    m.style_between(cabb, bx, W(side[0], units=(ub - u0 - 24, bh), shade=shade + 8))
+    body.set_wall(P(u0 + 24, vB), P(ub, vB), W(side[0], units=(ub - u0 - 24, bh), shade=shade + 6, restart=True, cstat_remove=W_ALIGNBOTTOM))
+    body.set_wall(P(u0 + 24, vA), P(ub, vA), W(side[1], units=(ub - u0 - 24, bh), shade=shade + 4, restart=True, cstat_remove=W_ALIGNBOTTOM))
+    body.set_wall(P(u0 + 24, vA), P(u0 + 24, vB), W(rear, units=(vB - vA, bh), shade=shade + 6, restart=True, cstat_remove=W_ALIGNBOTTOM))
+    if side_glass:                  # (round 5) one side window along the cab and one along the windscreen's side
+        for a, b in ((ub, u1 - 448), (u1 - 448, u1 - 160)):
+            sg = W(side_glass, units=(b - a, (cab_roof - belt) // 16), shade=shade + 6, restart=True,
+                   cstat_remove=W_ALIGNBOTTOM)
+            body.set_wall(P(a, vA), P(b, vA), sg)
+            body.set_wall(P(a, vB), P(b, vB), sg)
+        body.set_wall(P(u1 - 160, vA), P(u1 - 160, vB), W(top, units=(512, 512), shade=shade + 8,
+                                                          cstat_remove=W_ALIGNBOTTOM))     # the cowl
+    else:
+        for piece in (cabb, ws):
+            m.style_between(body, piece, W(CAR_GLASS, units=(512, 512), shade=shade + 16, cstat_remove=W_ALIGNBOTTOM))
+    m.style_between(cabb, bx, W(side[0], units=(ub - u0 - 24, bh), shade=shade + 8, cstat_remove=W_ALIGNBOTTOM))
     # the chassis: a dark painted skirt under the box and at the back (bumper), the cab's doors under the cab
     hu = belt // 16
-    skirt = W(skirt_tile, units=(512, 512), shade=shade + 12, restart=True)
+    skirt = W(skirt_tile, units=(512, 512), shade=shade + 12, restart=True, cstat_remove=W_ALIGNBOTTOM)
     cont.set_wall(P(u0, v0), P(ub, v0), skirt)
     cont.set_wall(P(u0, v1), P(ub, v1), skirt)
-    cont.set_wall(P(ub, v0), P(u1, v0), W(cab_side, units=(u1 - ub, hu), shade=shade + 4, restart=True))
-    cont.set_wall(P(ub, v1), P(u1, v1), W(cab_side, units=(u1 - ub, hu), shade=shade + 8, restart=True, cstat_add=W_XFLIP))
-    cont.set_wall(P(u1, v0), P(u1, v1), W(front, units=(Wd, hu), shade=shade + 4, restart=True))
-    cont.set_wall(P(u0, v0), P(u0, v1), skirt)
+    cont.set_wall(P(ub, v0), P(u1, v0), W(cab_side, units=(u1 - ub, hu), shade=shade + 4, restart=True, cstat_remove=W_ALIGNBOTTOM))
+    cont.set_wall(P(ub, v1), P(u1, v1), W(cab_side, units=(u1 - ub, hu), shade=shade + 8, restart=True, cstat_add=W_XFLIP, cstat_remove=W_ALIGNBOTTOM))
+    cont.set_wall(P(u1, v0), P(u1, v1), W(front, units=(Wd, hu), shade=shade + 4, restart=True, cstat_remove=W_ALIGNBOTTOM))
+    cont.set_wall(P(u0, v0), P(u0, v1), W(rear_low, units=(Wd, hu), shade=shade + 6, restart=True,
+                                          cstat_remove=W_ALIGNBOTTOM) if rear_low else skirt)
     for u in (u0 + 512, u1 - 480):
         for v, a in ((v0 - 8, 1536), (v1 + 8, 512)):
             x, y = P(u, v)

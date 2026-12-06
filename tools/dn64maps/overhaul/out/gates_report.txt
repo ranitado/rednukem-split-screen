@@ -1,19 +1,19 @@
-(68 mall textures newep1.map does not use are left out; --all counts them)
+(66 mall textures newep1.map does not use are left out; --all counts them)
 
 == pass rates (hard gates; hard gates + at most one soft miss)
   surf   ROM  hard  48/59  ( 81 %)   pass  40/59  ( 68 %)
-  surf   ours hard 107/107 (100 %)   pass 104/107 ( 97 %)   target 80 %
+  surf   ours hard 139/139 (100 %)   pass 136/139 ( 98 %)   target 80 %
   sign   ROM  hard  19/25  ( 76 %)   pass  19/25  ( 76 %)
-  sign   ours hard 164/164 (100 %)   pass 164/164 (100 %)   target 75 %
+  sign   ours hard 172/172 (100 %)   pass 172/172 (100 %)   target 75 %
   sprite ROM  hard  18/25  ( 72 %)   pass  15/25  ( 60 %)
-  sprite ours hard  95/106 ( 90 %)   pass  79/106 ( 75 %)   target 70 %
+  sprite ours hard 101/112 ( 90 %)   pass  82/112 ( 73 %)   target 70 %
 
 == set-level medians (ours; target)
-  surf   lstd   23.912  (<= 28) ok
-  surf   sat     0.159  (<= 0.28) ok
+  surf   lstd   22.475  (<= 28) ok
+  surf   sat     0.146  (<= 0.28) ok
   sprite luma   69.310  (<= 70) ok
-  sprite sat     0.229  (<= 0.38) ok
-  sign   lstd   31.843  (<= 55) ok
+  sprite sat     0.234  (<= 0.38) ok
+  sign   lstd   31.518  (<= 55) ok
 
 == mall textures that fail (hard gates first, then soft misses beyond one)
 -- surf: 3 failing
@@ -21,7 +21,7 @@
   22506 car_red_top                  hard: -                                  soft: hf,entropy
   22616 car_olive_top                hard: -                                  soft: hf,entropy
 -- sign: 0 failing
--- sprite: 27 failing
+-- sprite: 30 failing
   22803 cash_register                hard: hfrac,luma                         soft: -
   22808 planter_agave                hard: hfrac,luma                         soft: lstd
   22800 shopping_cart                hard: hfrac,luma                         soft: -
@@ -38,6 +38,8 @@
   22373 claw_glass_cracked           hard: -                                  soft: lstd,entropy,flat
   22489 phone_booth_scar             hard: -                                  soft: lstd,entropy
   22456 skylight_pane_fallen         hard: -                                  soft: lstd,entropy
+  22669 dock_bumper                  hard: -                                  soft: entropy,flat
+  22668 ghost_valumart               hard: -                                  soft: lstd,entropy
   22338 air_hockey                   hard: -                                  soft: lstd,entropy
   22118 puddle                       hard: -                                  soft: lstd,entropy
   22028 shutter_grille               hard: -                                  soft: lstd,entropy
@@ -49,3 +51,4 @@
   22117 dead_leaves                  hard: -                                  soft: lstd,entropy
   22471 bay_02                       hard: -                                  soft: lstd,entropy
   22475 bay_06                       hard: -                                  soft: lstd,entropy
+  22675 glass_shard_hang             hard: -                                  soft: lstd,entropy

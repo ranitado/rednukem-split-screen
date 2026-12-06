@@ -252,6 +252,31 @@ v.save('assets/newepisode/kit/voxels/21022_kit_crate.kvx', png='assets/newepisod
 Kit test tiles: 21010 sky picture, 21011 glass, 21012 broken panel, 21020 bench, 21021 planter,
 21022 crate, 21023 litter bin (`make_kit_look.py`); test map `levels/looktest.py`.
 
+## Parallax skies and closed sectors (two rules from the mall)
+
+**A block's sky at or above the highest eye that sees it.** A parallax ceiling (`sky()`) that is lower
+than the eye looking at it is drawn as sky over its own sector and over everything behind it: the
+sector and the scene beyond it vanish behind a flat patch of sky. Outdoors every block (a building, a
+roof volume, a truck box) has its own parallax ceiling, so a block that can be seen from somewhere high
+(a roof, a gallery, a stair landing) needs its sky at the height of the highest eye that sees it, or
+above. In STARLIGHT MALL, from the laundromat's roof (eye at z -44360) every block whose sky sat 1024
+over its own roof painted sky over the street behind it; `bldg()` now gives a block its sky at
+`min(-h - 1024, SKYZ)` (the map's sky height unless the block itself is taller), and the yards seen from
+the roof take `SKYZ`. Check from the highest places a player can stand, not just from the street.
+
+**Closed separators: only when taller than every eye, with nothing taller behind them.** A closed
+sector (one whose floor meets its ceiling, or a solid block) ends the renderer's scan in plan view:
+nothing behind it is drawn. That can cut what an expensive view draws, but only if the sector is
+higher than every eye that sees it **and** nothing behind it is higher than it; otherwise it leaves
+holes, and if its sky is below an eye, that eye sees sky drawn over it and over everything behind it
+(the rule above). Round 4 of the mall put a closed sector between the two flights of an outdoor fire
+stair to save frames; its sky was at its floor (z -36864), about 7500 below the eyes on the roof and
+the landing, and those views showed holes. The stair is now one straight run, seen end-on from the
+roof, with no closed sector. Related: two rows of sectors side by side and open to each other through
+many portals (two flights of steps next to each other, steps beside a ramp) make a ladder of portals
+that costs more than it looks; an outdoor stair goes in one run, and if that is still too dear, one
+sloped ramp sector.
+
 ## Example
 
 ```python

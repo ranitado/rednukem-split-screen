@@ -2138,8 +2138,8 @@ Por qué un tramo sigue costando:
   - Un tramo recto de 17 peldaños hacia el este, a lo largo del fondo del solar, contra la pared de ladrillo del
     bloque de detrás.
   - Al oeste, una base al nivel del solar, de 448 x 448, abierta al solar.
-  - Arriba, un rellano. Del rellano se baja un escalón al tejado, por un hueco en el extremo sur del pretil
-    oeste.
+  - Arriba, un rellano. Del rellano se baja un escalón al tejado, por un hueco del pretil oeste en y
+    22080-22528 (corregido en la ronda 5, MEA-197: no está en su extremo sur).
 - **Las medidas.**
   - 18 contrahuellas de 1920 (del solar, -256, al rellano, -34816).
   - Huellas de 136; 448 de ancho.
@@ -2251,6 +2251,317 @@ fps en el PC sin tope (`r_vsync 0`, `r_maxfps -2`), 1920x1080, sin monstruos (`-
 - **Sectores cerrados.** Solo cuando son más altos que cualquier ojo que los vea **y** no hay nada detrás más
   alto que ellos. Un sector cerrado tapa en el plano todo lo de detrás, y si su cielo queda por debajo de un
   ojo, desde ese ojo se dibuja cielo encima.
+
+## Revisión gráfica, ronda 5: los vehículos, el interior y lo de la revisión de la ronda 4
+
+La ronda 5 junta tres cosas:
+- la pasada de vehículos que quedó apuntada para esta ronda (EXT-2, EXT-5, EXT-11, EXT-151, TEX-157 y EXT-172);
+- la del interior (INT-65 a INT-68, INT-70, el ZOLTAR y los monitores de B1);
+- las entradas de la revisión de la ronda 4 marcadas «now, with round 5», con las cuatro que añadió el
+  seguimiento de NEAR-176 (NEAR-194 a NEAR-197).
+
+Lo que cambia el juego está junto, más abajo, en «Lo que cambia en el juego». La ruta, los 6 secretos, los 50
+enemigos, los objetos y las salidas siguen igual; ningún enemigo, objeto ni punto de salida se ha movido.
+
+### Lo hecho: los vehículos
+
+- **Cristales enmarcados en la pintura (EXT-151).** Cada librea, menos la carcasa quemada, tiene dos texturas
+  nuevas:
+  - base + 7, el parabrisas y la luneta: un bloque inclinado con alineación `RELATIVE` a 16 unidades por texel;
+  - base + 8, la ventanilla lateral: la pared entre la carrocería y cada pieza de la cabina, colgada de lo alto
+    de la pieza.
+  - El cristal es el del anochecer, con suciedad, y el marco es la pintura del coche: ni marcos negros ni
+    bordes de un píxel.
+- **Frentes y colas (TEX-157).** Fuera la plantilla única (un faro claro, una rejilla y un faro negro en las
+  diez libreas). Ahora hay tres disposiciones de faros y rejilla, el faro roto cambia de un coche a otro (o no
+  hay ninguno), los marcos oscuros pasan a un bisel suave y las colas pierden los brillos cuadrados.
+- **El morro de DUKE DOGS (EXT-172).** Su frente iba alineado abajo, así que el tile volvía a empezar arriba (dos
+  veces, con la línea naranja del borde). Ahora cuelga de su borde de arriba (en `recipes.food_truck` y en
+  `recipes.car3d`). Lleva las ventanillas laterales de la librea roja (base + 8).
+- **La furgoneta de correos, una furgoneta de reparto (EXT-2).** Un parabrisas casi vertical bajo el voladizo
+  del techo, un capó corto y su propia puerta trasera enrollable (22670, nueva). El parabrisas es 22671. Los
+  lados de la caja siguen siendo el lateral de furgoneta de la ROM, por número.
+- **Los coches destrozados (EXT-5).**
+  - La carcasa quemada está sobre sus llantas desnudas (22673, sprites de pared), con el capó saltado y el
+    asfalto quemado alrededor (22674, un sprite de suelo).
+  - El coche aplastado tiene su librea propia (22680-22688): un rosa quemado por el sol, los lados hundidos y
+    arañados, en vez del kit naranja arrugado de la ROM. Sus cristales están en el suelo: cuatro manchas
+    alrededor, cada una centrada en asfalto libre para que se dibuje siempre que se dibuje el asfalto.
+- **La parte de atrás del camión de DUKE DOGS (EXT-11).** Bajo la caja, una trasera propia (22672): el umbral
+  de acero de la caja con dos pilotos rojos, un parachoques negro con la matrícula y, debajo, los bajos oscuros,
+  las ruedas gemelas, los guardabarros y la punta del escape.
+- **El coche crema** tiene sus ventanillas (22628), como los demás.
+
+### Lo hecho: el interior
+
+- **El lucernario del atrio (INT-65).**
+  - Las texturas del cristal (22100 y 22101) son nuevas, de 128 x 128: ocho paneles por tile, cada uno con su
+    tinte y su suciedad (claro, sucio, armado, uno rajado; en el roto, una tabla de contrachapado y un parche
+    de tela asfáltica). Los huecos ya no están pintados.
+  - Falta un quinto del lucernario: nueve huecos más (diez con el de la 2b), de uno a cuatro paneles, sobre la
+    rejilla de 512 x 1024 de los paneles. Cada hueco es un solo sector, con su cielo inclinado como el cristal y
+    1536 por encima de él: las barras de alrededor se leen como un borde de 1536 de fondo en todo su largo, y un
+    hueco ancho se lee como paneles que faltan, no como un patio de luces.
+  - **Lo que costaban los huecos, y el arreglo.** Primero los hice en tiras de 512 de ancho, una al lado de
+    otra y abiertas entre sí. Era otra escalera de portales: la mezcla del atrio a 4 jugadores bajó de 88 a 64
+    fps. Sin huecos daba 80, así que el coste era de los huecos. Con un sector por hueco da 72 (a 1 jugador,
+    el atrio pasa de 86 a 100; en la ronda 4, 128). Los números, abajo, en «Números».
+  - Cuelgan esquirlas de cristal de las barras en los extremos de los huecos (22675, nueva). En el suelo, debajo,
+    hay cristales, un panel caído y charcos.
+- **Los techos de las galerías (INT-66).**
+  - De las nueve luces de la galería, tres siguen encendidas, cuatro están muertas, una rota y una parpadea
+    (un efecto 4 de la ROM sobre su sector).
+  - Bajo la planta de arriba, cuatro de las once luces siguen encendidas; las demás están muertas o rotas.
+  - Faltan placas: cinco agujeros en el techo de la galería y dos en el de las bahías de las escaleras
+    mecánicas, cada uno con su placa en el suelo debajo. Dos placas cuelgan de una esquina (sprites inclinados).
+- **El suelo del atrio (INT-67).**
+  - Un segundo quiosco, cerrado: las persianas enrollables echadas en los lados largos (22027) y el toldo roto,
+    una banda colgando y otra en el suelo.
+  - Un tercero, volcado: tumbado boca arriba, con el frente del quiosco por techo.
+  - Bancos (uno volcado), dos carros (uno tumbado) y ocho montones de basura.
+- **Las columnas del atrio (INT-68).** Hormigón gris con juntas de encofrado y una chapa de acero abajo (22676,
+  nueva), de 128 x 2560 unidades, en vez del material marrón que parecía un poste de madera.
+- **Las cocinas del food court (INT-70).**
+  - Detrás de cada mostrador hay una cocina de 640 de fondo, bajo un plafón a 1024 sobre el suelo. El techo
+    alto del food court acaba en su cara, y los letreros van en ella.
+  - Sobre dos de ellas hay una persiana medio bajada (22027).
+  - Una campana de acero sobre la línea de los tacos y otra sobre la plancha de las hamburguesas.
+  - Un fregadero y una freidora de acero inoxidable contra la pared del fondo (22677, nueva).
+  - Las cocinas tienen su propia zona de luz (12), para que no salgan negras.
+- **El ZOLTAR** (22408): el adivino ya no está en la vitrina. Queda su soporte desnudo, y su sábana polvorienta
+  amontonada en la mesa.
+- **Los monitores de B1** (22263): todas las pantallas apagadas. El monitor que funciona, el de la mesa, sigue
+  siendo el que enseña las cámaras.
+
+### Lo de la revisión de la ronda 4 (las entradas «ahora, con la ronda 5»)
+
+- **FIX-163: la alfombra rota de TOY BUNKER.** La baldosa rota (22653) es ahora moqueta roja rota sobre el
+  hormigón, no un camuflaje, y la cambian también los sectores de dentro de la mancha de luz, el de la lámpara
+  incluido: ya no queda un bloque de moqueta sin tocar en medio.
+- **FIX-164: el yeso en la pared negra de GAME OVER.** La segunda mancha de luz acaba 64 antes de la pared
+  este. Encima de ella, sus propias paredes cogían el yeso del mapa.
+- **FIX-165: la lámpara del cine.** El disco de cada lámpara entero en su sector de 512, `RELATIVE | SMOOSH`, y
+  las dos sobre la rejilla de 512 de los artesonados: una lámpara ocupa el sitio de un artesonado.
+- **FIX-166: el agave del macetero de la palmera.** Fuera. Hierbas de la ROM al pie del tronco, y ninguna
+  maceta sobre la tierra del macetero del vestíbulo.
+- **FIX-167: ZAP ZONE.** En una sala recreativa, el techo coge la zona más oscura de la sala, así que ya no se
+  lee más claro que el suelo.
+- **FIX-168: el mostrador de CONCESSION.** El frente (22320) más claro: rojo apagado en vez de casi negro.
+- **FIX-169: la copa de la palmera.** 768 más alta, con la parte que cuelga todavía sobre el tronco, y cuatro
+  frondas secas hacia arriba y hacia fuera, al hueco.
+- **EXT-170: la entrada de la lavandería.**
+  - La pared de encima de la puerta, que se ve desde la acera hasta el cielo de la calle, es la cara de un
+    pilón de letrero: paneles de chapa pintada con ángulos de acero en las esquinas, óxido y chorretones de
+    lluvia (22664, nueva).
+  - Las jambas y el dintel de la puerta son TRIM.
+  - La hoja de la puerta está medio abierta hacia dentro, con el cristal rajado. Los dos escaparates son
+    cristal de tienda polvoriento desde la calle y cristal oscuro desde dentro (eran negros).
+- **EXT-171: el efecto secundario de EXT-145.** Una base de sombra por debajo de 4 cuenta como 4, así que las
+  paredes de base 0 del mall recuperan su 0 / 4 / 8 según la orientación.
+- **EXT-173: el bloque de ladrillo de la esquina.** Tenía la fachada ciega y cerraba la vista del oeste. Ahora
+  tiene una cornisa bajo el tejado, ventanas tapiadas en la cara de la calle y en la este, una persiana
+  enrollable a pie de calle y una bajante.
+- **EXT-174: el agave del corral.** Estaba suelto sobre el asfalto y tapaba el pie de la farola. En su sitio,
+  hierbas de la ROM alrededor de los postes del corral y de la valla caída.
+- **EXT-175: el cartel de NO ADMITTANCE.** A 64 al este de la tela metálica, no a 8: ya no queda medio detrás.
+- **NEAR-177: el túnel, negro.** Las zonas de luz del paso inferior, los nichos y el fondo (22 / 25 / 28)
+  dejaban todas las caras en negro. Ahora son 13 / 16 / 24: un túnel apagado que se lee. Las dos filas de
+  columnas van fuera del eje de la calle (y 18944): desde la calle ya no se apilan en un solo poste encima de la
+  barricada.
+- **NEAR-178: el autobús quemado.** Detrás de la tela metálica de la barricada era una banda oscura. Ahora está
+  en la parada, en el carril norte junto al bordillo (x -3800 a 808), de lado a la calle. Las cámaras de la
+  calle en -8200 y -4000 miran al oeste, lejos de él, y el punto 2 ve su extremo y su lado desde el fondo de la
+  calle.
+- **NEAR-179: los coches volcados.** Girados de 26 a 38 grados respecto al carril, y el que estaba en la línea
+  de vista del túnel, más al oeste. Tienen extremos que se leen (los pilotos, el parachoques y la matrícula de
+  una librea oxidada, boca abajo) y las ruedas al aire, sprites de pared sobre el borde de arriba del bloque,
+  así que el contorno se rompe por encima del bloque.
+- **NEAR-180: dentro de la lavandería.** Las secadoras tienen su propio tile (22665, nuevo), no el de las
+  lavadoras. El mostrador mide 5632 de alto: es un mostrador de doblar, no una caja. En la pared, la tabla de
+  precios WASH 75 / DRY 25 (22666, nueva). El suelo de cuadros va con `SMOOSH` (abajo, MEA-191).
+- **NEAR-181: la escalera de incendios sin barandilla.** La resuelve NEAR-194 (abajo).
+- **NEAR-182: la barricada del túnel.** La lente de la lámpara está en lo alto del poste, por encima de la
+  barricada, no apoyada en la valla; el poste mide 10240 y no atraviesa el techo. El techo del bidón ya no
+  brilla como un octógono claro: un objeto dentro de una mancha de luz coge la sombra de la mancha.
+- **NEAR-183: la calle de servicio y el muelle.** El suelo y las traseras de ladrillo, 6 más claros (era el
+  exterior más oscuro). El nombre del supermercado está pintado en la pared sobre el muelle, desvaído (22668,
+  nueva: VALU MART sobre un panel encalado), con un número sobre cada puerta. Los topes del muelle son de goma
+  laminada con sus placas de acero (22669, nueva), no el suelo de la tienda de zapatillas.
+- **RING-185: los huecos entre torres.** Cada hueco enseñaba la pared negra del vacío y su suelo oscuro. Ahora
+  hay una fila continua de bloques cerrados a lo largo del borde de fuera de cada vacío, de 65536 a 131072 de
+  alto (más bajos que las torres de delante). Se quedan fuera los que romperían la guarda de distancia (las
+  esquinas). Tiene su propio generador al azar, así que las filas de encima no cambian sus tiradas.
+- **RING-186: el borde de la azotea.** Una valla de tela metálica en el bordillo norte y este, donde la azotea
+  da a la ciudad. Era una pared invisible a la altura de la rodilla. Los bordillos siguen bloqueando, y el
+  octabrain de la azotea sigue encima de ellos.
+- **RING-188: el tile 850.** Fuera de las caras del anillo, donde se convertía en ruido de televisión (en su
+  lugar 3395, 857, 3394 y 4097).
+- **NEAR-184, RING-187 y RING-198** son de pulido (ronda 6), y MEA-192 lo decide el coordinador si la Series S
+  no llega a 60: no se tocan.
+
+### La escalera de incendios, de un solo sector (NEAR-194), el cartel (NEAR-195) y las ventanas (NEAR-196)
+
+- **La escalera (NEAR-194).**
+  - Los 17 peldaños son ahora un solo sector inclinado, como las escaleras mecánicas del mall, del solar (-256)
+    al rellano (-34816).
+  - Los peldaños van dibujados en su suelo: una textura nueva (22678) con el canto claro de la huella y la
+    sombra de la contrahuella cada 128, unos 18 peldaños a lo largo del tramo. **Una desviación:** la revisión
+    pedía cortar el tile de la ROM 4275. No se hace, porque un tile cortado de la ROM lleva sus píxeles, y la
+    regla es que las texturas nuevas sean originales. 22678 está dibujado desde cero.
+  - A lo largo del lado del solar, un pretil de un sector inclinado, como el de las escaleras mecánicas: 64 de
+    ancho y 3584 por encima del tramo, con su cara hacia el solar de hormigón con chorretones de la ROM (4151),
+    en vez del ruido moteado. Bloquea por los dos lados.
+  - El tramo mide 384 de ancho entre el pretil y el bloque de detrás.
+  - Las dos secciones de barandilla del rellano se quedan; la del tramo se fue con los peldaños.
+  - Su cielo es `SKYZ`: ningún sector cerrado.
+  - **Probada andando** (`dn64walk` y `dn64where`): del solar a la base (2784, 22363, suelo -256); tramo
+    arriba hasta el tejado (9307, 22336, suelo -34560); desde el solar, el pretil para al jugador (y 21915).
+- **El cartel del solar (NEAR-195).**
+  - En la ronda 4 estaba sobre el montón de escombros: las cabezas de los jugadores de pie lo atravesaban, y un
+    poste estaba metido en un trozo de escombro y cogía su yeso.
+  - Ahora está en la esquina noroeste del solar, junto a la valla de la calle, en suelo llano. Mide 1280 x 640;
+    su borde de abajo está a 704 sobre el solar, por encima de un ojo de pie.
+  - Queda al oeste del tramo de la escalera, así que desde la calle ya no corta el tramo de arriba.
+  - Los dos postes son de acero (BEAM) por sus cuatro caras.
+- **Las ventanas oeste de la lavandería (NEAR-196).** En el dibujo de la ROM eran negras. Ahora llevan el cristal
+  del anochecer de las de delante: tres por fila, en dos filas, una rajada. El dibujo de la pared se coloca a
+  448 por repetición desde la esquina norte del solar, para que el cristal caiga donde están las ventanas.
+
+### Correcciones de NEAR-176 (MEA-197)
+
+- **El solar y el tejado son nuevos en el juego.** El informe de NEAR-176 no lo decía:
+  - el solar (x 2560-5632, y 20736-22080) se puede pisar por primera vez, por el hueco de 1024 del extremo este
+    de su valla. En la ronda 4 estaba cerrado, porque todas las paredes de la base de la escalera bloqueaban;
+  - el tejado de la lavandería es una zona nueva para combatir y para Duke Match.
+  - Ni objetos, ni puntos de salida, ni enemigos cambian.
+- **El comentario de `mall.py`** decía que `RT_ScanSector` «no tiene marca de visitado». No es así: tiene una
+  marca por pared (`wallbitcheck`), que solo se pone cuando la pared queda entera dentro de la ventana, y vuelve
+  a entrar en los sectores una vez por portal. Citaba además fps viejos (163-174 y 111-125). Está corregido.
+- **El hueco del tejado** no está «en el extremo sur» del pretil oeste: está en y 22080-22528.
+- **La regresión de NEAR-176** no pasaba por el solar, la escalera ni el tejado, y ningún registro enseñaba la
+  subida. Ahora la prueba de la escalera es parte de la regresión (`walk_r5st`), con sus `dn64where`.
+- **Las diferencias de menos de un 15 % a 1 jugador** están dentro del ruido de una sola tirada sin tope. Las
+  tablas de esta ronda usan la mediana de 3 tiradas.
+
+### Lo que cambia en el juego
+
+Con NEAR-176 y con esta ronda, el exterior y el atrio cambian por donde se anda y por donde uno se cubre:
+- **el solar y el tejado de la lavandería** se pisan (desde NEAR-176), y ahora se sube por una rampa de 384 de
+  ancho con un pretil, no por 17 peldaños;
+- **el cartel del solar** está en la esquina noroeste, sobre dos postes que bloquean;
+- **el autobús quemado** está en la parada, en el carril norte de la calle (un bloque grande: tapa en otro
+  sitio);
+- **los coches volcados** están girados, y uno se ha movido al oeste;
+- **la furgoneta de correos** tiene otra forma (una furgoneta de reparto), y la carcasa quemada tiene el capó
+  levantado;
+- **las columnas del túnel** están en dos filas fuera del eje de la calle;
+- **en el atrio**, un quiosco cerrado (832 x 640, bloquea), uno volcado (bloquea), bancos (bloquean) y carros.
+  Los huecos del lucernario no cambian el suelo;
+- **en el food court**, los mostradores tienen más fondo, y la zona donde se anda es 320 menos honda a lo largo
+  de los tres mostradores;
+- **en la lavandería**, el mostrador de doblar es más alto (5632);
+- **la azotea del cine** tiene una valla visible donde antes había una pared invisible a la altura de la
+  rodilla; bloquea igual;
+- **pequeños**: el cartel de NO ADMITTANCE, 56 más al este; el agave del corral y el del macetero de la palmera
+  fuera (hierbas en su lugar, que no bloquean).
+- **Lo que no cambia:** la ruta, los 6 secretos, los 50 enemigos, los objetos, las salidas y los puntos de
+  salida de cooperativo y Duke Match.
+
+### Números
+
+- **Rendimiento** en el PC, sin tope (`r_vsync 0`, `r_maxfps -2`), sin monstruos (`-m`). Cada cifra es la
+  mediana de 3 tiradas en la misma tanda, y «ronda 4» es el mapa de `c73198e3f` con su pk3 (captura 530):
+
+  | vista (1 jugador) | ronda 4 | ronda 5 |
+  | --- | --- | --- |
+  | inicio | 275 | 250 |
+  | punto 1, aparcamiento | 287 | 254 |
+  | punto 2, calle | 141 | 205 |
+  | punto 4, atrio | 128 | 100 |
+  | atrio, los cristales | 180 | 157 |
+  | la calle hacia el oeste | 1362 | 1320 |
+  | azotea de la lavandería | 103 | 152 |
+  | las vistas de dentro (la palmera, GAME OVER, SUGAR RUSH, la azotea del cine) | 1474-4892 | 1451-4541 |
+
+  | vista (4 jugadores) | ronda 4 | ronda 5 |
+  | --- | --- | --- |
+  | punto 1 (cuatro vistas) | 100 | 96 |
+  | punto 2 (cuatro vistas) | 83 | 113 |
+  | la calle hacia el oeste | 91 | 106 |
+  | azotea de la lavandería | 64 | 77 |
+  | la mezcla (inicio, atrio, food court, garaje) | 86 | 71 |
+
+  - La rampa de la escalera (NEAR-194) devuelve lo que costaban los peldaños: punto 2 a 4 jugadores, de 83 a
+    113; la azotea, de 64 a 77.
+  - El atrio es lo que más pierde: la mezcla a 4 jugadores, de 86 a 71 (14,1 ms por pantalla), y el atrio a 1
+    jugador, de 128 a 100. Está por partes justo debajo.
+  - El inicio y el punto 1 pierden un 9-12 % a 1 jugador (siguen en 250) y el punto 1 un 4 % a 4 jugadores.
+    Las tres tiradas coinciden, así que no es ruido. No lo he separado por partes; lo nuevo que se ve desde
+    ahí es el autobús en la parada y los coches volcados girados.
+- **El atrio, por partes** (4 jugadores, la mezcla; cada fila, la mediana de 3 medidas en una partida;
+  captura 531):
+
+  | mapa | fps |
+  | --- | --- |
+  | ronda 4 | 87,9 |
+  | ronda 5 con los huecos en 14 tiras de 512 | 63,9 |
+  | lo mismo sin los huecos del lucernario | 79,6 |
+  | sin los agujeros del techo de las galerías | 66,0 |
+  | sin el quiosco cerrado ni el volcado | 65,0 |
+  | sin bancos, carros ni basura | 64,6 |
+  | sin ninguna de las cuatro cosas | 83,5 |
+  | **ronda 5 final: un sector inclinado por hueco** | **71,9** |
+
+  - Las tiras eran una escalera de portales, como los peldaños de NEAR-176: cada tira abría su propia ventana
+    sobre las de al lado y sobre el atrio de detrás. Un sector por hueco recupera la mitad de lo perdido.
+  - Lo que queda son los huecos en sí: cada columna del suelo al cielo en medio de una sala abierta es un nudo
+    de portales. A 4 jugadores, cada hueco cuesta alrededor de 1 fps (nueve huecos, 8 fps). Si la Series S no
+    llega a 60 en el atrio, quitar huecos es la palanca; los agujeros del techo y los quioscos cuestan poco.
+- **Filtros** (`gates_report.txt`, con las texturas que usa el mapa): todas las texturas nuevas o cambiadas de
+  la ronda 5 pasan los filtros duros.
+  - Superficies propias: 139 de 139 pasan los duros y 136 de 139 con una falta suave como mucho (98 %; el
+    objetivo es 80 %).
+  - Letreros: 172 de 172.
+  - Sprites: 101 de 112 los duros y 82 de 112 con una falta suave (73 %; el objetivo es 70 %). Los 11 que
+    fallan los duros son de rondas anteriores: los dibujos de reserva de los objetos en vóxeles, los cristales
+    del suelo y las marcas de neumáticos. De la ronda 5, tres tienen dos faltas suaves (poca variación y poca
+    entropía, como los charcos y la basura de antes): el tope del muelle, VALU MART pintado y las esquirlas
+    que cuelgan.
+  - Las medianas del conjunto, todas dentro.
+  - Dos texturas se arreglaron para pasar: los cristales del roadster (concentración de alta frecuencia de
+    0,723 a 0,669, con una junta más suave y más desgaste) y VALU MART pintado (de letras con borde a letras
+    sobre un panel encalado: alta frecuencia de 0,53 a 0,19).
+- **Inventario** (`inventory.txt`): 989 sectores, 7775 paredes y 1578 sprites. El mapa de `c73198e3f` tenía 907,
+  7211 y 1395. El atrio pasa de 18 a 27 sectores (los nueve huecos), y los objetos del atrio, las cocinas, el
+  autobús, la rampa y el anillo de bloques de RING-185 suman el resto.
+- **El mapa**: 0 errores y los mismos 6 avisos (texturas a mala escala en cosas de la ronda 6).
+- **Regresión**, con el mapa final (captura 532):
+  - 50 enemigos muertos y 0 restantes;
+  - 6 de 6 secretos;
+  - la ruta normal entera;
+  - la escalera andando: del solar a la base (2784, 22363, suelo -256), rampa arriba hasta el tejado (9307,
+    22336, suelo -34560), y desde el solar el pretil para al jugador en y 21915.
+  - Ningún enemigo, objeto, secreto, salida ni punto de salida se ha movido respecto al mapa de `c73198e3f`.
+- **Luminancia** (MEA-189: cada celda es una captura entregada, con su número):
+  - Dentro (captura 522): 33 de las 38 celdas con objetivo están entre 32 y 55. Las dos que miran al
+    lucernario no tienen objetivo.
+  - Se salen cinco, y las cinco ya se salían en la ronda 4 desde la misma cámara, con menos de 2 de
+    diferencia: el food court visto desde las cocinas (60,3 y 58,1, capturas 495 y 497; en la ronda 4, 60,0 y
+    56,1), GAME OVER desde el noreste (31,7, captura 424; antes 32,2), la fila de cabinas (31,3, captura 441;
+    antes 32,0) y el ZOLTAR (31,2, captura 498; antes 31,5). No lo cambia esta ronda: queda para el repaso de la
+    luz de la ronda 6.
+  - Fuera no hay objetivo. La calle (captura 523) va de 38,8 a 77,8, y las vistas (captura 524) de 29,2 a 72,4.
+    Lo más oscuro es el fondo del túnel (29, capturas 478, 479 y 521): es un túnel apagado que ahora se lee. Lo
+    más claro, el anexo y la fachada de la lavandería (72-78).
+
+### Queda para más adelante
+
+- **Pulido (ronda 6):** NEAR-184 (el ladrillo 3407, rojo saturado), RING-187 (las masas del anillo medio, sin
+  huecos), EXT-153 (las copas de los árboles, en bloques de cerca), TEX-158 (el montón de ropa de BRANDT'S) y
+  RING-198 (el norte desde el tejado: si acaso, siluetas baratas sobre la línea de la fachada).
+- **MEA-192:** si la Series S no llega a 60 en un punto del exterior, primero se corta el camino del escaneo (un
+  sector cerrado o un recodo en la boca del callejón), medido en el punto 1, el punto 2 y el tejado de la
+  lavandería a 4 jugadores. Quitar la calle de servicio o hacer el anillo más basto lo decide el coordinador.
 
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
