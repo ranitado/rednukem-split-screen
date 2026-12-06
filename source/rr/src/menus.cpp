@@ -8791,7 +8791,7 @@ static void Menu_DrawLevelSetup(vec2_t const origin, int32_t const levelNum)
         {
             RT_RotateSpriteSetColor(shadow ? 0 : 255, shadow ? 0 : 192, 0, 256);
             G_ScreenText(MF_Redfont.tilenum, picX + (picW>>1) + (shadow<<16), picY + picH - (12<<16) + (shadow<<16), zoom, 0, 0,
-                         "ALPHA - WORK IN PROGRESS", 0, 0, 2|8|16|ROTATESPRITE_FULL16, 0, mulscale16(MF_Redfont.emptychar.x, zoom),
+                         "ALPHA - WORK IN PROGRESS", 0, 0, 2|8|16|ROTATESPRITE_FULL16, 0, MF_Redfont.emptychar.x,  // full-size spaces: the scaled ones run the words together
                          mulscale16(MF_Redfont.emptychar.y, zoom), mulscale16(MF_Redfont.between.x, zoom), mulscale16(MF_Redfont.between.y, zoom),
                          MF_Redfont.textflags | TEXT_XCENTER | TEXT_N64NOPAL, 0, 0, xdim-1, ydim-1);
         }
