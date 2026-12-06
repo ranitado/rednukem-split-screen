@@ -45,6 +45,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "playmve.h"
 #include "n64/reality_render.h"
 #include "n64/reality_sbar.h"
+#include "devfeedback.h"
 
 #ifdef __ANDROID__
 #include "android.h"
@@ -12296,6 +12297,9 @@ MAIN_LOOP_RESTART:
         }
 
         OSD_DispatchQueued();
+#ifdef REDNUKEM_DEVFEEDBACK
+        DevFeedback_Poll();
+#endif
 
         static bool frameJustDrawn;
         char gameUpdate = false;
@@ -12310,7 +12314,11 @@ MAIN_LOOP_RESTART:
                 ototalclock = totalclock - TICSPERFRAME;
         }
 
-        if (((g_netClient || g_netServer) || !(g_player[myconnectindex].ps->gm & (MODE_MENU|MODE_DEMO))) && totalclock >= ototalclock+TICSPERFRAME)
+        if (((g_netClient || g_netServer) || !(g_player[myconnectindex].ps->gm & (MODE_MENU|MODE_DEMO))) && totalclock >= ototalclock+TICSPERFRAME
+#ifdef REDNUKEM_DEVFEEDBACK
+            && !DevFeedback_HoldGame()
+#endif
+            )
         {
             do
             {
@@ -12405,7 +12413,13 @@ MAIN_LOOP_RESTART:
                 RedSplit_DrawHudTuningPanel();
                 RedSplit_DrawWeaponTuningPanel();
             }
+#ifdef REDNUKEM_DEVFEEDBACK
+            DevFeedback_BeforeNextPage();
+#endif
             videoNextPage();
+#ifdef REDNUKEM_DEVFEEDBACK
+            DevFeedback_AfterNextPage();
+#endif
 
             if (gameUpdate)
             {
