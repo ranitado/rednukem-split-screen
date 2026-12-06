@@ -216,3 +216,6 @@ tilefromtexture 20332 {
 tilefromtexture 20333 {
     file "levelthumbs/levelthumb_dn64_l33.png"
 }
+tilefromtexture 20334 {
+    file "levelthumbs/levelthumb_dn64_l34.png"
+}
