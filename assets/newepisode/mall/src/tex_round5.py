@@ -209,18 +209,27 @@ def ghost_valumart():
     block capitals in a faded brick red on a whitewashed panel gone patchy, the paint chalky, flaked away in
     places and washed out by rain runs; the concrete shows through (transparent) wherever the paint is gone.
     (Round 5: the panel replaces a cream outline round each letter, whose edges were most of the picture's
-    contrast: the sprite gate's hfrac went 0.53 -> 0.19.)"""
+    contrast: the sprite gate's hfrac went 0.53 -> 0.19.)  Round 5b: bolder strokes, the red faded unevenly, grey
+    rain runs on the whitewash, and the U and the T only chipped, never flaked through: VALI / MAR1 no more."""
+    from tex_remake import vletters
     w, h = 128, 32
     rng = R(668)
     c = Canvas(w, h)
     pm = c.mask().rect(1, 1.5, w - 1, h - 1.5).arr()
     c.over((172, 164, 142), pm)
     c.mul(0.9 + 0.16 * nz(c, 3, 2, rng, cy=1), pm)                                   # the whitewash, patchy
+    tint(c, stretch(nz(c, 30, 3, rng, cy=3), 0.45, 0.9) * 0.35, (0.72, 0.72, 0.74), pm)      # grey rain runs
     c2 = Canvas(w, h)
-    letters = _vinyl(c2, rng, 'VALU MART', 64, 4, 2.0, 3.3, 2.0, (150, 66, 52), spacing=1.3)
+    letters = _vinyl(c2, rng, 'VALU MART', 64, 4, 2.0, 3.3, 2.8, (140, 62, 50), spacing=1.3)
+    wash(c2, stretch(nz(c, 6, 3, rng), 0.3, 0.8) * 0.5, (180, 128, 110))             # the red faded unevenly
     c.over(c2.rgb, letters)
     keep = np.clip((nz(c, 18, 3, rng) > 0.30).astype(float) * (nz(c, 50, 2, rng) > 0.2), 0, 1)
     runs = np.clip(stretch(nz(c, 40, 2, rng, cy=2), 0.55, 0.8), 0, 1)
+    # the U and the T keep their shapes (the flaking there is only small chips), so they cannot read as I and 1
+    L = vletters(c, 'VALU MART', 64, 4, 2.0, 3.3, 2.8, spacing=1.3)
+    uz = dilate(np.maximum(L[3][0], L[8][0]), c.ss // 2)
+    keep = np.where(uz > 0.5, (nz(c, 50, 2, rng) > 0.22).astype(float), keep)
+    runs = runs * (1 - 0.8 * uz)
     c.a = np.maximum(pm, letters) * keep * (1 - 0.6 * runs) * 0.92
     c.mul(0.94 + 0.12 * nz(c, 8, 2, rng))
     return hard_alpha(c.result())
@@ -230,28 +239,72 @@ def ghost_valumart():
 # 22669 a loading dock's rubber bumper (masked wall sprite on the dock's face)
 # =====================================================================================
 
+def _hexbolt(c, x, y, r=1.3):
+    """A hex bolt head on its washer: lit on its upper left, shaded lower right."""
+    circ(c, (58, 60, 60), x + 0.4, y + 0.5, r + 0.6)                          # the washer, its shadow side
+    circ(c, (128, 130, 126), x, y, r + 0.3)
+    pts = [(x + r * math.cos(math.radians(a + 30)), y + r * math.sin(math.radians(a + 30))) for a in range(0, 360, 60)]
+    m = c.mask().poly(pts).arr()
+    c.over((96, 98, 96), m)
+    c.over((164, 166, 160), m * c.mask().poly([(x - r, y - r), (x + r * 0.2, y - r), (x - r, y + r * 0.2)]).arr())
+
+
 @tex(22669, 'dock_bumper', kind='sprite')
 def dock_bumper():
-    """A loading dock bumper, 32x48 alpha: a stack of black laminated rubber slabs (fine horizontal layers, their
-    edges catching a little light) clamped between two galvanised steel angle plates bolted top and bottom; the
-    top edge scuffed pale and chewed by years of trailers, a few slabs bulging; dust on the ledges."""
+    """A laminated rubber dock bumper standing proud of the dock wall, 32x48 alpha (round 5b, EXT-231: it read as a
+    dark recessed vent in a pale frame): a stack of grey rubber pads cut from truck tyres, each pad's face bulging
+    (its top edge catching the light, a dark seam under it), the ends a little ragged and offset, the stack lit from
+    the upper left and scuffed paler in the middle where trailers hit, black tyre marks; clamped between two
+    galvanised steel angle plates bolted to the wall (hex heads on washers, a little rust running from them); the
+    pads' right-hand ends in shade and a soft-edged shadow on the wall to the right and under it."""
     w, h = 32, 48
     rng = R(669)
     c = Canvas(w, h)
     Y, X = YX(c)
-    body = c.mask().rect(3, 6, 29, 42).arr()
-    rubber = noise_rgb(c, rng, [(0, (30, 30, 32)), (1, (44, 44, 46))], 10, 2)
-    lam = 1 + 0.35 * ((np.floor(Y * 1.5) % 2) == 0) * (0.6 + 0.4 * nz(c, 30, 2, rng))
-    rubber = rubber * lam[..., None]
-    c.over(rubber, body)
-    c.over((150, 146, 138), c.mask().rect(3, 6, 29, 8).arr() * (nz(c, 40, 2, rng) > 0.35) * 0.8)   # scuffed top
-    c.over((0, 0, 0), c.mask().rect(3, 40, 29, 42).arr() * 0.4)
-    for (y0, y1) in ((1, 6), (42, 47)):
-        plate = c.mask().rect(1, y0, 31, y1).arr()
-        c.over(noise_rgb(c, rng, [(0, (122, 124, 120)), (1, (146, 148, 142))], 30, 2), plate)
-        bevel(c, 1, y0, 31, y1, 0.3)
-        screws(c, [(5, (y0 + y1) / 2.0), (27, (y0 + y1) / 2.0)], (86, 86, 82), 0.8)
-        c.over((118, 76, 44), plate * (nz(c, 20, 2, rng) > 0.6) * 0.6)
+    x0, x1, y0, y1 = 3.0, 27.0, 7.0, 39.0
+    # the shadow it throws on the wall (right and below), mid-dark, its edge broken
+    shm = c.mask().rect(x1 + 2, y0 + 2, x1 + 4.5, y1 + 6).rect(x0 + 2, y1 + 4, x1 + 4.5, y1 + 7).arr()
+    shm = shm * (nz(c, 24, 2, rng) > 0.3)
+    c.over((58, 58, 58), shm)
+    # the pads: about 4 texels each, offset a little left or right, the ends ragged
+    allm = shm.copy()
+    yy = y0
+    while yy < y1 - 0.5:
+        th = 4.0 + rng.uniform(-0.4, 0.4)
+        dl, dr = rng.uniform(-0.8, 0.6), rng.uniform(-0.6, 0.9)
+        m = c.mask().rect(x0 + dl, yy, x1 + dr, min(yy + th, y1)).arr()
+        side = c.mask().rect(x1 + dr, yy + 0.4, x1 + dr + 2.2, min(yy + th, y1) + 0.3).arr()
+        base = rng.uniform(82, 96)
+        c.over(noise_rgb(c, rng, [(0, (base - 8, base - 8, base - 6)), (1, (base + 8, base + 8, base + 9))], 24, 2, cy=8), m)
+        c.over((base * 0.6, base * 0.6, base * 0.62), side)                     # the end face in shade
+        v = np.clip((Y - yy) / th, 0, 1)                                       # each pad's face bulges: lit above
+        c.mul(1.25 - 0.5 * v, m)
+        c.over((base + 44, base + 44, base + 42), m * c.mask().rect(x0 + dl, yy, x1 + dr, yy + 0.8).arr() * 0.9)  # lit edge
+        c.over((44, 44, 46), m * c.mask().rect(x0 + dl, yy + th - 0.7, x1 + dr, yy + th).arr() * 0.8)          # the seam
+        allm = np.maximum(allm, np.maximum(m, side))
+        yy += th
+    pad = c.mask().rect(x0 - 1, y0, x1 + 1, y1).arr()
+    c.mul(1.16 - 0.36 * np.clip((X - x0) / (x1 - x0), 0, 1), pad)              # lit from the upper left
+    c.mul(1.08 - 0.16 * np.clip((Y - y0) / (y1 - y0), 0, 1), pad)
+    # the cord in the cut rubber, and where trailers hit: scuffed pale in the middle, black tyre marks
+    c.mul(1 + 0.08 * (np.sin(X * 2.1 + 3 * nz(c, 10, 2, rng)) > 0.7), pad)
+    scuff = np.exp(-((X - 15) / 7.0) ** 2) * stretch(nz(c, 20, 3, rng), 0.35, 0.8)
+    c.over((138, 136, 130), pad * scuff * 0.5)
+    c.over((46, 46, 46), pad * stretch(nz(c, 30, 2, rng, cy=12), 0.62, 0.8) * 0.5)
+    # the steel angle plates top and bottom (the lower one in the stack's shade), bolted to the wall
+    for (py0, py1, pk) in ((y0 - 5, y0, 1.0), (y1, y1 + 5, 0.8)):
+        pm = c.mask().rect(1, py0, 31, py1).arr()
+        c.over(noise_rgb(c, rng, [(0, (94 * pk, 98 * pk, 100 * pk)), (1, (116 * pk, 120 * pk, 120 * pk))], 30, 2, cy=4), pm)
+        c.over((68, 70, 70), c.mask().rect(31, py0 + 0.5, 32, py1 + 0.5).arr())                    # the plate's end, shaded
+        bevel(c, 1, py0, 31, py1, 0.28)
+        c.over((110, 80, 58), pm * stretch(nz(c, 16, 2, rng), 0.7, 0.85) * 0.45)                   # rust
+        for bx in (5.0, 26.0):
+            _hexbolt(c, bx, (py0 + py1) / 2.0, 1.5)
+        rust_runs(c, rng, [(5.0, py1), (26.0, py1)], length=4, k=0.4, width=0.6, colour=(112, 78, 52))
+        allm = np.maximum(allm, pm)
+        allm = np.maximum(allm, c.mask().rect(31, py0 + 0.5, 32, py1 + 0.5).arr())
+    c.over((150, 146, 136), c.mask().rect(1, y0 - 5, 31, y0 - 4.3).arr() * 0.5)                   # dust on the top plate
+    c.a = np.where(allm > 0.5, 1.0, 0.0)
     return hard_alpha(c.result())
 
 
@@ -467,120 +520,232 @@ def scorch():
 # 22675 a shard of skylight glass hanging from its frame (INT-65)
 # =====================================================================================
 
+def _shard_poly(rng, xl, xr, ln, tipf, fork=False):
+    """A jagged glass shard hanging from a straight top edge xl..xr, its point ln rows down at tipf across: each
+    side breaks down to the point in uneven steps (the edge bows in and out, here and there a step broken out of
+    it); fork: the blade splits into a second, shorter point."""
+    tip = (xl + (xr - xl) * tipf, ln)
+    left, right = [], []
+    for side, pts in ((0, left), (1, right)):
+        x0 = xl if side == 0 else xr
+        n = int(rng.integers(3, 5))
+        for k in range(1, n + 1):
+            t = k / (n + 1) + rng.uniform(-0.06, 0.06)
+            x = x0 + (tip[0] - x0) * t
+            y = ln * t
+            bulge = rng.uniform(-0.5, 2.2) * (1 if side == 0 else -1)
+            pts.append((x - bulge, max(1.0, y + rng.uniform(-1.2, 1.2))))
+            if rng.random() < 0.35:
+                pts.append((x + (rng.uniform(1.2, 2.4) if side == 0 else -rng.uniform(1.2, 2.4)), y + rng.uniform(0.8, 2.0)))
+    if fork:
+        fx = xl + (xr - xl) * (tipf + 0.32)
+        mid = (tip[0] + (fx - tip[0]) * 0.5, ln * 0.55)
+        return [(xl, 0)] + left + [tip, mid, (fx, ln * 0.72)] + right[len(right) // 2:][::-1] + [(xr, 0)]
+    return [(xl, 0)] + left + [tip] + right[::-1] + [(xr, 0)]
+
+
 @tex(22675, 'glass_shard_hang', kind='sprite')
 def glass_shard_hang():
-    """What is left of a broken skylight pane hanging from its glazing bar, 64x32 alpha (a wall sprite under the
-    bar): a strip of the bar's aluminium along the top, jagged shards of wired glass hanging from it (a long one,
-    a few short teeth), the glass a dusky grey-blue, its broken edges catching the light, the wire mesh in it."""
+    """What is left of a broken skylight pane hanging from its glazing bar, 64x32 alpha (a wall sprite under the bar,
+    about 448 x 320 units; round 5b, ATR-217: it read as an even row of thin pale icicles): four irregular shards,
+    points down, of clearly different widths and lengths (a long wide blade, a short one, a mid one splitting into
+    two points, a sliver), unevenly spaced with gaps between them, their tops straight where the glazing strip
+    still grips them; dusty grey-green glass, lighter near the bar and darker toward the points, a reflection across
+    each, a crack down the bigger ones, the broken edge on one side a texel lighter.  Mid luma, not white."""
     w, h = 64, 32
     rng = R(675)
     c = Canvas(w, h)
     Y, X = YX(c)
-    sh = c.mask()
-    x = 0.0
-    while x < w:
-        wd = rng.uniform(5, 12)
-        ln = rng.uniform(12, 27) if rng.random() < 0.35 else rng.uniform(3, 9)
-        tip = x + wd * rng.uniform(0.2, 0.8)
-        sh.poly([(x, 3), (x + wd, 3), (tip + rng.uniform(-1, 1), 3 + ln)])
-        x += wd + rng.uniform(0, 4)
-    gm = sh.arr()
-    c.over(ramp(np.clip(Y / 30, 0, 1), [(0, (92, 102, 116)), (1, (120, 116, 118))]), gm)
-    mesh = ((((X + Y) % 4.0) < 0.35) | (((X - Y) % 4.0) < 0.35)) * gm
-    c.over((60, 60, 62), mesh * 0.5)
-    c.over((176, 180, 186), np.clip(gm - shift_mask(gm, c.ss // 2, 0), 0, 1) * 0.6)   # broken edges lit
-    bar = c.mask().rect(0, 0, w, 3).arr()
-    c.over((126, 128, 130), bar)
-    bevel(c, 0, 0, w, 3, 0.3)
-    c.a = np.maximum(bar, gm * 0.95)
+    # (left, right, length, point across, forked)
+    shards = [(1.0, 20.0, 30.0, 0.62, False), (24.0, 33.0, 13.0, 0.35, False), (36.5, 53.0, 22.0, 0.25, True),
+              (56.5, 61.5, 8.0, 0.55, False)]
+    allm = blank_mask(c)
+    k = int(c.ss)
+    for i, (xl, xr, ln, tf, fk) in enumerate(shards):
+        sm = c.mask().poly(_shard_poly(rng, xl, xr, ln, tf, fk)).arr()
+        t = np.clip(Y / 32.0, 0, 1)
+        glass = ramp(np.clip(0.6 * nz(c, 10, 3, rng) + 0.5 * t - 0.1, 0, 1),
+                     [(0, (112, 126, 112)), (0.45, (80, 94, 86)), (1, (50, 62, 56))])
+        c.over(glass * rng.uniform(0.92, 1.06), sm)
+        c.over((122, 126, 116), sm * stretch(nz(c, 20, 3, rng), 0.55, 0.85) * 0.45)         # dust on it
+        ang = rng.uniform(0.5, 1.0)                                                        # a reflection across
+        refl = np.exp(-(((X - (xl + xr) / 2) * math.cos(ang) + (Y - ln * 0.35) * math.sin(ang)) / 1.4) ** 2)
+        c.over((150, 162, 148), sm * refl * 0.8)
+        # the broken edge on one side lit (two canvas texels in, so the hard alpha keeps it), the other shaded
+        lit = np.clip(sm - shift_mask(sm, 2 * k if i % 2 == 0 else -2 * k, 0), 0, 1)
+        c.over((170, 180, 162), lit)
+        dk = np.clip(sm - shift_mask(sm, -k if i % 2 == 0 else k, 0), 0, 1)
+        c.over((54, 62, 58), dk * 0.35)
+        if ln > 12:                                                                        # a crack down the blade
+            cx = xl + (xr - xl) * rng.uniform(0.3, 0.7)
+            cr = c.mask().line([(cx, 2), (cx + rng.uniform(-3, 3), ln * 0.45), (cx + rng.uniform(-4, 4), ln * 0.7)], 0.6).arr() * sm
+            c.over((60, 70, 64), shift_mask(cr, c.ss // 2, 0) * 0.6)
+            c.over((150, 160, 146), cr * 0.85)
+        allm = np.maximum(allm, sm)
+    # the glazing strip still gripping the tops of the shards
+    top = c.mask().rect(0, 0, w, 2).arr() * dilate(allm, c.ss)
+    c.over((70, 72, 70), top)
+    c.over((96, 98, 94), c.mask().rect(0, 0, w, 1).arr() * top * 0.7)
+    c.a = np.maximum(allm, top)
     return hard_alpha(c.result())
 
 
 
 # =====================================================================================
-# 22100 / 22101 the atrium skylight, redrawn (INT-65): dusk glass, eight panes a tile, no painted holes
+# 22100 / 22101 the atrium skylight, redrawn (INT-65, ATR-206): dusty grey-blue glass, eight panes a tile
 # =====================================================================================
 # The skylight's real holes are now sky sectors cut in the roof (mall.py); these tiles only draw glass.  A tile is
 # 128x128 (2048 units on the ceiling at 16 a texel): four panes across, two down, each pane 32x64 (512 x 1024
 # units, the old pane's size, its bars on the same 512 / 1024 grid, so the holes still fall on panes).  The old
 # 64x64 tiles (make_textures.py, tex_remake_b.py) are dropped from the list here: this module loads last.
+# Round 5b (ATR-206): round 5's dusk (violet over a pink band on every pane) made the roof an opaque purple slab
+# (median luma 70); back to round 4's value in a cool, dusty grey-blue (output median about (99, 107, 132)), no
+# band shared by the panes, the bars 3 texels and clearly darker, the panes told apart by dirt, wire mesh and
+# cracks (value, not hue); only one or two panes a tile of tar or plywood.  The food court's skylights use the
+# same tile at a brighter shade, so it stays grey-blue, never cyan.
 from make_textures import TEXTURES  # noqa: E402
 TEXTURES[:] = [t for t in TEXTURES if t[0] not in (22100, 22101)]
 
 
-def _pane(c, rng, x0, y0, kind):
-    """One pane of old skylight glass, 32x64 from (x0, y0) inside its bars: the dusk seen through it (violet over
-    a warm glow low down), a film of grime thickest at the pane's lower edge where the rain ran, leaves and dirt
-    caught on the bar.  kind: 'clear', 'grimy', 'wired' (wired glass, the mesh showing), 'cracked' (a star of
-    cracks), 'board' (the pane gone, a sheet of plywood screwed over the gap) or 'tarp' (a black tar-paper patch)."""
+def _sky_crack(c, rng, px, py, r, m):
+    """Cracks radiating from an impact point inside mask m, value only: pale hairlines, a soft shadow beside them."""
+    cm = c.mask()
+    n = int(rng.integers(5, 8))
+    for j in range(n):
+        a = j * 2 * math.pi / n + rng.uniform(-0.35, 0.35)
+        L = r * rng.uniform(0.45, 1.0)
+        pts = [(px, py)]
+        x, y = px, py
+        seg = int(rng.integers(3, 5))
+        for s in range(seg):
+            a += rng.uniform(-0.3, 0.3)
+            x += math.cos(a) * L / seg
+            y += math.sin(a) * L / seg
+            pts.append((x, y))
+        cm.line(pts, 0.75)
+    rr = r * rng.uniform(0.25, 0.4)
+    pts = [(px + rr * rng.uniform(0.8, 1.15) * math.cos(a), py + rr * rng.uniform(0.8, 1.15) * math.sin(a))
+           for a in np.linspace(0, 2 * math.pi, 9)]
+    cm.line(pts, 0.6)
+    k = cm.arr() * m
+    c.over((58, 68, 77), shift_mask(k, c.ss // 2, c.ss // 2) * (1 - k) * 0.7)
+    c.over((164, 174, 184), k)
+
+
+def _pane(c, rng, x0, y0, kind, tone=1.0):
+    """One pane of old skylight glass seen from below, 29x61 inside its bars from (x0, y0): cool grey-blue daylight
+    through a film of dust, each pane dirtied on its own (in value, never in hue): a soft gradient across it, specks
+    of grit, a ragged band of grime along one edge (a different edge, a different width each pane), rain runs, the
+    glass a shade darker against the bars.  kind: 'clear', 'grimy', 'wired' (the mesh of wired glass), 'cracked',
+    'leaves' (dead leaves lying on the glass, dark against the light), 'patched' (a crack taped over with strips of
+    tar tape), 'board' (the pane gone, weathered plywood screwed over the gap) or 'tarp' (tar paper).  tone: the
+    pane's own brightness."""
+    from tex_remake import rot_mask
     Y, X = YX(c)
-    m = c.mask().rect(x0 + 1.5, y0 + 1.5, x0 + 30.5, y0 + 62.5).arr()
-    t = np.clip((Y - y0) / 64.0, 0, 1)
+    xa, ya, xb, yb = x0 + 2, y0 + 2, x0 + 31, y0 + 63
+    m = c.mask().rect(xa, ya, xb, yb).arr()
+    u = np.clip((X - xa) / (xb - xa), 0, 1)
+    v = np.clip((Y - ya) / (yb - ya), 0, 1)
     if kind == 'board':
-        c.over(noise_rgb(c, rng, [(0, (78, 60, 42)), (1, (96, 76, 54))], 10, 3, cy=3), m)
-        c.mul(0.9 + 0.1 * np.sin((X - x0) * 0.9 + 4 * nz(c, 3, 2, rng)), m)          # the plies' grain
-        c.over((40, 36, 32), m * stretch(nz(c, 6, 3, rng), 0.55, 0.9) * 0.5)         # water stains
-        screws(c, [(x0 + 4, y0 + 5), (x0 + 28, y0 + 5), (x0 + 4, y0 + 59), (x0 + 28, y0 + 59)], (60, 58, 54), 0.6)
+        c.over(noise_rgb(c, rng, [(0, (90, 85, 76)), (1, (111, 104, 93))], 6, 2, cy=2), m)
+        c.mul(0.93 + 0.07 * np.sin((X - x0) * 1.1 + 5 * nz(c, 4, 2, rng, cy=2)), m)         # the plies' grain
+        c.over((70, 70, 64), m * stretch(nz(c, 8, 3, rng), 0.55, 0.85) * 0.5)              # water stains
+        c.mul(0.82, c.mask().rect(xa, ya, xb, ya + 1).rect(xa, ya, xa + 1, yb).arr() * m)    # shadow of the bars
+        screws(c, [(xa + 2.5, ya + 3), (xb - 2.5, ya + 3), (xa + 2.5, yb - 3), (xb - 2.5, yb - 3),
+                   (xa + 2.5, (ya + yb) / 2), (xb - 2.5, (ya + yb) / 2)], (70, 70, 70), 0.6)
         return
     if kind == 'tarp':
-        c.over(noise_rgb(c, rng, [(0, (30, 30, 32)), (1, (44, 42, 42))], 8, 2), m)
-        c.over((90, 86, 80), m * stretch(nz(c, 12, 3, rng), 0.55, 0.9) * 0.4)
+        c.over(noise_rgb(c, rng, [(0, (52, 60, 64)), (1, (66, 74, 78))], 8, 3), m)
+        wr = np.abs(np.sin((X * 0.7 + Y * 0.25) + 6 * nz(c, 5, 2, rng)))                   # creases
+        c.mul(1 + 0.12 * (wr > 0.92) - 0.08 * (wr < 0.12), m)
+        c.over((94, 102, 104), m * stretch(nz(c, 12, 3, rng), 0.6, 0.9) * 0.4)               # dust on it
+        c.mul(1.1, c.mask().rect(xa, ya + 30, xb, ya + 31.5).arr() * m)                     # a seam
         return
-    glow = rng.uniform(0.0, 0.5)
-    sky = ramp(np.clip(t * 0.9 + 0.15 * nz(c, 2, 2, rng) - 0.05, 0, 1),
-               [(0, (64, 64, 96)), (0.55, (98, 86, 112)), (1, (138 + 30 * glow, 104 + 10 * glow, 104))])
-    c.over(sky, m)
-    c.mul(0.82 + 0.1 * rng.random(), m)                                              # each pane its own tint
-    grime = stretch(nz(c, 6, 3, rng), 0.25, 0.85) * (0.25 + 0.75 * t ** 1.5)
-    c.over((92, 86, 70), m * grime * (0.65 if kind == 'grimy' else 0.35))
-    c.over((84, 76, 58), m * np.clip((Y - y0 - 56) / 6.0, 0, 1) * 0.6)             # the rain's tide line
+    ang = rng.uniform(0, 2 * math.pi)
+    g = 0.5 + np.cos(ang) * (u - 0.5) + np.sin(ang) * (v - 0.5)
+    base = ramp(0.55 * nz(c, 12, 3, rng) + 0.45 * g, [(0, (98, 107, 134)), (0.5, (115, 124, 152)), (1, (131, 140, 166))])
+    c.over(base * tone, m)
+    # the dust film: patchy, near-neutral (a touch of the glass's blue), lightens and greys it
+    dust = {'clear': 0.18, 'grimy': 0.5, 'wired': 0.28, 'cracked': 0.3, 'leaves': 0.32, 'patched': 0.35}[kind]
+    wash(c, dust * stretch(nz(c, 16, 3, rng), 0.25, 0.85), (108, 118, 127), m)
+    c.mul(1 - 0.18 * up((rng.random((c.h, c.w)) < 0.05).astype(float), c), m)                    # specks of grit
+    # grime along one edge, ragged, in value only (green above red in every grime colour: never violet)
+    side = int(rng.integers(0, 4))
+    d = [v, 1 - v, u * 2.1, (1 - u) * 2.1][side]
+    th = rng.uniform(0.08, 0.3) * (1.6 if kind == 'grimy' else 1.0)
+    gr = np.clip((th - d) / th + 0.6 * (nz(c, 20, 3, rng) - 0.5), 0, 1)
+    c.over((64, 75, 86), m * gr * rng.uniform(0.45, 0.75))
+    run = stretch(nz(c, 40, 3, rng, cy=3), 0.5, 0.9)                                     # rain runs
+    c.mul(1 - 0.12 * run * (0.3 + 0.7 * v), m)
+    c.mul(0.88, edge_of(m, c, 1.0))                                                       # darker against the bars
     if kind == 'wired':
-        mesh = ((((X - x0) % 3.0) < 0.3) | (((Y - y0) % 3.0) < 0.3)) * m
-        c.over((60, 60, 64), mesh * 0.35)
+        mesh = ((((X - xa) % 4.0) < 0.5) | (((Y - ya) % 4.0) < 0.5)) * m
+        c.over((62, 72, 79), mesh * 0.5)
     if kind == 'cracked':
-        cm = _crack_star(c, rng, x0 + rng.uniform(8, 24), y0 + rng.uniform(14, 50), rng.uniform(9, 14), 0.0)
-        c.over((176, 176, 186), cm * m * 0.55)
-    for _ in range(int(rng.integers(0, 3))):                                         # a leaf or two caught
-        lx, ly = x0 + rng.uniform(3, 29), y0 + rng.uniform(52, 61)
-        c.over((86, 70, 44), c.mask().ellipse(lx - 1.6, ly - 0.8, lx + 1.6, ly + 0.8).arr() * 0.85)
+        _sky_crack(c, rng, xa + rng.uniform(8, 21), ya + rng.uniform(14, 46), rng.uniform(12, 20), m)
+    if kind == 'patched':
+        _sky_crack(c, rng, xa + rng.uniform(10, 19), ya + rng.uniform(20, 40), rng.uniform(10, 14), m)
+        cx, cy = xa + rng.uniform(11, 18), ya + rng.uniform(24, 36)
+        tp = blank_mask(c)
+        for k in range(3):                                                                # tar tape over a crack
+            oy = (k - 1) * 2.6 + rng.uniform(-0.4, 0.4)
+            sk = rng.uniform(-1.5, 1.5)
+            tp = np.maximum(tp, c.mask().line([(cx - 10, cy - 7 + oy + sk), (cx + 10, cy + 6 + oy - sk)], 2.6).arr())
+        tp = tp * m
+        c.over((56, 62, 66), tp)
+        c.over((84, 90, 94), tp * (nz(c, 30, 2, rng) > 0.62) * 0.6)
+    if kind in ('leaves', 'grimy'):
+        for _ in range(int(rng.integers(3, 7)) if kind == 'leaves' else 2):               # dark against the light
+            lx, ly = xa + rng.uniform(3, 26), ya + rng.uniform(4, 57)
+            a = rng.uniform(0, math.pi)
+            L = rng.uniform(1.6, 2.8)
+            lm = c.mask().ellipse(lx - L, ly - L * 0.45, lx + L, ly + L * 0.45).arr()
+            lm = rot_mask(c, lm, lx, ly, math.degrees(a)) * m
+            c.over((58, 64, 68), lm * 0.85)
 
 
-def _skylight_tile(seed, kinds):
+def _skylight_tile(seed, kinds, tones):
+    """Eight panes (kinds, tones: per pane, left to right, top row first) in aluminium glazing bars 3 texels wide,
+    dark, a lit texel on one side, pale oxide on them; seamless (the bars sit on the tile's edges)."""
     w = h = 128
     rng = R(seed)
     c = Canvas(w, h)
-    Y, X = YX(c)
-    c.put_rgb((48, 50, 54))
+    c.put_rgb((62, 66, 74))
     for r in range(2):
         for q in range(4):
-            _pane(c, rng, q * 32, r * 64, kinds[r * 4 + q])
-    bars = c.mask()                                                                   # the aluminium bars
+            _pane(c, rng, q * 32, r * 64, kinds[r * 4 + q], tones[r * 4 + q])
+    bars = c.mask()
     for q in range(5):
-        bars.rect(q * 32 - 1.5, 0, q * 32 + 1.5, h)
+        bars.rect(q * 32 - 1, 0, q * 32 + 2, h)
     for r in range(3):
-        bars.rect(0, r * 64 - 1.5, w, r * 64 + 1.5)
+        bars.rect(0, r * 64 - 1, w, r * 64 + 2)
     bm = bars.arr()
-    c.over(noise_rgb(c, rng, [(0, (52, 54, 58)), (1, (66, 68, 72))], 20, 2), bm)
+    c.over(noise_rgb(c, rng, [(0, (52, 60, 66)), (1, (64, 73, 79))], 20, 2), bm)
     lit = c.mask()
     for q in range(5):
-        lit.rect(q * 32 - 1.5, 0, q * 32 - 0.8, h)
-    c.over((104, 106, 110), lit.arr() * 0.6)
-    c.over((112, 74, 46), bm * (nz(c, 30, 2, rng) > 0.68) * 0.5)                     # corrosion on the bars
+        lit.rect(q * 32 + 1, 0, q * 32 + 2, h)
+    for r in range(3):
+        lit.rect(0, r * 64 + 1, w, r * 64 + 2)
+    c.over((76, 86, 93), lit.arr() * bm)
+    c.over((100, 108, 112), bm * (nz(c, 30, 2, rng) > 0.7) * 0.45)                     # pale oxide on the bars
     return c.result()
 
 
 @tex(22100, 'skylight_glass')
 def skylight_glass():
-    """The atrium skylight's glass, 128x128: eight dusk panes (clear, grimy, wired, one cracked) in dark aluminium
-    bars, each pane tinted and dirtied on its own so the roof does not repeat every pane."""
-    return _skylight_tile(100, ['clear', 'grimy', 'wired', 'clear', 'grimy', 'cracked', 'clear', 'wired'])
+    """The atrium skylight's glass, 128x128: eight panes of dusty grey-blue glass (two clear, a grimy one, two
+    wired, one with leaves lying on it, one cracked, one crack taped over with tar tape) in dark aluminium bars."""
+    return _skylight_tile(100, ['clear', 'grimy', 'wired', 'leaves', 'wired', 'cracked', 'clear', 'patched'],
+                          [1.04, 0.9, 1.0, 0.97, 0.95, 1.02, 1.08, 0.96])
 
 
 @tex(22101, 'skylight_broken')
 def skylight_broken():
-    """The worst bays of the skylight, 128x128: the panes cracked and grimy, one gone and boarded over with
-    plywood, one patched with tar paper (the gaps that let the sky in are sectors, not drawn here)."""
-    return _skylight_tile(101, ['cracked', 'board', 'grimy', 'cracked', 'wired', 'grimy', 'tarp', 'cracked'])
+    """The worst bays of the skylight, 128x128, a little darker: three panes cracked, one grimy, one wired, one with
+    leaves on it, one gone and boarded over with plywood, one patched with tar paper (the gaps that let the sky in
+    are sectors, not drawn here)."""
+    return _skylight_tile(101, ['cracked', 'board', 'grimy', 'cracked', 'wired', 'leaves', 'tarp', 'cracked'],
+                          [0.97, 1.0, 0.9, 0.97, 0.95, 0.94, 1.0, 0.99])
 
 
 # =====================================================================================

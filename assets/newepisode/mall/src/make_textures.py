@@ -42,56 +42,129 @@ def yy_xx(w, h):
 # Floors 22000-22009
 # =====================================================================================
 
-def _checker_floor(rng, dirty):
+def _chk_wrap_line(c, pts, width):
+    """A line drawn nine times, shifted a tile's width and height, so it wraps across the tile's edges."""
+    md = c.mask()
+    for dy in (-c.h, 0, c.h):
+        for dx in (-c.w, 0, c.w):
+            md.line([(x + dx, y + dy) for x, y in pts], width)
+    return md.arr()
+
+
+def _chk_crack_path(rng, x, y, ang, L, step=1.6, jit=0.45):
+    pts = [(x, y)]
+    for _ in range(int(L / step)):
+        ang += rng.uniform(-jit, jit)
+        x += math.cos(ang) * step
+        y += math.sin(ang) * step
+        pts.append((x, y))
+    return pts
+
+
+def _chk_crack(c, pts, k=1.0):
+    """A hairline crack in the tile: a dark line, its lip catching the light beside it (wraps)."""
+    m = _chk_wrap_line(c, pts, 0.75)
+    c.over((50, 47, 44), m * 0.9 * k)
+    c.over((126, 122, 114), shift_mask(m, -c.ss // 2, -c.ss // 2) * (1 - m) * 0.45 * k)
+
+
+def _chk_screed(c, rng, m):
+    """Bare cement screed where a tile came away: light grey and rough, the trowel's ridges of old adhesive on it,
+    pitted, shaded along the edges where it steps down from the tiles round it."""
+    from tex_remake import YX, up, nz, noise_rgb
+    Y, X = YX(c)
+    c.over(noise_rgb(c, rng, [(0, (92, 93, 92)), (1, (118, 119, 115))], 16, 3), m)
+    ridge = 0.5 + 0.5 * np.sin((X + Y * 0.35 + 1.5 * nz(c, 8, 2, rng)) * 2 * math.pi / 2.6)
+    c.mul(0.84 + 0.26 * ridge, m)
+    c.mul(1 - 0.16 * up((rng.random((c.h, c.w)) < 0.12).astype(float), c), m)
+    c.mul(0.72, np.clip(m - shift_mask(m, c.ss, c.ss), 0, 1))
+
+
+def _checker_floor(rng, variant):
+    """The atrium floor, 64x64, seamless (round 5b, ATR-216 / INT-74: the old 2x2 checker of 32-texel squares read
+    too big and too clean): a 4 x 4 checker of 16-texel ceramic tiles, a pale stone grey and a darker warm grey at
+    low contrast, each tile its own shade, fine aggregate specks, the glaze worn dull unevenly, each tile's edge lit
+    top-left and shaded bottom-right; grout lines grey-brown, worn pale in places; grime gathered along the joints
+    and in soft patches; shoe scuffs.  variant: 'base' (light grime), 'dirty' (more grime, three cracked tiles, a
+    chipped corner down to the screed) or 'stained' (under the broken skylight: tide marks of standing water, a
+    mineral bloom, the damp darkening, two tiles gone to the screed with a broken piece still stuck, cracks)."""
+    from tex_remake import YX, up, nz, tint, noise_rgb
     w = h = 64
-    y, x = yy_xx(w, h)
-    n = fbm(w, h, 4, 4, rng)
-    fine = fbm(w, h, 16, 2, rng)
-    veins = np.abs(np.sin((x * 0.11 + y * 0.07) * 2 * math.pi / 3 + n * 9))
-    light = ramp(n * 0.8 + fine * 0.4 - 0.2, [(0, (118, 112, 104)), (0.5, (146, 140, 130)), (1, (166, 160, 148))])
-    dark = ramp(n * 0.8 + fine * 0.4 - 0.2, [(0, (66, 60, 58)), (0.5, (84, 78, 74)), (1, (100, 94, 88))])
-    chk = (((x // 32) + (y // 32)) % 2 == 0)
-    rgb = np.where(chk[..., None], light, dark)
-    rgb = shade(rgb, np.where(veins < 0.08, 0.86, 1.0))
-    # per-tile tone
-    for ty in range(2):
-        for tx in range(2):
-            rgb[ty * 32:(ty + 1) * 32, tx * 32:(tx + 1) * 32] *= rng.uniform(0.94, 1.05)
-    lx, ly = x % 32, y % 32
-    grout = (lx == 0) | (ly == 0)
-    rgb[grout] = col((52, 48, 46))
-    rgb[((lx == 1) | (ly == 1)) & ~grout] *= 1.10
-    rgb[((lx == 31) | (ly == 31)) & ~grout] *= 0.88
-    if dirty:
-        g = fbm(w, h, 3, 3, rng)
-        grime = stretch(g, 0.52, 0.75)
-        rgb = mix(rgb, rgb * col((0.62, 0.56, 0.48)), grime * 0.8)
-        # scuffs and specks
-        sp = speckle(w, h, 0.03, rng)
-        rgb[sp] *= 0.75
-        # a crack across one tile
-        cx, cy = 36.0, 6.0
-        for i in range(34):
-            cx += rng.uniform(-1.2, 1.2)
-            cy += 0.9
-            xi, yi = int(cx) % w, int(cy) % h
-            rgb[yi, xi] *= 0.55
-            if rng.random() < 0.4:
-                rgb[yi, (xi + 1) % w] *= 0.8
-    else:
-        sp = speckle(w, h, 0.012, rng)
-        rgb[sp] *= 0.82
-    return to_u8(rgb)
+    c = Canvas(w, h)
+    Y, X = YX(c)
+    sq = ((X // 16) + (Y // 16)) % 2 == 0
+    n = nz(c, 6, 3, rng)
+    # (the values of the old 2x2 checker, luma about 85: at 128-148 / 98-114 the atrium floor became the
+    # brightest surface in the atrium views, 65 -> 82 in 438)
+    light = ramp(n, [(0, (102, 99, 91)), (1, (118, 114, 106))])
+    dark = ramp(n, [(0, (78, 75, 70)), (1, (91, 87, 81))])
+    c.put_rgb(np.where(sq[..., None], light, dark))
+    c.mul(up(np.kron(rng.uniform(0.95, 1.05, (4, 4)), np.ones((16, 16))), c))     # each tile its own shade
+    c.mul(0.95 + 0.08 * nz(c, 12, 2, rng))                                        # the glaze worn unevenly
+    spk = up(rng.random((h, w)), c)
+    c.mul(1 - 0.10 * (spk < 0.05) + 0.07 * (spk > 0.96))                         # aggregate specks
+    lx, ly = X % 16, Y % 16
+    c.mul(1.05, ((lx >= 1) & (lx < 2)) | ((ly >= 1) & (ly < 2)))
+    c.mul(0.94, (lx >= 15) | (ly >= 15))
+    grout = (lx < 1) | (ly < 1)
+    gcol = ramp(nz(c, 32, 2, rng), [(0, (59, 56, 51)), (0.5, (72, 69, 63)), (1, (86, 83, 77))])
+    c.rgb = np.where(grout[..., None], gcol, c.rgb)
+    c.mul(1.16, grout & (nz(c, 24, 2, rng) > 0.62))                               # grout worn pale in places
+    # grime: along the joints and in soft patches
+    d = np.minimum(np.minimum(lx, 16 - lx), np.minimum(ly, 16 - ly))
+    gk = {'base': 0.35, 'dirty': 0.65, 'stained': 0.55}[variant]
+    patch = stretch(nz(c, 3, 3, rng), 0.45, 0.85)
+    tint(c, gk * (0.5 * np.exp(-d / 1.6) * (0.4 + 0.6 * nz(c, 20, 2, rng)) + 0.6 * patch), (0.78, 0.74, 0.68))
+    for _ in range({'base': 3, 'dirty': 6, 'stained': 4}[variant]):              # shoe scuffs: short dark arcs
+        x0, y0 = rng.uniform(0, w), rng.uniform(0, h)
+        a = rng.uniform(0, 2 * math.pi)
+        L = rng.uniform(3, 7)
+        pts = [(x0 + math.cos(a + t * 0.5) * L * t, y0 + math.sin(a + t * 0.5) * L * t) for t in np.linspace(0, 1, 6)]
+        c.mul(1 - 0.18 * _chk_wrap_line(c, pts, 0.7))
+    if variant == 'dirty':
+        for (tx, ty) in ((1, 0), (3, 2), (0, 3)):                                 # three cracked tiles
+            x0, y0 = tx * 16 + rng.uniform(1, 4), ty * 16 + rng.uniform(2, 14)
+            a0 = rng.uniform(-0.5, 0.5)
+            pts = _chk_crack_path(rng, x0, y0, a0, rng.uniform(12, 16))
+            _chk_crack(c, pts)
+            if rng.random() < 0.7:                                                # a fork off the middle
+                b = pts[len(pts) // 2]
+                _chk_crack(c, _chk_crack_path(rng, b[0], b[1], a0 + rng.choice([-1, 1]) * rng.uniform(0.5, 0.9),
+                                              rng.uniform(4, 7)), 0.8)
+        # one chipped corner: a broken-out triangle at a tile's corner, dirt packed in it, a pale fracture edge
+        cx, cy = 2 * 16 + 1, 1 * 16 + 1
+        chip = c.mask().poly([(cx, cy), (cx + 8.5, cy), (cx + 6.0, cy + 2.2), (cx + 4.4, cy + 5.0), (cx + 1.6, cy + 6.0),
+                              (cx, cy + 7.5)]).arr()
+        _chk_screed(c, rng, chip)
+        c.mul(0.78, chip)
+        c.over((128, 125, 117), np.clip(dilate(chip, c.ss) - chip, 0, 1) * 0.7)
+    if variant == 'stained':
+        # tide marks of standing water: a pale mineral bloom inside darker rings, the damp darkening
+        st = nz(c, 3, 4, rng)
+        for lo, k in ((0.5, 1.0), (0.6, 0.8)):
+            c.over((122, 118, 110), stretch(st, lo, lo + 0.12) * 0.26 * k)
+            ring = np.clip(1 - np.abs(st - lo + 0.004) * 22, 0, 1) ** 1.5
+            c.over((72, 66, 56), ring * 0.75 * k)
+        tint(c, stretch(st, 0.35, 0.6) * 0.35, (0.82, 0.8, 0.76))
+        for (tx, ty) in ((1, 1), (3, 3)):                                         # two tiles gone to the screed
+            _chk_screed(c, rng, c.mask().rect(tx * 16 + 0.5, ty * 16 + 0.5, tx * 16 + 16, ty * 16 + 16).arr())
+        x0, y0 = 3 * 16 + 0.5, 3 * 16 + 0.5                                       # a broken piece still stuck
+        piece = c.mask().poly([(x0, y0), (x0 + 7, y0), (x0 + 4.5, y0 + 3), (x0 + 2.2, y0 + 6.5), (x0, y0 + 8)]).arr()
+        c.over(np.where(sq[..., None], light, dark) * 0.9, piece)
+        c.over((122, 118, 110), np.clip(piece - shift_mask(piece, c.ss, c.ss), 0, 1) * 0.5)
+        for (x0, y0, a, L) in ((4, 36, -0.3, 26), (40, 6, 1.9, 20), (22, 54, 0.4, 14)):   # cracks across tiles
+            _chk_crack(c, _chk_crack_path(rng, x0, y0, a, L))
+    return to_u8(c.result()[..., :3])
 
 
 @tex(22000, 'floor_checker')
 def floor_checker():
-    return _checker_floor(R(1), False)
+    return _checker_floor(R(1), 'base')
 
 
 @tex(22001, 'floor_checker_dirty')
 def floor_checker_dirty():
-    return _checker_floor(R(1), True)
+    return _checker_floor(R(2), 'dirty')
 
 
 @tex(22002, 'floor_border')
@@ -1411,7 +1484,7 @@ def gallery_edge():
 NCOL = {t[0]: 24 for t in TWO_STOREY}
 
 # more tiles, drawn in their own modules with the same @tex decorator (they may add to NCOL)
-for _mod in ('tex_outdoor', 'tex_shops', 'tex_video', 'tex_exterior', 'tex_court', 'tex_records', 'tex_toys', 'tex_kitchen', 'tex_garage', 'tex_roof', 'tex_baynums', 'tex_extras', 'tex_vehicles', 'tex_remake', 'tex_remake_b', 'tex_round3', 'tex_round4', 'tex_round5'):
+for _mod in ('tex_outdoor', 'tex_shops', 'tex_video', 'tex_exterior', 'tex_court', 'tex_records', 'tex_toys', 'tex_kitchen', 'tex_garage', 'tex_roof', 'tex_baynums', 'tex_extras', 'tex_vehicles', 'tex_remake', 'tex_remake_b', 'tex_round3', 'tex_round4', 'tex_round5', 'tex_round5b_veh', 'tex_round5b_atr', 'tex_round5b_map'):
     if os.path.exists(os.path.join(HERE, _mod + '.py')):
         __import__(_mod)
 

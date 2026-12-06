@@ -760,47 +760,40 @@ def sidewalk():
 
 @tex(22222, 'tire_tracks_fire', kind='sprite')
 def tire_tracks_fire():
-    """Two scorched tyre tracks from above, running vertically, with flames dancing along them."""
+    """Two tyre tracks burnt into the road, seen from above, running the height of the tile (64x128 floor sprite,
+    seamless top to bottom), long cold (round 5b, EXT-233: no more painted flames): a pair of parallel bands of
+    scorched rubber wavering a little together as the car slewed; dark charred rubber smeared lengthwise in streaks,
+    the tread's ribs showing faintly across it, patchy where it burnt thinner; the edges burnt to a ragged rim of
+    grey-brown ash (so no near-black texel touches the transparency).  No flames, no glow."""
+    from tex_remake import YX, nz, wash, noise_rgb
+    from tex_shops import hard_alpha
     w, h = 64, 128
     rng = R(2222)
     c = Canvas(w, h)
-    y, x = yy_xx(w, h)
-    wob = (fbm(w, h, 1, 3, rng, cy=8) - 0.5) * 3
-    char = ramp(fbm(w, h, 4, 3, rng), [(0, (14, 12, 12)), (1, (40, 34, 30))])
-    for tx in (17, 47):
-        soot = (np.abs(x - tx - wob) < 6.5) & (rng.random((h, w)) < 0.45)
-        tm = (np.abs(x - tx - wob) < 4.2 + rng.random((h, w)) * 0.8)
-        m = np.zeros((h, w))
-        m[soot] = 1
-        c.over((44, 38, 34), np.repeat(np.repeat(m, 4, 0), 4, 1))
-        m = tm.astype(float)
-        tread = char * np.where((y % 3 == 0)[..., None], 1.5, 1.0)
-        c.over(tread, np.repeat(np.repeat(m, 4, 0), 4, 1))
-    # glowing embers in the char, then flame clusters (big at the top, dying out at the bottom)
-    em = np.zeros((h, w))
-    for tx in (17, 47):
-        e = (np.abs(x - tx - wob) < 3.5) & (rng.random((h, w)) < 0.1 + 0.15 * (y < 80))
-        em[e] = 1
-    c.over((236, 96, 24), np.repeat(np.repeat(em, 4, 0), 4, 1))
-    for tx in (17, 47):
-        fy = rng.uniform(0, 6)
-        while fy < 112:
-            life = 1.0 - fy / 120.0
-            size = life * rng.uniform(0.55, 1.1)
-            n = 1 + int(rng.integers(0, 3))
-            for f in range(n):
-                fx = tx + wob[min(127, int(fy)), tx] + rng.uniform(-2.5, 2.5)
-                fw, fh = 3.0 * size + 1.4, 13 * size + 3
-                base_y = fy + fh + rng.uniform(-2, 2)
-                lean = rng.uniform(-2.5, 2.5)
-                for colr, k in (((190, 44, 14), 1.0), ((244, 124, 26), 0.74), ((255, 208, 74), 0.48), ((255, 248, 200), 0.22)):
-                    pts = [(fx - fw * k, base_y), (fx - fw * k * 0.7 + lean * 0.3, base_y - fh * k * 0.5),
-                           (fx + lean, base_y - fh * (0.35 + 0.65 * k)),
-                           (fx + fw * k * 0.7 + lean * 0.3, base_y - fh * k * 0.5), (fx + fw * k, base_y)]
-                    fm = c.mask().poly(pts).ellipse(fx - fw * k, base_y - fw * k, fx + fw * k, base_y + fw * k * 0.7).arr()
-                    c.over(colr, fm)
-            fy += 6 + 14 * rng.random() + 10 * (1 - life)
-    return c.result()
+    Y, X = YX(c)
+    yy = np.arange(c.H) / c.ss
+    ph = rng.uniform(0, 2 * math.pi)
+    lf = fbm(1, c.H, 1, 4, rng, cy=6)[:, 0]
+    wob = 1.8 * np.sin(2 * math.pi * yy / h + ph) + 3.0 * (lf - 0.5)          # both tracks slew together
+    allm = blank_mask(c)
+    for tx in (18.0, 46.0):
+        d = X - tx - wob[:, None] - 0.6 * (nz(c, 1, 3, rng, cy=8) - 0.5)
+        hw = 5.4 + 0.9 * (nz(c, 1, 3, rng, cy=10) - 0.5)
+        rough = 2.0 * (nz(c, 16, 3, rng, cy=32) - 0.5)
+        band = (np.abs(d) < hw + 2.0 + rough).astype(float)                   # the track with its ash rim
+        core = (np.abs(d) < hw - 0.4 + 0.8 * rough).astype(float)
+        c.over(noise_rgb(c, rng, [(0, (80, 76, 70)), (1, (100, 94, 86))], 16, 3, cy=24), band)
+        char = noise_rgb(c, rng, [(0, (50, 47, 45)), (0.6, (60, 56, 52)), (1, (76, 70, 64))], 24, 3, cy=4)
+        c.over(char, core)
+        streak = stretch(nz(c, 40, 3, rng, cy=3), 0.3, 0.85)                  # smeared lengthwise
+        c.mul(0.8 + 0.42 * streak, core)
+        rib = (np.sin((Y + 0.4 * d) * 2 * math.pi / 3.2) > 0.55) * (np.abs(d) < hw - 1.5)   # the tread, faint
+        c.mul(1.0 + 0.22 * rib * stretch(nz(c, 6, 2, rng, cy=12), 0.2, 0.7), core)
+        thin = stretch(nz(c, 3, 3, rng, cy=10), 0.62, 0.85)                   # patches where it burnt thinner
+        wash(c, thin * 0.55, (96, 90, 82), core)
+        allm = np.maximum(allm, band)
+    c.a = np.where(allm > 0.5, 1.0, 0.0)
+    return hard_alpha(c.result())
 
 
 @tex(22223, 'billboard_obey', kind='sign')
