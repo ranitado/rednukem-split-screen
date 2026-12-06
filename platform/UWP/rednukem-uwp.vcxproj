@@ -100,6 +100,28 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
   </ItemDefinitionGroup>
+  <PropertyGroup Condition="'$(RednukemDevFeedback)'=='true'">
+    <OutDir>$(ProjectDir)bin\$(Platform)\$(Configuration)-dev\</OutDir>
+    <IntDir>$(ProjectDir)obj\$(Platform)\$(Configuration)-dev\</IntDir>
+    <AppxPackageDir>$(ProjectDir)AppPackages\dev\</AppxPackageDir>
+    <RednukemDevManifest>$(ProjectDir)obj\$(Platform)\$(Configuration)-dev\Package.dev.appxmanifest</RednukemDevManifest>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(RednukemDevFeedback)'=='true'">
+    <ClCompile>
+      <PreprocessorDefinitions>REDNUKEM_DEVFEEDBACK=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <Target Name="RednukemDevManifest" BeforeTargets="PrepareForBuild" Condition="'$(RednukemDevFeedback)'=='true'">
+    <PropertyGroup>
+      <_RednukemManifest>$([System.IO.File]::ReadAllText('$(ProjectDir)Package.appxmanifest'))</_RednukemManifest>
+      <_RednukemManifest>$(_RednukemManifest.Replace('Name="Ranitado.RednukemSplitScreen"', 'Name="Ranitado.RednukemSplitScreen.Dev"'))</_RednukemManifest>
+      <_RednukemManifest>$(_RednukemManifest.Replace('PhoneProductId="6d3b6f0e-', 'PhoneProductId="6d3b6f0f-'))</_RednukemManifest>
+      <_RednukemManifest>$(_RednukemManifest.Replace('>Duke Nukem 64 Split-Screen&lt;', '>Duke Nukem 64 Split-Screen (dev)&lt;'))</_RednukemManifest>
+      <_RednukemManifest>$(_RednukemManifest.Replace('DisplayName="Duke Nukem 64 Split-Screen"', 'DisplayName="Duke Nukem 64 Split-Screen (dev)"'))</_RednukemManifest>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntDir)" />
+    <WriteLinesToFile File="$(RednukemDevManifest)" Lines="$(_RednukemManifest)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
   <ItemGroup>
     <ClCompile Include="uwp_main.cpp">
       <CompileAsWinRT>true</CompileAsWinRT>
@@ -569,6 +591,9 @@
     <ClCompile Include="..\..\source\rr\src\survival.cpp">
       <ObjectFileName>$(IntDir)rr\</ObjectFileName>
     </ClCompile>
+    <ClCompile Include="..\..\source\rr\src\devfeedback.cpp">
+      <ObjectFileName>$(IntDir)rr\</ObjectFileName>
+    </ClCompile>
     <ClCompile Include="..\..\source\rr\src\arena.cpp">
       <ObjectFileName>$(IntDir)rr\</ObjectFileName>
     </ClCompile>
@@ -645,10 +670,13 @@ echo )shader^&quot;; &gt;&gt; $(IntermediateOutputPath)%(Filename)%(Extension).c
       <Outputs>$(IntermediateOutputPath)%(Filename)%(Extension).cpp</Outputs>
     </CustomBuild>
   </ItemGroup>
-  <ItemGroup>
+  <ItemGroup Condition="'$(RednukemDevFeedback)'!='true'">
     <AppxManifest Include="Package.appxmanifest">
       <SubType>Designer</SubType>
     </AppxManifest>
+  </ItemGroup>
+  <ItemGroup Condition="'$(RednukemDevFeedback)'=='true'">
+    <AppxManifest Include="$(RednukemDevManifest)" />
   </ItemGroup>
   <ItemGroup>
     <Image Include="Assets\SplashScreen.scale-100.png" />

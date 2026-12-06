@@ -60,7 +60,6 @@ extern "C" int         uwp_feedback_text_poll(char *buf, int size);
 extern "C" void        uwp_feedback_text_set(char const *utf8);
 extern "C" int         uwp_feedback_keyboard_visible(void);
 extern "C" char const *uwp_get_package_version(void);
-extern "C" char const *uwp_get_local_folder(void);
 #endif
 
 extern char textfont[2048];  // the engine's 8x8 code page 437 font (textfont.cpp)
@@ -998,8 +997,15 @@ static char const s_hintKeys[] =
     "Enter guardar" FB_UTF8_DOT "May" FB_UTF8_U_ACUTE "s+Enter l" FB_UTF8_I_ACUTE "nea" FB_UTF8_DOT "Esc cancelar" FB_UTF8_DOT
     "Rat" "\xC3\xB3" "n marca (der. deshace)" FB_UTF8_DOT "Ctrl+Z deshacer" FB_UTF8_DOT "Ctrl+X borrar marcas" FB_UTF8_DOT "Tab mover caja";
 static char const s_hintPad[] =
-    "A marcar" FB_UTF8_DOT "X deshacer" FB_UTF8_DOT "LB borrar marcas" FB_UTF8_DOT "Y teclado" FB_UTF8_DOT "Vista mover caja" FB_UTF8_DOT
-    "Men" FB_UTF8_U_ACUTE " guardar" FB_UTF8_DOT "B cancelar";
+    "A marcar" FB_UTF8_DOT "X deshacer" FB_UTF8_DOT "LB borrar marcas" FB_UTF8_DOT
+#ifdef EDUKE32_UWP
+    "Y teclado" FB_UTF8_DOT
+#endif
+    "Vista mover caja" FB_UTF8_DOT "Men" FB_UTF8_U_ACUTE " guardar" FB_UTF8_DOT "B cancelar"
+#ifndef EDUKE32_UWP
+    FB_UTF8_DOT "texto con el teclado"
+#endif
+    ;
 
 struct FbEditor
 {
@@ -1015,6 +1021,7 @@ struct FbEditor
     int32_t prevMouseBits;
     uint32_t lastMs, doneUntilMs, closingSinceMs, openedMs;
     int32_t uwpText;             // the UWP system text input is up
+    uint32_t keyboardSeenMs;     // the on-screen keyboard was last seen up then
     int32_t saved;               // 1 saved, -1 failed
     char    result[BMAX_PATH];
     uint8_t *uiShot;             // feedback_test / feedback_type: the editor as shown
@@ -1382,11 +1389,12 @@ static void Fb_EditorInput(void)
     float const dt = clamp<int32_t>((int32_t)(now - s_ed.lastMs), 0, 100) / 1000.f;
     s_ed.lastMs = now;
 
-    int32_t const keyboardShown =
+    // The on-screen keyboard is up, or was a moment ago: its Enter or B (closing it) is not ours.
+    int32_t keyboardShown = 0;
 #ifdef EDUKE32_UWP
-        s_ed.uwpText && uwp_feedback_keyboard_visible();
-#else
-        0;
+    if (uwp_feedback_keyboard_visible())
+        s_ed.keyboardSeenMs = now ? now : 1;
+    keyboardShown = s_ed.keyboardSeenMs && now - s_ed.keyboardSeenMs < 600;
 #endif
 
 #ifdef EDUKE32_UWP
@@ -1443,10 +1451,13 @@ static void Fb_EditorInput(void)
                 Fb_SyncUwpText();
             }
         }
-        else if (s_ed.uwpText)
-            continue;  // the system text input has the text (and its backspace) already
         else if (c == '\b')
-            Fb_Backspace();
+        {
+            Fb_Backspace();  // (the system text input leaves Backspace to the app)
+            Fb_SyncUwpText();
+        }
+        else if (s_ed.uwpText)
+            continue;  // the system text input has the typed text already
         else if (c >= 32 && c != 127)
             Fb_AppendBytes(&ch, 1);
     }
@@ -1591,10 +1602,14 @@ static void Fb_RunEditor(void)
 #ifdef EDUKE32_UWP
     s_ed.uwpText = uwp_feedback_text_begin();
     if (s_ed.uwpText)
+    {
         uwp_feedback_text_set(s_message);
+        if (s_openPad >= 0 && !s_testMs && !s_testSaveMs)
+            uwp_feedback_text_show();  // opened with a pad: the on-screen keyboard straight away
+    }
     else
 #endif
-        SDL_StartTextInput();
+        SDL_StartTextInput();  // (UWP fallback: SDL asks for the on-screen keyboard itself)
 
     Fb_CreateTextures();
     OSD_Printf("feedback: editor open (player %d)\n", s_openPlayer + 1);
@@ -1620,6 +1635,9 @@ static void Fb_RunEditor(void)
 
         if (!appactive)
         {
+#ifdef EDUKE32_UWP
+            s_ed.keyboardSeenMs = Fb_Now() | 1;  // (the on-screen keyboard may have the focus)
+#endif
             idle(10);
             continue;
         }
@@ -1697,13 +1715,25 @@ static void Fb_RunEditor(void)
 // Main loop hooks
 //////////////////////////////////////////////////////////////////////////////
 
-static void Fb_Request(int32_t const playerNum, int32_t const pad, int32_t const autoSave, int32_t const testMs)
+static uint32_t s_requestMs;
+
+// A report for the next frame drawn. Only in a game: elsewhere no frame may come, and the game's
+// tics are held until it does.
+static int32_t Fb_Request(int32_t const playerNum, int32_t const pad, int32_t const autoSave, int32_t const testMs)
 {
+    DukePlayer_t const *const ps = g_player[myconnectindex].ps;
+    if (s_state != FB_IDLE || !ps || !(ps->gm & MODE_GAME) || (ps->gm & (MODE_DEMO | MODE_EOL | MODE_RESTART)))
+    {
+        OSD_Printf("feedback: only during a game\n");
+        return 0;
+    }
     s_state = FB_WANT_CAPTURE;
+    s_requestMs = Fb_Now();
     s_openPlayer = (unsigned)playerNum < MAXPLAYERS && g_player[playerNum].ps ? playerNum : myconnectindex;
     s_openPad = pad;
     s_autoSave = autoSave;
     s_testMs = testMs;
+    return 1;
 }
 
 static void Fb_Reset(void)
@@ -1739,6 +1769,12 @@ void DevFeedback_Poll(void)
         if (both && !s_padComboHeld[p] && padPressed < 0)
             padPressed = p;
         s_padComboHeld[p] = both;
+    }
+
+    if (s_state == FB_WANT_CAPTURE && now - s_requestMs > 2000)
+    {
+        OSD_Printf("feedback: no frame to capture, cancelled\n");  // (never held for longer)
+        Fb_Reset();
     }
 
     if (s_state != FB_IDLE || g_netServer || g_netClient)
@@ -1862,7 +1898,8 @@ static int osdcmd_feedback_save(osdcmdptr_t parm)
     if (s_state != FB_IDLE)
         return OSDCMD_OK;
     int32_t const playerNum = Fb_ParseMessage(parm);
-    Fb_Request(playerNum, -1, 1, 0);
+    if (!Fb_Request(playerNum, -1, 1, 0))
+        s_message[0] = 0;
     return OSDCMD_OK;
 }
 
@@ -1871,7 +1908,8 @@ static int osdcmd_feedback_test(osdcmdptr_t parm)
     if (s_state != FB_IDLE)
         return OSDCMD_OK;
     int32_t const playerNum = Fb_ParseMessage(parm);
-    Fb_Request(playerNum, -1, 0, s_testSaveMs > 0 ? s_testSaveMs : 1500);
+    if (!Fb_Request(playerNum, -1, 0, s_testSaveMs > 0 ? s_testSaveMs : 1500))
+        s_message[0] = 0;
     return OSDCMD_OK;
 }
 
