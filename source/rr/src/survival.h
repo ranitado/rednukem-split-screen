@@ -86,6 +86,7 @@ int32_t Survival_HideCrosshair(int32_t playerNum);  // dead or waiting to enter
 // HUD (drawn by game.cpp). Lines use only the HUD font's characters: letters, digits, '-', ':', '%'.
 int32_t Survival_HudLines(int32_t playerNum, char lines[][32], int32_t maxLines);
 int32_t Survival_HudBanner(int32_t playerNum, char *line1, char *line2, int32_t size);
+int32_t Survival_HudStreak(int32_t playerNum, int32_t *alpha, int32_t *popTics);  // the kill streak: number (0: none), opacity 0-255, tics since it went up
 
 // Markers (game.cpp draws them): the extra life, and each remaining enemy the player should look for:
 // a pointer over it (through walls), or a double chevron at the view's edge when it is off the view.

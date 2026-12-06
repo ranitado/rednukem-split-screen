@@ -5315,7 +5315,7 @@ void RT_RotateSpriteText(float x, float y, float sx, float sy, int tilenum, int 
     }
     glOrtho(0, xdim, ydim, 0, -1.f, 1.f);
     float vx1, vx2;
-    if (g_redSplitQuoteTextDrawing == 4 && g_redSplitHudDrawingView >= 0)
+    if (g_redSplitQuoteTextDrawing == 4)  // plain 320 x 200 coordinates over the whole screen, any view
     {
         float const textScaleX = (float)xdim / 320.f;
         vx1 = x1 * textScaleX;
@@ -5351,7 +5351,7 @@ void RT_RotateSpriteText(float x, float y, float sx, float sy, int tilenum, int 
         vx2 = x2 * scl + xo;
     }
     float vy1, vy2;
-    if (g_redSplitQuoteTextDrawing == 4 && g_redSplitHudDrawingView >= 0)
+    if (g_redSplitQuoteTextDrawing == 4)
     {
         float const textScaleY = (float)ydim / 200.f;
         vy1 = y1 * textScaleY;
