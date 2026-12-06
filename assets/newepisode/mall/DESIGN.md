@@ -1781,7 +1781,8 @@ objetos y las salidas son los mismos.
     - un cuarto de atrás con la caldera;
     - el suelo de baldosas de la lavandería (22662, nueva).
   - Una escalera de incendios de hormigón sube por su lado oeste desde el solar: dos tramos y un rellano. Llega
-    al tejado (z -34560; el límite del brief era -34816).
+    al tejado (z -34560; el límite del brief era -34816). (Corregido en el arreglo de NEAR-176: esa escalera no
+    se podía subir, y ahora es un solo tramo a lo largo del fondo del solar; abajo, «Arreglo de NEAR-176».)
   - Desde el tejado se ve la calle hacia el mall, y hacia el sur el anillo lejano.
   - Sin secreto, como pidió el coordinador. Las rejas siguen en los dos escaparates; la puerta queda libre.
   - El dintel de la puerta es hormigón fino liso. Con el yeso de la fachada, la banda de mugre del pie del
@@ -1924,7 +1925,9 @@ objetos y las salidas son los mismos.
   sectores que ya ha visto. Los dos tramos, uno al lado del otro y con cada peldaño abierto al del otro tramo,
   formaban una escalera de mano de portales, y el número de caminos se multiplicaba.
 - **El arreglo**: un muro cerrado (suelo igual al techo, techo de cielo) entre los dos tramos, que corta los
-  caminos. Un sector cerrado para la búsqueda, pero sus caras se siguen dibujando.
+  caminos. Un sector cerrado para la búsqueda, pero sus caras se siguen dibujando. (Era un arreglo malo: su
+  cielo quedaba 7500 por debajo del ojo del tejado y tapaba con cielo todo lo de detrás. Las cifras del tejado
+  de esta tabla se tomaron con parte del mundo sin dibujar. Lo corrige el arreglo de NEAR-176, abajo.)
 
   | vista (1 jugador) | antes del muro | con el muro | ronda 3 |
   | --- | --- | --- | --- |
@@ -1937,7 +1940,9 @@ objetos y las salidas son los mismos.
   vista de fuera baja de 94. Si la Series S no llega, el orden del §6 vale aquí: primero la calle de servicio,
   luego un anillo más basto.
 - **Regla para los mapas siguientes**: dos filas de sectores pegadas, abiertas una a otra por muchos portales
-  (escaleras paralelas, peldaños junto a una rampa), llevan un sector cerrado en medio.
+  (escaleras paralelas, peldaños junto a una rampa), llevan un sector cerrado en medio. (Corregida en el arreglo
+  de NEAR-176: un sector cerrado solo vale si es más alto que cualquier ojo que lo vea; la regla buena está
+  abajo.)
 
 ### Números
 
@@ -2091,6 +2096,161 @@ objetos y las salidas son los mismos.
   - el aire acondicionado de la azotea (4176), que sigue con su aviso de densidad;
   - el depósito de agua de sectores, si hace falta.
 - **La medida en la Series S** (MEA-160), del coordinador.
+
+## Arreglo de NEAR-176: la escalera de incendios, de un solo tramo
+
+La revisión de la ronda 4 la dejó sin aceptar por un bloqueante, NEAR-176, que va en su propio commit antes de la
+ronda 5.
+
+### Qué pasaba
+
+- Desde el tejado de la lavandería y desde el rellano de arriba de la escalera había agujeros en el mundo
+  (capturas 390, 406 y 407): neblina donde tenían que estar el solar, el jardín y el mall, farolas y un coche de
+  pie sobre nada.
+- La causa era el arreglo de rendimiento de la ronda 4: el muro cerrado entre los dos tramos de la escalera.
+  - Un sector cerrado tiene su cielo de paralaje a la altura de su suelo. Este estaba en -36864, unos 7500 por
+    debajo del ojo del tejado (-44360) y del rellano (-44616).
+  - Desde arriba se dibujaba cielo encima de él y de todo lo de detrás, y el renderizador no buscaba más allá
+    de un sector cerrado.
+  - Rompía la regla de la propia ronda 4: el cielo, nunca por debajo del ojo.
+
+### Lo que se probó, en el orden del coordinador
+
+1. **El muro abierto** (suelo en -36864, cielo en `SKYZ`, los lados bloquean). Los agujeros se van, pero
+   vuelve la escalera de mano de portales: el tejado cae a 76 y 97 fps.
+2. **Un solo tramo recto.** Dos sitios:
+   - **A lo largo de la pared oeste de la lavandería** (norte-sur, entrando en un hueco del bloque de detrás):
+     el tejado a 97 y 111.
+   - **A lo largo del fondo del solar** (este-oeste, contra el ladrillo del bloque de detrás): el tejado a 114
+     y 129. **Es el que se queda.**
+3. El muro cerrado más alto que el ojo (el último recurso) no hizo falta.
+
+Por qué un tramo sigue costando:
+- Cada peldaño abre su propia ventana a lo que hay detrás (`RT_ScanSector`), así que el solar, el bloque de
+  detrás y el vacío del sur se recorren una vez por peldaño.
+- Cuesta según lo grande que se ve la escalera desde el ojo:
+  - desde el tejado, el tramo norte-sur se ve de lado y de cerca;
+  - el tramo este-oeste se ve de punta.
+
+### La escalera nueva
+
+- **Dónde está.**
+  - Un tramo recto de 17 peldaños hacia el este, a lo largo del fondo del solar, contra la pared de ladrillo del
+    bloque de detrás.
+  - Al oeste, una base al nivel del solar, de 448 x 448, abierta al solar.
+  - Arriba, un rellano. Del rellano se baja un escalón al tejado, por un hueco en el extremo sur del pretil
+    oeste.
+- **Las medidas.**
+  - 18 contrahuellas de 1920 (del solar, -256, al rellano, -34816).
+  - Huellas de 136; 448 de ancho.
+  - Todos los lados abiertos bloquean, menos la base.
+- **El cartel del solar** (I'D BUY THAT FOR A DOLLAR!) estaba donde va el tramo. Ahora está sobre sus dos postes
+  en medio del solar, de cara a la calle. Las dos hierbas que quedaban debajo del tramo se mueven fuera.
+- **Probada andando** (`dn64walk`):
+  - desde el solar a la base;
+  - escalera arriba hasta el tejado, que acaba en x 9307 sobre el suelo del tejado (-34560);
+  - el lado abierto, desde el solar, para al jugador.
+- **Lo que cambia en el juego** (la ronda 4 decía que nada, y no era verdad):
+  - ahora se sube del solar al tejado de la lavandería; en la ronda 4 no se podía (abajo);
+  - el cartel del solar está en otro sitio, y con él cambia lo que tapa en el solar;
+  - arriba no hay secreto, ni objetos, ni enemigos. La ruta, los 6 secretos, los 50 enemigos, los objetos y las
+    salidas siguen igual.
+
+### Dos fallos de la ronda 4 que salieron al subirla
+
+- **Nadie podía subir la escalera de la ronda 4.** Los peldaños llevaban como estilo propio el de los lados que
+  bloquean.
+  - El `cstat_add` de ese estilo seguía debajo del de las contrahuellas, así que cada contrahuella bloqueaba por
+    los dos lados (cstat 1 en el mapa).
+  - La ronda 4 decía que se subía al tejado: era falso.
+  - Ahora las paredes propias de los peldaños no bloquean, y los lados abiertos sí.
+- **El paso del rellano al tejado también bloqueaba**: las paredes del tejado son las del pretil. Ahora está
+  abierto por los dos lados.
+- (El primer tramo este-oeste que se probó tampoco dejaba subir: su primer peldaño medía 160 de ancho entre la
+  oficina y un borde que bloquea, y el jugador mide 328. De ahí la base de 448.)
+
+### La otra parte de NEAR-176: lo de más allá, desde el tejado
+
+- **El plano flotante** de la 390 y la 406 no sale en las capturas nuevas desde las mismas cámaras (413 y 414).
+  Era un trozo del mundo rodeado de lo que tapaba el muro cerrado.
+- **Tres masas nuevas** en el rincón del vacío oeste, al norte de los bloques del noroeste, a 22-25k del tejado.
+  - Ocupan de x -15104 a -8704 y de y 5120 a 7680. Miden 57344, 61440 y 69632 de alto y llevan fachadas de la
+    ROM (3396, 764 y 3394).
+  - Desde el tejado, una sale entre la oficina y el mall, y la niebla la deja en silueta (414 y 420).
+  - En la 415, desde el rellano viejo, también se ven, a la derecha de la torre del anillo con la luz roja.
+  - Se ponen después de las filas del anillo, con la sombra fija, así que las tiradas al azar de las filas no
+    cambian: el anillo lejano es el mismo.
+- **El norte, sobre el mall, sigue vacío** (413).
+  - La fachada del mall es una pared de una cara que llega al cielo de la plaza (`SKYZ`), 700 por encima del ojo
+    del tejado: no deja ver nada detrás.
+  - Para tener horizonte allí, el mall necesitaría un tejado por debajo del ojo (en otra planta, porque la
+    planta 0 es su interior).
+  - Es un cambio grande del casco del mall, y queda para que lo decida el coordinador.
+
+### Números
+
+fps en el PC sin tope (`r_vsync 0`, `r_maxfps -2`), 1920x1080, sin monstruos (`-m`), la misma tanda (captura 421):
+
+| vista (1 jugador) | ronda 4 | sin escalera | muro abierto | tramo N-S | rampa | final |
+| --- | --- | --- | --- | --- | --- | --- |
+| inicio | 278 | 280 | 286 | 284 | 286 | 283 |
+| punto 1, aparcamiento | 252 | 249 | 220 | 225 | 250 | 216 |
+| punto 2, la calle | 675 | 663 | 620 | 642 | 658 | 626 |
+| la calle hacia el oeste | 672 | 648 | 736 | 609 | 646 | 747 |
+| tejado de la lavandería, al norte | 202 | 161 | 76 | 97 | 154 | 114 |
+| tejado de la lavandería, al oeste | 206 | 173 | 97 | 111 | 165 | 129 |
+
+| vista (4 jugadores) | ronda 4 | sin escalera | rampa | final |
+| --- | --- | --- | --- | --- |
+| punto 1 (cuatro vistas) | 102 | 106 | 106 | 101 |
+| punto 2 (cuatro vistas) | 119 | 116 | 116 | 84 |
+| la calle hacia el oeste | 115 | 118 | 115 | 91 |
+| tejado de la lavandería | 94 | 81 | 79 | 64 |
+| la mezcla de la ronda 3 | 88 | 87 | 87 | 87 |
+
+- **Qué es cada columna.**
+  - «ronda 4» es `7fc7a56e8`, con el muro cerrado: va más rápido que sin escalera porque no dibujaba parte del
+    mundo.
+  - «sin escalera» es el mapa final sin la escalera: la base de verdad del tejado.
+  - «rampa» es una prueba: un solo sector inclinado en vez de los 17 peldaños, en el mismo sitio.
+  - El muro abierto se midió en otra tanda del mismo día; sin escalera dio allí 281/250/671/649/162/173.
+  - «La calle hacia el oeste» cambia con cualquier cambio del mapa, aunque la escalera queda detrás de esa
+    cámara.
+- **Lo que cuesta la escalera.**
+  - A 1 jugador, un 30 % en el tejado y un 13 % en el punto 1.
+  - A 4 jugadores, sobre todo en el punto 2 (de 116 a 84, 11,9 ms), en la calle hacia el oeste (de 118 a 91,
+    10,9 ms) y en el tejado (de 81 a 64, 15,6 ms). A 4 jugadores cuenta más la búsqueda de portales, que no se
+    divide entre las cuatro vistas.
+  - Sin escalera, el tejado a 4 jugadores ya pasaba de 12 ms (81 fps).
+- **La rampa casi no cuesta** (1 jugador: el tejado a 154 y 165). Si la Series S no llega, se puede cambiar la
+  escalera por una rampa de un solo sector (se lee como rampa, no como escalera), o por menos peldaños. Lo
+  decide el coordinador con la medida de la Series S.
+- **Probado y descartado: cerrar los bloques más altos que cualquier ojo** (la oficina, la torre, los
+  apartamentos y tres del oeste, como las masas del anillo).
+  - El tejado subía a 198 y 204.
+  - Pero un sector cerrado tapa en el plano todo lo de detrás, también lo más alto que él: desaparecía la torre
+    del anillo detrás del bloque de ladrillo (quedaba su luz roja sola en el cielo), y las antenas de la
+    oficina.
+- **Mapa**: 0 errores y los mismos 6 avisos; 907 sectores, 7211 paredes y 1395 sprites.
+- **Regresión** con el mapa final:
+  - la que mata a los 50 enemigos (con las 12 rondas del final): 50 muertos y 0 restantes;
+  - los 6 secretos: 6 de 6;
+  - la ruta normal entera: el interruptor y la persiana, la tarjeta azul, el montacargas y la salida por la
+    azotea.
+
+  Captura 422, con las tres pantallas de resultados.
+
+### Las reglas, corregidas
+
+- **Escaleras y filas de sectores.**
+  - No poner dos filas de sectores pegadas y abiertas una a otra por muchos portales (dos tramos de escalera
+    uno al lado del otro, peldaños junto a una rampa): son una escalera de mano de portales.
+  - Una escalera exterior va en un solo tramo, y mejor donde los ojos caros (las azoteas, los puntos de medida)
+    la vean de punta.
+  - Si cuesta demasiado, una rampa de un sector.
+- **Sectores cerrados.** Solo cuando son más altos que cualquier ojo que los vea **y** no hay nada detrás más
+  alto que ellos. Un sector cerrado tapa en el plano todo lo de detrás, y si su cielo queda por debajo de un
+  ojo, desde ese ojo se dibuja cielo encima.
 
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 

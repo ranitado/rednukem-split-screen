@@ -974,17 +974,17 @@ def city(m, road, far, alley):
         m.style_between(strip, p, W(BEAM, units=512))
     wsprite(m, -4352, 21632 - 8, 1536, BILLBOARD_WORLD, z=-32768 - 10240, xr=xr, yr=yr, layer=0)
     # RoboCop's TV show on two posts at the back of the vacant lot, a rubble heap and weeds; a fence along the walk
-    for x in (2752, 4352):                              # (round 4: west of the fire stair, the board smaller)
-        p = R.blk(m, vlot, rect(x, 22272, x + 64, 22336), 10240, CEIL_CONC, name='billboard_post')
+    for x in (2752, 4352):                    # (round 4: the board smaller; NEAR-176: in front of the fire stair)
+        p = R.blk(m, vlot, rect(x, 21504, x + 64, 21568), 10240, CEIL_CONC, name='billboard_post')
         m.style_between(vlot, p, W(BEAM, units=512))
     bx_, by_ = fit(BILLBOARD_DOLLAR, 2048, 1024)
-    wsprite(m, 3584, 22272 - 8, 1536, BILLBOARD_DOLLAR, z=-256 - 10240, xr=bx_, yr=by_, layer=0)
+    wsprite(m, 3584, 21504 - 8, 1536, BILLBOARD_DOLLAR, z=-256 - 10240, xr=bx_, yr=by_, layer=0)
     R.rubble(m, vlot, 2688, 20992)
-    for (x, y, s) in ((4400, 21300, 36), (3300, 21700, 30), (3000, 22200, 32), (4200, 20950, 28)):
+    for (x, y, s) in ((4400, 21300, 36), (3300, 21800, 30), (3000, 21960, 32), (4200, 20950, 28)):
         floor_sprite(m, x, y, (1219, 803)[(x // 512) & 1], s, s, ang=(x * 7) & 2047, layer=0)   # (r4, TEX-156)
     tx, ty = fit(C_TYRES, 384)
     m.sprite(3900, 21300, C_TYRES, z=None, xrepeat=tx, yrepeat=ty, cstat=S_BLOCK, clipdist=24, layer=0)
-    fence(2560, F + 8, 4608, F + 8, -256, 1536, 5)     # (round 4: open in front of the fire stair)
+    fence(2560, F + 8, 4608, F + 8, -256, 1536, 5)     # (open at its east end: the way in to the fire stair)
     # the alley: its fence lies flat across the mouth now (round 4, E8: the way to the service road), a dumpster
     # (the fire escape that was here read as two floating plates)
     for (x, a) in ((-7360, 60), (-6720, 1990)):
@@ -999,7 +999,7 @@ def city(m, road, far, alley):
     for (cont, x, y) in ((office, 0, 22016), (office, 1600, 22528), (tower, 12000, 22272), (apts, -9800, 22400)):
         m.sprite(x, y, C_ANTENNA, z=cont.floor.z, xrepeat=ax, yrepeat=ay, layer=0)
     service_road(m, ally, strip, office, fw)
-    laundromat(m, far, vlot, fw)
+    laundromat(m, far, vlot, vback, fw)
 
     # ---- the west end: jersey barriers and a fence across the street (you see through it: the road goes on to a
     # cross street, its far side a row of buildings); beyond the garden wall the backs of the next street
@@ -1091,11 +1091,12 @@ def service_road(m, ally, strip, office, fw):
     return svc
 
 
-def laundromat(m, far, vlot, fw):
+def laundromat(m, far, vlot, vback, fw):
     """Round 4 (E7): the laundromat is entered by its front door, under a sign column: the coin washers along the
     west wall, a back-to-back island, stacked dryers on the east wall, a folding counter, a back room with the
-    boiler.  A concrete fire stair climbs its west side from the vacant lot (two flights, a landing) to the roof
-    (z -34560; the brief's limit -34816), a second vista back over the street, and south over the far ring.
+    boiler.  A concrete fire stair climbs from the vacant lot (one straight run along the back of the lot, NEAR-176)
+    to the roof (z -34560; the brief's limit -34816), a second vista back over the street, and south over the
+    far ring.
 
     How it is built (the street's sky is SKYZ): the roof, the parapets and the sign column are layer 0, so they
     join the far sidewalk, the lot and the tower next door (the facade is the sidewalk's wall up to the
@@ -1124,12 +1125,14 @@ def laundromat(m, far, vlot, fw):
 
     pars = [roof_sec(rect(LX0, F, 7232, F + 128), LPAR, CEIL_CONC, 'laundry_parapet', facing=face),
             roof_sec(rect(8000, F, LX1, F + 128), LPAR, CEIL_CONC, 'laundry_parapet', facing=face),
-            roof_sec(rect(LX0, F + 256, LX0 + 128, LY1), LPAR, CEIL_CONC, 'laundry_parapet', facing=face),
+            roof_sec(rect(LX0, F + 128, LX0 + 128, 22080), LPAR, CEIL_CONC, 'laundry_parapet', facing=face),
+            roof_sec(rect(LX0, 22528, LX0 + 128, LY1), LPAR, CEIL_CONC, 'laundry_parapet', facing=face),
             roof_sec(rect(LX0 + 128, LY1 - 128, LX1, LY1), LPAR, CEIL_CONC, 'laundry_parapet', facing=face)]
     roof_sec(rect(7232, F + 64, 8000, F + 128), SKYZ, CEIL_CONC, 'laundry_sign_column',
              facing=fw(C_PLASTER, (512, 1152), 12), sky=SKYZ - 1024)
-    roof = roof_sec([(LX0, F + 128), (LX1, F + 128), (LX1, LY1 - 128), (LX0 + 128, LY1 - 128), (LX0 + 128, F + 256),
-                     (LX0, F + 256)], LROOF, ROOF_GRAVEL, 'laundry_roof')
+    roof = roof_sec([(LX0 + 128, F + 128), (LX1, F + 128), (LX1, LY1 - 128), (LX0 + 128, LY1 - 128),
+                     (LX0 + 128, 22528), (LX0, 22528), (LX0, 22080), (LX0 + 128, 22080)], LROOF, ROOF_GRAVEL,
+                    'laundry_roof')
     for p in pars:
         block_both(roof, p, par_in)
     for p in pars[:2]:
@@ -1193,44 +1196,41 @@ def laundromat(m, far, vlot, fw):
                            (6400, 21100, 3818, 1400), (8800, 23600, LEAVES, 300)):
         floor_sprite(m, x, y, pic, 28, 28, ang=a, layer=2)
 
-    # the fire stair (layer 0, in the vacant lot): a foot, flight 1 south along the outer band, a landing,
-    # flight 2 north along the wall to a top landing; the roof is a step down from it through a gap in the west
-    # parapet.  18 risers of 1920 (the lot -256 to -34816); every open side blocks (no falls)
+    # the fire stair (layer 0, in the vacant lot): one straight run east along the back of the lot, against the
+    # brick of the block behind it, from the lot up to a top landing; the roof is a step down from that through a
+    # gap in the west parapet.  18 risers of 1920 (the lot -256 to -34816); a foot pad at the lot's level at the
+    # west end, open to the lot (the player is 328 across: it needs a wide way on), every other open side blocks
+    # (no falls).  (NEAR-176) One run, not two flights side by side: the renderer's portal scan (RT_ScanSector)
+    # has no visited mark, and two flights next to each other made a ladder of portals whose every path was
+    # scanned again (the roof's views fell from 163-174 fps without a stair to 76-97).  Round 4 had closed the
+    # gap between the flights with a closed sector, and its parallax top, 7500 under the roof's eye, drew sky
+    # over everything behind it.  A single run is a chain, but each step still opens a window of its own onto
+    # whatever lies behind it, so the run should look small from the eyes that see it: east-west along the back
+    # of the lot it is seen end-on from the roof (111-125 fps there); north-south along the laundromat's wall,
+    # broadside and close, it cost more (97-111)
     riser = W(C_FINE_CONC, units=(512, 128), cstat=W_ALIGNBOTTOM, shade=12)
+    # (round 4 gave the steps the blocking style as their own walls: its cstat_add stayed under the risers'
+    # style, every riser blocked and nobody could climb the stair.  The steps' own walls do not block now)
+    conc = W(C_FINE_CONC, units=(512, 512), shade=12)
     side = W(C_FINE_CONC, units=(512, 512), shade=12, cstat_add=W_BLOCK)
-    foot = m.sector(rect(4608, F, 5056, F + 128), Surface(-256, picnum=C_FINE_CONC, shade=12),
-                    Surface(SKYZ, picnum=T.SKY), wall=side, name='fire_stair')
-    f1 = stairs(m, (4832, F + 128), (4832, 22272), 448, -2176, -15616, 8, ceil=SKYZ, floor_tex=C_FINE_CONC,
-                ceil_tex=T.SKY, riser=riser, wall=side, name='fire_stair')
-    land = m.sector(rect(4608, 22272, 5632, 22528), Surface(-17536, picnum=C_FINE_CONC),
-                    Surface(SKYZ, picnum=T.SKY), wall=side, name='fire_stair')
-    f2 = stairs(m, (5408, 22272), (5408, F + 256), 448, -19456, -32896, 8, ceil=SKYZ, floor_tex=C_FINE_CONC,
-                ceil_tex=T.SKY, riser=riser, wall=side, name='fire_stair')
-    top = m.sector(rect(5056, F, 5632, F + 256), Surface(-34816, picnum=C_FINE_CONC),
-                   Surface(SKYZ, picnum=T.SKY), wall=side, name='fire_stair')
-    # a solid wall between the flights, up to the parapets' top (a closed sector: the renderer's portal scan,
-    # RT_ScanSector, enters a sector again by every portal path, and two flights side by side made a ladder of
-    # portals whose paths doubled with each step; the stair cost the street views half their frame rate)
-    m.sector(rect(5056, F + 256, 5184, 22272), Surface(LPAR, picnum=CEIL_CONC, shade=10),
-             Surface(LPAR, picnum=T.SKY, stat=PARALLAX), facing=W(C_FINE_CONC, units=(512, 512), shade=12,
-                                                                cstat_add=W_BLOCK), name='fire_stair_wall')
-    upper = f2 + [top]
-    for s_ in [foot] + f1 + [land] + upper:
+    back_w = W(C_BRICK, units=(512, 1024), shade=14, cstat_remove=W_ALIGNBOTTOM, cstat_add=W_BLOCK)
+    SY0, SY1, SX0, SX1 = 22080, 22528, 2560 + 448, LX0 - 312          # (treads of 136)
+    foot = m.sector(rect(2560, SY0, SX0, SY1), Surface(-256, picnum=C_FINE_CONC, shade=12),
+                    Surface(SKYZ, picnum=T.SKY), wall=conc, name='fire_stair')
+    run = stairs(m, (SX0, (SY0 + SY1) // 2), (SX1, (SY0 + SY1) // 2), SY1 - SY0, -2176, -32896, 17, ceil=SKYZ,
+                 floor_tex=C_FINE_CONC, ceil_tex=T.SKY, riser=riser, wall=conc, name='fire_stair')
+    top = m.sector(rect(SX1, SY0, LX0, SY1), Surface(-34816, picnum=C_FINE_CONC),
+                   Surface(SKYZ, picnum=T.SKY), wall=conc, name='fire_stair')
+    m.style_between(foot, run[0], riser)
+    m.style_between(run[-1], top, riser)
+    for s_ in [foot] + run + [top]:
         open_sky(s_)
-    for s_ in f1 + [land] + upper:
+        block_both(vback, s_, back_w)          # (the block's top is 2048 over the landing: it blocks)
+    for s_ in run + [top]:
         block_both(vlot, s_, side)
-        block_both(far, s_, side)
-    for a in upper:
-        for b in [foot] + f1:
-            block_both(a, b, side)
-        for p in pars:
-            block_both(a, p, face_blk)
-    for p in pars:
-        block_both(land, p, face_blk)
-    m.style_between(foot, f1[0], riser)
-    m.style_between(f1[-1], land, riser)
-    m.style_between(land, f2[0], riser)
-    m.style_between(f2[-1], top, riser)
+    # the landing to the roof is open both ways (round 4's two-flight landing had both walls blocking: the
+    # stair led up to the roof but not onto it)
+    block_both(roof, top, W(C_FINE_CONC, units=(512, 128), cstat=W_ALIGNBOTTOM, shade=12))
     return roof
 
 
@@ -1483,6 +1483,14 @@ def ring(m):
     row(voids3, 'x', YN3 + 1536, 1, XW3 + 1024, EO3 - 1024)       # north of the roof, outer
     row(voids3, 'x', YN3 + 4864, 1, XW3 + 2048, EO3 - 2048)       # north, inner
     row(voids3, 'y', EO3 - 1536, -1, YN3 + 1024, YS3 - 1024)      # east of the roof
+    # (NEAR-176) three masses in the west void's nook north of the NW blocks, 22-25k north-west of the
+    # laundromat's roof: from up there they stand in the gap between the office and the mall, where the fog
+    # leaves them as silhouettes (placed after the rows, shades fixed: the rows' random draws stay as they were)
+    for (r, h, pic, shade) in ((rect(-12800, 5120, -10752, 7424), 69632, 3394, 12),
+                               (rect(-9984, 5376, -8704, 7680), 61440, 764, 13),
+                               (rect(-15104, 5120, -13824, 7168), 57344, 3396, 11)):
+        assert inside(r, voids0) is not None and guard_ok(r) and free(r, 768), r
+        mass(inside(r, voids0), r, h, pic, (1024, 1152), shade, 'mass')
     # beacons: on the face toward the mall of the tallest towers, 2048 under the top
     bx, by = fit(BEACON_RED, 320)
     for (layer, n) in ((0, 4), (3, 3)):
