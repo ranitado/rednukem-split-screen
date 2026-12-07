@@ -4151,15 +4151,28 @@ def build():
                     holes=[rect(14592, -10112, 15360, -9216)], layer=3, name='roof')
     for s_ in (lower, parapet, roof):
         open_sky(s_)
+    # (round 6b, play-test report 14: "if I cross to this side in front it kills me") the parapet's own walls block
+    # (nobody leaves the exit's roof), and the roof's walls into it did not: a player stepped up onto it.  On the
+    # west it is 192 wide, wider than the player's clip distance (164), so the centre got in; there both its walls
+    # block within the player's box (160 each way), the game's pushmove cannot free him and kills him as squished.
+    # The roof's walls block too: nobody gets onto the parapet (checks: no sector one can enter and not stand in).
+    m.style_between(roof, parapet, W(cstat_add=W_BLOCK))
     # (round 5, RING-186) a chain-link fence on the north and east curb, where the roof looks out on the city: the
-    # edge was an invisible wall at knee height (the curb's walls keep blocking: the roof octabrain stays over it)
+    # edge was an invisible wall at knee height (the curb's walls keep blocking: the roof octabrain stays over it).
+    # (round 6b, report 14) on the west and south curb too, over the mall's roof and the service wing's: the curb
+    # blocks all round and the fence shows it.
     fx_, fy_ = fit(CHAINLINK, 1032, 576)
+    fy_x = fit(CHAINLINK, 944, 576)[0]
     for x in range(7872 + 516, 16128, 1032):
         wsprite(m, x, -10752 + 64, 1536, CHAINLINK, z=ROOFZ - 1536, xr=fx_, yr=fy_, cstat=S_WALL | S_TRANS, shade=6,
                 layer=3)
+        wsprite(m, x, -3200 - 64, 512, CHAINLINK, z=ROOFZ - 1536, xr=fx_, yr=fy_, cstat=S_WALL | S_TRANS, shade=6,
+                layer=3)
     for y in range(-10752 + 472, -3200, 944):
-        wsprite(m, 16128 - 64, y, 0, CHAINLINK, z=ROOFZ - 1536, xr=fit(CHAINLINK, 944, 576)[0], yr=fy_,
-                cstat=S_WALL | S_TRANS, shade=6, layer=3)
+        wsprite(m, 16128 - 64, y, 0, CHAINLINK, z=ROOFZ - 1536, xr=fy_x, yr=fy_, cstat=S_WALL | S_TRANS, shade=6,
+                layer=3)
+        wsprite(m, 7808 + 64, y, 1024, CHAINLINK, z=ROOFZ - 1536, xr=fy_x, yr=fy_, cstat=S_WALL | S_TRANS, shade=6,
+                layer=3)
     housing_w = W(CONC_WALL, units=1024, cstat_remove=W_ALIGNBOTTOM, shade=4)
     open_sky(m.sector(rect(13824, -10112, 14592, -9216), Surface(LIFT_TOP, picnum=CEIL_CONC, shade=4),
                       Surface(ROOF_SKY, picnum=T.SKY), wall=housing_w, facing=housing_w, layer=3,

@@ -3485,6 +3485,58 @@ filtrar del renderer.
 - No cambian los 50 enemigos (salvo esos tres que se mueven), los objetos, los 6 secretos, la ruta ni los puntos
   de salida.
 
+### Informe 14: la muerte en la azotea del cine
+
+> «si paso a este lado enfrente me mata.» (`dn64cam 8488 -6320 -92414 957 69`, en la azotea del cine, junto al
+> pretil bajo, mirando al oeste hacia la azotea del centro comercial).
+
+Se reproduce en el juego desde esa cámara: andando hacia delante, al subir al pretil la pantalla se pone roja y
+sale «PRESS OPEN TO RESTART LEVEL», sin monstruos y con la vida a 100. No es una caída ni un suelo que haga daño.
+
+- **Por qué mata**: la azotea del cine (la del botón del final) está rodeada por un pretil de 1536 de alto. Sus
+  paredes bloquean por dentro (nadie sale de la azotea del final ni entra en ella), pero las paredes de la azotea
+  hacia el pretil no bloqueaban: el jugador subía al pretil como a un escalón.
+  - En el norte, el este y el sur el pretil mide 128 de ancho, menos que la distancia de choque del jugador (164):
+    su centro no llega a entrar.
+  - En el oeste mide 192: el centro entra, y ahí las dos paredes del pretil, que bloquean, quedan dentro de la caja
+    del jugador (160 a cada lado). La función del juego que lo saca de las paredes (`pushmove`) no encuentra
+    sitio, y el juego lo da por aplastado (`P_QuickKill` en `player.cpp`): muerte en el acto.
+  - El mapa de la ronda 6 con el que jugaste tiene la misma trampa, en el mismo sitio.
+- **El arreglo**:
+  - las paredes de la azotea hacia el pretil también bloquean, en los cuatro lados: nadie sube al pretil;
+  - la valla de tela metálica que ya había en el norte y el este sigue por el oeste y el sur, para que se vea por
+    qué no se pasa. La azotea del cine sigue cerrada, como en la ronda 6: a la del centro comercial se sube por su
+    escalera.
+- **Una comprobación nueva en el kit** (`mapkit/traps.py`, un error en la validación): ningún sector puede dejar
+  entrar al jugador y no dejarle estar. Imita las pruebas del motor (`clipmove` y `pushmove`: la distancia 164, la
+  caja de 160, el escalón de 20 << 8, qué paredes bloquean y desde qué lado) en todos los sectores con una entrada
+  de un solo sentido. En el mapa de antes encuentra este pretil y nada más; en el de ahora, nada.
+- **El resto de las azoteas**, revisado con esa comprobación y con una lista de las caídas que hacen daño:
+  - no hay otra trampa en todo el mapa;
+  - el pretil de la azotea del centro comercial mide 128 en todo su perímetro: el jugador se para en él a los dos
+    lados, y no puede pasar a la azotea baja del cine;
+  - el lucernario está dentro de un bordillo que bloquea y de 128 de ancho: no se pisa el cristal. Sus «huecos»
+    son cristal oscuro, no agujeros;
+  - la azotea alta del food court bloquea por todos los lados y está 14848 por encima: no se alcanza;
+  - las caídas que hacen daño salen todas de sitios a los que no se llega (los tejados de los edificios del fondo,
+    la azotea baja del cine), salvo el hueco del montacargas en la azotea del cine si el montacargas ha bajado:
+    unos 60900 de caída, unos 10 de vida. En este motor una caída solo mata en el acto pasados unos 370000; la de
+    la azotea a la calle (75776) quita unos 15.
+- **Lo comprobado**:
+  - el mapa valida con 0 errores y los mismos 9 avisos; 1722 sprites (16 más: la valla). El pk3 de la raíz es el
+    de las pruebas y no define ningún tile entre 20000 y 20399;
+  - la comprobación nueva da error en el mapa de antes (el pretil, entrando desde la azotea) y ninguno en el de
+    ahora;
+  - en el juego, sin monstruos y con la vida a 100: desde tu cámara hacia delante el jugador se para en la azotea,
+    ante la valla, vivo; lo mismo contra los pretiles sur, norte y este, y contra los bordes oeste y este de la
+    azotea del centro comercial (antes, el primer paso lo mataba);
+  - la prueba de limpiar el nivel mata a los 50 enemigos; los 6 secretos se alcanzan; la ruta llega al botón del
+    final, que está en esa azotea;
+  - capturas 700 (antes y después) y 701 (las caminatas y la regresión).
+- **Lo que cambia en el juego**: en la azotea del cine ya no se puede subir al pretil (antes, en tres lados se
+  subía medio pie y en el oeste se moría). Nada más: los enemigos, los objetos, los secretos, la ruta y los puntos
+  de salida son los mismos.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales
