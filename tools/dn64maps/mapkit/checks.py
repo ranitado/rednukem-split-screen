@@ -37,6 +37,9 @@ Checks (thresholds and why):
   size          a wall sprite, or a wall's tile copy, bigger than DN64 draws that kind of thing: switches and
                 buttons, signs, other wall decorations.  Limit: the ROM boards' p90 world size for that tile
                 (tiles it places 5 times or more; ROM_TILE_P90) or for its kind (ROM_KIND_P90), times MARGIN.
+                Wall switches and buttons (wall sprites) are held tighter: the ROM boards' median world size for
+                that switch tile (ROM_SWITCH_MEDIAN; the median of every switch, 256 x 256, for the tiles not
+                in it), no margin: the play-test found a button at the ROM's p90 too big.
                 A tile the map also uses as a wall, floor or ceiling texture is architecture (glass, a beam, a
                 shutter): not limited.  Kinds: the ROM's switch tiles; its sign tiles (ROM_SIGNS); new tiles
                 whose texture file name says sign / neon / arrow / board / prices / placard / notice / plate;
@@ -80,6 +83,16 @@ S_ZPUSH = 16384     # sprite cstat bit: the DN64 renderer pushes the sprite towa
 # below), sign 53 (ROM_SIGNS), decor 1693 (every other wall sprite whose tile the boards never use as a wall, floor
 # or ceiling texture; 279 that do are architecture).  p90 width, height:
 ROM_KIND_P90 = {'switch': (512, 372), 'sign': (960, 540), 'decor': (1024, 984)}
+# wall switches: the median world size per switch tile over its 716 wall-sprite switches (round 6b: what a wall
+# sprite switch may be, no margin; 256 x 256 for switch tiles the boards never place as wall sprites)
+ROM_SWITCH_MEDIAN = {
+    130: (520, 256), 132: (256, 256), 133: (256, 256), 134: (256, 256), 136: (256, 256), 138: (256, 256),
+    139: (256, 256), 140: (256, 256), 141: (256, 256), 142: (452, 372), 146: (256, 256), 162: (256, 256),
+    164: (256, 256), 165: (256, 256), 166: (256, 256), 167: (256, 256), 170: (512, 256), 712: (160, 256),
+    713: (160, 256), 860: (360, 592), 862: (472, 256), 864: (256, 160), 1111: (256, 256), 1122: (256, 256),
+    1142: (320, 320), 1155: (196, 272),
+}
+ROM_SWITCH_ALL = (256, 256)
 ROM_WALL_P90 = {'switch': (853, 745)}     # 97 walls with a switch tile: one tile copy's size on the wall
 # the game's switch tiles (names.h: *SWITCH*, *BUTTON*, SLOTDOOR) and their other frames
 SWITCH_TILES = frozenset([130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 146, 147, 162, 163, 164,
@@ -157,6 +170,8 @@ def tile_kind(pic, surfaces=()):
 
 
 def size_limit(pic, kind, on_wall=False):
+    if kind == 'switch' and not on_wall:
+        return ROM_SWITCH_MEDIAN.get(pic, ROM_SWITCH_ALL)
     if on_wall and kind in ROM_WALL_P90:
         w, h = ROM_WALL_P90[kind]
     else:
@@ -496,6 +511,7 @@ def _check_sizes(c, hits):
             hits.append(Hit('size', 'sprite', k, sp['x'], sp['y'], sp['z'], sp['picnum'], c.name(sp['sectnum']), r,
                             '%s %s %.0f x %.0f, limit %.0f x %.0f (%s; %.1fx)'
                             % (kind, names.get(sp['picnum'], ''), w, h, lw, lh,
+                               'ROM median of this switch' if kind == 'switch' else
                                'ROM p90 of this tile' if sp['picnum'] in ROM_TILE_P90 else 'ROM p90 of its kind', r)))
     for i, wl in enumerate(c.walls):
         for pic in (wl['picnum'], wl['overpicnum'] if wl['cstat'] & (16 | 32) else None):
