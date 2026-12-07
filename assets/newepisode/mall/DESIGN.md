@@ -3485,6 +3485,143 @@ filtrar del renderer.
 - No cambian los 50 enemigos (salvo esos tres que se mueven), los objetos, los 6 secretos, la ruta ni los puntos
   de salida.
 
+### Informe 13: las texturas que parecen de dibujos animados
+
+> «estas texturas son muy basicas, parecen de dibujos animados» (`dn64cam 3527 -366 -52954 55 98`, en la galería
+> alta, ante MUSIC BOX).
+
+Lo que había desde esa cámara era todo generado: el vidrio con rayas blancas en diagonal, las persianas de lamas
+en degradado suave, los marcos pintados en las texturas de cada tramo (22150–22165), las columnas de hormigón liso
+y el suelo de damero.
+
+- **El vidrio**:
+  - Las rayas son del propio 503, el GLASS de la ROM: el 78 % del tile es transparente y casi todo lo que queda
+    son las rayas. No se puede oscurecer.
+  - **Los escaparates** que no son ventanas de verdad (sprites delante del fondo del tramo) llevan un vidrio
+    ahumado nuevo y original (22030). Es oscuro, con el polvo de la foto CC0 de hormigón, una película arriba,
+    suciedad en el alféizar y unas marcas de limpiacristales que apenas se ven. De cada siete, dos están rajados
+    (22031, una estrella de grietas) y uno roto (22032): un agujero dentado, dos esquirlas que siguen en el marco
+    y los bordes que cogen la luz.
+  - **Las ventanas de verdad** siguen siendo 503. Son 90 paredes: el vestíbulo B1, la garita de seguridad, la
+    entrada, KICKZ y las ventanas de las tiendas al pasillo.
+    - El juego solo rompe una pared enmascarada con ese tile (`sector.cpp`). Como los alféizares son bajos, una
+      ventana rota es un paso.
+    - Para que no se vean las rayas, cada ventana se parte en dos mitades con el vidrio entre ellas, muy
+      translúcido (`W_TRANS | W_TRANS2`). El paso de luz le da una sombra de al menos 22.
+    - Queda un vidrio limpio, casi invisible, que se rompe como antes.
+- **Las persianas**:
+  - **En los escaparates**: la persiana enrollable de la ROM (3883), por número. Encima lleva un sprite nuevo de
+    desgaste, uno de dos (22033 y 22034). Tienen suciedad salpicada al pie, el óxido que baja de las juntas y se
+    va perdiendo, y una caja de cierre con candado en el carril de abajo; una de las dos tiene además dos
+    abolladuras. Dos persianas llevan también una de las pintadas del mapa (22463, 22462).
+  - **En el quiosco y las cocinas**: la persiana de lamas de la ROM (302), con su rejilla abajo, en vez de la
+    generada (22027).
+- **Los marcos**:
+  - El fondo de los tramos deja de ser una pintura (22150–22165 ya no se usan). Ahora es chapa de acero oscura de
+    la ROM (4255).
+  - Encima, como sprites de pared, van perfiles de la ROM:
+    - pilastras de aluminio (797, de 64 de ancho) entre tramo y tramo, en las dos plantas. En las esquinas no
+      hacen falta, porque la esquina ya hace de marco;
+    - travesaños de acero (4366, de 48 de alto) al pie y en lo alto del tablero del rótulo, que siguen de un tramo
+      al siguiente por detrás de las pilastras;
+    - y, donde hay persiana, vidrio o tablones, un travesaño por tramo bajo el escaparate y otro encima. Arriba no
+      lleva el de encima, porque ahí el pie del rótulo ya cae a esa altura.
+  - Las jambas de las ventanas de las tiendas llevan el mismo perfil (797), y los alféizares y dinteles, el
+    travesaño (4366).
+- **La revisión de todo el mapa**: de las 480 texturas generadas que usaba, 48 dejan de usarse y entran las 5
+  nuevas (cristal y desgaste): quedan 437. Lo cambiado, por número:
+
+  | Generada | Lo que era | Ahora |
+  | --- | --- | --- |
+  | 22000, 22001, 22692 | el suelo de damero, sucio y manchado | 191 de la ROM, baldosas sucias |
+  | 22002 | el borde del suelo | 1204 de la ROM, terrazo |
+  | 22010, 22011, 22012 | las placas del falso techo (y la que falta, y la manchada) | 228 de la ROM |
+  | 22024 | el perfil de metal (jambas, alféizares) | 4255 de la ROM, chapa de acero oscura |
+  | 22102, 22655 | la viga de acero y el pleno sobre el falso techo | 4259 de la ROM, viga oxidada |
+  | 22150–22165 | los fondos pintados de los tramos | 4255, con los perfiles 797 y 4366 (arriba) |
+  | 22070 | el frente de las jardineras | 815 de la ROM, hormigón con manchas |
+  | 22071, 22382 | la tierra de las jardineras y del parterre | 4150 de la ROM |
+  | 22637 | el solar | 741 de la ROM |
+  | 22062 | la madera del quiosco | 2922 de la ROM, tablones |
+  | 22307 | el frente de los mostradores | 814 de la ROM |
+  | 22215 | la piedra de la fuente | 790 de la ROM |
+  | 22205 | la fachada del centro comercial | 4275 de la ROM, hormigón |
+  | 22196 | la viga del atrio, bajo el reloj | 22702, la foto CC0 de hormigón |
+  | 22676 | las columnas del atrio | 437 de la ROM, hormigón con churretes |
+  | 22091, 22677 | los costados de las escaleras mecánicas y el acero de las cocinas | 216 de la ROM, panel de acero |
+  | 22642, 22448, 22265 | el laminado de las máquinas, su trasera y la mesa de seguridad | 370 de la ROM, madera oscura |
+  | 22359, 22652 | el suelo de goma de IRON PUMP y el de KICKZ | 4277 y 4276 de la ROM |
+  | 22662 | el suelo de la lavandería | 191 de la ROM |
+  | 22061 | el techo de los toldos | 401 de la ROM, lona |
+  | 22406 | la moqueta en las paredes del arcade | 4277 de la ROM |
+  | 22430 | la tela roja del cine | 4279 de la ROM |
+  | 22281 | el papel pintado de SUGAR RUSH | 22703, la foto CC0 de yeso manchado |
+  | 22027 | la persiana del quiosco y de las cocinas | 302 de la ROM |
+  | 503 en sprite | el vidrio de los escaparates | 22030, 22031 y 22032 (nuevos) |
+
+- **Se quedan generadas, y por qué**:
+  - **Letras y rótulos**: los 197 rótulos. También las superficies con letras, números o marcas pintadas: el
+    frente del quiosco (22064), las cubetas (22411), la banda P1 del garaje (22260), las plazas del aparcamiento
+    (22630, 22631), las líneas del suelo y de la calle (22131, 22201, 22220), las flechas (22261), los pilares A a
+    F del garaje y sus laterales (22441–22443, 22004–22006, 22003: el informe 12), el peine de las escaleras
+    mecánicas (22092, el informe 12), la taquilla (22385), los mostradores de premios y de palomitas (22337,
+    22320) y la piscina del tiburón (22348).
+  - **La mercancía**, que la ROM no tiene: cintas (22361, 22362, 22364, 22644, 22651), discos (22458, 22645),
+    juguetes (22420, 22429), ropa (22423), zapatillas (22425), ordenadores y juegos (22292, 22294), golosinas
+    (22287, 22288, 22640), armas saqueadas (22643, 22650), gafas (22184, 22186) y las máquinas del arcade (22371,
+    22374, 22375).
+  - **Los vehículos**: las carrocerías, los techos y las lunas (22506–22695). Son libreas hechas a propósito en
+    la ronda 5, y la ROM no tiene coches.
+  - **Sin nada parecido en la ROM**:
+    - el lucernario (22100, 22101) y los hastiales (22195);
+    - las luces del techo (22013, 22014): placas cuadradas, y el fluorescente de la ROM (1206) ya se usa en las
+      lámparas;
+    - los peldaños de las escaleras mecánicas (22090) y de las escaleras (22678), y los respaldos de las butacas
+      (22323);
+    - el techo y la luz art déco del cine (22452, 22453) y el telón (22370);
+    - el acuario (22341), las lavadoras y secadoras (22661, 22665, 22664), el espejo del gimnasio (22358), la
+      perrera (22346) y la corteza (22466);
+    - las taquillas (22264): las de la ROM, 227 y 883, miden 32 × 96 y no se repiten;
+    - la moqueta rota que deja ver el hormigón (22653) y la rejilla de la azotea (22272);
+    - el vidrio del atardecer de las ventanas de fuera (22638, 22639, 22206) y la puerta de la entrada (22224):
+      sin rayas.
+  - **Los objetos y calcomanías**: los 133 sprites, que son objetos, no superficies (el cono es el del informe
+    10). Los bancos también son objetos y conservan sus tablas (22721).
+- **Lo comprobado**:
+  - **El mapa**: 0 errores y los mismos 9 avisos. Tiene 1203 sectores, 9479 paredes y 1872 sprites; con el
+    informe 14 eran 1158, 9271 y 1722. Los 45 sectores de más son las ventanas partidas en dos.
+    - Las variantes `MALL_PROPS=voxels` y `MALL_CHAIRS=blocks` se generan sin errores.
+    - El pk3 de la raíz es el de las pruebas en el juego y no define ningún tile entre 20000 y 20399. Pesa 3,7 MB
+      en vez de 4,1, porque las texturas que ya no se usan no entran.
+  - **El vidrio que se rompe**: 90 paredes enmascaradas con el 503, por los dos lados, las mismas que antes.
+  - **En el juego (PC), sin monstruos**:
+    - las vistas de las capturas 702 y 703;
+    - la prueba de limpiar el nivel mata a los 50 y llega a la pantalla del final;
+    - la ruta llega al botón del final;
+    - el recorrido de los secretos encuentra los 6, igual que en el mapa de antes.
+  - **El recorrido de los secretos con monstruos** se queda en 5 en el mapa nuevo (en el de antes, 6). En VIDEO
+    VAULT el jugador acaba desviado al norte, encima de la estantería de terror, sin llegar a la cortina. No es
+    la cortina: paso a paso, y sin monstruos, se abre y el secreto cuenta.
+    - Lo más probable es que lo aparte el LIZTROOP que espera al lado. Pasa igual en las cuatro tiradas del mapa
+      nuevo: el orden de los sprites cambió y, con él, el azar de los enemigos.
+    - Un jugador lo mata o lo esquiva; el guion de la prueba solo anda.
+  - **Fps a 4 jugadores en el PC** (sin tope, mediana de 3 tiradas, antes = el mapa del informe 14):
+    - el garaje, 1124 → 1125;
+    - la galería oeste, con los escaparates y OPTICS, 226 → 204 (-10 %, 4,9 ms);
+    - la vista del informe 9, los cuatro, 371 → 317 (-15 %).
+    - Lo que cuesta: los travesaños, un 7 %; las pilastras, un 3 %; el vidrio, el desgaste y las ventanas
+      partidas, un 2 o 3 %.
+    - Un sprite de pared cuesta según el ancho de pantalla que ocupa, no según cuántos hay. 168 travesaños, uno
+      por tramo, o 82 largos cuestan casi lo mismo, y las pilastras, estrechas, poco. Por eso los travesaños son
+      los justos (sin el de encima del escaparate en la planta alta).
+  - **Capturas** 702 (tu cámara), 703 (la fila oeste, el quiosco, la viga del atrio, SUGAR RUSH, la entrada,
+    KICKZ, el vestíbulo B1 y la garita) y 704 (la regresión y la tabla de fps).
+- **Lo que cambia en el juego**: casi nada; sobre todo, cómo se ve.
+  - Las 90 ventanas que se rompen siguen rompiéndose, en los mismos sitios y por los dos lados. Su vidrio ha
+    pasado de una cara de la ventana al centro de su grosor (32 unidades).
+  - Los perfiles y el desgaste son sprites pegados a la pared, sin bloqueo.
+  - Los enemigos, los objetos, los secretos, la ruta y los puntos de salida son los mismos.
+
 ### Informe 14: la muerte en la azotea del cine
 
 > «si paso a este lado enfrente me mata.» (`dn64cam 8488 -6320 -92414 957 69`, en la azotea del cine, junto al

@@ -72,6 +72,28 @@
  "22029": {
   "grp": "surf"
  },
+ "22030": {
+  "grade": false,
+  "grp": "sprite"
+ },
+ "22031": {
+  "grade": false,
+  "grp": "sprite"
+ },
+ "22032": {
+  "grade": false,
+  "grp": "sprite"
+ },
+ "22033": {
+  "dither": false,
+  "grade": false,
+  "grp": "sprite"
+ },
+ "22034": {
+  "dither": false,
+  "grade": false,
+  "grp": "sprite"
+ },
  "22040": {
   "grp": "sign"
  },
