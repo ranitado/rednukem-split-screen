@@ -58,6 +58,9 @@ Checks (thresholds and why):
                 (in front of it, or behind it seen through it), half its width or more on it and 1024 z or more
                 of it in the opening, with room for a player behind it: from behind it is not drawn, and the
                 glass or the opening shows instead.  Sprites only poking up over a raised block are left out.
+
+covered_switches(m), apart from the look checks (validate reports each hit as an error): a wall sprite on a switch's
+plane or up to COVER units in front of it, over it: a sign or a plate hiding a switch or the level's exit button.
 """
 import math
 import os
@@ -801,3 +804,61 @@ def report(m, hits=None, out=None):
     else:
         out.write(text)
     return hits
+
+
+# ------------------------------------------------------------------------------------------------ covered switches
+
+COVER = 256         # xy units: a wall sprite this far in front of a switch (or on its plane) and over it hides it
+
+
+def covered_switches(m):
+    """Wall sprites drawn over a switch or button (a wall sprite with one of the game's switch tiles, the level's
+    exit among them).  STARLIGHT MALL round 6b, play-test report 15 ("there is an EXIT sign where the end-the-game
+    button is"): the EXIT plate, 8 units off the lift housing, hung over the top half of the nuke button, 1 off.
+
+    A hit: another wall sprite (not invisible) whose span, clipped to the slab from WALL_GAP behind the switch's
+    plane to COVER in front of it, overlaps the switch's width by OVERLAP or more and its height by 32 z or more.
+    One-sided sprites with their back to the switch's front are left out (not drawn from there); sprites further
+    behind are drawn under the switch.  validate() reports every hit as an error.
+    Returns [(switch sprite, other sprite, depth in front, covered width, covered height in z, message)]."""
+    b = m.build()
+    sprites = b['sprites']
+    boxes = {}
+    for k, sp in enumerate(sprites):
+        if sp['cstat'] & 48 != 16 or sp['cstat'] & 32768 or sp['picnum'] <= 10:
+            continue
+        boxes[k] = wall_sprite_box(sp)
+    out = []
+    for k, (x, y, ux, uy, fx, fy, hw, top, bot) in sorted(boxes.items()):
+        if sprites[k]['picnum'] not in SWITCH_TILES:
+            continue
+        for j, (x2, y2, ux2, uy2, fx2, fy2, hw2, top2, bot2) in sorted(boxes.items()):
+            if j == k:
+                continue
+            dz = min(bot, bot2) - max(top, top2)
+            if dz < 32:
+                continue
+            if sprites[j]['cstat'] & 64 and fx * fx2 + fy * fy2 < 0:
+                continue                          # one-sided, its back to whoever looks at the switch
+            # the other sprite's two ends in the switch's frame: s along its plane, d in front of it
+            (s0, d0), (s1, d1) = [((x2 + ux2 * e - x) * ux + (y2 + uy2 * e - y) * uy,
+                                   (x2 + ux2 * e - x) * fx + (y2 + uy2 * e - y) * fy) for e in (-hw2, hw2)]
+            if abs(d1 - d0) < 1e-6:
+                if not -WALL_GAP <= d0 <= COVER:
+                    continue
+                t0, t1 = 0.0, 1.0
+            else:
+                ta, tb = (-WALL_GAP - d0) / (d1 - d0), (COVER - d0) / (d1 - d0)
+                t0, t1 = max(0.0, min(ta, tb)), min(1.0, max(ta, tb))
+                if t0 > t1:
+                    continue
+            ov = _overlap(-hw, hw, s0 + (s1 - s0) * t0, s0 + (s1 - s0) * t1)
+            if ov < OVERLAP:
+                continue
+            d = d0 + (d1 - d0) * (t0 + t1) / 2.0
+            a, o = sprites[k], sprites[j]
+            out.append((k, j, d, ov, dz, 'switch sprite %d (tile %d at (%d, %d, %d)) is covered by wall sprite %d (tile '
+                        '%d at (%d, %d, %d), %.0f units in front): %.0f units of its width and %.0f of its height; '
+                        'move one off the other' % (k, a['picnum'], a['x'], a['y'], a['z'], j, o['picnum'], o['x'],
+                                                     o['y'], o['z'], d, ov, dz / 16.0)))
+    return out

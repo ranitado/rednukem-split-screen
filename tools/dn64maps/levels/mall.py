@@ -4316,8 +4316,12 @@ def build():
     xr, yr = fit(ROOF_VENT, 256)
     for (x, y) in ((11776, -8704), (12288, -8704), (10240, -4096), (14848, -5120), (13568, -6656)):
         m.sprite(x, y, ROOF_VENT, z=None, xrepeat=xr, yrepeat=yr, cstat=S_BLOCK, clipdist=16, layer=3)
+    # the end button on the lift housing's south face, and the EXIT plate over it.  (Round 6b, play-test report 15:
+    # "there is an EXIT sign where the end-the-game button is": the plate hung over the button's top half.)  The
+    # button is 5952 z tall (tile 142 at yrepeat 16); the plate's bottom sits 1024 z (64 units) over its top, just
+    # over eye height (checks: no wall sprite over a switch, an error in validate).
     exit_button(m, (13824, -9216), (14592, -9216), z=ROOFZ - 3584, layer=3)
-    wsprite(m, 14208, -9216 + 8, 512, EXIT_SIGN, z=ROOFZ - 6656, xr=32, yr=32, layer=3)
+    wsprite(m, 14208, -9216 + 8, 512, EXIT_SIGN, z=ROOFZ - 3584 - 5952 - 1024, xr=32, yr=32, layer=3)
     enemy(m, 10240, -7168, T.LIZTROOP, ang=0, layer=3)
     enemy(m, 13056, -4608, T.LIZTROOP, ang=1536, layer=3)
     enemy(m, 11776, -6912, T.LIZMAN, ang=0, layer=3)

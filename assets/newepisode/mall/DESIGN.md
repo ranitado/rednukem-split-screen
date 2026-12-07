@@ -3674,6 +3674,39 @@ sale «PRESS OPEN TO RESTART LEVEL», sin monstruos y con la vida a 100. No es u
   subía medio pie y en el oeste se moría). Nada más: los enemigos, los objetos, los secretos, la ruta y los puntos
   de salida son los mismos.
 
+### Informe 15: el cartel de EXIT sobre el botón del final
+
+> «hay un cartel de exit donde el boton de terminar partida» (`dn64cam 14099 -8347 -92224 1557 69`, en la azotea
+> del cine, ante la caseta del montacargas).
+
+El botón del final (el NUKEBUTTON, tile 142) está en la cara sur de la caseta del montacargas. La placa de EXIT
+(961) estaba colgada por delante de él y le tapaba la mitad de arriba: el botón se veía cortado. El arreglo
+automático de las superposiciones (`settle_looks`) la había separado 6 unidades del botón para que no
+parpadeara, pero la placa seguía delante.
+
+- **El arreglo**: la placa sube. Su borde de abajo queda 64 unidades por encima del borde de arriba del botón,
+  justo por encima de los ojos del jugador.
+  - El botón queda entero, con su tamaño y en su sitio, como los botones del final de Duke.
+  - La placa sigue diciendo desde la otra punta de la azotea dónde está la salida.
+  - Como ya no se tocan, los dos vuelven a estar a 8 de la pared, sin parpadeo.
+- **Una comprobación nueva en el kit** (`covered_switches` en `mapkit/checks.py`, un error en la validación):
+  ningún sprite de pared puede tapar un interruptor o un botón, el del final incluido.
+  - Para cada sprite con un tile de interruptor del juego, busca los sprites de pared que estén en su plano (hasta
+    4 por detrás) o hasta 256 por delante y que se le superpongan (8 de ancho y 32 de alto como mínimo).
+  - Los sprites de una cara que le dan la espalda no cuentan: desde delante no se ven.
+  - En el mapa de antes encuentra este y nada más. El mapa tiene 6 interruptores, todos sprites, y ninguna pared
+    con un interruptor pintado. En el de ahora no encuentra nada.
+- **Lo comprobado**:
+  - el mapa valida con 0 errores y los mismos 9 avisos. Solo cambia un sprite, la placa: su altura, y vuelve a
+    estar a 8 de la pared. Las variantes `MALL_PROPS=voxels` y `MALL_CHAIRS=blocks` se generan sin errores;
+  - el pk3 de la raíz es el de las pruebas en el juego y no define ningún tile entre 20000 y 20399;
+  - la comprobación nueva da error en el mapa de antes (esta placa) y ninguno en el de ahora;
+  - en el juego, sin monstruos, desde tu cámara, de frente, de cerca y desde la otra punta de la azotea: el botón
+    se ve entero y la placa encima, separada (captura 705);
+  - la ruta llega al botón del final, lo pulsa y sale la pantalla de nivel completado.
+- **Lo que cambia en el juego**: nada. El botón está donde estaba, con el mismo tamaño, y se pulsa igual; solo
+  sube la placa.
+
 ## Plantas superpuestas (plan anterior; lo construido está en «Fase 2b»)
 
 Dibujo: [`plan_floors.png`](plan_floors.png) (`src/make_floors.py`), en coordenadas Build reales

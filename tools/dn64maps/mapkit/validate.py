@@ -289,6 +289,10 @@ def validate(m, check_tiles=True, quiet=False):
         add('error', '%s (sector %d): a player stepping in from %s (sector %d) cannot stand in it (at %d, %d): the '
                      'game squishes him; make the walls into it block or give it room' % (
                          name, k, m.sectors[n].name, n, x, y))
+    # covered switches (checks.py): a wall sprite over a switch or the level's exit button hides it
+    from .checks import covered_switches
+    for hit in covered_switches(m):
+        add('error', hit[-1])
     if not quiet:
         report(out, m.name)
     return out
