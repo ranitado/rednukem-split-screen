@@ -50,7 +50,7 @@ droidinput_t droidinput;
 // Raise by one for every published Windows build, also when only the files of an existing
 // release are replaced, and put the same number in the GitHub release title as "(build N)".
 // The update check offers a release of the same version when its build number is higher.
-#define REDNUKEM_SPLITSCREEN_BUILD 15
+#define REDNUKEM_SPLITSCREEN_BUILD 16
 
 int32_t g_skillSoundVoice = -1;
 
@@ -3893,7 +3893,18 @@ static void Menu_PreDraw(MenuID_t cm, MenuEntry_t *entry, const vec2_t origin)
         break;
 
     case MENU_PLAYER:
-        if (RR)
+        if (REALITY)
+        {
+            // Duke Nukem 64 has no palette tables for the player colors: the preview Duke is drawn with
+            // the color on his trousers the way the game draws the players (RT_PlayerColorTexPal).
+            int32_t const pal = entry == &ME_PLAYER_TEAM ? G_GetTeamPalette(ud.team) : ud.color;
+            RT_DisablePolymost(0);
+            RT_RotateSpriteSetColor(255, 255, 255, 256);
+            RT_RotateSprite((origin.x + (260<<16)) * (1.f/65536.f), (origin.y + ((24+(tilesiz[APLAYER].y>>1))<<16)) * (1.f/65536.f) * 1.2f,
+                            75.f, 75.f, 1441-((((4-((int32_t) totalclock>>4)))&3)*5), 0, false, RT_PlayerColorTexPal(pal));
+            RT_EnablePolymost();
+        }
+        else if (RR)
             rotatesprite_fs(origin.x + (260<<16), origin.y + ((24+(tilesiz[APLAYER].y>>2))<<16), 24576L,0,3845+36-((((8-((int32_t) totalclock>>4)))&7)*5),0,entry == &ME_PLAYER_TEAM ? G_GetTeamPalette(ud.team) : ud.color,10);
         else
             rotatesprite_fs(origin.x + (260<<16), origin.y + ((24+(tilesiz[APLAYER].y>>1))<<16), 49152L,0,1441-((((4-((int32_t) totalclock>>4)))&3)*5),0,entry == &ME_PLAYER_TEAM ? G_GetTeamPalette(ud.team) : ud.color,10);
