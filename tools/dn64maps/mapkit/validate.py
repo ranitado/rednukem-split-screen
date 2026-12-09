@@ -279,6 +279,20 @@ def validate(m, check_tiles=True, quiet=False):
             bad = sorted(t for t in used if t not in rom and t not in custom)
             if bad:
                 add('warning', 'tiles with no picture (not in the ROM, no PNG in assets/newepisode): %s' % bad[:20])
+    # look checks (checks.py): one warning per kind of hit with the worst few; checks.report(m) lists them all
+    from .checks import look_checks, summary
+    for msg in summary(look_checks(m)):
+        add('warning', msg)
+    # player traps (traps.py): a sector a player can step into and not stand in (the game kills him as squished)
+    from .traps import player_traps
+    for (k, name, (x, y), n) in player_traps(m):
+        add('error', '%s (sector %d): a player stepping in from %s (sector %d) cannot stand in it (at %d, %d): the '
+                     'game squishes him; make the walls into it block or give it room' % (
+                         name, k, m.sectors[n].name, n, x, y))
+    # covered switches (checks.py): a wall sprite over a switch or the level's exit button hides it
+    from .checks import covered_switches
+    for hit in covered_switches(m):
+        add('error', hit[-1])
     if not quiet:
         report(out, m.name)
     return out
