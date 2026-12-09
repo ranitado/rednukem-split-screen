@@ -67,7 +67,7 @@ int32_t g_survivalFriendlyFire = 0;
 #define SV_METER             358   // build units in a metre (eye height 1.7 m = 608 units)
 #define SV_MIN_SPAWN_DIST    (20 * SV_METER)
 #define SV_PREGAME_SECONDS   10
-#define SV_REST_SECONDS      28
+#define SV_REST_SECONDS      38
 #define SV_SKIP_FROM_SECONDS 4     // the break can be cut short once "WAVE n CLEARED" has been up this long...
 #define SV_SKIP_COUNTDOWN    5     // ...down to this countdown ("WAVE 4 IN 5" and what it brings)
 #define SV_END_SECONDS       7
