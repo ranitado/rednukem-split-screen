@@ -4182,19 +4182,16 @@ enum
     REDSPLIT_SURVIVALHUD_TALL,
 };
 
-// Survival's kill streak at the top left of a view, from the corner block's first line down: a
-// skull (the game has none of its own: the clearest one in the bone wall, tile 1129), then the
+// Survival's kill streak at the top left of a view, from the corner block's first line down: the
 // status bar's digits (RT_PrintNumber's), twice as tall as the corner block's letters, tinted the
 // way the status bar tints its numbers (RT_RotateSpriteSetColor): white, warming through its
-// yellow (255,255,64) to its red (255,64,64) at 12 and over, over a dark shadow that keeps them
-// readable on light walls. When the number goes up they pop: 70% bigger and flashing white (and so
-// while it counts up), back in a third of a second, around their left edge.
+// yellow (255,255,64) to its red (255,64,64) at 12 and over, over a dark shadow that keeps it
+// readable on light walls. When it goes up it pops: 70% bigger and flashing white (and so while
+// it counts up), back in a third of a second, around its left edge.
 static void RedSplit_DrawSurvivalStreak(RedSplitViewport_t const &view, int32_t const number, int32_t const alpha, int32_t const popTics)
 {
     int32_t const zeroTile = 3689 + '0';
-    int32_t const skullTile = 1129;
-    static int const skullCrop[4] = { 44, 25, 64, 56 };  // texels
-    if (!REALITY || tilesiz[zeroTile].y <= 0 || tilesiz[skullTile].x < skullCrop[2] || tilesiz[skullTile].y < skullCrop[3])
+    if (!REALITY || tilesiz[zeroTile].y <= 0)
         return;
 
     char text[12];
@@ -4217,7 +4214,6 @@ static void RedSplit_DrawSurvivalStreak(RedSplitViewport_t const &view, int32_t 
     float const x = (float)view.x1 + 5.f * unit;
     float const y = (float)view.y1 + 10.f * unit - height * 0.5f;
     float const texel = height / (float)tilesiz[zeroTile].y;
-    float const skullTexel = height / (float)(skullCrop[3] - skullCrop[1]);
 
     int32_t const warm = clamp((number - 2) * 512 / 10, 0, 512);
     int32_t const blue = 255 - (int32_t)((float)(min(warm, 256) * 191 / 256) * (1.f - flash));
@@ -4233,9 +4229,7 @@ static void RedSplit_DrawSurvivalStreak(RedSplitViewport_t const &view, int32_t 
         else
             RT_RotateSpriteSetColor(255, green, blue, alpha);
         float const offset = shadow * texel * 0.5f;
-        RT_RotateSpriteText((x + offset) * 320.f / xdim, (y + offset) * 200.f / ydim, skullTexel * 32000.f / xdim, skullTexel * 20000.f / ydim,
-                            skullTile, 0, false, skullCrop);
-        float digitX = x + offset + (float)(skullCrop[2] - skullCrop[0]) * skullTexel + texel;
+        float digitX = x + offset;
         for (char const *ch = text; *ch != '\0'; ++ch)
         {
             RT_RotateSpriteText(digitX * 320.f / xdim, (y + offset) * 200.f / ydim, texel * 32000.f / xdim, texel * 20000.f / ydim, 3689 + *ch, 0, false);
