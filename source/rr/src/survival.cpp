@@ -67,7 +67,7 @@ int32_t g_survivalFriendlyFire = 0;
 #define SV_METER             358   // build units in a metre (eye height 1.7 m = 608 units)
 #define SV_MIN_SPAWN_DIST    (20 * SV_METER)
 #define SV_PREGAME_SECONDS   10
-#define SV_REST_SECONDS      28
+#define SV_REST_SECONDS      38
 #define SV_SKIP_FROM_SECONDS 4     // the break can be cut short once "WAVE n CLEARED" has been up this long...
 #define SV_SKIP_COUNTDOWN    5     // ...down to this countdown ("WAVE 4 IN 5" and what it brings)
 #define SV_END_SECONDS       7
@@ -390,7 +390,7 @@ static int32_t s_playerDeaths[MAXPLAYERS];      // the results screen's per play
 static int32_t s_playerLivesFound[MAXPLAYERS];  // extra lives this player picked up
 static int32_t s_departedKills;  // kills of players who left: in s_kills, in no column, not BY ENEMIES
 
-// The kill streak, a skull and a number at the top left of each player's view (Survival_HudStreak): their
+// The kill streak, a number at the top left of each player's view (Survival_HudStreak): their
 // kills, each no more than SV_STREAK_SECONDS after the one before. On screen it counts up to them
 // a step a tic; once the streak is over its last number stays SV_STREAK_LINGER_SECONDS more,
 // fading out in its last tics. A kill while it is still there starts the next streak at once.
