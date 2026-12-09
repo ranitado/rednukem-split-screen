@@ -13,6 +13,7 @@ Current release: `v0.12`
 * Local Duke Match for 1 to 4 players with up to 10 Duke Bots, and Time Limit, Kill Count and Survivor matches.
 * Experimental Survival mode: 1 to 4 players fight 10 waves of enemies on a Duke Match map, with shared lives.
 * Duke Match and Survival maps include cut-down versions of Hollywood Holocaust and Gun Crazy.
+* Duke Match and Survival also offer STARLIGHT MALL, an early alpha of a new map made for this mod (an abandoned shopping mall).
 * Optional side-by-side split for 2 players (Display Setup, 2P Split).
 * Each player's settings (name, color, auto run, sensitivity, ...) are remembered by player number.
 * Split-screen HUD, weapon positioning, and audio/input work in progress.
