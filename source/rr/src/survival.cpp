@@ -388,6 +388,7 @@ static vec3_t  s_deathPos[MAXPLAYERS];
 static int32_t s_playerKills[MAXPLAYERS];
 static int32_t s_playerDeaths[MAXPLAYERS];      // the results screen's per player rows
 static int32_t s_playerLivesFound[MAXPLAYERS];  // extra lives this player picked up
+static int32_t s_playerBestStreak[MAXPLAYERS];  // MAX COMBO: the most kills in one of their streaks
 static int32_t s_departedKills;  // kills of players who left: in s_kills, in no column, not BY ENEMIES
 
 // The kill streak, a number at the top left of each player's view (Survival_HudStreak): their
@@ -6595,6 +6596,7 @@ static void Sv_UpdateEnemies(void)
                     }
                     ++s_streakKills[killer];
                     s_streakTic[killer] = s_tic;
+                    s_playerBestStreak[killer] = max(s_playerBestStreak[killer], s_streakKills[killer]);
                 }
                 else if (!s_killAllUntil)
                     Sv_ReportOtherDeath(e, owner);
@@ -9971,6 +9973,7 @@ static void Sv_ClearPlayerSlot(int32_t const playerNum)
     s_streakFromFirst[playerNum] = 0;
     s_playerDeaths[playerNum] = 0;
     s_playerLivesFound[playerNum] = 0;
+    s_playerBestStreak[playerNum] = 0;
     s_spawnAng[playerNum] = -1;
     s_enemyNearTic[playerNum] = s_tic;
     if (playerNum < SV_MAX_HUMANS)
@@ -10047,6 +10050,7 @@ void Survival_BeforePlayerDisconnect(int32_t const playerNum, int32_t const last
         s_streakFromFirst[playerNum] = s_streakFromFirst[lastPlayer];
         s_playerDeaths[playerNum] = s_playerDeaths[lastPlayer];
         s_playerLivesFound[playerNum] = s_playerLivesFound[lastPlayer];
+        s_playerBestStreak[playerNum] = s_playerBestStreak[lastPlayer];
         s_spawnAng[playerNum] = s_spawnAng[lastPlayer];
         s_enemyNearTic[playerNum] = s_enemyNearTic[lastPlayer];
         Sv_ClearAllMarks();
@@ -10764,6 +10768,12 @@ int32_t Survival_ResultPlayerLivesFound(int32_t const playerNum)
     return (unsigned)playerNum < MAXPLAYERS ? s_playerLivesFound[playerNum] : 0;
 }
 
+// MAX COMBO: the highest number the player's kill streak reached (1: kills, but never two in a row).
+int32_t Survival_ResultPlayerBestStreak(int32_t const playerNum)
+{
+    return (unsigned)playerNum < MAXPLAYERS ? s_playerBestStreak[playerNum] : 0;
+}
+
 //////////////////////////////////////////////////////////////////////////////
 // Command line, console, test harness
 //////////////////////////////////////////////////////////////////////////////
@@ -11090,12 +11100,12 @@ void Survival_ResultsScreenUpdate(void)
             OSD_Printf("SV: end-of-level screen\n");
         else
         {
-            char players[160] = "";
+            char players[256] = "";
             for (int32_t p = 0; p < g_fakeMultiMode && p < SV_MAX_HUMANS; ++p)
             {
-                char part[40];
-                Bsnprintf(part, sizeof(part), ", P%d kills %d deaths %d lives found %d", p + 1, s_playerKills[p], s_playerDeaths[p],
-                          s_playerLivesFound[p]);
+                char part[64];
+                Bsnprintf(part, sizeof(part), ", P%d kills %d deaths %d lives found %d max combo %d", p + 1, s_playerKills[p], s_playerDeaths[p],
+                          s_playerLivesFound[p], s_playerBestStreak[p]);
                 Bstrncat(players, part, sizeof(players) - Bstrlen(players) - 1);
             }
             OSD_Printf("SV: results screen: %s, waves %d, kills %d (by enemies %d), lives %d, found %d, time %d s%s\n",

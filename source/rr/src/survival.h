@@ -122,6 +122,7 @@ char const *Survival_ResultDifficulty(void);
 int32_t Survival_ResultPlayerKills(int32_t playerNum);
 int32_t Survival_ResultPlayerDeaths(int32_t playerNum);
 int32_t Survival_ResultPlayerLivesFound(int32_t playerNum);
+int32_t Survival_ResultPlayerBestStreak(int32_t playerNum);
 void Survival_ResultsScreenUpdate(void);  // the results screen's loop (test runs quit from there)
 
 // Command line, console and test harness.

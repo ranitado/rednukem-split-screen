@@ -307,12 +307,15 @@ static void RT_DrawBonusStatsNumberRight(float alpha, float r, float g, float b,
     RT_GameTextRight(x, y, text);
 }
 
-static int32_t RT_BonusSplitRevealStep(int32_t const clock)
+// Survival's split-screen table has a sixth step (MAX COMBO); the campaign's has five.
+#define RT_SURVIVAL_SPLIT_STEPS 6
+
+static int32_t RT_BonusSplitRevealStep(int32_t const clock, int32_t const steps = 5)
 {
     if (clock <= 16 * 4)
         return 0;
 
-    return clamp<int32_t>(((clock - 16 * 4) / (16 * 4)) + 1, 1, 5);
+    return clamp<int32_t>(((clock - 16 * 4) / (16 * 4)) + 1, 1, steps);
 }
 
 static void RT_DrawSplitBonusTable(float alpha, int32_t enemiesLeft, int32_t babesLeft, int32_t visibleStep)
@@ -431,7 +434,7 @@ static void RT_DrawSplitBonusTable(float alpha, int32_t enemiesLeft, int32_t bab
 
 // Survival with more players: the campaign's split-screen table above, one column per player for
 // what each one did (the best green, the most deaths red), then the team's rows, then the
-// difficulty. Rows come in as the campaign's do (visibleStep 1-5).
+// difficulty. Rows come in as the campaign's do (visibleStep 1-6).
 static void RT_DrawSurvivalSplitTable(float alpha, int32_t visibleStep)
 {
     char buf[16];
@@ -444,25 +447,29 @@ static void RT_DrawSurvivalSplitTable(float alpha, int32_t visibleStep)
     int32_t const rowKillsY = rowHeaderY + 14;
     int32_t const rowDeathsY = rowKillsY + 11;
     int32_t const rowFoundY = rowDeathsY + 11;
-    int32_t const rowWavesY = rowFoundY + 18;
+    int32_t const rowComboY = rowFoundY + 11;
+    int32_t const rowWavesY = rowComboY + 14;
     int32_t const rowTotalY = rowWavesY + 11;
     int32_t const rowByEnemiesY = rowTotalY + 11;
     int32_t const rowLivesY = rowByEnemiesY + 11;
     int32_t const rowTimeY = rowLivesY + 11;
-    int32_t const rowDifficultyY = rowTimeY + 14;
+    int32_t const rowDifficultyY = rowTimeY + 12;
     int32_t kills[MAXPLAYERS] = {};
     int32_t deaths[MAXPLAYERS] = {};
     int32_t found[MAXPLAYERS] = {};
-    int32_t bestKills = 0, mostDeaths = 0, bestFound = 0;
+    int32_t combo[MAXPLAYERS] = {};
+    int32_t bestKills = 0, mostDeaths = 0, bestFound = 0, bestCombo = 0;
 
     for (int32_t playerIndex = 0; playerIndex < playerCount; ++playerIndex)
     {
         kills[playerIndex] = Survival_ResultPlayerKills(playerIndex);
         deaths[playerIndex] = Survival_ResultPlayerDeaths(playerIndex);
         found[playerIndex] = Survival_ResultPlayerLivesFound(playerIndex);
+        combo[playerIndex] = Survival_ResultPlayerBestStreak(playerIndex);
         bestKills = max<int32_t>(bestKills, kills[playerIndex]);
         mostDeaths = max<int32_t>(mostDeaths, deaths[playerIndex]);
         bestFound = max<int32_t>(bestFound, found[playerIndex]);
+        bestCombo = max<int32_t>(bestCombo, combo[playerIndex]);
 
         static int32_t const playerLabelOffsetX[] = { 7, 4, 4, 4 };
         Bsprintf(buf, "P%d", playerIndex + 1);
@@ -475,6 +482,8 @@ static void RT_DrawSurvivalSplitTable(float alpha, int32_t visibleStep)
         RT_DrawBonusStatsText(alpha, 255.f, 150.f, 150.f, labelX, rowDeathsY, "DEATHS");
     if (visibleStep >= 3)
         RT_DrawBonusStatsText(alpha, 150.f, 255.f, 150.f, labelX, rowFoundY, "LIVES FOUND");
+    if (visibleStep >= 4)
+        RT_DrawBonusStatsText(alpha, 150.f, 255.f, 150.f, labelX, rowComboY, "MAX COMBO");
 
     for (int32_t playerIndex = 0; playerIndex < playerCount; ++playerIndex)
     {
@@ -506,9 +515,18 @@ static void RT_DrawSurvivalSplitTable(float alpha, int32_t visibleStep)
             else
                 RT_DrawBonusStatsNumberRight(alpha, 150.f, 200.f, 255.f, valueX, rowFoundY, buf);
         }
+
+        if (visibleStep >= 4)
+        {
+            Bsprintf(buf, "%d", combo[playerIndex]);
+            if (bestCombo > 0 && combo[playerIndex] == bestCombo)
+                RT_DrawBonusStatsNumberRight(alpha, 150.f, 255.f, 150.f, valueX, rowComboY, buf);
+            else
+                RT_DrawBonusStatsNumberRight(alpha, 150.f, 200.f, 255.f, valueX, rowComboY, buf);
+        }
     }
 
-    if (visibleStep >= 4)
+    if (visibleStep >= 5)
     {
         RT_DrawBonusStatsText(alpha, 150.f, 255.f, 150.f, labelX, rowWavesY, "WAVES CLEARED");
         Bsprintf(buf, "%d", Survival_ResultWaves());
@@ -524,7 +542,7 @@ static void RT_DrawSurvivalSplitTable(float alpha, int32_t visibleStep)
         RT_DrawBonusStatsNumberRight(alpha, 150.f, 200.f, 255.f, teamValueX, rowByEnemiesY, buf);
     }
 
-    if (visibleStep >= 5)
+    if (visibleStep >= 6)
     {
         RT_DrawBonusStatsText(alpha, 150.f, 255.f, 150.f, labelX, rowLivesY, "LIVES LEFT");
         Bsprintf(buf, "%d", Survival_ResultLives());
@@ -1138,7 +1156,7 @@ void RT_Bonus(void)
                     if (g_survivalMode && showSplitPlayerStats)
                     {
                         // Survival with more players: the campaign's split-screen table.
-                        int32_t const splitRevealStep = RT_BonusSplitRevealStep((int)totalclock);
+                        int32_t const splitRevealStep = RT_BonusSplitRevealStep((int)totalclock, RT_SURVIVAL_SPLIT_STEPS);
                         if (splitRevealStep > 0)
                             RT_DrawSurvivalSplitTable(bonus_alpha, splitRevealStep);
                     }
@@ -1164,11 +1182,18 @@ void RT_Bonus(void)
                         if ((int)totalclock > 48 * 4)
                         {
                             RT_RotateSpriteSetColor(bonus_alpha * 150, bonus_alpha * 255, bonus_alpha * 150, 256);
+                            RT_GameText(0x8c, 0x5a, "MAX COMBO");
+                            sprintf(buf, "%d", Survival_ResultPlayerBestStreak(0));
+                            RT_GameTextRight(RT_SURVIVAL_VALUE_RIGHT, 0x5a, buf);
+                        }
+                        if ((int)totalclock > 64 * 4)
+                        {
+                            RT_RotateSpriteSetColor(bonus_alpha * 150, bonus_alpha * 255, bonus_alpha * 150, 256);
                             RT_GameText(0x8c, 0x69, Survival_ResultVictory() ? "LIVES LEFT" : "LIVES FOUND");
                             sprintf(buf, "%d", Survival_ResultVictory() ? Survival_ResultLives() : Survival_ResultExtraLives());
                             RT_GameTextRight(RT_SURVIVAL_VALUE_RIGHT, 0x69, buf);
                         }
-                        if ((int)totalclock > 64 * 4)
+                        if ((int)totalclock > 80 * 4)
                         {
                             RT_RotateSpriteSetColor(bonus_alpha * 255, bonus_alpha * 150, bonus_alpha * 150, 256);
                             RT_GameText(0x8c, 0x73, "TIME");
@@ -1176,7 +1201,7 @@ void RT_Bonus(void)
                             sprintf(buf, "%d:%02d", min(seconds / 60, 99), seconds % 60);
                             RT_GameTextRight(RT_SURVIVAL_VALUE_RIGHT, 0x73, buf);
                         }
-                        if ((int)totalclock > 80 * 4)
+                        if ((int)totalclock > 96 * 4)
                         {
                             RT_RotateSpriteSetColor(bonus_alpha * 150, bonus_alpha * 200, bonus_alpha * 255, 256);
                             RT_GameText(-1, 0x8c, Survival_ResultDifficulty());
@@ -1236,7 +1261,7 @@ void RT_Bonus(void)
                     if (g_survivalMode && !showSplitPlayerStats)
                     {
                         // A tick as each row shows.
-                        int32_t const rows = 5;
+                        int32_t const rows = 6;
                         int32_t const shown = clamp<int32_t>(((int)totalclock - 1) / (16 * 4), 0, rows);
                         if (shown > soundcnt3)
                         {
@@ -1246,7 +1271,7 @@ void RT_Bonus(void)
                     }
                     else
                     {
-                        int cnt = showSplitPlayerStats ? RT_BonusSplitRevealStep((int)totalclock) - 1 : (int)totalclock >> 6;
+                        int cnt = showSplitPlayerStats ? RT_BonusSplitRevealStep((int)totalclock, g_survivalMode ? RT_SURVIVAL_SPLIT_STEPS : 5) - 1 : (int)totalclock >> 6;
                         if (soundcnt3 <= cnt && cnt < 7)
                         {
                             S_PlaySound(12);
