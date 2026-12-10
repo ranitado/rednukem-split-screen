@@ -983,9 +983,11 @@ void P_ResetStatus(int playerNum)
 
     if (pPlayer->inv_amount[GET_STEROIDS] < 400)
     {
-        pPlayer->inv_amount[GET_STEROIDS] = 0;
-        pPlayer->inven_icon = ICON_NONE;
+        pPlayer->inv_amount[GET_STEROIDS] = pPlayer->vitaminx_spare ? 400 : 0;  // DN64: the one waiting stays
+        if (!pPlayer->vitaminx_spare)
+            pPlayer->inven_icon = ICON_NONE;
     }
+    pPlayer->vitaminx_spare = 0;
 
     pPlayer->heat_on           = 0;
     pPlayer->jetpack_on        = 0;
@@ -1159,6 +1161,7 @@ void P_ResetInventory(int playerNum)
     DukePlayer_t *const pPlayer = g_player[playerNum].ps;
 
     Bmemset(pPlayer->inv_amount, 0, sizeof(pPlayer->inv_amount));
+    pPlayer->vitaminx_spare = 0;
 
     pPlayer->scuba_on               = 0;
     pPlayer->heat_on                = 0;

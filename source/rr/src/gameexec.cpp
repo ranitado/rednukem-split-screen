@@ -1193,11 +1193,11 @@ static void VM_AddInventory(DukePlayer_t * const pPlayer, int const itemNum, int
     {
     case GET_STEROIDS:
         pPlayer->inven_icon = inv_to_icon[itemNum];
-        // DN64: Vitamin X in use (0 to 400, running down; 400 is unused) stays in use when another
-        // is picked up: full again (399, shown as 100%) and running down from there. At 400 it
-        // stopped, and the player stopped running.
+        // DN64: a Vitamin X picked up while one is in use (0 to 400, running down; 400 is unused)
+        // waits behind it: the one in use runs out as usual, then the new one is there, full and
+        // unused (shown as 100% meanwhile). Setting 400 here stopped the one in use.
         if (REALITY && pPlayer->inv_amount[GET_STEROIDS] > 0 && pPlayer->inv_amount[GET_STEROIDS] < 400)
-            pPlayer->inv_amount[GET_STEROIDS] = min(nAmount, 399);
+            pPlayer->vitaminx_spare = 1;
         else
             pPlayer->inv_amount[GET_STEROIDS] = nAmount;
         break;
@@ -4135,6 +4135,8 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
                 switch (*insptr++)
                 {
                     case GET_STEROIDS:
+                        // One waiting behind the Vitamin X in use is a full one.
+                        tw = ((pPlayer->vitaminx_spare ? 400 : pPlayer->inv_amount[GET_STEROIDS]) != *insptr); break;
                     case GET_SCUBA:
                     case GET_HOLODUKE:
                     case GET_HEATS:

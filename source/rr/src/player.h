@@ -239,7 +239,7 @@ typedef struct {
     int32_t dn_388;
 
     int8_t crouch_toggle;
-    int8_t padding_[1];
+    uint8_t vitaminx_spare;  // DN64: a Vitamin X picked up while one is in use, waiting full and unused
 } DukePlayer_t;
 
 // KEEPINSYNC lunatic/_defs_game.lua

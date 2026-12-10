@@ -4943,7 +4943,14 @@ static int32_t P_DoCounters(int playerNum)
     {
         if (--pPlayer->inv_amount[GET_STEROIDS] == 0)
         {
-            P_SelectNextInvItem(pPlayer);
+            if (pPlayer->vitaminx_spare)
+            {
+                // DN64: the one picked up meanwhile is there, full and unused.
+                pPlayer->vitaminx_spare = 0;
+                pPlayer->inv_amount[GET_STEROIDS] = 400;
+            }
+            else
+                P_SelectNextInvItem(pPlayer);
             if (RR)
             {
                 pPlayer->eat_amt = pPlayer->drink_amt = 0;
