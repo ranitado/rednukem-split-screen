@@ -3416,7 +3416,7 @@ static RedSplitHudInventory_t RedSplit_HudInventory(DukePlayer_t const * const p
             break;
         case ICON_STEROIDS:
             inv.tile = STEROIDS;
-            inv.amount = (p->inv_amount[GET_STEROIDS] + 3) / 4;
+            inv.amount = p->vitaminx_spare ? 100 : (p->inv_amount[GET_STEROIDS] + 3) / 4;  // DN64: a full one waiting
             break;
         case ICON_HOLODUKE:
             inv.tile = HOLODUKE;

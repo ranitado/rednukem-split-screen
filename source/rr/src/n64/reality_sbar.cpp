@@ -257,6 +257,8 @@ void RT_DrawBar(DukePlayer_t *const pPlayer, bool drawhud)
         invTile = STEROIDS;
         invAmount = (pPlayer->inv_amount[GET_STEROIDS] + 3) / 4;
         invActive = invAmount < 100;
+        if (pPlayer->vitaminx_spare)
+            invAmount = 100;  // in use, with a full one waiting
         break;
     case ICON_HOLODUKE:
         invTile = HOLODUKE;
