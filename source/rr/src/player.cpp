@@ -1466,7 +1466,13 @@ growspark_rr:
                 }
 
                 if (projecTile == DN64TILE2606 || otherSprite < 0)
-                    Zvel = fix16_to_int(F16(100) - pPlayer->q16horiz - pPlayer->q16horizoff) * 81;
+                {
+                    // 81 makes a missile at speed 644 follow the crosshair. The heat seeker flies at 512, so in
+                    // Survival it uses 64 (81 * 512 / 644): with 81 it left 1.27x steeper than the crosshair and,
+                    // aimed down from the Stadium stands, hit the steps in front of the shooter.
+                    int const zScale = (g_survivalMode && projecTile == DN64TILE2606) ? 64 : 81;
+                    Zvel = fix16_to_int(F16(100) - pPlayer->q16horiz - pPlayer->q16horizoff) * zScale;
+                }
 
                 if (projecTile2 == RPG)
                     A_PlaySound(REALITY ? 6 : RPG_SHOOT, spriteNum);

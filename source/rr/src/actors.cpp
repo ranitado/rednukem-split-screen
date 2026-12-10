@@ -3052,6 +3052,12 @@ ACTOR_STATIC void G_MoveWeapons(void)
 
                 int moveSprite = A_MoveSprite(spriteNum, &tmpvect, CLIPMASK1);
 
+                // Survival: a heat seeker lets go of a target that was removed. Its sprite number goes to the next
+                // sprite spawned (smoke, gibs, blood), and the seeker used to chase that where no enemy was.
+                if (g_survivalMode && REALITY && pSprite->picnum == RPG && pSprite->xvel < 640 && (unsigned) pSprite->yvel < MAXSPRITES
+                    && (sprite[pSprite->yvel].statnum == MAXSTATUS || !A_CheckEnemySprite(&sprite[pSprite->yvel])))
+                    pSprite->yvel = -1;
+
                 if ((pSprite->picnum == RPG || (RRRA && (pSprite->picnum == RPG2 || pSprite->picnum == RRTILE1790)))
                     && (unsigned) pSprite->yvel < MAXSPRITES)  // RPG_YVEL
                 {
@@ -3060,8 +3066,19 @@ ACTOR_STATIC void G_MoveWeapons(void)
                         int ta = getangle(sprite[pSprite->yvel].x - pSprite->x, sprite[pSprite->yvel].y - pSprite->y);
                         int td = clamp(getanglediff(pSprite->ang, ta), -20, 20);
                         pSprite->ang += td;
-                        pSprite->z += clamp(sprite[pSprite->yvel].z - pSprite->z - (32 << 8), -1024, 1024);
-                        
+                        if (g_survivalMode)
+                        {
+                            // Survival: steer the climb or dive toward the straight line to the target's homing
+                            // point, by at most 1024 zvel a tic. The original (below) moves the missile up to 1024
+                            // a tic toward that height on top of its own dive, so a seeker fired down at an enemy
+                            // dove far below the line of sight, into the floor or steps in front of the shooter.
+                            spritetype const *const pTarget = &sprite[pSprite->yvel];
+                            int const flatDist = max(FindDistance2D(pTarget->x - pSprite->x, pTarget->y - pSprite->y), 256);
+                            int const wantZvel = clamp((pTarget->z - (32 << 8) - pSprite->z) * pSprite->xvel / flatDist, -16384, 16384);
+                            pSprite->zvel += clamp(wantZvel - pSprite->zvel, -1024, 1024);
+                        }
+                        else
+                            pSprite->z += clamp(sprite[pSprite->yvel].z - pSprite->z - (32 << 8), -1024, 1024);
                     }
                     if (FindDistance2D(pSprite->x - sprite[pSprite->yvel].x, pSprite->y - sprite[pSprite->yvel].y) < 256)
                         moveSprite = 49152 | pSprite->yvel;
