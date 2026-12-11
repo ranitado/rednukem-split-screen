@@ -1553,6 +1553,8 @@ static struct { int16_t level, sect; } const s_bigBossBadSect[] = {
     { 33, 9 },  // Noctis Labyrinthus
     { 30, 154 },  // Castle Dukenstein (it gets stuck in sect 112)
     { 30, 185 },  // Castle Dukenstein (it gets stuck in sect 184)
+    { 32, 10 },   // Shaft (it gets stuck in sect 40)
+    { 32, 45 },
 };
 
 static int32_t Sv_PointSegmentDist(int32_t const px, int32_t const py, int32_t const ax, int32_t const ay, int32_t const bx, int32_t const by)
