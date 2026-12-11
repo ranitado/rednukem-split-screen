@@ -8115,6 +8115,13 @@ static void Sv_WaveCleared(void)
         s_announcedLastEnemies = 0;
         S_PlaySound(s_soundVictory);
         OSD_Printf("SV: victory after %d s\n", s_tic / SV_TICS);
+        // The map's star for this difficulty (Survival Options), saved now. Only for a game
+        // played from wave 1 (-survival can start a test game later).
+        if (s_startWave == 1)
+        {
+            CONFIG_AddSurvivalStar(s_level, s_difficulty);
+            OSD_Printf("SV: level %d won on difficulty %d, stars saved: %d\n", s_level, s_difficulty, CONFIG_GetSurvivalStars(s_level));
+        }
         return;
     }
 

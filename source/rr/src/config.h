@@ -66,6 +66,8 @@ void CONFIG_SetGameControllerDefaultsClear(void);
 
 int32_t CONFIG_GetMapBestTime(char const * mapname, uint8_t const * mapmd4);
 int32_t CONFIG_SetMapBestTime(uint8_t const * mapmd4, int32_t tm);
+int32_t CONFIG_GetSurvivalStars(int32_t level);
+void CONFIG_AddSurvivalStar(int32_t level, int32_t difficulty);
 
 void CONFIG_MapKey(int32_t which, kb_scancode key1, kb_scancode oldkey1, kb_scancode key2, kb_scancode oldkey2);
 

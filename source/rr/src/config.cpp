@@ -1285,6 +1285,33 @@ void CONFIG_WriteTwoPlayerLayout(void)
     SCRIPT_Save(ud.config.scripthandle, g_setupFileName);
 }
 
+// Survival's stars: the difficulties a map was won on, bit 0 Piece Of Cake to bit 3 Damn I'm Good,
+// in [Survival Stars] as Level<number>. None saved: no stars.
+int32_t CONFIG_GetSurvivalStars(int32_t const level)
+{
+    char key[24];
+    int32_t beaten = 0;
+    Bsprintf(key, "Level%d", level);
+    if (ud.config.scripthandle >= 0)
+        SCRIPT_GetNumber(ud.config.scripthandle, "Survival Stars", key, &beaten);
+    return beaten & 15;
+}
+
+// A Survival game won: written at once, like the 2P Split choice.
+void CONFIG_AddSurvivalStar(int32_t const level, int32_t const difficulty)
+{
+    if (!ud.config.setupread)
+        return;
+
+    if (ud.config.scripthandle < 0)
+        ud.config.scripthandle = SCRIPT_Init(g_setupFileName);
+
+    char key[24];
+    Bsprintf(key, "Level%d", level);
+    SCRIPT_PutNumber(ud.config.scripthandle, "Survival Stars", key, CONFIG_GetSurvivalStars(level) | (1 << difficulty), FALSE, FALSE);
+    SCRIPT_Save(ud.config.scripthandle, g_setupFileName);
+}
+
 void CONFIG_WriteSetup(uint32_t flags)
 {
     int32_t dummy;
