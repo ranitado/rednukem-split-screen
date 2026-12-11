@@ -3474,8 +3474,8 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
             }
 
             case RT_CON_IFHITWEAPON:
-                // A growing Octabrain takes no hits (rt_octaGrowHit).
-                RT_VM_CONDITIONAL((insptr - apScript != rt_octaGrowHit[0] || AC_AI_ID(vm.pData) != rt_octaGrowHit[1])
+                // Survival: a growing Octabrain takes no hits (rt_octaGrowHit).
+                RT_VM_CONDITIONAL(!(g_survivalMode && insptr - apScript == rt_octaGrowHit[0] && AC_AI_ID(vm.pData) == rt_octaGrowHit[1])
                                   && A_IncurDamage(vm.spriteNum) >= 0);
                 continue;
 
