@@ -1449,8 +1449,9 @@ void RT_P_ProcessWeapon(int playerNum)
             break;
 
         case FREEZE_WEAPON__STATIC:
-            // A weapon change during a charge takes it back: no shot, no ammo spent.
-            if (RT_WeaponChangePending(pPlayer))
+            // A weapon change while fire is held takes the charge back: no shot, no ammo spent. A shot
+            // already let go still goes off (fire is masked in playerBits by now, so read the input).
+            if (RT_WeaponChangePending(pPlayer) && TEST_SYNC_KEY(g_player[playerNum].inputBits->bits, SK_FIRE))
             {
                 P_StopWeaponChargeSounds(pPlayer, FREEZE_WEAPON);
                 (*weaponFrame) = 0;
