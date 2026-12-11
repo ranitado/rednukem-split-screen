@@ -975,7 +975,7 @@ void RT_P_ProcessWeapon(int playerNum)
         pPlayer->random_club_frame += 64; // Glowing
 
     // DN64: while a change is pending, fire counts as let go: the shot in progress ends its cycle as on
-    // release (the plasma charge goes off, a held pipebomb is thrown) and no new shot starts.
+    // release (a held pipebomb is thrown; a plasma charge is dropped, below) and no new shot starts.
     if (RT_WeaponChangePending(pPlayer))
         playerBits &= ~BIT(SK_FIRE);
 
@@ -1449,6 +1449,14 @@ void RT_P_ProcessWeapon(int playerNum)
             break;
 
         case FREEZE_WEAPON__STATIC:
+            // A weapon change while fire is held takes the charge back: no shot, no ammo spent. A shot
+            // already let go still goes off (fire is masked in playerBits by now, so read the input).
+            if (RT_WeaponChangePending(pPlayer) && TEST_SYNC_KEY(g_player[playerNum].inputBits->bits, SK_FIRE))
+            {
+                P_StopWeaponChargeSounds(pPlayer, FREEZE_WEAPON);
+                (*weaponFrame) = 0;
+                break;
+            }
             (*weaponFrame)++;
             if (TEST_SYNC_KEY(playerBits, SK_FIRE))
             {
