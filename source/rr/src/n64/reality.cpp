@@ -534,10 +534,10 @@ int RT_PrepareScript(void)
     // An Octabrain killed by the expander gets 175 health back ("strength 175") and loses its blocking
     // and hitscan bits while it grows ("ai 9494", the growth all actors share at "state 462"). Its
     // "ifhitweapon" still runs during the growth, so a blast then still hurt it and could make it flinch
-    // into another "ai": it flew on, big, with bullets, shells and missiles passing through it. In
-    // Survival it now takes no hits while it grows (RT_CON_IFHITWEAPON) and always bursts. The other
+    // into another "ai": it flew on, big, with bullets, shells and missiles passing through it. Now
+    // it takes no hits while it grows (RT_CON_IFHITWEAPON) and always bursts, in every mode. The other
     // enemies the expander kills get no health back: it stays below 0 while they grow, so A_IncurDamage
-    // drops any more hits. The campaign and Duke Match keep the original script.
+    // drops any more hits.
     bool const octaFound = apScript[9868] == RT_CON_IFAI && apScript[9869] == 9494 && apScript[9871] == RT_CON_STATE
                            && apScript[9872] == 462 && apScript[9898] == RT_CON_IFHITWEAPON;
     rt_octaGrowHit[0] = octaFound ? 9898 : -1;
