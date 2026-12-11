@@ -5371,10 +5371,11 @@ void P_AddWeapon(DukePlayer_t *pPlayer, int weaponNum)
             if (weaponNum == HANDBOMB_WEAPON)
                 pPlayer->gotweapon |= (1<<HANDREMOTE_WEAPON);
 
-            if (pPlayer->weaponswitch & 1)
-                curr_weapon = weaponNum;
-            else
+            // Equip pickups: not while fire is held, so a weapon walked over doesn't take away the burst
+            // or plasma charge in progress (the weapon is picked up all the same).
+            if (!(pPlayer->weaponswitch & 1) || TEST_SYNC_KEY(g_player[P_Get(pPlayer->i)].inputBits->bits, SK_FIRE))
                 return;
+            curr_weapon = weaponNum;
         }
 
         if (!RR || weaponNum != HANDBOMB_WEAPON)

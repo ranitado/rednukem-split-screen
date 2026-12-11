@@ -11756,8 +11756,8 @@ static int osdcmd_sv_chargetest(osdcmdptr_t parm)
     UNREFERENCED_CONST_PARAMETER(parm);
     if (!g_survivalMode || !REALITY || !Sv_PlayerAlive(0))
         return OSDCMD_OK;
-    // Only reports: a change asked for during a charge now waits for the charge to go off, so the
-    // test drives real input (arena_input: hold fire with the plasma cannon, then pick a weapon).
+    // Only reports: a change asked for during a charge drops it, so the test drives real input
+    // (arena_input: hold fire with the plasma cannon, then pick a weapon).
     DukePlayer_t const *const ps = g_player[0].ps;
     OSD_Printf("SV: charge test: %d charge sound(s) playing, weapon %d (wanted %d), kickback %d, started flag %d\n",
                (int32_t)g_sounds[265].num, (int32_t)ps->curr_weapon, (int32_t)ps->wantweaponfire, (int32_t)ps->kickback_pic,
