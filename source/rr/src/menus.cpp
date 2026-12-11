@@ -114,6 +114,7 @@ static int32_t Menu_GetReplayCampaignSecretTotal(void);
 static void Menu_StartReplayLevel(void);
 static void Menu_PlaceLevelSetupRows(MenuMenu_t *menu, MenuEntry_t *mapEntry, MenuEntry_t *startEntry);
 static void Menu_DrawLevelSetup(vec2_t origin, int32_t levelNum);
+static void Menu_DrawSurvivalStars(vec2_t origin, int32_t levelNum);
 static void Menu_LevelSetupInput(void);
 static int32_t Menu_SyncEntryOptionCurrentOption(MenuEntry_t *entry, MenuOption_t *object);
 static int32_t Menu_RunInput_EntryOption_Modify(MenuEntry_t *entry, MenuOption_t *object, int32_t newValueIndex);
@@ -3963,6 +3964,7 @@ static void Menu_PreDraw(MenuID_t cm, MenuEntry_t *entry, const vec2_t origin)
 
     case MENU_SURVIVALSETUP:
         Menu_DrawLevelSetup(origin, g_survivalPendingLevel);
+        Menu_DrawSurvivalStars(origin, g_survivalPendingLevel);
         break;
 
     case MENU_RESETPLAYER:
@@ -8802,6 +8804,33 @@ static void Menu_DrawLevelSetup(vec2_t const origin, int32_t const levelNum)
     // from anywhere on the menu: the mouse clicks them, and L and R on a pad do the same.
     Menu_DrawReplayLevelArrow(origin.x + (29<<16), origin.y + ((LEVELSETUP_MAP_Y - 2)<<16), -1);
     Menu_DrawReplayLevelArrow(origin.x + (291<<16), origin.y + ((LEVELSETUP_MAP_Y + 12)<<16), 1);
+}
+
+// Survival Options: four stars above the rows beside the map's picture, one per difficulty from
+// Piece Of Cake to Damn I'm Good, lit up to the hardest one the map was won on (by any number of
+// players). The star is DN64's sparkle tile, in the amber of the ALPHA tag when lit, dark when not.
+static void Menu_DrawSurvivalStars(vec2_t const origin, int32_t const levelNum)
+{
+    int32_t const starTile = 3763;
+    if (!REALITY || !Menu_LevelSetupTileExists(starTile))
+        return;
+
+    int32_t const beaten = CONFIG_GetSurvivalStars(levelNum);
+    int32_t lit = 0;
+    while (beaten >> lit)
+        ++lit;
+
+    RT_DisablePolymost(0);
+    for (int32_t i = 0; i < 4; ++i)
+    {
+        if (i < lit)
+            RT_RotateSpriteSetColor(255, 192, 0, 256);
+        else
+            RT_RotateSpriteSetColor(96, 96, 96, 256);
+        RT_RotateSprite(origin.x * (1.f/65536.f) + LEVELSETUP_ROWS_X + 12 + i * 26,
+                        (origin.y * (1.f/65536.f) + LEVELSETUP_BAND_Y + 16) * 1.2f, 150, 150, starTile, 0, false);
+    }
+    RT_EnablePolymost();
 }
 
 // The previous (-1) or next (1) map, round the list like Left and Right on the map row.
