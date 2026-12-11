@@ -12,13 +12,14 @@ as published by the Free Software Foundation.
 
 // Survival: ten waves of enemies on a DukeMatch map.
 //
-// Waves. Each wave is a list of enemy kinds (table s_waves), scaled by the number of players and
-// the difficulty. Enemies come in battalions of one kind of mover (walkers, flyers, a boss): each
-// battalion picks a spawn point that no player can see and that is at least 20 m from everyone,
-// then its members walk out of it one after the other. All battalions start within the first
-// seconds of the wave; past the limit of enemies alive at once, the rest wait and come in as
-// reinforcements. A battalion whose spot stays blocked moves to another one, and a wave with
-// enemies still to come but none alive for 10 s is planned again.
+// Waves. Each wave is a list of enemy kinds (table s_waves; every map but Stadium has its own,
+// s_mapWaves), scaled by the number of players and the difficulty. Enemies come in battalions of
+// one kind of mover (walkers, flyers, a boss): each battalion picks a spawn point that no player
+// can see and that is at least 20 m from everyone, then its members walk out of it one after the
+// other. All battalions start within the first seconds of the wave; past the limit of enemies
+// alive at once, the rest wait and come in as reinforcements. A battalion whose spot stays blocked
+// moves to another one, and a wave with enemies still to come but none alive for 10 s is planned
+// again.
 //
 // Chasing. The game's own AI walks an enemy toward the last place it saw a player (actor.lastv)
 // and gives up when it can't see anybody. Here every enemy gets a path instead: for each living
@@ -229,6 +230,105 @@ static SvWaveDef_t const s_easyWaves[SURVIVAL_WAVES] = {
 };
 #define SV_BREATHER_WAVE 6
 
+// Every map but Stadium has waves of its own, on every difficulty, with the enemies that suit it.
+struct SvMapWaves_t
+{
+    int16_t     level;
+    SvWaveDef_t waves[SURVIVAL_WAVES];
+};
+
+static SvMapWaves_t const s_mapWaves[] = {
+    // Castle Dukenstein, the garrison: Assault Captains lead from wave 2 and Protector Drones hunt
+    // from wave 3; flyers only in waves 7 and 9 (start 4 is out of their reach), and the Overlord
+    // only in the last wave.
+    { 30, {
+        { "THE GUARD",           { { SVK_TROOPER, 8 }, { SVK_CAPTAIN, 1 } }, 0 },
+        { "NIGHT WATCH",         { { SVK_TROOPER, 8 }, { SVK_CAPTAIN, 4 }, { SVK_PIGCOP, 3 } }, 0 },
+        { "THE HOUNDS",          { { SVK_PROTECTOR, 1 }, { SVK_PIGCOP, 5 }, { SVK_TROOPER, 8 }, { SVK_CAPTAIN, 3 }, { SVK_ENFORCER, 4 } }, 1 },
+        { "OFFICERS",            { { SVK_CAPTAIN, 6 }, { SVK_PIGCOP, 6 }, { SVK_ENFORCER, 5 }, { SVK_PROTECTOR, 1 } }, 0 },
+        { "THE WARDEN",          { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 7 }, { SVK_CAPTAIN, 3 }, { SVK_ENFORCER, 4 }, { SVK_TROOPER, 6 }, { SVK_PROTECTOR, 1 } }, 0 },
+        { "HOUND PACK",          { { SVK_PROTECTOR, 3 }, { SVK_PIGCOP, 5 }, { SVK_CAPTAIN, 3 }, { SVK_TROOPER, 6 }, { SVK_ENFORCER, 2 } }, 1 },
+        { "STORM THE GATES",     { { SVK_CAPTAIN, 5 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 7 }, { SVK_PROTECTOR, 1 }, { SVK_OCTABRAIN, 3 }, { SVK_COMMANDER, 1 } }, 0 },
+        { "ELITE GUARD",         { { SVK_CAPTAIN, 6 }, { SVK_PROTECTOR, 5 }, { SVK_PIGCOP, 9 }, { SVK_ENFORCER, 6 } }, 0 },
+        { "LORD OF THE CASTLE",  { { SVK_BATTLELORD, 1 }, { SVK_MINILORD, 1 }, { SVK_CAPTAIN, 4 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 6 }, { SVK_COMMANDER, 2 }, { SVK_PROTECTOR, 2 } }, 1 },
+        { "THRONE ROOM",         { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_CAPTAIN, 6 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 8 }, { SVK_TROOPER, 6 }, { SVK_PROTECTOR, 2 } }, 0 },
+    } },
+    // Shaft, the air war: a new flyer in each early wave, flyers in every wave, and the Overlords
+    // (no Battlelord: a full size one circled high above the players).
+    { 32, {
+        { "LOOK UP",             { { SVK_TROOPER, 5 }, { SVK_OCTABRAIN, 1 } }, 0 },
+        { "UPDRAFT",             { { SVK_DRONE, 3 }, { SVK_TROOPER, 6 }, { SVK_PIGCOP, 3 } }, 0 },
+        { "DOGFIGHT",            { { SVK_RECON, 1 }, { SVK_OCTABRAIN, 5 }, { SVK_ENFORCER, 6 }, { SVK_PIGCOP, 3 } }, 1 },
+        { "COMMAND DECK",        { { SVK_COMMANDER, 2 }, { SVK_ENFORCER, 6 }, { SVK_PIGCOP, 3 }, { SVK_TROOPER, 4 } }, 0 },
+        { "FREE FALL",           { { SVK_MINIOVERLORD, 1 }, { SVK_ENFORCER, 3 }, { SVK_PIGCOP, 3 }, { SVK_OCTABRAIN, 3 }, { SVK_DRONE, 2 }, { SVK_TROOPER, 3 } }, 0 },
+        { "DRONE HIVE",          { { SVK_DRONE, 5 }, { SVK_OCTABRAIN, 3 }, { SVK_ENFORCER, 4 }, { SVK_TROOPER, 4 } }, 1 },
+        { "AIR SUPERIORITY",     { { SVK_COMMANDER, 3 }, { SVK_OCTABRAIN, 5 }, { SVK_RECON, 1 }, { SVK_ENFORCER, 6 }, { SVK_PIGCOP, 4 }, { SVK_TROOPER, 4 } }, 0 },
+        { "HIGH GROUND",         { { SVK_PROTECTOR, 5 }, { SVK_ENFORCER, 6 }, { SVK_OCTABRAIN, 4 }, { SVK_PIGCOP, 6 }, { SVK_TROOPER, 4 } }, 0 },
+        { "OVERLORD",            { { SVK_OVERLORD, 1 }, { SVK_COMMANDER, 3 }, { SVK_OCTABRAIN, 4 }, { SVK_ENFORCER, 5 }, { SVK_PIGCOP, 4 }, { SVK_TROOPER, 8 } }, 1 },
+        { "ROCK BOTTOM",         { { SVK_OVERLORD, 1 }, { SVK_MINIOVERLORD, 1 }, { SVK_COMMANDER, 3 }, { SVK_OCTABRAIN, 4 }, { SVK_ENFORCER, 6 }, { SVK_PIGCOP, 5 }, { SVK_TROOPER, 4 } }, 0 },
+    } },
+    // Noctis Labyrinthus, giants of the canyons (full size bosses fit and reach the players here):
+    // a Battlelord alone in wave 4, three of them in wave 10.
+    { 33, {
+        { "LANDING PARTY",       { { SVK_TROOPER, 5 }, { SVK_ENFORCER, 2 } }, 0 },
+        { "RED DUST",            { { SVK_ENFORCER, 6 }, { SVK_TROOPER, 5 }, { SVK_DRONE, 1 } }, 0 },
+        { "CANYON RUN",          { { SVK_ENFORCER, 7 }, { SVK_DRONE, 3 }, { SVK_OCTABRAIN, 2 }, { SVK_RECON, 1 }, { SVK_TROOPER, 4 } }, 1 },
+        { "BATTLELORD",          { { SVK_BATTLELORD, 1 }, { SVK_ENFORCER, 3 }, { SVK_TROOPER, 3 } }, 0 },
+        { "LIZARD NEST",         { { SVK_ENFORCER, 10 }, { SVK_PROTECTOR, 2 }, { SVK_CAPTAIN, 3 }, { SVK_DRONE, 2 } }, 0 },
+        { "DUST STORM",          { { SVK_DRONE, 5 }, { SVK_ENFORCER, 6 }, { SVK_PIGCOP, 4 }, { SVK_TROOPER, 4 } }, 1 },
+        { "SKY HUNTERS",         { { SVK_DRONE, 6 }, { SVK_ENFORCER, 9 }, { SVK_PROTECTOR, 2 }, { SVK_OCTABRAIN, 2 }, { SVK_CAPTAIN, 3 } }, 0 },
+        { "CLIFFHANGERS",        { { SVK_PROTECTOR, 6 }, { SVK_ENFORCER, 8 }, { SVK_DRONE, 3 }, { SVK_CAPTAIN, 2 } }, 0 },
+        { "GIANT STEPS",         { { SVK_OVERLORD, 1 }, { SVK_ENFORCER, 8 }, { SVK_DRONE, 4 }, { SVK_PROTECTOR, 2 }, { SVK_CAPTAIN, 3 }, { SVK_TROOPER, 6 } }, 1 },
+        { "LAST STAND",          { { SVK_BATTLELORD, 3 }, { SVK_ENFORCER, 9 }, { SVK_DRONE, 4 }, { SVK_PROTECTOR, 3 }, { SVK_CAPTAIN, 3 }, { SVK_OCTABRAIN, 2 } }, 0 },
+    } },
+    // Hollywood Holocaust, double feature: small bosses, often in pairs (full size never fits here).
+    { 0, {
+        { "OPENING NIGHT",       { { SVK_TROOPER, 7 }, { SVK_PIGCOP, 1 } }, 0 },
+        { "ATTACK OF THE BRAINS", { { SVK_OCTABRAIN, 3 }, { SVK_TROOPER, 6 } }, 0 },
+        { "STUNTMEN",            { { SVK_ENFORCER, 8 }, { SVK_CAPTAIN, 3 }, { SVK_RECON, 1 }, { SVK_PIGCOP, 3 }, { SVK_TROOPER, 3 } }, 1 },
+        { "DOUBLE FEATURE",      { { SVK_MINILORD, 2 }, { SVK_PIGCOP, 4 }, { SVK_ENFORCER, 3 } }, 0 },
+        { "PREMIERE",            { { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 5 }, { SVK_OCTABRAIN, 3 }, { SVK_TROOPER, 6 }, { SVK_CAPTAIN, 2 } }, 0 },
+        { "INTERMISSION",        { { SVK_TROOPER, 8 }, { SVK_PIGCOP, 6 }, { SVK_CAPTAIN, 3 }, { SVK_OCTABRAIN, 2 }, { SVK_DRONE, 2 }, { SVK_ENFORCER, 2 } }, 1 },
+        { "THE SEQUEL",          { { SVK_MINIOVERLORD, 1 }, { SVK_MINILORD, 1 }, { SVK_PIGCOP, 6 }, { SVK_ENFORCER, 5 }, { SVK_OCTABRAIN, 3 }, { SVK_TROOPER, 4 } }, 0 },
+        { "CREATURE FEATURE",    { { SVK_PROTECTOR, 5 }, { SVK_OCTABRAIN, 4 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 4 }, { SVK_TROOPER, 4 } }, 0 },
+        { "BLOCKBUSTER",         { { SVK_MINIOVERLORD, 2 }, { SVK_COMMANDER, 3 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 5 }, { SVK_TROOPER, 8 }, { SVK_RECON, 1 } }, 1 },
+        { "FINAL CUT",           { { SVK_MINIOVERLORD, 2 }, { SVK_MINILORD, 2 }, { SVK_PIGCOP, 9 }, { SVK_ENFORCER, 8 }, { SVK_OCTABRAIN, 3 }, { SVK_PROTECTOR, 2 }, { SVK_TROOPER, 4 } }, 0 },
+    } },
+    // Gun Crazy, police raid: Pig Cops in every wave, patrol vehicles, Protector Drones from wave 3,
+    // small bosses only (full size ones get stuck in sector 303). A little lighter: its enemies hit
+    // more often.
+    { 1, {
+        { "ON THE BEAT",         { { SVK_PIGCOP, 2 }, { SVK_TROOPER, 4 } }, 0 },
+        { "PATROL CARS",         { { SVK_RECON, 1 }, { SVK_PIGCOP, 5 }, { SVK_TROOPER, 5 } }, 0 },
+        { "STREET GANG",         { { SVK_PROTECTOR, 1 }, { SVK_ENFORCER, 6 }, { SVK_PIGCOP, 5 }, { SVK_TROOPER, 4 }, { SVK_CAPTAIN, 2 } }, 1 },
+        { "RIOT SQUAD",          { { SVK_PIGCOP, 10 }, { SVK_CAPTAIN, 3 }, { SVK_ENFORCER, 3 }, { SVK_TROOPER, 3 } }, 0 },
+        { "LUNCH RUSH",          { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 5 }, { SVK_RECON, 1 }, { SVK_TROOPER, 5 } }, 0 },
+        { "HAPPY HOUR",          { { SVK_PIGCOP, 6 }, { SVK_ENFORCER, 5 }, { SVK_CAPTAIN, 3 }, { SVK_DRONE, 3 }, { SVK_TROOPER, 3 } }, 1 },
+        { "HOT PURSUIT",         { { SVK_RECON, 1 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 6 }, { SVK_PROTECTOR, 2 }, { SVK_COMMANDER, 2 }, { SVK_OCTABRAIN, 2 }, { SVK_TROOPER, 3 } }, 0 },
+        { "PROTECTION RACKET",   { { SVK_PROTECTOR, 6 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 5 }, { SVK_CAPTAIN, 2 }, { SVK_TROOPER, 3 } }, 0 },
+        { "MOB BOSSES",          { { SVK_MINIOVERLORD, 1 }, { SVK_MINILORD, 2 }, { SVK_COMMANDER, 3 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 5 }, { SVK_TROOPER, 8 } }, 1 },
+        { "LAST CALL",           { { SVK_MINIOVERLORD, 2 }, { SVK_MINILORD, 1 }, { SVK_PIGCOP, 9 }, { SVK_ENFORCER, 8 }, { SVK_RECON, 1 }, { SVK_PROTECTOR, 3 }, { SVK_CAPTAIN, 3 } }, 0 },
+    } },
+    // Starlight Mall, on foot: no flyers (its shops, garage and outside are too low for them), bigger
+    // crowds.
+    { 34, {
+        { "DOORS OPEN",          { { SVK_TROOPER, 12 } }, 0 },
+        { "MALL COPS",           { { SVK_PIGCOP, 5 }, { SVK_TROOPER, 10 }, { SVK_CAPTAIN, 2 } }, 0 },
+        { "FOOD COURT",          { { SVK_TROOPER, 10 }, { SVK_ENFORCER, 6 }, { SVK_PIGCOP, 5 }, { SVK_CAPTAIN, 3 } }, 1 },
+        { "BARGAIN HUNTERS",     { { SVK_ENFORCER, 10 }, { SVK_PROTECTOR, 1 }, { SVK_CAPTAIN, 4 }, { SVK_TROOPER, 8 } }, 0 },
+        { "STORE MANAGER",       { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 5 }, { SVK_TROOPER, 10 }, { SVK_CAPTAIN, 2 } }, 0 },
+        { "CLEARANCE SALE",      { { SVK_TROOPER, 12 }, { SVK_PIGCOP, 5 }, { SVK_ENFORCER, 5 }, { SVK_CAPTAIN, 3 }, { SVK_PROTECTOR, 1 } }, 1 },
+        { "BLACK FRIDAY",        { { SVK_TROOPER, 8 }, { SVK_PIGCOP, 9 }, { SVK_ENFORCER, 7 }, { SVK_CAPTAIN, 3 }, { SVK_PROTECTOR, 3 } }, 0 },
+        { "LOADING DOCK",        { { SVK_PROTECTOR, 5 }, { SVK_ENFORCER, 8 }, { SVK_PIGCOP, 8 }, { SVK_CAPTAIN, 3 }, { SVK_TROOPER, 6 } }, 0 },
+        { "MIDNIGHT MADNESS",    { { SVK_OVERLORD, 1 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 6 }, { SVK_TROOPER, 12 }, { SVK_CAPTAIN, 3 }, { SVK_PROTECTOR, 1 } }, 1 },
+        { "CLOSING TIME",        { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_TROOPER, 9 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 8 }, { SVK_CAPTAIN, 3 }, { SVK_PROTECTOR, 2 } }, 0 },
+    } },
+};
+
+// Piece Of Cake on those maps: each wave's counts scaled by this percent, about as much smaller as
+// s_easyWaves' are than s_waves' (on top of the breather wave's player rule, see Sv_CountPercent).
+static int32_t const s_easyMapPercent[SURVIVAL_WAVES] = { 100, 100, 97, 63, 82, 35, 75, 76, 39, 57 };
+
 // Damn I'm Good: the big aliens come from earlier waves, one at a time (bosses: not multiplied by
 // the player count). "replaces": that wave's own boss comes as this one (HEAVY METAL's Mini
 // Battlelord full size).
@@ -246,7 +346,8 @@ static SvHardBoss_t const s_hardBosses[] = {
     { 9, SVK_BATTLELORD, SVK_COUNT },
 };
 
-// Each map adds a few enemies that suit it (base counts, scaled like the waves').
+// Stadium adds a few enemies that suit it (base counts, scaled like the waves'; the other maps
+// have them in their own waves).
 struct SvMapExtra_t
 {
     int16_t level;
@@ -258,23 +359,11 @@ struct SvMapExtra_t
 static SvMapExtra_t const s_mapExtras[] = {
     { 27, 5, SVK_ENFORCER, 3 },     // Stadium: an open arena, room for jumpers...
     { 27, 9, SVK_MINILORD, 1 },     // ...and for one more boss
-    { 30, 4, SVK_CAPTAIN, 2 },      // Castle Dukenstein: doors and corridors, troopers open doors
-    { 30, 7, SVK_TROOPER, 4 },
-    { 31, 2, SVK_PIGCOP, 3 },       // Piracy: more pig cops
-    { 31, 8, SVK_PIGCOP, 2 },
-    { 32, 3, SVK_OCTABRAIN, 3 },    // Shaft: a tall map, more flyers
-    { 32, 7, SVK_COMMANDER, 1 },
-    { 33, 3, SVK_DRONE, 2 },        // Noctis Labyrinthus: open canyons, drones and jumpers
-    { 33, 4, SVK_ENFORCER, 3 },
-    // Each map's last wave has a touch of its own (Stadium: the Cycloid Emperor).
-    { 30, 10, SVK_CAPTAIN, 3 },     // Castle Dukenstein: captains in the corridors
-    { 31, 10, SVK_MINILORD, 1 },    // Piracy: no room for the big bosses, one more small one
-    { 32, 10, SVK_COMMANDER, 2 },   // Shaft: commanders in the shaft
-    { 33, 10, SVK_DRONE, 3 },       // Noctis Labyrinthus: drones over the canyons
 };
 
-// Difficulty 0..3 (the game's four skills). Piece Of Cake is what it was up to 0.12.0.14 (with
-// its own waves, s_easyWaves); from Let's Rock up, each one is about 2 to 3 times the one before
+// Difficulty 0..3 (the game's four skills). Piece Of Cake is what it was up to 0.12.0.14 on
+// Stadium (with its own waves, s_easyWaves; the other maps scale their own waves by
+// s_easyMapPercent); from Let's Rock up, each one is about 2 to 3 times the one before
 // in enemies x health x damage x hits (to Come Get Some 2.6, to Damn I'm Good 1.8 and its early
 // bosses). Come Get Some is what Damn I'm Good was up to 0.12.0.14; Damn I'm Good brings a third
 // more enemies, a little tougher and hitting harder, and the big aliens from wave 4 (s_hardBosses).
@@ -354,6 +443,7 @@ static int16_t s_zeroPic[MAXSPRITES];     // an untracked enemy seen standing at
 static int32_t s_relocations;
 static int32_t s_stuckEvents;
 static int32_t s_wavesCleared;
+static uint32_t s_clearedWaveBits; // which waves were cleared in this game (the map's star needs all ten)
 static int32_t s_lastStatusSecond;
 static int32_t s_endRequested;
 static int32_t s_announcedLastEnemies;
@@ -1463,6 +1553,10 @@ static int32_t s_spotMemoryLevel = -1, s_spotMemoryCands = -1;
 // tight for it a little farther on).
 static struct { int16_t level, sect; } const s_bigBossBadSect[] = {
     { 33, 9 },  // Noctis Labyrinthus
+    { 30, 154 },  // Castle Dukenstein (it gets stuck in sect 112)
+    { 30, 185 },  // Castle Dukenstein (it gets stuck in sect 184)
+    { 32, 10 },   // Shaft (it gets stuck in sect 40)
+    { 32, 45 },
 };
 
 static int32_t Sv_PointSegmentDist(int32_t const px, int32_t const py, int32_t const ax, int32_t const ay, int32_t const bx, int32_t const by)
@@ -7601,9 +7695,20 @@ static void Sv_UpdateEnemyNear(void)
     Sv_UpdateMarks();
 }
 
-// A wave's definition on this difficulty.
+// This map's own waves (none: Stadium's, s_waves and s_easyWaves).
+static SvMapWaves_t const *Sv_MapWaves(void)
+{
+    for (SvMapWaves_t const &map : s_mapWaves)
+        if (map.level == s_level)
+            return &map;
+    return nullptr;
+}
+
+// A wave's definition on this map and difficulty.
 static SvWaveDef_t const &Sv_WaveDef(int32_t const wave)
 {
+    if (SvMapWaves_t const *const map = Sv_MapWaves())
+        return map->waves[wave - 1];
     return (s_difficulty == 0 ? s_easyWaves : s_waves)[wave - 1];
 }
 
@@ -7825,7 +7930,10 @@ static int32_t Sv_CountPercent(int32_t const wave)
     // Piece Of Cake's breather wave grows by a quarter per extra player instead.
     if (s_difficulty == 0 && wave == SV_BREATHER_WAVE)
         players = s_playersCountPercent[0] * (100 + 25 * (humans - 1)) / 100;
-    return s_countPercent[s_difficulty] * players / 100;
+    int32_t const percent = s_countPercent[s_difficulty] * players / 100;
+    if (s_difficulty == 0 && Sv_MapWaves())
+        return percent * s_easyMapPercent[wave - 1] / 100;
+    return percent;
 }
 
 static void Sv_StartWave(int32_t const wave)
@@ -8089,6 +8197,7 @@ void Survival_OnEnemyShot(int32_t const spriteNum)
 static void Sv_WaveCleared(void)
 {
     ++s_wavesCleared;
+    s_clearedWaveBits |= 1u << (s_wave - 1);
     OSD_Printf("SV: wave %d cleared at %d s (kills %d, taken off %d, relocations %d, stuck events %d)\n", s_wave, s_tic / SV_TICS, s_kills,
                s_removed, s_relocations, s_stuckEvents);
     Sv_LogShotRates();
@@ -8115,6 +8224,13 @@ static void Sv_WaveCleared(void)
         s_announcedLastEnemies = 0;
         S_PlaySound(s_soundVictory);
         OSD_Printf("SV: victory after %d s\n", s_tic / SV_TICS);
+        // The map's star for this difficulty (Survival Options), saved now. Only when each of the
+        // ten waves was cleared in this game (not after a later start or an sv_wave skip).
+        if (s_clearedWaveBits == (1u << SURVIVAL_WAVES) - 1)
+        {
+            CONFIG_AddSurvivalStar(s_level, s_difficulty);
+            OSD_Printf("SV: level %d won on difficulty %d, stars saved: %d\n", s_level, s_difficulty, CONFIG_GetSurvivalStars(s_level));
+        }
         return;
     }
 
@@ -8406,6 +8522,7 @@ static void Sv_ResetState(void)
     s_relocations = 0;
     s_stuckEvents = 0;
     s_wavesCleared = 0;
+    s_clearedWaveBits = 0;
     s_lastStatusSecond = 0;
     s_endRequested = 0;
     s_announcedLastEnemies = 0;
