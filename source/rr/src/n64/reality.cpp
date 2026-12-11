@@ -37,6 +37,7 @@ int rt_romoffset = 0;
 
 int rt_levelnum;
 int rt_captainCloak[2] = { -1, -1 };  // script index of each Assault Captain cloak "ifspritepal 21" operand
+int rt_octaGrowHit[2] = { -1, -1 };   // script index of the Octabrain's "ifhitweapon", and its "ai" while it grows
 // int rt_level7unlock, rt_level18unlock, rt_level28unlock, rt_level29unlock, rt_level33unlock;
 
 struct {
@@ -529,6 +530,17 @@ int RT_PrepareScript(void)
         bool const found = apScript[c[0]] == RT_CON_IFSPRITEPAL && apScript[c[0] + 1] == 21 && apScript[c[1]] == RT_CON_AI && apScript[c[1] + 1] == 7038;
         rt_captainCloak[i] = found ? c[0] + 1 : -1;
     }
+
+    // An Octabrain killed by the expander gets 175 health back and loses its blocking and hitscan bits
+    // while it grows ("ai 9494", the growth all actors share at "state 462"). Its growth lacks the
+    // "break" that its shrinking and dying have, so its "ifhitweapon" still ran: a blast then could make
+    // it flinch into another "ai", and it flew on, big, with bullets, shells and missiles passing through
+    // it. It now takes no hits while it grows (RT_CON_IFHITWEAPON), as troopers, Pig Cops and Enforcers
+    // already don't, and always bursts. In every mode.
+    bool const octaFound = apScript[9868] == RT_CON_IFAI && apScript[9869] == 9494 && apScript[9871] == RT_CON_STATE
+                           && apScript[9872] == 462 && apScript[9898] == RT_CON_IFHITWEAPON;
+    rt_octaGrowHit[0] = octaFound ? 9898 : -1;
+    rt_octaGrowHit[1] = octaFound ? 9494 : -1;
 
     for (int i = 0; i < 6144; i++)
     {
