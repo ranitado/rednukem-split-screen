@@ -240,7 +240,7 @@ struct SvMapWaves_t
 static SvMapWaves_t const s_mapWaves[] = {
     // Castle Dukenstein, the garrison: Assault Captains lead from wave 2 and Protector Drones hunt
     // from wave 3; flyers only in waves 7 and 9 (start 4 is out of their reach), and the Overlord
-    // only in the last wave (it can get stuck in sector 112).
+    // only in the last wave.
     { 30, {
         { "THE GUARD",           { { SVK_TROOPER, 8 }, { SVK_CAPTAIN, 1 } }, 0 },
         { "NIGHT WATCH",         { { SVK_TROOPER, 8 }, { SVK_CAPTAIN, 4 }, { SVK_PIGCOP, 3 } }, 0 },
@@ -361,8 +361,9 @@ static SvMapExtra_t const s_mapExtras[] = {
     { 27, 9, SVK_MINILORD, 1 },     // ...and for one more boss
 };
 
-// Difficulty 0..3 (the game's four skills). Piece Of Cake is what it was up to 0.12.0.14 (with
-// its own waves, s_easyWaves); from Let's Rock up, each one is about 2 to 3 times the one before
+// Difficulty 0..3 (the game's four skills). Piece Of Cake is what it was up to 0.12.0.14 on
+// Stadium (with its own waves, s_easyWaves; the other maps scale their own waves by
+// s_easyMapPercent); from Let's Rock up, each one is about 2 to 3 times the one before
 // in enemies x health x damage x hits (to Come Get Some 2.6, to Damn I'm Good 1.8 and its early
 // bosses). Come Get Some is what Damn I'm Good was up to 0.12.0.14; Damn I'm Good brings a third
 // more enemies, a little tougher and hitting harder, and the big aliens from wave 4 (s_hardBosses).
