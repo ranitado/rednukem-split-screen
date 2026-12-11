@@ -354,6 +354,7 @@ static int16_t s_zeroPic[MAXSPRITES];     // an untracked enemy seen standing at
 static int32_t s_relocations;
 static int32_t s_stuckEvents;
 static int32_t s_wavesCleared;
+static uint32_t s_clearedWaveBits; // which waves were cleared in this game (the map's star needs all ten)
 static int32_t s_lastStatusSecond;
 static int32_t s_endRequested;
 static int32_t s_announcedLastEnemies;
@@ -8089,6 +8090,7 @@ void Survival_OnEnemyShot(int32_t const spriteNum)
 static void Sv_WaveCleared(void)
 {
     ++s_wavesCleared;
+    s_clearedWaveBits |= 1u << (s_wave - 1);
     OSD_Printf("SV: wave %d cleared at %d s (kills %d, taken off %d, relocations %d, stuck events %d)\n", s_wave, s_tic / SV_TICS, s_kills,
                s_removed, s_relocations, s_stuckEvents);
     Sv_LogShotRates();
@@ -8115,9 +8117,9 @@ static void Sv_WaveCleared(void)
         s_announcedLastEnemies = 0;
         S_PlaySound(s_soundVictory);
         OSD_Printf("SV: victory after %d s\n", s_tic / SV_TICS);
-        // The map's star for this difficulty (Survival Options), saved now. Only for a game
-        // played from wave 1 (-survival can start a test game later).
-        if (s_startWave == 1)
+        // The map's star for this difficulty (Survival Options), saved now. Only when each of the
+        // ten waves was cleared in this game (not after a later start or an sv_wave skip).
+        if (s_clearedWaveBits == (1u << SURVIVAL_WAVES) - 1)
         {
             CONFIG_AddSurvivalStar(s_level, s_difficulty);
             OSD_Printf("SV: level %d won on difficulty %d, stars saved: %d\n", s_level, s_difficulty, CONFIG_GetSurvivalStars(s_level));
@@ -8413,6 +8415,7 @@ static void Sv_ResetState(void)
     s_relocations = 0;
     s_stuckEvents = 0;
     s_wavesCleared = 0;
+    s_clearedWaveBits = 0;
     s_lastStatusSecond = 0;
     s_endRequested = 0;
     s_announcedLastEnemies = 0;
