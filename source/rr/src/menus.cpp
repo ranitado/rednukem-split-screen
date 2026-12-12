@@ -8822,8 +8822,8 @@ static void Menu_DrawLevelSetup(vec2_t const origin, int32_t const levelNum)
 // Piece Of Cake to Damn I'm Good, lit up to the hardest one the map was won on (by any number of
 // players). The star is DN64's sparkle tile, in the amber of the ALPHA tag when lit, dark when not.
 // The tile is 17x17: at 105% a star is about 18 across, the step from one star to the next; the
-// first one's left tip lines up with the rows' text and the stars sit midway between the band's
-// top and the first row.
+// first one's glow starts in line with the rows' text (its faint thin arms reach a little past
+// it) and the stars sit midway between the band's top and the first row.
 static void Menu_DrawSurvivalStars(vec2_t const origin, int32_t const levelNum)
 {
     int32_t const starTile = 3763, starScale = 105, starStep = 18;
@@ -8842,7 +8842,7 @@ static void Menu_DrawSurvivalStars(vec2_t const origin, int32_t const levelNum)
             RT_RotateSpriteSetColor(255, 192, 0, 256);
         else
             RT_RotateSpriteSetColor(96, 96, 96, 256);
-        RT_RotateSprite(origin.x * (1.f/65536.f) + LEVELSETUP_ROWS_X + (starStep>>1) + i * starStep,
+        RT_RotateSprite(origin.x * (1.f/65536.f) + LEVELSETUP_ROWS_X + 6 + i * starStep,
                         (origin.y * (1.f/65536.f) + LEVELSETUP_BAND_Y + 15) * 1.2f, starScale, starScale, starTile, 0, false);
     }
     RT_EnablePolymost();
