@@ -38,6 +38,7 @@ int rt_romoffset = 0;
 int rt_levelnum;
 int rt_captainCloak[2] = { -1, -1 };  // script index of each Assault Captain cloak "ifspritepal 21" operand
 int rt_octaGrowHit[2] = { -1, -1 };   // script index of the Octabrain's "ifhitweapon", and its "ai" while it grows
+int rt_bigCorpse[2] = { -1, -1 };     // script index of the dead Battlelord's and Overlord's "ifspritepal 0" operand
 // int rt_level7unlock, rt_level18unlock, rt_level28unlock, rt_level29unlock, rt_level33unlock;
 
 struct {
@@ -542,6 +543,23 @@ int RT_PrepareScript(void)
                            && apScript[9872] == 462 && apScript[9898] == RT_CON_IFHITWEAPON;
     rt_octaGrowHit[0] = octaFound ? 9898 : -1;
     rt_octaGrowHit[1] = octaFound ? 9494 : -1;
+
+    // Survival: a dead full size Battlelord or Overlord becomes a corpse, as its small (pal 21) self
+    // and every other enemy do. The "ifspritepal 0" that keeps the big one a dead boss doesn't match
+    // there (RT_CON_IFSPRITEPAL), so the script goes on to "cactor" the corpse tile (2685, 2809): like
+    // any corpse it stops shots, and one explosion (or a few shotgun blasts) blows it apart. Left a
+    // dead boss, nothing could take its body away, and every grenade near it went off early (the
+    // proximity fuse took it for a live boss). The campaign keeps it: the level ends there. Checked
+    // against the script, else left as it is.
+    // { ifaction, its action, ifspritepal 0, cactor, corpse tile }
+    static int const rt_bigCorpseAt[2][5] = { { 10920, 10758, 10924, 10932, 2685 }, { 11703, 11584, 11707, 11711, 2809 } };
+    for (int i = 0; i < 2; i++)
+    {
+        auto const &c = rt_bigCorpseAt[i];
+        bool const found = apScript[c[0]] == RT_CON_IFACTION && apScript[c[0] + 1] == c[1] && apScript[c[2]] == RT_CON_IFSPRITEPAL
+                           && apScript[c[2] + 1] == 0 && apScript[c[3]] == RT_CON_CACTOR && apScript[c[3] + 1] == c[4];
+        rt_bigCorpse[i] = found ? c[2] + 1 : -1;
+    }
 
     for (int i = 0; i < 6144; i++)
     {

@@ -48,6 +48,7 @@ extern int rt_boardnum;
 extern int rt_levelnum;
 extern int rt_captainCloak[2];
 extern int rt_octaGrowHit[2];
+extern int rt_bigCorpse[2];
 extern const char* rt_level_names[];
 
 buildvfs_kfd RT_InitGRP(const char *filename);
