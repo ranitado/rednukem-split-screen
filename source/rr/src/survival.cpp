@@ -977,8 +977,10 @@ static int32_t Sv_JumpLink(int32_t const cls, int32_t const fromSect, int32_t co
 }
 
 // A step up through this red wall of fromSect that only some of the class climb (Castle 64, 1.1 m
-// for the walkers): too high for the shortest, not for the tallest, and not a ledge they jump onto.
-// Sv_EdgePassable's tests (it costs SV_HARDSTEP_COST more there).
+// for the walkers): too high for the shortest, not for the tallest, room up there for the tallest,
+// and not a ledge they jump onto. Sv_EdgePassable's tests (it costs SV_HARDSTEP_COST more there).
+// (The jumpers take the walkers' steps, so only where the walkers fit: none of them climbs 1.1 m
+// itself. Under Castle 141's low ceiling they went from one opening of its step to the next.)
 static int32_t Sv_HardStep(int32_t const cls, int32_t const fromSect, int32_t const wallNum)
 {
     SvClassInfo_t const &ci = s_classInfo[cls];
@@ -996,7 +998,8 @@ static int32_t Sv_HardStep(int32_t const cls, int32_t const fromSect, int32_t co
 
     int32_t const tooHigh = toFloor < fromFloor - ci.stepH + 1024 + margin;
     int32_t const noRoom  = (toCeil > midZ - 1024 - margin) || (toGap < ci.halfH + 1024 + margin);
-    return tooHigh && !noRoom && toFloor >= fromFloor - ci.climbH + 1024 + margin && !Sv_JumpLink(cls, fromSect, wallNum);
+    return tooHigh && !noRoom && toFloor >= fromFloor - ci.climbH + 1024 + margin && toGap >= ci.climbH + 1024 + margin
+           && !Sv_JumpLink(cls, fromSect, wallNum);
 }
 
 // Can an enemy of this class go from fromSect through its red wall wallNum? Adds the cost of
@@ -1085,8 +1088,9 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
             // A step only some of them get up (Castle 64, 1.1 m): the way when there's no
             // other, rather than none at all. Those that can't climb it wait at its foot and fight
             // from there, and some get up on the others' heads. While they wait it costs more
-            // (Sv_HeldAtOpening), so a way round, if any, takes over.
-            else if (tooHigh && !noRoom && !toDoor && toFloor >= fromFloor - ci.climbH + 1024 + margin)
+            // (Sv_HeldAtOpening), so a way round, if any, takes over. Only with room up there for
+            // the tall ones that climb it (Sv_HardStep).
+            else if (tooHigh && !noRoom && !toDoor && toFloor >= fromFloor - ci.climbH + 1024 + margin && toGap >= ci.climbH + 1024 + margin)
                 *pPenalty += SV_HARDSTEP_COST;
             else
                 return 0;
