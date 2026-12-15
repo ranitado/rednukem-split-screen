@@ -7999,7 +7999,8 @@ static void Sv_StartWave(int32_t const wave)
     }
 
     // From Let's Rock up, a wave with bosses brings a few more of its other enemies, picked at
-    // random from its own mix, with about 35% of the health the bosses lost (Sv_HealthPercent).
+    // random from its own mix, with about 35% of the health the bosses lost (Sv_HealthPercent):
+    // one that would go well past that is passed over for a smaller one.
     if (s_difficulty >= 1 && bossCount > 0 && count > bossCount)
     {
         int32_t bossHealth = 0;
@@ -8008,11 +8009,14 @@ static void Sv_StartWave(int32_t const wave)
         int32_t const extraHealth = bossHealth * 25 / 100 * 35 / 100;
         int32_t const ordinary = count - bossCount;
         int32_t added = 0;
-        while (count < SV_MAX_QUEUE)
+        for (int32_t passed = 0; passed < 8 && count < SV_MAX_QUEUE;)
         {
             uint8_t const kind = kinds[bossCount + Sv_RandRange(ordinary)];
             if (added + s_kinds[kind].health / 2 > extraHealth)
-                break;
+            {
+                ++passed;
+                continue;
+            }
             kinds[count++] = kind;
             added += s_kinds[kind].health;
         }
