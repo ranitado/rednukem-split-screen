@@ -198,11 +198,12 @@ struct SvWaveDef_t
 
 // Base counts (before the difficulty and player count factors, see Sv_CountPercent), from Let's
 // Rock up (Piece Of Cake: s_easyWaves). The waves grow step by step: wave 5 brings the first
-// boss and Assault Commanders, wave 6 has no boss but Protector Drones, about halfway between
-// waves 5 and 7 in all its enemies' health, and waves 7 to 10 go past them. Pig Cops and Enforcers
-// carry most waves from wave 4 on; each wave keeps its own kind of enemy at its heart, and the last
-// one brings a little of everything (as many ordinary enemies as before it had Protector Drones and
-// a Commander, so a little harder).
+// boss and Assault Commanders; wave 6 has no boss but Protector Drones and more enemies than
+// wave 5 (in all its enemies' health: about halfway to wave 7 on Damn I'm Good with 2 to 4
+// players, near wave 5 with 1, near wave 7 below Damn I'm Good); waves 8 to 10 are the toughest.
+// Pig Cops and Enforcers carry most waves from wave 4 on; each wave keeps its own kind of enemy
+// at its heart, and the last one brings a few Protector Drones and a Commander in place of some
+// of its other enemies (the same number of enemies after the factors, a little harder).
 static SvWaveDef_t const s_waves[SURVIVAL_WAVES] = {
     { "RECON SQUAD",   { { SVK_TROOPER, 10 } }, 0 },
     { "PIG PATROL",    { { SVK_PIGCOP, 7 }, { SVK_TROOPER, 6 } }, 0 },
@@ -213,7 +214,7 @@ static SvWaveDef_t const s_waves[SURVIVAL_WAVES] = {
     { "COMMAND POST",  { { SVK_COMMANDER, 3 }, { SVK_OCTABRAIN, 4 }, { SVK_ENFORCER, 7 }, { SVK_PIGCOP, 4 }, { SVK_TROOPER, 3 }, { SVK_RECON, 1 } }, 0 },
     { "PROTECTORS",    { { SVK_PROTECTOR, 6 }, { SVK_PIGCOP, 9 }, { SVK_ENFORCER, 5 }, { SVK_CAPTAIN, 2 }, { SVK_TROOPER, 3 } }, 0 },
     { "OVERLORD",      { { SVK_OVERLORD, 1 }, { SVK_COMMANDER, 3 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 5 }, { SVK_TROOPER, 10 } }, 1 },
-    { "FINAL ASSAULT", { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 7 }, { SVK_TROOPER, 5 }, { SVK_CAPTAIN, 2 }, { SVK_OCTABRAIN, 2 },
+    { "FINAL ASSAULT", { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 7 }, { SVK_TROOPER, 6 }, { SVK_CAPTAIN, 1 }, { SVK_OCTABRAIN, 2 },
                          { SVK_PROTECTOR, 3 }, { SVK_COMMANDER, 1 } }, 0 },
 };
 
@@ -9420,9 +9421,9 @@ static void Sv_UpdateKillAll(void)
 }
 
 // Any player in the game can cut the break between waves short (R3 on a controller, Enter on the
-// keyboard: net.cpp), once "WAVE n CLEARED" has been read, and until the last seconds: what is on
-// the screen stays up, then the usual countdown ("WAVE 4 IN 5" with its boss or name) and the
-// usual start. Presses are counted as they come (a quick tap between two tics counts too).
+// keyboard: net.cpp), from a second after "WAVE n CLEARED" until the last seconds: what is on the
+// screen goes, then the usual countdown ("WAVE 4 IN 5" with its boss or name) and the usual start.
+// Presses are counted as they come (a quick tap between two tics counts too).
 void Survival_SkipRestButton(int32_t const playerNum, int32_t const held)
 {
     if ((unsigned)playerNum >= MAXPLAYERS)
@@ -9434,7 +9435,8 @@ void Survival_SkipRestButton(int32_t const playerNum, int32_t const held)
 
 static int32_t Sv_RestSkippable(void)
 {
-    return s_state == SV_STATE_REST && s_stateTics >= SV_SKIP_FROM_SECONDS * SV_TICS
+    // From the tic after the first look-ahead for the next big boss's spot (Survival_Tick).
+    return s_state == SV_STATE_REST && s_stateTics > SV_SKIP_FROM_SECONDS * SV_TICS
            && SV_REST_SECONDS * SV_TICS - s_stateTics > (SV_SKIP_COUNTDOWN + 1) * SV_TICS && s_tic - s_stateTics != s_skippedRest;
 }
 
