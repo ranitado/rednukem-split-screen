@@ -141,24 +141,24 @@ struct SvKindInfo_t
     uint8_t     pal;
     uint8_t     boss;      // not multiplied by the player count; announced
     uint8_t     big;       // full size: needs room, falls back to the small one
-    int16_t     fullHealth;  // health of the full size boss (for a small stand-in)
+    int16_t     health;      // before scaling (a big boss's small stand-in keeps the big one's)
 };
 
 static SvKindInfo_t const s_kinds[SVK_COUNT] = {
-    { "Assault Trooper",   SV_CLASS_WALK, 0,  0, 0, 0 },
-    { "Assault Captain",   SV_CLASS_WALK, 21, 0, 0, 0 },
-    { "Pig Cop",           SV_CLASS_WALK, 0,  0, 0, 0 },
-    { "Enforcer",          SV_CLASS_JUMP, 0,  0, 0, 0 },  // walks with a trooper's width (A_MoveSprite)
-    { "Octabrain",         SV_CLASS_FLY,  0,  0, 0, 0 },
-    { "Sentry Drone",      SV_CLASS_FLY,  0,  0, 0, 0 },
-    { "Protector Drone",   SV_CLASS_JUMP, 0,  0, 0, 0 },
-    { "Assault Commander", SV_CLASS_FLY,  0,  0, 0, 0 },
-    { "Mini Battlelord",   SV_CLASS_WALK, 21, 1, 0, 0 },
+    { "Assault Trooper",   SV_CLASS_WALK, 0,  0, 0, 30 },
+    { "Assault Captain",   SV_CLASS_WALK, 21, 0, 0, 60 },
+    { "Pig Cop",           SV_CLASS_WALK, 0,  0, 0, 100 },
+    { "Enforcer",          SV_CLASS_JUMP, 0,  0, 0, 100 },  // walks with a trooper's width (A_MoveSprite)
+    { "Octabrain",         SV_CLASS_FLY,  0,  0, 0, 175 },
+    { "Sentry Drone",      SV_CLASS_FLY,  0,  0, 0, 150 },
+    { "Protector Drone",   SV_CLASS_JUMP, 0,  0, 0, 300 },
+    { "Assault Commander", SV_CLASS_FLY,  0,  0, 0, 350 },
+    { "Mini Battlelord",   SV_CLASS_WALK, 21, 1, 0, 1000 },
     { "Battlelord",        SV_CLASS_BIG,  0,  1, 1, 2500 },
-    { "Mini Overlord",     SV_CLASS_WALK, 21, 1, 0, 0 },
+    { "Mini Overlord",     SV_CLASS_WALK, 21, 1, 0, 2000 },
     { "Overlord",          SV_CLASS_BIG,  0,  1, 1, 4500 },
     { "Cycloid Emperor",   SV_CLASS_BIG,  0,  1, 1, 6000 },
-    { "Recon Patrol Vehicle", SV_CLASS_FLY, 0, 0, 0, 0 },  // flies by its own code (Sv_SteerRecon)
+    { "Recon Patrol Vehicle", SV_CLASS_FLY, 0, 0, 0, 130 },  // flies by its own code (Sv_SteerRecon)
 };
 
 static int32_t Sv_KindTile(int32_t const kind)
@@ -3004,11 +3004,15 @@ static void Sv_GiveBack(SvBattalion_t &b)
     b.hasBack = 0;
 }
 
+// From Let's Rock up, a boss has a quarter less health (Sv_StartWave gives part of it to the
+// wave's other enemies).
 static int32_t Sv_HealthPercent(int32_t const boss)
 {
     int32_t const humans = Sv_ActiveHumanCount();
     int32_t const percent = s_healthPercent[s_difficulty] * (100 + 25 * (humans - 1)) / 100;
-    return boss ? percent : percent * s_waveHealthBonus / 100;
+    if (boss)
+        return s_difficulty >= 1 ? percent * 75 / 100 : percent;
+    return percent * s_waveHealthBonus / 100;
 }
 
 static int32_t Sv_RoomAt(int32_t cls, int32_t sectNum, vec2_t p);
@@ -3190,7 +3194,7 @@ static int32_t Sv_SpawnEnemy(int32_t kind, int32_t const candIndex, int32_t cons
     // with the same health.
     if (s_kinds[kind].big && kind != SVK_EMPEROR && (forceMini || !Sv_CandidateFits(c, SV_CLASS_BIG)))
     {
-        healthBase = s_kinds[kind].fullHealth;
+        healthBase = s_kinds[kind].health;
         kind = Sv_MiniOf(kind);
         standIn = 1;
     }
@@ -7992,6 +7996,32 @@ static void Sv_StartWave(int32_t const wave)
         int32_t const n = max<int32_t>(1, (extra.count * countScale + 50) / 100);
         for (int32_t i = 0; i < n && count < SV_MAX_QUEUE; ++i)
             kinds[count++] = extra.kind;
+    }
+
+    // From Let's Rock up, a wave with bosses brings a few more of its other enemies, picked at
+    // random from its own mix, with about 35% of the health the bosses lost (Sv_HealthPercent):
+    // one that would go well past that is passed over for a smaller one.
+    if (s_difficulty >= 1 && bossCount > 0 && count > bossCount)
+    {
+        int32_t bossHealth = 0;
+        for (int32_t i = 0; i < bossCount; ++i)
+            bossHealth += s_kinds[kinds[i]].health;
+        int32_t const extraHealth = bossHealth * 25 / 100 * 35 / 100;
+        int32_t const ordinary = count - bossCount;
+        int32_t added = 0;
+        for (int32_t passed = 0; passed < 8 && count < SV_MAX_QUEUE;)
+        {
+            uint8_t const kind = kinds[bossCount + Sv_RandRange(ordinary)];
+            if (added + s_kinds[kind].health / 2 > extraHealth)
+            {
+                ++passed;
+                continue;
+            }
+            kinds[count++] = kind;
+            added += s_kinds[kind].health;
+        }
+        SVLOG(1, "%d more enemies (%d health before scaling, for %d) for the bosses' lost health\n", count - bossCount - ordinary, added,
+              extraHealth);
     }
 
     // Shuffle the rest so every battalion mixes kinds.
