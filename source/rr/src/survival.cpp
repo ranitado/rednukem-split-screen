@@ -69,7 +69,7 @@ int32_t g_survivalFriendlyFire = 0;
 #define SV_MIN_SPAWN_DIST    (20 * SV_METER)
 #define SV_PREGAME_SECONDS   10
 #define SV_REST_SECONDS      38
-#define SV_SKIP_FROM_SECONDS 4     // the break can be cut short once "WAVE n CLEARED" has been up this long...
+#define SV_SKIP_FROM_SECONDS 1     // the break can be cut short once "WAVE n CLEARED" has been up this long...
 #define SV_SKIP_COUNTDOWN    5     // ...down to this countdown ("WAVE 4 IN 5" and what it brings)
 #define SV_END_SECONDS       7
 #define SV_START_LIVES       3
@@ -192,26 +192,30 @@ struct SvWaveEntry_t
 struct SvWaveDef_t
 {
     char const   *name;
-    SvWaveEntry_t entries[7];
+    SvWaveEntry_t entries[9];
     uint8_t       extraLife;  // an extra life shows up on the map during the rest after this wave
 };
 
 // Base counts (before the difficulty and player count factors, see Sv_CountPercent), from Let's
 // Rock up (Piece Of Cake: s_easyWaves). The waves grow step by step: wave 5 brings the first
-// boss, wave 6 is the rest (about as many enemies as wave 5 but no boss, a little easier), and
-// waves 7 to 10 go past wave 5. Pig Cops and Enforcers carry most waves from wave 4 on; each wave
-// keeps its own kind of enemy at its heart.
+// boss and Assault Commanders; wave 6 has no boss but Protector Drones and more enemies than
+// wave 5 (in all its enemies' health: about halfway to wave 7 on Damn I'm Good with 2 to 4
+// players, near wave 5 with 1, near wave 7 below Damn I'm Good); waves 8 to 10 are the toughest.
+// Pig Cops and Enforcers carry most waves from wave 4 on; each wave keeps its own kind of enemy
+// at its heart, and the last one brings a few Protector Drones and a Commander in place of some
+// of its other enemies (the same number of enemies after the factors, a little harder).
 static SvWaveDef_t const s_waves[SURVIVAL_WAVES] = {
     { "RECON SQUAD",   { { SVK_TROOPER, 10 } }, 0 },
     { "PIG PATROL",    { { SVK_PIGCOP, 7 }, { SVK_TROOPER, 6 } }, 0 },
     { "AIR RAID",      { { SVK_OCTABRAIN, 5 }, { SVK_DRONE, 4 }, { SVK_RECON, 1 }, { SVK_TROOPER, 6 } }, 1 },
     { "LIZARD PACK",   { { SVK_ENFORCER, 11 }, { SVK_CAPTAIN, 4 }, { SVK_PIGCOP, 3 } }, 0 },
-    { "HEAVY METAL",   { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 4 }, { SVK_TROOPER, 7 } }, 0 },
-    { "SWARM",         { { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 6 }, { SVK_CAPTAIN, 3 }, { SVK_TROOPER, 3 }, { SVK_DRONE, 2 } }, 1 },
+    { "HEAVY METAL",   { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 4 }, { SVK_TROOPER, 7 }, { SVK_COMMANDER, 2 } }, 0 },
+    { "SWARM",         { { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 6 }, { SVK_CAPTAIN, 3 }, { SVK_TROOPER, 3 }, { SVK_DRONE, 2 }, { SVK_PROTECTOR, 4 } }, 1 },
     { "COMMAND POST",  { { SVK_COMMANDER, 3 }, { SVK_OCTABRAIN, 4 }, { SVK_ENFORCER, 7 }, { SVK_PIGCOP, 4 }, { SVK_TROOPER, 3 }, { SVK_RECON, 1 } }, 0 },
     { "PROTECTORS",    { { SVK_PROTECTOR, 6 }, { SVK_PIGCOP, 9 }, { SVK_ENFORCER, 5 }, { SVK_CAPTAIN, 2 }, { SVK_TROOPER, 3 } }, 0 },
     { "OVERLORD",      { { SVK_OVERLORD, 1 }, { SVK_COMMANDER, 3 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 5 }, { SVK_TROOPER, 10 } }, 1 },
-    { "FINAL ASSAULT", { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 8 }, { SVK_TROOPER, 6 }, { SVK_CAPTAIN, 3 }, { SVK_OCTABRAIN, 2 } }, 0 },
+    { "FINAL ASSAULT", { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 7 }, { SVK_TROOPER, 6 }, { SVK_CAPTAIN, 1 }, { SVK_OCTABRAIN, 2 },
+                         { SVK_PROTECTOR, 3 }, { SVK_COMMANDER, 1 } }, 0 },
 };
 
 // Piece Of Cake keeps the waves it had up to 0.12.0.14: smaller from wave 3 on, and wave 6 a
@@ -260,7 +264,7 @@ static SvMapWaves_t const s_mapWaves[] = {
         { "UPDRAFT",             { { SVK_DRONE, 3 }, { SVK_TROOPER, 6 }, { SVK_PIGCOP, 3 } }, 0 },
         { "DOGFIGHT",            { { SVK_RECON, 1 }, { SVK_OCTABRAIN, 5 }, { SVK_ENFORCER, 6 }, { SVK_PIGCOP, 3 } }, 1 },
         { "COMMAND DECK",        { { SVK_COMMANDER, 2 }, { SVK_ENFORCER, 6 }, { SVK_PIGCOP, 3 }, { SVK_TROOPER, 4 } }, 0 },
-        { "FREE FALL",           { { SVK_MINIOVERLORD, 1 }, { SVK_ENFORCER, 3 }, { SVK_PIGCOP, 3 }, { SVK_OCTABRAIN, 3 }, { SVK_DRONE, 2 }, { SVK_TROOPER, 3 } }, 0 },
+        { "MINI OVERLORD",       { { SVK_MINIOVERLORD, 1 }, { SVK_ENFORCER, 3 }, { SVK_PIGCOP, 3 }, { SVK_OCTABRAIN, 3 }, { SVK_DRONE, 2 }, { SVK_TROOPER, 3 } }, 0 },
         { "DRONE HIVE",          { { SVK_DRONE, 5 }, { SVK_OCTABRAIN, 3 }, { SVK_ENFORCER, 4 }, { SVK_TROOPER, 4 } }, 1 },
         { "AIR SUPERIORITY",     { { SVK_COMMANDER, 3 }, { SVK_OCTABRAIN, 5 }, { SVK_RECON, 1 }, { SVK_ENFORCER, 6 }, { SVK_PIGCOP, 4 }, { SVK_TROOPER, 4 } }, 0 },
         { "HIGH GROUND",         { { SVK_PROTECTOR, 5 }, { SVK_ENFORCER, 6 }, { SVK_OCTABRAIN, 4 }, { SVK_PIGCOP, 6 }, { SVK_TROOPER, 4 } }, 0 },
@@ -302,7 +306,7 @@ static SvMapWaves_t const s_mapWaves[] = {
         { "PATROL CARS",         { { SVK_RECON, 1 }, { SVK_PIGCOP, 5 }, { SVK_TROOPER, 5 } }, 0 },
         { "STREET GANG",         { { SVK_PROTECTOR, 1 }, { SVK_ENFORCER, 6 }, { SVK_PIGCOP, 5 }, { SVK_TROOPER, 4 }, { SVK_CAPTAIN, 2 } }, 1 },
         { "RIOT SQUAD",          { { SVK_PIGCOP, 10 }, { SVK_CAPTAIN, 3 }, { SVK_ENFORCER, 3 }, { SVK_TROOPER, 3 } }, 0 },
-        { "LUNCH RUSH",          { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 5 }, { SVK_RECON, 1 }, { SVK_TROOPER, 5 } }, 0 },
+        { "HEAVY ARTILLERY",     { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 5 }, { SVK_RECON, 1 }, { SVK_TROOPER, 5 } }, 0 },
         { "HAPPY HOUR",          { { SVK_PIGCOP, 6 }, { SVK_ENFORCER, 5 }, { SVK_CAPTAIN, 3 }, { SVK_DRONE, 3 }, { SVK_TROOPER, 3 } }, 1 },
         { "HOT PURSUIT",         { { SVK_RECON, 1 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 6 }, { SVK_PROTECTOR, 2 }, { SVK_COMMANDER, 2 }, { SVK_OCTABRAIN, 2 }, { SVK_TROOPER, 3 } }, 0 },
         { "PROTECTION RACKET",   { { SVK_PROTECTOR, 6 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 5 }, { SVK_CAPTAIN, 2 }, { SVK_TROOPER, 3 } }, 0 },
@@ -319,7 +323,7 @@ static SvMapWaves_t const s_mapWaves[] = {
         { "STORE MANAGER",       { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 5 }, { SVK_TROOPER, 10 }, { SVK_CAPTAIN, 2 } }, 0 },
         { "CLEARANCE SALE",      { { SVK_TROOPER, 12 }, { SVK_PIGCOP, 5 }, { SVK_ENFORCER, 5 }, { SVK_CAPTAIN, 3 }, { SVK_PROTECTOR, 1 } }, 1 },
         { "BLACK FRIDAY",        { { SVK_TROOPER, 8 }, { SVK_PIGCOP, 9 }, { SVK_ENFORCER, 7 }, { SVK_CAPTAIN, 3 }, { SVK_PROTECTOR, 3 } }, 0 },
-        { "LOADING DOCK",        { { SVK_PROTECTOR, 5 }, { SVK_ENFORCER, 8 }, { SVK_PIGCOP, 8 }, { SVK_CAPTAIN, 3 }, { SVK_TROOPER, 6 } }, 0 },
+        { "GUARD DOGS",          { { SVK_PROTECTOR, 5 }, { SVK_ENFORCER, 8 }, { SVK_PIGCOP, 8 }, { SVK_CAPTAIN, 3 }, { SVK_TROOPER, 6 } }, 0 },
         { "MIDNIGHT MADNESS",    { { SVK_OVERLORD, 1 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 6 }, { SVK_TROOPER, 12 }, { SVK_CAPTAIN, 3 }, { SVK_PROTECTOR, 1 } }, 1 },
         { "CLOSING TIME",        { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_TROOPER, 9 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 8 }, { SVK_CAPTAIN, 3 }, { SVK_PROTECTOR, 2 } }, 0 },
     } },
@@ -9417,9 +9421,9 @@ static void Sv_UpdateKillAll(void)
 }
 
 // Any player in the game can cut the break between waves short (R3 on a controller, Enter on the
-// keyboard: net.cpp), once "WAVE n CLEARED" has been read, and until the last seconds: what is on
-// the screen stays up, then the usual countdown ("WAVE 4 IN 5" with its boss or name) and the
-// usual start. Presses are counted as they come (a quick tap between two tics counts too).
+// keyboard: net.cpp), from a second after "WAVE n CLEARED" until the last seconds: what is on the
+// screen goes, then the usual countdown ("WAVE 4 IN 5" with its boss or name) and the usual start.
+// Presses are counted as they come (a quick tap between two tics counts too).
 void Survival_SkipRestButton(int32_t const playerNum, int32_t const held)
 {
     if ((unsigned)playerNum >= MAXPLAYERS)
@@ -9431,7 +9435,8 @@ void Survival_SkipRestButton(int32_t const playerNum, int32_t const held)
 
 static int32_t Sv_RestSkippable(void)
 {
-    return s_state == SV_STATE_REST && s_stateTics >= SV_SKIP_FROM_SECONDS * SV_TICS
+    // From the tic after the first look-ahead for the next big boss's spot (Survival_Tick).
+    return s_state == SV_STATE_REST && s_stateTics > SV_SKIP_FROM_SECONDS * SV_TICS
            && SV_REST_SECONDS * SV_TICS - s_stateTics > (SV_SKIP_COUNTDOWN + 1) * SV_TICS && s_tic - s_stateTics != s_skippedRest;
 }
 
@@ -9444,6 +9449,11 @@ static void Sv_CheckRestSkip(void)
     Bmemset(s_skipPressed, 0, sizeof(s_skipPressed));
     if (who < 0 || !Sv_RestSkippable())
         return;
+
+    // What is still on screen ("WAVE 3 CLEARED", or anything waiting after it) goes: the countdown
+    // is the same however soon the wait is skipped.
+    s_bannerUntil = min<int32_t>(s_bannerUntil, s_tic);
+    s_bannerQueued = 0;
 
     if (Sv_HumanCount() > 1)
     {
