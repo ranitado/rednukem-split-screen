@@ -3755,6 +3755,15 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
             case RT_CON_ENDOFGAME:
                 if (g_redSplitDukeMatchMode || g_survivalMode)
                 {
+                    // Survival: the Cycloid Emperor's death doesn't end the level, so its body stays.
+                    // It has no corpse to become, so from now on it stops no shot and nobody bumps into
+                    // it, and it sets off no grenade (the proximity fuse looks for SFLAG_HARDCODED_BADGUY:
+                    // turned off for this sprite, as A_CheckSpriteFlags XORs the actor's flags with the tile's).
+                    if (g_survivalMode && vm.pSprite->picnum == BOSS2)
+                    {
+                        vm.pSprite->cstat &= ~257;
+                        vm.pActor->flags |= SFLAG_HARDCODED_BADGUY;
+                    }
                     insptr += 2;
                     continue;
                 }
@@ -4264,7 +4273,9 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
                 // Survival: the Assault Captain never cloaks (rt_captainCloak).
                 int const at = (int)(insptr - apScript);
                 bool const noCloak = g_survivalMode && (at == rt_captainCloak[0] || at == rt_captainCloak[1]);
-                RT_VM_CONDITIONAL(vm.pSprite->pal == *insptr && !noCloak);
+                // Survival: a dead full size Battlelord or Overlord becomes a corpse (rt_bigCorpse).
+                bool const bigCorpse = g_survivalMode && (at == rt_bigCorpse[0] || at == rt_bigCorpse[1]);
+                RT_VM_CONDITIONAL(vm.pSprite->pal == *insptr && !noCloak && !bigCorpse);
                 continue;
             }
 
