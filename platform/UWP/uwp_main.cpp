@@ -367,6 +367,52 @@ extern "C" char const *uwp_get_package_version(void)
 }
 #endif  // REDNUKEM_DEVFEEDBACK
 
+#ifdef REDNUKEM_DEVFEEDBACK
+#include <vector>
+#include <cstdio>
+
+// Test aid (dev builds): the words in LocalState\cmdline.txt go on the command line, once (the file is
+// deleted as it is read, so the next start is an ordinary one). "..." keeps spaces in a word.
+static std::vector<std::string> uwp_cmdline_words(void)
+{
+    std::vector<std::string> words;
+    char const *const folder = uwp_get_local_folder();
+    if (!folder)
+        return words;
+    std::string const path = std::string(folder) + "\\cmdline.txt";
+    FILE *const f = fopen(path.c_str(), "rb");
+    if (!f)
+        return words;
+    std::string text;
+    char buf[512];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
+        text.append(buf, n);
+    fclose(f);
+    remove(path.c_str());
+
+    std::string word;
+    bool inWord = false, quoted = false;
+    for (char const c : text)
+    {
+        if (c == '"')
+            quoted = !quoted, inWord = true;
+        else if (!quoted && (c == ' ' || c == '\t' || c == '\r' || c == '\n'))
+        {
+            if (inWord)
+                words.push_back(word);
+            word.clear();
+            inWord = false;
+        }
+        else
+            word += c, inWord = true;
+    }
+    if (inWord)
+        words.push_back(word);
+    return words;
+}
+#endif
+
 // Runs on the CoreWindow thread once SDL has set up the app, then hands over to the engine.
 static int SDLCALL uwp_entry(int argc, char *argv[])
 {
@@ -380,6 +426,23 @@ static int SDLCALL uwp_entry(int argc, char *argv[])
     catch (Platform::Exception ^)
     {
     }
+
+#ifdef REDNUKEM_DEVFEEDBACK
+    static std::vector<std::string> words = uwp_cmdline_words();
+    if (!words.empty())
+    {
+        static char name[] = "rednukem";
+        static std::vector<char *> args;
+        if (argc < 1 || !argv)
+            args.push_back(name), argc = 0;
+        for (int i = 0; i < argc; ++i)
+            args.push_back(argv[i]);
+        for (std::string &w : words)
+            args.push_back(&w[0]);
+        args.push_back(nullptr);
+        return SDL_main((int)args.size() - 1, args.data());
+    }
+#endif
 
     return SDL_main(argc, argv);
 }
