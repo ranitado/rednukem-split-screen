@@ -76,7 +76,7 @@ int32_t g_survivalFriendlyFire = 0;
 #define SV_MAX_LIVES         6
 #define SV_ALL_DOWN_SECONDS  10    // everybody down: the first one comes back for a life after this
 
-static int32_t s_maxAlive = 48;  // sv_maxalive
+static int32_t s_maxAlive = 96;  // sv_maxalive
 
 // Not Piracy (31): too awkward to move about in. 34 is STARLIGHT MALL, the new episode's first map
 // (dn64newepisode.pk3), an alpha: playable only when its map is there (Sv_ValidLevel).
@@ -380,9 +380,10 @@ static char const   *s_difficultyHud[4] = { "PIECE OF CAKE", "LET'S ROCK", "COME
 
 // Enemy count by number of players (percent of the base counts). One or two players get more
 // enemies than a plain "one per player" scale (and take a little less damage, see
-// s_smallTeamDamage); three or four players get fewer each but tougher ones (see Sv_StartWave).
+// s_smallTeamDamage); three or four players get fewer each (on Piece Of Cake, fewer but tougher
+// ones in a big wave: see Sv_StartWave).
 static int32_t const s_playersCountPercent[SV_MAX_HUMANS] = { 140, 210, 230, 250 };
-#define SV_WAVE_CAP_34 120  // three or four players: at most this many ordinary enemies, the rest as health
+#define SV_EASY_CAP_34 60  // Piece Of Cake, three or four players: at most this many ordinary enemies, the rest as health
 static int32_t const s_smallTeamDamage = 80;  // percent of the difficulty's damage for 1-2 players
 
 // Sounds (DN64 sound numbers).
@@ -458,7 +459,7 @@ static int32_t s_noneAliveTics;    // tics in a wave with enemies to come but no
 static int32_t s_allDownTic;       // when the last player standing went down (0: somebody is up)
 static int32_t s_lastKillTic;
 static int32_t s_lastSeenTic;      // the last tic a player had an enemy in view
-static int32_t s_waveHealthBonus;  // percent: 3-4 players get fewer, tougher enemies in big waves
+static int32_t s_waveHealthBonus;  // percent: on Piece Of Cake, 3-4 players get fewer, tougher enemies in big waves
 static int32_t s_recycled;         // enemies taken off the map and sent back this wave (hopelessly stuck)
 static int32_t s_spawnFailures;    // spawns the engine refused this wave (out of sprites)
 static int32_t s_reserveNotBefore; // reinforcements wait after a refused spawn
@@ -3709,7 +3710,8 @@ static int32_t Sv_PickSquadSpot(SvBattalion_t &b, int32_t const base, int32_t co
 // Turn the wave list into squads at spawn points; the rest waits as reinforcements. A squad holds
 // one class of mover (walkers can't leave a flyer's pocket; jumpers go with walkers, at a spot both
 // fit); bosses, small ones too, come alone. The others usually come as 4 to 8 squads (about 6 each,
-// 8 at most, the Assault Captains spread out: one to a squad while there are 8 or fewer), at spots
+// 8 at most, the Assault Captains spread out: one to a squad while there are 8 or fewer; past about
+// 64 of them, as many squads of 8 as it takes, while the battalion slots last), at spots
 // 10 m or more apart where the map has room and 20 m or more from every player by the way, from
 // different parts of the map and different directions where it can (Sv_PickSquadSpot). The squads
 // start within 3 s, members 0.3-0.4 s apart: a wave is in within about 7 s, and Sv_UpdateBattalions
@@ -3742,7 +3744,8 @@ static void Sv_PlanBattalions(uint8_t const *const kinds, int32_t const count, i
     // How many squads: 4 to 8 for the ordinary enemies, about 6 each, shared out between the
     // walkers (jumpers with them) and the flyers by their numbers (one at least each, and enough
     // that none has more than 8, nor two Assault Captains while there are 8 or fewer); fewer, bigger
-    // ones past 8 or when the battalion slots run short.
+    // ones (8 at most each) past 8 squads or when the battalion slots run short: past about 64
+    // ordinary enemies there are more than 8 squads.
     int32_t groups[SV_CLASSES] = {}, formed[SV_CLASSES] = {}, total = 0, ordinary = 0;
     for (int32_t c = 0; c < SV_CLASSES; ++c)
         if (c != SV_CLASS_BIG)
@@ -3757,8 +3760,9 @@ static void Sv_PlanBattalions(uint8_t const *const kinds, int32_t const count, i
                                                                  max<int32_t>((classCount[c] + 7) / 8, min<int32_t>(captains[c], 8))));
         total += groups[c];
     }
-    // At most 8 squads of ordinary enemies (none of more than 8) and no more than the free slots:
-    // the class with the most squads gives one up (keeping one captain to a squad but for the slots).
+    // At most 8 squads of ordinary enemies while none gets more than 8 (past about 64, as many squads
+    // of 8 as it takes) and no more than the free slots: the class with the most squads gives one up
+    // (keeping one captain to a squad but for the slots). What still doesn't fit comes later (below).
     int32_t ordinaryGroups = total - groups[SV_CLASS_BIG];
     while (total > slots || ordinaryGroups > 8)
     {
@@ -7999,14 +8003,13 @@ static void Sv_StartWave(int32_t const wave)
         kinds[j] = t;
     }
 
-    // Three or four players: a very big wave brings SV_WAVE_CAP_34 ordinary enemies (Piece Of
-    // Cake: a dozen more than the alive limit); the rest becomes health.
+    // Piece Of Cake with three or four players: a very big wave brings SV_EASY_CAP_34 ordinary
+    // enemies; the rest becomes health. From Let's Rock up a wave is never cut down.
     s_waveHealthBonus = 100;
-    int32_t const cap = s_difficulty == 0 ? s_maxAlive + 12 : SV_WAVE_CAP_34;
-    if (humans >= 3 && count - bossCount > cap)
+    if (s_difficulty == 0 && humans >= 3 && count - bossCount > SV_EASY_CAP_34)
     {
-        s_waveHealthBonus = 100 * (count - bossCount) / cap;
-        count = bossCount + cap;
+        s_waveHealthBonus = 100 * (count - bossCount) / SV_EASY_CAP_34;
+        count = bossCount + SV_EASY_CAP_34;
     }
 
     s_reserveCount = 0;
