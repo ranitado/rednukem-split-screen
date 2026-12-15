@@ -76,7 +76,7 @@ int32_t g_survivalFriendlyFire = 0;
 #define SV_MAX_LIVES         6
 #define SV_ALL_DOWN_SECONDS  10    // everybody down: the first one comes back for a life after this
 
-static int32_t s_maxAlive = 48;  // sv_maxalive
+static int32_t s_maxAlive = 96;  // sv_maxalive
 
 // Not Piracy (31): too awkward to move about in. 34 is STARLIGHT MALL, the new episode's first map
 // (dn64newepisode.pk3), an alpha: playable only when its map is there (Sv_ValidLevel).
@@ -380,9 +380,10 @@ static char const   *s_difficultyHud[4] = { "PIECE OF CAKE", "LET'S ROCK", "COME
 
 // Enemy count by number of players (percent of the base counts). One or two players get more
 // enemies than a plain "one per player" scale (and take a little less damage, see
-// s_smallTeamDamage); three or four players get fewer each but tougher ones (see Sv_StartWave).
+// s_smallTeamDamage); three or four players get fewer each (on Piece Of Cake, fewer but tougher
+// ones in a big wave: see Sv_StartWave).
 static int32_t const s_playersCountPercent[SV_MAX_HUMANS] = { 140, 210, 230, 250 };
-#define SV_WAVE_CAP_34 120  // three or four players: at most this many ordinary enemies, the rest as health
+#define SV_EASY_CAP_34 60  // Piece Of Cake, three or four players: at most this many ordinary enemies, the rest as health
 static int32_t const s_smallTeamDamage = 80;  // percent of the difficulty's damage for 1-2 players
 
 // Sounds (DN64 sound numbers).
@@ -458,7 +459,7 @@ static int32_t s_noneAliveTics;    // tics in a wave with enemies to come but no
 static int32_t s_allDownTic;       // when the last player standing went down (0: somebody is up)
 static int32_t s_lastKillTic;
 static int32_t s_lastSeenTic;      // the last tic a player had an enemy in view
-static int32_t s_waveHealthBonus;  // percent: 3-4 players get fewer, tougher enemies in big waves
+static int32_t s_waveHealthBonus;  // percent: on Piece Of Cake, 3-4 players get fewer, tougher enemies in big waves
 static int32_t s_recycled;         // enemies taken off the map and sent back this wave (hopelessly stuck)
 static int32_t s_spawnFailures;    // spawns the engine refused this wave (out of sprites)
 static int32_t s_reserveNotBefore; // reinforcements wait after a refused spawn
@@ -7999,14 +8000,13 @@ static void Sv_StartWave(int32_t const wave)
         kinds[j] = t;
     }
 
-    // Three or four players: a very big wave brings SV_WAVE_CAP_34 ordinary enemies (Piece Of
-    // Cake: a dozen more than the alive limit); the rest becomes health.
+    // Piece Of Cake with three or four players: a very big wave brings SV_EASY_CAP_34 ordinary
+    // enemies; the rest becomes health. From Let's Rock up a wave is never cut down.
     s_waveHealthBonus = 100;
-    int32_t const cap = s_difficulty == 0 ? s_maxAlive + 12 : SV_WAVE_CAP_34;
-    if (humans >= 3 && count - bossCount > cap)
+    if (s_difficulty == 0 && humans >= 3 && count - bossCount > SV_EASY_CAP_34)
     {
-        s_waveHealthBonus = 100 * (count - bossCount) / cap;
-        count = bossCount + cap;
+        s_waveHealthBonus = 100 * (count - bossCount) / SV_EASY_CAP_34;
+        count = bossCount + SV_EASY_CAP_34;
     }
 
     s_reserveCount = 0;
