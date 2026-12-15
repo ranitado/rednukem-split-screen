@@ -69,7 +69,7 @@ int32_t g_survivalFriendlyFire = 0;
 #define SV_MIN_SPAWN_DIST    (20 * SV_METER)
 #define SV_PREGAME_SECONDS   10
 #define SV_REST_SECONDS      38
-#define SV_SKIP_FROM_SECONDS 4     // the break can be cut short once "WAVE n CLEARED" has been up this long...
+#define SV_SKIP_FROM_SECONDS 1     // the break can be cut short once "WAVE n CLEARED" has been up this long...
 #define SV_SKIP_COUNTDOWN    5     // ...down to this countdown ("WAVE 4 IN 5" and what it brings)
 #define SV_END_SECONDS       7
 #define SV_START_LIVES       3
@@ -192,26 +192,29 @@ struct SvWaveEntry_t
 struct SvWaveDef_t
 {
     char const   *name;
-    SvWaveEntry_t entries[7];
+    SvWaveEntry_t entries[9];
     uint8_t       extraLife;  // an extra life shows up on the map during the rest after this wave
 };
 
 // Base counts (before the difficulty and player count factors, see Sv_CountPercent), from Let's
 // Rock up (Piece Of Cake: s_easyWaves). The waves grow step by step: wave 5 brings the first
-// boss, wave 6 is the rest (about as many enemies as wave 5 but no boss, a little easier), and
-// waves 7 to 10 go past wave 5. Pig Cops and Enforcers carry most waves from wave 4 on; each wave
-// keeps its own kind of enemy at its heart.
+// boss and Assault Commanders, wave 6 has no boss but Protector Drones, about halfway between
+// waves 5 and 7 in all its enemies' health, and waves 7 to 10 go past them. Pig Cops and Enforcers
+// carry most waves from wave 4 on; each wave keeps its own kind of enemy at its heart, and the last
+// one brings a little of everything (as many ordinary enemies as before it had Protector Drones and
+// a Commander, so a little harder).
 static SvWaveDef_t const s_waves[SURVIVAL_WAVES] = {
     { "RECON SQUAD",   { { SVK_TROOPER, 10 } }, 0 },
     { "PIG PATROL",    { { SVK_PIGCOP, 7 }, { SVK_TROOPER, 6 } }, 0 },
     { "AIR RAID",      { { SVK_OCTABRAIN, 5 }, { SVK_DRONE, 4 }, { SVK_RECON, 1 }, { SVK_TROOPER, 6 } }, 1 },
     { "LIZARD PACK",   { { SVK_ENFORCER, 11 }, { SVK_CAPTAIN, 4 }, { SVK_PIGCOP, 3 } }, 0 },
-    { "HEAVY METAL",   { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 4 }, { SVK_TROOPER, 7 } }, 0 },
-    { "SWARM",         { { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 6 }, { SVK_CAPTAIN, 3 }, { SVK_TROOPER, 3 }, { SVK_DRONE, 2 } }, 1 },
+    { "HEAVY METAL",   { { SVK_MINILORD, 1 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 4 }, { SVK_TROOPER, 7 }, { SVK_COMMANDER, 2 } }, 0 },
+    { "SWARM",         { { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 6 }, { SVK_CAPTAIN, 3 }, { SVK_TROOPER, 3 }, { SVK_DRONE, 2 }, { SVK_PROTECTOR, 4 } }, 1 },
     { "COMMAND POST",  { { SVK_COMMANDER, 3 }, { SVK_OCTABRAIN, 4 }, { SVK_ENFORCER, 7 }, { SVK_PIGCOP, 4 }, { SVK_TROOPER, 3 }, { SVK_RECON, 1 } }, 0 },
     { "PROTECTORS",    { { SVK_PROTECTOR, 6 }, { SVK_PIGCOP, 9 }, { SVK_ENFORCER, 5 }, { SVK_CAPTAIN, 2 }, { SVK_TROOPER, 3 } }, 0 },
     { "OVERLORD",      { { SVK_OVERLORD, 1 }, { SVK_COMMANDER, 3 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 5 }, { SVK_TROOPER, 10 } }, 1 },
-    { "FINAL ASSAULT", { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_PIGCOP, 8 }, { SVK_ENFORCER, 8 }, { SVK_TROOPER, 6 }, { SVK_CAPTAIN, 3 }, { SVK_OCTABRAIN, 2 } }, 0 },
+    { "FINAL ASSAULT", { { SVK_BATTLELORD, 1 }, { SVK_OVERLORD, 1 }, { SVK_PIGCOP, 7 }, { SVK_ENFORCER, 7 }, { SVK_TROOPER, 5 }, { SVK_CAPTAIN, 2 }, { SVK_OCTABRAIN, 2 },
+                         { SVK_PROTECTOR, 3 }, { SVK_COMMANDER, 1 } }, 0 },
 };
 
 // Piece Of Cake keeps the waves it had up to 0.12.0.14: smaller from wave 3 on, and wave 6 a
@@ -9444,6 +9447,11 @@ static void Sv_CheckRestSkip(void)
     Bmemset(s_skipPressed, 0, sizeof(s_skipPressed));
     if (who < 0 || !Sv_RestSkippable())
         return;
+
+    // What is still on screen ("WAVE 3 CLEARED", or anything waiting after it) goes: the countdown
+    // is the same however soon the wait is skipped.
+    s_bannerUntil = min<int32_t>(s_bannerUntil, s_tic);
+    s_bannerQueued = 0;
 
     if (Sv_HumanCount() > 1)
     {
