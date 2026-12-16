@@ -445,7 +445,9 @@ int32_t A_MoveSprite(int32_t spriteNum, vec3_t const * const change, uint32_t cl
         // Handle potential stayput condition (map-provided or hard-coded).
         if ((unsigned)newSectnum >= (unsigned)numsectors
             || ((actor[spriteNum].actorstayput >= 0 && actor[spriteNum].actorstayput != newSectnum)
-                || (!RR && ((pSprite->picnum == BOSS2 && (REALITY || pSprite->pal == 0) && sector[newSectnum].lotag != ST_3)
+                || (!RR && ((pSprite->picnum == BOSS2 && (REALITY || pSprite->pal == 0)
+                             // Survival: the Cycloid Emperor's field on any map (Stadium's: lotag 3).
+                             && (g_survivalMode ? !Survival_EmperorMayEnter(newSectnum) : sector[newSectnum].lotag != ST_3))
                 || ((pSprite->picnum == BOSS1 || pSprite->picnum == BOSS2) && sector[newSectnum].lotag == ST_1_ABOVE_WATER)
                 || (sector[newSectnum].lotag == ST_1_ABOVE_WATER
                     && (pSprite->picnum == LIZMAN || (pSprite->picnum == LIZTROOP && pSprite->zvel == 0)))))

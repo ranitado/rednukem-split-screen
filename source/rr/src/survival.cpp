@@ -140,8 +140,8 @@ struct SvKindInfo_t
     uint8_t     cls;
     uint8_t     pal;
     uint8_t     boss;      // not multiplied by the player count; announced
-    uint8_t     big;       // full size: needs room, falls back to the small one
-    int16_t     health;      // before scaling (a big boss's small stand-in keeps the big one's)
+    uint8_t     big;       // full size: needs room (on Hollywood Holocaust and Gun Crazy its small self comes)
+    int16_t     health;      // before scaling (a big boss's small self on those maps keeps the big one's)
 };
 
 static SvKindInfo_t const s_kinds[SVK_COUNT] = {
@@ -715,6 +715,7 @@ struct SvClassInfo_t
 };
 
 static SvClassInfo_t s_classInfo[SV_CLASSES];
+static int32_t s_emperorHalfH;  // the Cycloid Emperor's (DN64: repeat 120); its clip distance is a full size boss's
 
 // The highest ledge the jumpers' way leads up: a player's jump (3.7 m). Their own jump rises
 // about 6.5 m where nothing is above them.
@@ -1237,6 +1238,7 @@ static void Sv_BuildNavData(void)
     s_classInfo[SV_CLASS_BIG].climbH  = s_classInfo[SV_CLASS_BIG].halfH;
     s_classInfo[SV_CLASS_BIG].jumpH   = 0;
     s_classInfo[SV_CLASS_BIG].fly     = 0;
+    s_emperorHalfH = halfHeight(BOSS2, 120);
     s_classInfo[SV_CLASS_FLY].stepH   = s_classInfo[SV_CLASS_FLY].halfH;
     s_classInfo[SV_CLASS_FLY].climbH  = s_classInfo[SV_CLASS_FLY].halfH;
     s_classInfo[SV_CLASS_FLY].jumpH   = 0;
@@ -2182,6 +2184,13 @@ static int32_t Sv_CandidateFits(SvCandidate_t const &c, int32_t const cls)
     return c.gap >= ci.halfH + 1024 + 512;
 }
 
+// The Cycloid Emperor: a full size boss's room, and its own height (A_MoveSprite clips it at
+// s_emperorHalfH above its feet: lower ceilings stop it).
+static int32_t Sv_EmperorFits(SvCandidate_t const &c)
+{
+    return Sv_CandidateFits(c, SV_CLASS_BIG) && c.gap >= s_emperorHalfH + 1024 + 512;
+}
+
 static int32_t Sv_PointSeenByPlayers(int32_t x, int32_t y, int32_t const z, int32_t const sectNum)
 {
     Sv_OffSectorLine(x, y, sectNum);
@@ -2368,10 +2377,79 @@ static int32_t Sv_WalkLength(int32_t const playerNum, int32_t const cls, int32_t
     return length + FindDistance2D(ps->pos.x - pos.x, ps->pos.y - pos.y);
 }
 
-// The Cycloid Emperor only walks on sectors with lotag 3 (A_MoveSprite): Stadium's field.
-static inline int32_t Sv_EmperorSector(int32_t const sectNum)
+// The Cycloid Emperor walks only on its field (A_MoveSprite: Survival_EmperorMayEnter): Stadium's
+// lotag 3 sectors, and on the other maps the sectors of the points below, each naming the sector
+// it lies in (found at level load, so a map whose sectors get renumbered keeps its field). It comes
+// in wave 10 on every map with a field (Sv_WaveBosses). sv_emperorfield sets one for a test.
+struct SvFieldPoint_t
 {
-    return sector[sectNum].lotag == 3;
+    int16_t level;
+    int32_t x, y;
+};
+
+static SvFieldPoint_t const s_emperorFields[] = {
+    // { 30, x, y },  // Castle Dukenstein
+    // { 32, x, y },  // Shaft
+    // { 33, x, y },  // Noctis Labyrinthus
+    // { 0, x, y },   // Hollywood Holocaust
+    // { 1, x, y },   // Gun Crazy
+    // { 34, x, y },  // Starlight Mall
+    { -1, 0, 0 },  // (the end)
+};
+
+#define SV_MAX_FIELD_POINTS 64
+static vec2_t  s_fieldPoint[SV_MAX_FIELD_POINTS];      // this map's field: its points,
+static int16_t s_fieldPointSect[SV_MAX_FIELD_POINTS];  // the sector each lies in (-1: none)
+static int32_t s_fieldPointCount;
+static uint8_t s_emperorField[MAXSECTORS];             // and its sectors
+
+static void Sv_SetEmperorField(vec2_t const *const points, int32_t const count)
+{
+    Bmemset(s_emperorField, 0, sizeof(s_emperorField));
+    s_fieldPointCount = 0;
+    for (int32_t i = 0; i < count && s_fieldPointCount < SV_MAX_FIELD_POINTS; ++i)
+    {
+        int16_t sect = 0;
+        updatesector(points[i].x, points[i].y, &sect);
+        s_fieldPoint[s_fieldPointCount] = points[i];
+        s_fieldPointSect[s_fieldPointCount++] = sect;
+        if (sect >= 0)
+            s_emperorField[sect] = 1;
+        else
+            OSD_Printf("SV: the Cycloid Emperor's field point %d,%d lies in no sector\n", points[i].x, points[i].y);
+    }
+}
+
+// This map's field from the table (Survival_OnLevelEntered).
+static void Sv_LoadEmperorField(void)
+{
+    vec2_t points[SV_MAX_FIELD_POINTS];
+    int32_t count = 0;
+    for (SvFieldPoint_t const &p : s_emperorFields)
+        if (p.level == s_level && p.level >= 0 && count < SV_MAX_FIELD_POINTS)
+            points[count++] = { p.x, p.y };
+    Sv_SetEmperorField(points, count);
+}
+
+static int32_t Sv_EmperorSector(int32_t const sectNum)
+{
+    return (unsigned)sectNum < (unsigned)numsectors && ((s_level == 27 && sector[sectNum].lotag == 3) || s_emperorField[sectNum]);
+}
+
+// The Cycloid Emperor comes in wave 10 here.
+static int32_t Sv_HasEmperorField(void)
+{
+    if (s_level == 27)
+        return 1;
+    for (int32_t i = 0; i < s_fieldPointCount; ++i)
+        if (s_fieldPointSect[i] >= 0)
+            return 1;
+    return 0;
+}
+
+int32_t Survival_EmperorMayEnter(int32_t const sectNum)
+{
+    return Sv_EmperorSector(sectNum);
 }
 
 // Sectors where full size bosses got stuck (this level): spawn points for them avoid ways
@@ -2565,7 +2643,7 @@ static void Sv_PickPass(SvPick_t const &o, int32_t const relax, int32_t const se
         SvCandidate_t const &c = s_cand[i];
         if (i == o.exclude || c.sect == o.excludeSect || (o.emperor && !Sv_EmperorSector(c.sect)))
             SV_SKIP(SV_WHY_EXCLUDED);
-        if (!Sv_CandidateFits(c, o.cls) || (o.alsoCls >= 0 && !Sv_CandidateFits(c, o.alsoCls)))
+        if (!Sv_CandidateFits(c, o.cls) || (o.alsoCls >= 0 && !Sv_CandidateFits(c, o.alsoCls)) || (o.emperor && !Sv_EmperorFits(c)))
             SV_SKIP(SV_WHY_NOFIT);
         // Never open ground the map lists, nor one of its own spots dropped at load (but the
         // Emperor's field); of the map's own spots, only one nobody has seen for 2 s.
@@ -2624,8 +2702,8 @@ static void Sv_PickPass(SvPick_t const &o, int32_t const relax, int32_t const se
         }
         else if (o.bossCloset)
             SV_SKIP(SV_WHY_CLOSET);
-        if (o.boss && (pathCost < SV_MIN_SPAWN_DIST || pathCost >= SV_UNREACHABLE))
-            SV_SKIP(SV_WHY_BOSSWAY);  // a boss: 20 m or more by the way
+        if (o.boss && (pathCost < SV_MIN_SPAWN_DIST || (pathCost >= SV_UNREACHABLE && !o.emperor)))
+            SV_SKIP(SV_WHY_BOSSWAY);  // a boss: 20 m or more by the way (the Emperor, held on its field: no way too, as the last choice)
         if (relax >= 2 && c.leaky)
             SV_SKIP(SV_WHY_LEAKY);
         if (c.stucky && relax < 3)
@@ -2723,7 +2801,8 @@ static inline int32_t Sv_RelaxMinDist(int32_t const relax)
 // with less choice, 2 unseen 10 m away in a straight line (behind a wall), 3 the same at spots
 // enemies got stuck at, 4 unreachable 20 m away, 5 unreachable 10 m away. Never in sight (but the
 // Cycloid Emperor on its field), never closer than 10 m, and never under 20 m by the way at any
-// level. Battalions stop at relax 2 (bosses 3): with nobody to reach, they wait (Sv_PickBattalionSpot).
+// level. Battalions stop at relax 2 (bosses 3; the Emperor, on its field, goes on): with nobody to
+// reach, they wait (Sv_PickBattalionSpot).
 static int32_t Sv_PickCandidate(SvPick_t &o)
 {
     SvPickBest_t best = { -1, INT32_MIN, -1, 0 };
@@ -2757,10 +2836,9 @@ struct SvEnemy_t
     uint8_t direct;          // sees its target: the game's own AI steers
     uint8_t healthScaled;
     uint8_t testKilled;      // sv_testkill hit it already (testKillTic: when; hit again a second later if it lives)
-    uint8_t healthExact;     // healthBase is its health as it is (a boss that came back small)
-    uint8_t standIn;         // a full size boss come as its small self (Sv_SpawnEnemy): sent round, it is reserved full size
+    uint8_t healthExact;     // healthBase is its health as it is (a boss that came back)
     uint8_t noKill;          // its death was counted already (it came back somehow): not again
-    int32_t fullHealth;      // its health when it came in (a boss that comes small says whether it kept it)
+    int32_t fullHealth;      // its health when it came in
     int32_t waterWait;       // seconds it has waited at the water's edge for a swimmer
     int32_t healthBase;      // health before scaling (0: whatever the script set)
     int32_t spawnTic;
@@ -2831,13 +2909,10 @@ static SvEnemy_t s_enemy[SV_MAX_ENEMIES];
 static int32_t   s_enemyCount;
 static int16_t   s_enemySlot[MAXSPRITES];
 
-// A boss sent round through the reserve (Sv_Recycle): it comes back with the health it had, and a
-// small stand-in comes back small.
+// A boss sent round through the reserve (Sv_Recycle): it comes back with the health it had.
 struct SvBossBack_t
 {
-    int32_t kind;        // as reserved (for a stand-in, the full size kind)
-    int32_t realKind;    // as it was on the map
-    int32_t wasSmall;    // it was a small stand-in (SvEnemy_t::standIn)
+    int32_t kind;
     int32_t health, fullHealth;
 };
 
@@ -2854,7 +2929,6 @@ struct SvBattalion_t
     uint8_t mixed;        // walkers with jumpers among them (moves as walkers, at a spot jumpers fit too)
     int32_t allowSeen;    // the spot was chosen in sight (nothing else was left)
     int32_t blockedTic;   // since when somebody has stood on the spot (0: free)
-    uint8_t forceMini;    // a full size boss that had no room or no way: its small self comes
     uint8_t lowFlow;      // its spot is a closet behind a transporter
     uint8_t relax, seen;  // how far the spawn rules had to bend for its spot (log)
     int32_t way;          // its spot's way to the nearest player (log)
@@ -2901,14 +2975,24 @@ static int32_t s_reserveCount;
 static SvBossBack_t s_bossBack[8];
 static int32_t      s_bossBackCount;
 
-static inline int32_t Sv_KindClass(int32_t const kind)
-{
-    return s_kinds[kind].big ? SV_CLASS_BIG : s_kinds[kind].cls;
-}
-
 static inline int32_t Sv_MiniOf(int32_t const kind)
 {
     return kind == SVK_BATTLELORD ? SVK_MINILORD : kind == SVK_OVERLORD ? SVK_MINIOVERLORD : kind;
+}
+
+// A boss as it comes on this map. Full size Battlelords and Overlords never fit on Hollywood
+// Holocaust and Gun Crazy (see their waves): one of a wave there (Damn I'm Good's, s_hardBosses)
+// always comes as its small self, announced so, with the big one's health (Sv_SpawnEnemy).
+// Everywhere else a big boss always comes full size.
+static inline int32_t Sv_BossKindHere(int32_t const kind)
+{
+    return s_level == 0 || s_level == 1 ? Sv_MiniOf(kind) : kind;
+}
+
+static inline int32_t Sv_KindClass(int32_t kind)
+{
+    kind = Sv_BossKindHere(kind);
+    return s_kinds[kind].big ? SV_CLASS_BIG : s_kinds[kind].cls;
 }
 
 static int32_t Sv_EnemyAlive(SvEnemy_t const &e)
@@ -2959,23 +3043,20 @@ static void Sv_ReserveKind(int32_t const kind)
         SVLOG(1, "no room left in the reserve: a %s is dropped\n", s_kinds[kind].name);
 }
 
-// The same for an enemy sent round (Sv_Recycle): a boss keeps its health and its size.
-static void Sv_ReserveBack(SvEnemy_t const &e, int32_t const kind)
+// The same for an enemy sent round (Sv_Recycle): a boss keeps its health.
+static void Sv_ReserveBack(SvEnemy_t const &e)
 {
-    Sv_ReserveKind(kind);
+    Sv_ReserveKind(e.kind);
     if (!s_kinds[e.kind].boss || s_bossBackCount >= (int32_t)ARRAY_SIZE(s_bossBack))
         return;
     SvBossBack_t &b = s_bossBack[s_bossBackCount++];
-    b.kind = kind;
-    b.realKind = e.kind;
-    b.wasSmall = e.standIn;
+    b.kind = e.kind;
     b.health = max<int32_t>(1, sprite[e.sprite].extra);
     b.fullHealth = e.fullHealth;
 }
 
 // A boss's squad being planned takes the entry of one of its kind sent round, if there is one: it
-// comes back as it was. A small one comes as its small self, so its spot is picked and checked by
-// its own rules (a walker's way, as a Mini Battlelord's), not the full size boss's.
+// comes back as it was.
 static void Sv_TakeBack(SvBattalion_t &b)
 {
     b.hasBack = 0;
@@ -2987,11 +3068,6 @@ static void Sv_TakeBack(SvBattalion_t &b)
             b.back = s_bossBack[k];
             b.hasBack = 1;
             s_bossBack[k] = s_bossBack[--s_bossBackCount];
-            if (b.back.wasSmall)
-            {
-                b.forceMini = 1;
-                b.cls = Sv_KindClass(Sv_MiniOf(b.kinds[0]));
-            }
             return;
         }
 }
@@ -3180,23 +3256,19 @@ void Survival_ReconPilot(int32_t const reconSprite)
     SVLOG(1, "the Pig Cop that flew a Recon Patrol Vehicle (now sprite %d, sect %d) joins the wave\n", spriteNum, (int32_t)s->sectnum);
 }
 
-static uint8_t s_announcedBig[SVK_COUNT];  // this wave's big bosses announced full size, not come yet
-
-static int32_t Sv_SpawnEnemy(int32_t kind, int32_t const candIndex, int32_t const member, int32_t const forceMini, int32_t const unseen = 0)
+static int32_t Sv_SpawnEnemy(int32_t kind, int32_t const candIndex, int32_t const member, int32_t const unseen = 0)
 {
     if (s_enemyCount >= SV_MAX_ENEMIES || Numsprites >= MAXSPRITES - 1024)
         return -1;
 
     SvCandidate_t const &c = s_cand[candIndex];
-    int32_t healthBase = 0, standIn = 0;
+    int32_t healthBase = 0;
 
-    // A full size boss needs room (and a way to the players); elsewhere its small version comes
-    // with the same health.
-    if (s_kinds[kind].big && kind != SVK_EMPEROR && (forceMini || !Sv_CandidateFits(c, SV_CLASS_BIG)))
+    // A big boss on a map where it comes as its small self: with the big one's health.
+    if (Sv_BossKindHere(kind) != kind)
     {
         healthBase = s_kinds[kind].health;
-        kind = Sv_MiniOf(kind);
-        standIn = 1;
+        kind = Sv_BossKindHere(kind);
     }
 
     int32_t const cls = Sv_KindClass(kind);
@@ -3256,7 +3328,6 @@ static int32_t Sv_SpawnEnemy(int32_t kind, int32_t const candIndex, int32_t cons
         A_PlaySound(s_soundSpawn, spriteNum);
 
     Sv_TrackEnemy(spriteNum, kind, cls, healthBase, candIndex);
-    s_enemy[s_enemySlot[spriteNum]].standIn = standIn;
     if (kind == SVK_RECON)
         s_enemy[s_enemySlot[spriteNum]].locator = s->owner;  // (Sv_ReconSetUp)
 
@@ -3406,8 +3477,7 @@ static void Sv_TakeSpot(SvBattalion_t &b, int32_t const cand, int32_t const minD
     b.nearStart = Sv_SomeoneDown() && Sv_NearGoodStart(c.x, c.y, c.z);
 }
 
-// A spawn point for a battalion of this class; a full size boss with no good spot comes as its
-// small self (b.forceMini). Bosses: see the steps below.
+// A spawn point for a battalion of this class. Bosses: see the steps below.
 static int32_t Sv_PickBattalionSpot(SvBattalion_t &b, int32_t const avoidX, int32_t const avoidY, int32_t const exclude)
 {
     SvPick_t o = Sv_Pick(b.cls);
@@ -3438,7 +3508,8 @@ static int32_t Sv_PickBattalionSpot(SvBattalion_t &b, int32_t const avoidX, int3
     }
     int32_t cand = -1;
 
-    // The Emperor comes on its field (in sight or not); a map without one gets a Battlelord instead.
+    // The Emperor comes on its field (in sight or not); with no spot on it at all, a Battlelord
+    // comes instead.
     if (b.kinds[0] == SVK_EMPEROR)
     {
         o.emperor = 1;
@@ -3446,41 +3517,32 @@ static int32_t Sv_PickBattalionSpot(SvBattalion_t &b, int32_t const avoidX, int3
         o.emperor = 0;
         if (cand < 0)
         {
-            SVLOG(1, "no field for the Cycloid Emperor: a Battlelord comes instead\n");
+            SVLOG(1, "no spot on the Cycloid Emperor's field: a Battlelord comes instead\n");
             b.kinds[0] = SVK_BATTLELORD;
+            o.cls = b.cls = Sv_KindClass(SVK_BATTLELORD);
         }
     }
 
     if (cand < 0 && b.cls == SV_CLASS_BIG)
     {
-        // Always 20 m or more by the way and out of sight: full size, else small, else small from
-        // a closet behind a transporter whose way out nobody sees (one at a time), else small at a
-        // spot retired because enemies got stuck there. Nothing like that: it comes a little
-        // later. Only a wave that has gone on for a minute bends that (out of sight, 10 m away in a
-        // straight line, still 20 m by the way). Never a spot with no way to the players: while
-        // nobody can be reached, it waits.
-        static int32_t const steps[5][4] = { { SV_CLASS_BIG, 2, 0, 1 }, { SV_CLASS_WALK, 2, 0, 1 }, { SV_CLASS_WALK, 2, 1, 1 },
-                                             { SV_CLASS_WALK, 3, 0, 1 }, { SV_CLASS_WALK, 2, 0, 0 } };
+        // A full size boss, always full size: 20 m or more by the way and out of sight, else from
+        // a closet behind a transporter whose way out nobody sees (one at a time), else at a spot
+        // retired because enemies got stuck there. Nothing like that: it comes a little later (after
+        // 30 s at the farthest free spot nobody sees, Sv_PickSquadSpot). Only a wave that has gone on
+        // for a minute bends that (out of sight, 10 m away in a straight line, still 20 m by the way).
+        static int32_t const steps[4][3] = { { 2, 0, 1 }, { 2, 1, 1 }, { 3, 0, 1 }, { 2, 0, 0 } };
         int32_t const waveTics = s_state == SV_STATE_WAVE ? s_stateTics : 0;
-        int32_t const lastStep = waveTics >= 60 * SV_TICS ? 5 : 4;
+        int32_t const lastStep = waveTics >= 60 * SV_TICS ? 4 : 3;
         for (int32_t k = 0; k < lastStep && cand < 0; ++k)
         {
-            o.cls = steps[k][0];
-            o.maxRelax = steps[k][1];
-            o.bossCloset = steps[k][2];
-            o.boss = steps[k][3];
+            o.maxRelax = steps[k][0];
+            o.bossCloset = steps[k][1];
+            o.boss = steps[k][2];
             cand = Sv_PickCandidate(o);
         }
         if (cand >= 0 && !o.boss)
             SVLOG(1, "no spot 20 m away and unseen for the %s for %d s: it comes closer\n", s_kinds[b.kinds[0]].name, waveTics / SV_TICS);
         o.boss = 1;
-        if (cand >= 0 && o.cls == SV_CLASS_WALK)
-        {
-            b.forceMini = 1;
-            b.cls = SV_CLASS_WALK;
-            if (o.bossCloset)
-                SVLOG(1, "no full size spot 20 m away and unseen: the %s comes small from a closet\n", s_kinds[b.kinds[0]].name);
-        }
         o.bossCloset = 0;
     }
 
@@ -3532,13 +3594,16 @@ static int32_t Sv_ChainStart(SvBattalion_t const &b, int32_t const base)
 // nobody sees (open ground too, never one of the map's own spots dropped at load), the farthest from
 // every player in a straight line, 10 m or more away straight and by the way. Never one with no way
 // to the players (for each class of a mixed squad): while nobody can be reached, the squad waits.
-// First, while someone is down, those 8 m or more from the good starts (where they come back); then
-// those 20 m or more away by the way; then those no enemy was seen at as it came in; then those
-// enemies never got stuck at.
+// A full size boss alone: 20 m or more away, and a spot with no way to the players too (after the
+// others: it waits there and fights whoever comes), so no wave waits for ever because the players
+// stand where it can't walk. First, while someone is down, those 8 m or more from the good starts
+// (where they come back); then those with a way; then those 20 m or more away by the way; then those
+// no enemy was seen at as it came in; then those enemies never got stuck at.
 static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32_t const boss)
 {
     SvClassInfo_t const &ci = s_classInfo[cls];
     int32_t const someoneDown = Sv_SomeoneDown();
+    int32_t const big = cls == SV_CLASS_BIG;
     int32_t best = -1, bestTier = -1, bestDist = -1;
     for (int32_t i = 0; i < s_candCount; ++i)
     {
@@ -3551,7 +3616,8 @@ static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32
         int32_t const dist = Sv_NearestPlayerDist(c.x, c.y, Sv_CandidateEyeZ(c));
         int32_t target;
         int32_t way = Sv_NearestPathCost(cls, c.sect, pos, &target);
-        if (way >= SV_UNREACHABLE)
+        int32_t const reach = way < SV_UNREACHABLE;
+        if (!reach && !big)
             continue;
         if (alsoCls >= 0)
         {
@@ -3560,11 +3626,11 @@ static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32
                 continue;
             way = min(way, alsoWay);
         }
-        if (dist < SV_MIN_SPAWN_DIST / 2 || way < SV_MIN_SPAWN_DIST / 2)
+        if (dist < (big ? SV_MIN_SPAWN_DIST : SV_MIN_SPAWN_DIST / 2) || way < SV_MIN_SPAWN_DIST / 2)
             continue;
         if (!Sv_SpotFree(c.sect, pos, ci.radius) || Sv_SpotBusy(c.x, c.y))
             continue;
-        if (Sv_LowFlowSpot(target, cls, c.sect) && (boss || Sv_BattalionsNear(c.x, c.y, 1) > 0))
+        if (reach && Sv_LowFlowSpot(target, cls, c.sect) && (boss || Sv_BattalionsNear(c.x, c.y, 1) > 0))
             continue;  // (a closet behind a transporter: one battalion at a time, never a boss)
         int32_t bigStuck = 0;
         for (int32_t k = 0; cls == SV_CLASS_BIG && k < s_bigStuckCount && !bigStuck; ++k)
@@ -3575,7 +3641,7 @@ static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32
             continue;
         int32_t const wayFar = way >= SV_MIN_SPAWN_DIST;
         int32_t const nearStart = someoneDown && Sv_NearGoodStart(c.x, c.y, c.z);
-        int32_t const tier = !nearStart * 8 + wayFar * 4 + !c.leaky * 2 + !c.stucky;
+        int32_t const tier = !nearStart * 16 + reach * 8 + wayFar * 4 + !c.leaky * 2 + !c.stucky;
         if (tier > bestTier || (tier == bestTier && dist > bestDist))
             best = i, bestTier = tier, bestDist = dist;
     }
@@ -3598,10 +3664,10 @@ static char const *Sv_SpotKindName(SvCandidate_t const &c)
 //   5 s:  an automatic spot in open ground, 20 m or more away, straight and by the way;
 //   12 s: any spot, open ground too, 10 m or more away, straight and by the way (not a boss);
 //   30 s: the free spot farthest from every player that nobody sees, 10 m or more away, straight
-//         and by the way (Sv_FarthestHidden).
+//         and by the way (Sv_FarthestHidden; a full size boss: 20 m, with no way if need be).
 // Never in sight (whoever is looking where), never under 10 m by the way, never with no way to the
-// players: while everyone is out of a class's reach (up on a ledge), its squads wait (the corner says
-// ENEMIES ON THEIR WAY), however long it takes. The clocks are per class
+// players (but a full size boss after 30 s): while everyone is out of a class's reach (up on a
+// ledge), its squads wait (the corner says ENEMIES ON THEIR WAY), however long it takes. The clocks are per class
 // (walkers with their jumpers, jumpers alone, flyers, bosses). The 5 s one runs while the class's
 // squads find no spot by the usual rules; the 12 s and 30 s one while none of them comes in at all
 // (squads still coming in by the 5 s step keep it at 0, an escalated one does not: the rest of the
@@ -3679,26 +3745,17 @@ static int32_t Sv_PickSquadSpot(SvBattalion_t &b, int32_t const base, int32_t co
             return cand;
         }
     }
-    // 30 s: the free spot farthest from every player that nobody sees (a full size boss small if
-    // only that fits).
+    // 30 s: the free spot farthest from every player that nobody sees (a full size boss: 20 m or
+    // more away, with no way to the players if need be).
     if (noneIn >= 30 * SV_TICS)
     {
         cand = Sv_FarthestHidden(b.cls, b.mixed ? SV_CLASS_JUMP : -1, boss);
-        if (cand < 0 && b.cls == SV_CLASS_BIG)
-        {
-            cand = Sv_FarthestHidden(SV_CLASS_WALK, -1, boss);
-            if (cand >= 0)
-            {
-                b.forceMini = 1;
-                b.cls = SV_CLASS_WALK;
-            }
-        }
         if (cand >= 0)
         {
-            Sv_TakeSpot(b, cand, SV_MIN_SPAWN_DIST / 2, SV_MIN_SPAWN_DIST / 2, 2, 0);
+            Sv_TakeSpot(b, cand, b.cls == SV_CLASS_BIG ? SV_MIN_SPAWN_DIST : SV_MIN_SPAWN_DIST / 2, SV_MIN_SPAWN_DIST / 2, 2, 0);
             ++s_escalatedSquads;
-            SVLOG(1, "no spot for %d s: a squad of %d %s%s comes at the farthest spot nobody sees, sect %d (%s), %d m away (%d m by the way; escalation %d)\n",
-                  noneIn / SV_TICS, b.count, s_kinds[b.kinds[0]].name, b.forceMini ? " (small)" : "", (int32_t)s_cand[cand].sect,
+            SVLOG(1, "no spot for %d s: a squad of %d %s comes at the farthest spot nobody sees, sect %d (%s), %d m away (%d m by the way; escalation %d)\n",
+                  noneIn / SV_TICS, b.count, s_kinds[b.kinds[0]].name, (int32_t)s_cand[cand].sect,
                   Sv_SpotKindName(s_cand[cand]), Sv_NearestPlayerDist(s_cand[cand].x, s_cand[cand].y, s_cand[cand].z) / SV_METER,
                   b.way < SV_UNREACHABLE ? b.way / SV_METER : -1, s_escalatedSquads);
             return cand;
@@ -3858,8 +3915,8 @@ static void Sv_PlanBattalions(uint8_t const *const kinds, int32_t const count, i
             if (b.relax > 0 || b.seen || b.lowFlow || escalated)
                 Bsnprintf(how, sizeof(how), ", relax %d%s%s%s", b.relax, b.seen ? ", in sight" : "", b.lowFlow ? ", closet" : "",
                           escalated ? ", escalated" : "");
-            SVLOG(1, "battalion of %d (first: %s%s) at sect %d (%s), %d m away (%d m by the way)%s, in %.1f s\n", b.count, s_kinds[b.kinds[0]].name,
-                  b.forceMini ? ", small" : "", spot.sect, spot.curated ? "listed spot" : "automatic spot",
+            SVLOG(1, "battalion of %d (first: %s) at sect %d (%s), %d m away (%d m by the way)%s, in %.1f s\n", b.count,
+                  s_kinds[Sv_BossKindHere(b.kinds[0])].name, spot.sect, spot.curated ? "listed spot" : "automatic spot",
                   Sv_NearestPlayerDist(spot.x, spot.y, spot.z) / SV_METER, b.way < SV_UNREACHABLE ? b.way / SV_METER : -1, how,
                   (b.nextTic - s_tic) / (double)SV_TICS);
         }
@@ -4027,7 +4084,7 @@ static void Sv_UpdateBattalions(void)
 
         // A boss sent round comes back as it was: the entry its squad took when planned (Sv_TakeBack).
         int32_t const back = bat.hasBack && bat.back.kind == kind;
-        int32_t const result = Sv_SpawnEnemy(kind, bat.cand, bat.spawned, bat.forceMini || (back && bat.back.wasSmall), !bat.allowSeen);
+        int32_t const result = Sv_SpawnEnemy(kind, bat.cand, bat.spawned, !bat.allowSeen);
         if (result == -2)
         {
             // Somebody stands there: try again shortly; after half a second the rest goes to a free
@@ -4050,29 +4107,13 @@ static void Sv_UpdateBattalions(void)
         bat.blockedTic = 0;
 
         ++bat.spawned;
-        // A big boss announced full size that had to come small: the players are told. One coming
-        // back was announced when it first came: told only if it left full size and comes small.
-        if (result >= 0 && s_kinds[kind].big && kind != SVK_EMPEROR && (back || s_announcedBig[kind] > 0))
-        {
-            if (!back)
-                --s_announcedBig[kind];
-            if (s_enemy[s_enemySlot[result]].kind != kind && !(back && bat.back.wasSmall))
-            {
-                char line1[40];
-                Bsnprintf(line1, sizeof(line1), "THE %s COMES SMALL", s_kinds[kind].name);
-                Bstrupr(line1);
-                Sv_Banner(line1, back ? "WITH THE HEALTH IT HAD" : "WITH FULL HEALTH", 3);
-                SVLOG(1, "the %s %s comes small\n", s_kinds[kind].name, back ? "sent round full size" : "announced full size");
-            }
-        }
         if (result >= 0 && back)
         {
             SvEnemy_t &n = s_enemy[s_enemySlot[result]];
             n.healthBase = bat.back.health;
             n.healthExact = 1;
             n.fullHealth = bat.back.fullHealth;
-            SVLOG(1, "%s (sprite %d) comes back with the health it had (%d)%s\n", s_kinds[n.kind].name, result, n.healthBase,
-                  bat.back.wasSmall ? ", small as it was" : n.kind != kind ? ", small now" : "");
+            SVLOG(1, "%s (sprite %d) comes back with the health it had (%d)\n", s_kinds[n.kind].name, result, n.healthBase);
             bat.hasBack = 0;
         }
         if (result == -1)
@@ -5988,12 +6029,11 @@ static void Sv_RelocationFailed(SvEnemy_t &e, char const *const reason, char con
 // to any player while others of its kind can get to one) leaves and comes again later from a spot
 // with a way, never counted, never taken off; one with no way while every player is out of its
 // kind's reach is never sent round (it waits as near them as it gets, Sv_WaitWaypoint), so hiding
-// never takes enemies off or ends a wave. A boss comes back with the health it had, and a small
-// stand-in small (Sv_ReserveBack). 2: it is gone from s_enemy.
+// never takes enemies off or ends a wave. A boss comes back with the health it had
+// (Sv_ReserveBack). 2: it is gone from s_enemy.
 static int32_t Sv_Recycle(int32_t const index, char const *const reason)
 {
     SvEnemy_t const e = s_enemy[index];
-    int32_t const kind = e.standIn ? (e.kind == SVK_MINILORD ? SVK_BATTLELORD : SVK_OVERLORD) : e.kind;
     int32_t const cutOff = !Bstrcmp(reason, "cut off");
 
     if (!cutOff && !s_kinds[e.kind].boss && ++s_recycled > 12)
@@ -6009,72 +6049,11 @@ static int32_t Sv_Recycle(int32_t const index, char const *const reason)
                   s_kinds[e.kind].name, e.sprite);
         else
             SVLOG(1, "%s (sprite %d) keeps getting trapped (%s): it leaves and comes again later\n", s_kinds[e.kind].name, e.sprite, reason);
-        Sv_ReserveBack(e, kind);
+        Sv_ReserveBack(e);
     }
 
     A_DeleteSprite(e.sprite);
     Sv_RemoveEnemy(index);
-    return 2;
-}
-
-// A full size boss with nowhere to go: it comes back as its small self, keeping its health.
-static int32_t Sv_ShrinkBoss(int32_t const index, char const *const reason)
-{
-    SvEnemy_t &e = s_enemy[index];
-    spritetype const *const s = &sprite[e.sprite];
-
-    // As a boss comes in: 20 m or more by the way and out of sight, else from a closet behind a
-    // transporter whose way out nobody sees.
-    SvPick_t o = Sv_Pick(SV_CLASS_WALK);
-    o.maxRelax = 2;
-    o.boss = 1;
-    o.excludeSect = s->sectnum;
-    int32_t cand = Sv_PickCandidate(o);
-    if (cand < 0)
-    {
-        o.maxRelax = 3;  // (a spot retired because enemies got stuck there)
-        cand = Sv_PickCandidate(o);
-    }
-    if (cand < 0)
-    {
-        o.maxRelax = 2;
-        o.bossCloset = 1;
-        cand = Sv_PickCandidate(o);
-    }
-    if (cand < 0)
-    {
-        Sv_RelocationFailed(e, reason, "no spot for its small self either");
-        return 0;
-    }
-
-    int32_t const health = s->extra;
-    int32_t const fullHealth = e.fullHealth;
-    int32_t const bigKind = e.kind;
-    int32_t const oldSprite = e.sprite;
-    int32_t const oldSect = s->sectnum;
-    A_DeleteSprite(oldSprite);
-    Sv_RemoveEnemy(index);
-
-    int32_t const spriteNum = Sv_SpawnEnemy(bigKind, cand, 0, 1, 1);
-    if (spriteNum < 0)
-    {
-        Sv_ReserveKind(bigKind);
-        return 2;
-    }
-    SvEnemy_t &n = s_enemy[s_enemySlot[spriteNum]];
-    n.healthBase = health;
-    n.healthExact = 1;
-    n.fullHealth = fullHealth;
-    ++s_relocations;
-    spritetype const *const ns = &sprite[spriteNum];
-    vec2_t const npos = { ns->x, ns->y };
-    int32_t const newWay = Sv_NearestPathCost(n.cls, ns->sectnum, npos, nullptr);
-    SVLOG(1, "relocating %s (sprite %d, %s): no way for its size, comes as its small self (sprite %d): sect %d -> %d, %d m away (%d m by the way)\n", s_kinds[bigKind].name,
-          oldSprite, reason, spriteNum, oldSect, s_cand[cand].sect, Sv_NearestPlayerDist(ns->x, ns->y, ns->z) / SV_METER, newWay < SV_UNREACHABLE ? newWay / SV_METER : -1);
-    char line1[40];
-    Bsnprintf(line1, sizeof(line1), "THE %s COMES SMALL", s_kinds[bigKind].name);
-    Bstrupr(line1);
-    Sv_Banner(line1, fullHealth <= 0 || health * 20 >= fullHealth * 19 ? "WITH FULL HEALTH" : "WITH THE HEALTH IT HAD", 3);
     return 2;
 }
 
@@ -6271,8 +6250,8 @@ static void Sv_JetpackOff(SvEnemy_t &e, char const *const why)
 // never where a player sees it, never closer to the players by the way. No flash where it was
 // (nobody sees it go), one where it lands (nobody sees that either). The fourth move in a minute,
 // or no spot for 30 s: it leaves the map and comes again later (Sv_Recycle). A full size boss
-// with nowhere to go comes back as its small self. avoid: the start a player comes back at (20 m
-// or more from it too). 1: moved, 0: not (yet), 2: gone from s_enemy (index now holds another enemy).
+// too, always full size. avoid: the start a player comes back at (20 m or more from it too).
+// 1: moved, 0: not (yet), 2: gone from s_enemy (index now holds another enemy).
 static int32_t Sv_ClassReachable(int32_t cls);
 static int32_t Sv_Relocate(int32_t const index, char const *const reason, vec3_t const *const avoid = nullptr)
 {
@@ -6303,17 +6282,6 @@ static int32_t Sv_Relocate(int32_t const index, char const *const reason, vec3_t
     vec2_t pos;
     int32_t z;
     int32_t const cand = Sv_PickHopSpot(e, wayBefore, avoid, &pos, &z);
-    if (cand < 0 && e.cls == SV_CLASS_BIG)
-    {
-        // A full size boss keeps its size for its first 25 s (out of sight, a way may still
-        // open: players move, doors open), unless it is among the last few enemies.
-        if (s_tic - e.spawnTic < 25 * SV_TICS && Sv_EnemiesLeft() > 3)
-        {
-            Sv_RelocationFailed(e, reason, "a full size boss keeps its size for now");
-            return 0;
-        }
-        return Sv_ShrinkBoss(index, reason);
-    }
     // No spot for 30 s: sent round (Sv_Recycle: it counts toward the dozen unless cut off). Not while
     // no spot of its class has a way to any player (everyone up where enemies on foot can't get):
     // then there is no spot because the players are out of reach, and it stays (the wave waits).
@@ -6448,7 +6416,8 @@ int32_t Survival_EnemySquished(int32_t const spriteNum)
 //   left behind: it fell into a pit, or the player it chased left by a way it can't take; the
 //   players are not simply out of its kind's reach, up on a ledge);
 // B too big to get through: a full size boss with no way to any player for 10 checks, while its
-//   small self would have one from where it stands (it is moved, or comes as its small self);
+//   small self would have one from where it stands (it is moved where it can get to them, if a
+//   spot is free, else it stays and fights from there);
 // E can't move: stuck for 10 checks (under half a metre a second while it wants to walk to the
 //   player it chases), 3 steps aside tried, no enemy right in front of it (a queue), no fight (it
 //   sees its target within 8 m);
@@ -6656,7 +6625,7 @@ static void Sv_UpdateEnemies(void)
     // The walkers' ways stay up to date while there are any enemies, whatever their kinds: the
     // markers measure how far enemies are as a player walks (Sv_MarkDist), bots go that way to the
     // nearest enemy (Survival_BotTarget), the crawlspace hint and the minute's wait for a player in
-    // one read it, and a big boss with no room comes as its small self. Also the way to the extra
+    // one read it, and a full size boss's trap test (B) reads it. Also the way to the extra
     // life. (Left alone, a wave of Enforcers and flyers kept the field of the sector a player took
     // the last life in.)
     if (s_enemyCount > 0 || s_battalionCount > 0 || s_reserveCount > 0 || Sv_ExtraLifePresent())
@@ -7732,7 +7701,7 @@ static int32_t Sv_WaveBosses(int32_t const wave, uint8_t *const bosses, int32_t 
     SvWaveDef_t const &def = Sv_WaveDef(wave);
 
     for (SvWaveEntry_t const &entry : def.entries)
-        if (entry.count > 0 && s_kinds[entry.kind].boss && (entry.kind != SVK_EMPEROR || s_level == 27))
+        if (entry.count > 0 && s_kinds[entry.kind].boss && (entry.kind != SVK_EMPEROR || Sv_HasEmperorField()))
             for (int32_t i = 0; i < entry.count && n < maxBosses; ++i)
                 bosses[n++] = entry.kind;
 
@@ -7755,15 +7724,17 @@ static int32_t Sv_WaveBosses(int32_t const wave, uint8_t *const bosses, int32_t 
                 bosses[n++] = hard.kind;
         }
 
-    // The final wave: the Cycloid Emperor in Stadium, more small bosses with more players (and
-    // one for a team of one or two elsewhere, so it clearly outclasses wave 9).
+    // The final wave: the Cycloid Emperor on a map with a field for it, more small bosses with
+    // more players (and on a map with no field, one for a team of one or two, so it clearly
+    // outclasses wave 9).
     if (wave == SURVIVAL_WAVES)
     {
-        if (s_level == 27 && n < maxBosses)
+        int32_t const emperor = Sv_HasEmperorField();
+        if (emperor && n < maxBosses)
             bosses[n++] = SVK_EMPEROR;
         for (int32_t i = 2; i < humans && n < maxBosses; ++i)
             bosses[n++] = SVK_MINILORD;
-        if (humans <= 2 && s_level != 27 && n < maxBosses)
+        if (humans <= 2 && !emperor && n < maxBosses)
             bosses[n++] = SVK_MINIOVERLORD;
     }
 
@@ -7893,12 +7864,8 @@ static int32_t Sv_BossLines(uint8_t const *const bosses, int32_t const count, ch
     return 1;
 }
 
-// The bosses as they will really come: the planned battalions say whether a big one comes as
-// its small self (no full size spot), the rest is as listed.
-static int32_t s_bigBossesSmall;  // this level: a big boss already had to come small
-static int32_t s_nextBigSmall;    // right now no full size spot would take the next wave's big boss
-static void Sv_DryRunBigBoss(void);
-
+// The bosses as they will really come: as listed (Sv_BossKindHere), but a Cycloid Emperor that
+// found no spot on its field comes as a Battlelord (its planned battalion says so).
 static int32_t Sv_RealBosses(uint8_t const *const planned, int32_t const count, uint8_t *const out)
 {
     int32_t n = 0;
@@ -7906,9 +7873,6 @@ static int32_t Sv_RealBosses(uint8_t const *const planned, int32_t const count, 
     for (int32_t i = 0; i < count; ++i)
     {
         int32_t kind = planned[i];
-        // One with no spot yet (it comes later): small where the big ones already had to.
-        if (s_kinds[kind].big && kind != SVK_EMPEROR && (s_bigBossesSmall || s_nextBigSmall))
-            kind = Sv_MiniOf(kind);
         for (int32_t b = 0; b < s_battalionCount; ++b)
         {
             SvBattalion_t const &bat = s_battalion[b];
@@ -7918,11 +7882,9 @@ static int32_t Sv_RealBosses(uint8_t const *const planned, int32_t const count, 
                 continue;
             used[b] = 1;
             kind = bat.kinds[0];
-            if (s_kinds[kind].big && kind != SVK_EMPEROR && (bat.forceMini || !Sv_CandidateFits(s_cand[bat.cand], SV_CLASS_BIG)))
-                kind = Sv_MiniOf(kind);
             break;
         }
-        out[n++] = (uint8_t)kind;
+        out[n++] = (uint8_t)Sv_BossKindHere(kind);
     }
     // The big ones first: the roar and line 1 are theirs.
     for (int32_t i = 1; i < n; ++i)
@@ -8047,7 +8009,7 @@ static void Sv_StartWave(int32_t const wave)
     s_battalionCount = 0;
 
     // Paths for every kind of enemy in this wave, before choosing where they come in. The walkers'
-    // always (Sv_UpdateEnemies; a big boss with no room comes as its small self).
+    // always (Sv_UpdateEnemies).
     for (int32_t c = 0; c < SV_CLASSES; ++c)
         s_classUsed[c] = 0;
     for (int32_t k = 0; k < count; ++k)
@@ -8065,30 +8027,7 @@ static void Sv_StartWave(int32_t const wave)
 
     char line1[40], line2[40];
     Bsnprintf(line1, sizeof(line1), "WAVE %d", s_wave);
-    // A wave named after its boss says so when the boss comes small ("MINI OVERLORD").
-    char title[40];
-    Bstrncpyz(title, def.name, sizeof(title));
-    {
-        uint8_t realNow[16];
-        int32_t const realNowCount = Sv_RealBosses(kinds, bossCount, realNow);
-        for (int32_t i = 0; i < bossCount; ++i)
-        {
-            char name[40];
-            Bstrncpyz(name, s_kinds[kinds[i]].name, sizeof(name));
-            Bstrupr(name);
-            if (!s_kinds[kinds[i]].big || Bstrcmp(name, def.name))
-                continue;
-            int32_t comesFull = 0, comesSmall = 0;  // (not "small": a macro in the Windows headers)
-            for (int32_t j = 0; j < realNowCount; ++j)
-                comesFull |= realNow[j] == kinds[i], comesSmall |= realNow[j] == Sv_MiniOf(kinds[i]);
-            if (comesSmall && !comesFull)
-            {
-                Bstrncpyz(title, s_kinds[Sv_MiniOf(kinds[i])].name, sizeof(title));
-                Bstrupr(title);
-            }
-        }
-    }
-    Sv_Banner(line1, title, 4, 1);
+    Sv_Banner(line1, def.name, 4, 1);
     if (s_soundWaveStart > 0)
         S_PlaySound(s_soundWaveStart);
 
@@ -8096,20 +8035,6 @@ static void Sv_StartWave(int32_t const wave)
     // been up a moment.
     uint8_t realBosses[16];
     int32_t const realCount = Sv_RealBosses(kinds, bossCount, realBosses);
-    Bmemset(s_announcedBig, 0, sizeof(s_announcedBig));
-    for (int32_t i = 0; i < realCount; ++i)
-        if (s_kinds[realBosses[i]].big && realBosses[i] != SVK_EMPEROR && s_announcedBig[realBosses[i]] < 255)
-            ++s_announcedBig[realBosses[i]];
-    int32_t bigPlanned = 0, bigReal = 0;
-    for (int32_t i = 0; i < bossCount; ++i)
-        bigPlanned += s_kinds[kinds[i]].big && kinds[i] != SVK_EMPEROR;
-    for (int32_t i = 0; i < realCount; ++i)
-        bigReal += s_kinds[realBosses[i]].big && realBosses[i] != SVK_EMPEROR;
-    if (bigReal < bigPlanned && !s_bigBossesSmall)
-    {
-        s_bigBossesSmall = 1;
-        SVLOG(1, "no full size spot for the big bosses here: they come as their small selves, with full health\n");
-    }
     if (Sv_BossLines(realBosses, realCount, line1, line2, (int32_t)sizeof(line1)))
     {
         Sv_Banner(line1, line2, 4, 0, Sv_BossRoar(realBosses[0]));
@@ -8599,8 +8524,6 @@ static void Sv_ResetState(void)
         spriteNum = -1;
     s_killAllSpareCount = 0;
     s_bigStuckCount = 0;
-    s_bigBossesSmall = 0;
-    s_nextBigSmall = 0;
     Sv_ResetRoutes();
     Sv_ResetSightPoints();
     s_sightUses = 0;
@@ -9382,6 +9305,7 @@ void Survival_OnLevelEntered(void)
     s_level = REALITY ? rt_levelnum : ud.level_number;
     s_state = SV_STATE_PREGAME;
     s_wave = s_startWave - 1;
+    Sv_LoadEmperorField();
 
     Sv_SealSecretDoors();  // (before the enemies' ways are worked out)
     Sv_AddDukeMatchSpawns();
@@ -9559,8 +9483,6 @@ void Survival_Tick(void)
             // A tick for each of the last 3 seconds.
             if (left > 0 && left <= 3 * SV_TICS && left % SV_TICS == 0 && s_soundTick > 0)
                 S_PlaySound(s_soundTick);
-            if (s_stateTics % (5 * SV_TICS) == SV_TICS)
-                Sv_DryRunBigBoss();
             if (left <= 0)
                 Sv_StartWave(s_wave + 1);
             break;
@@ -10575,45 +10497,13 @@ int32_t Survival_WatchedPlayer(int32_t const playerNum)
     return w >= 0 && w != playerNum && !Sv_PlayerAlive(playerNum) && Sv_PlayerAlive(w) ? w : -1;
 }
 
-// The next wave's bosses as they would come: small where the big ones can't come full size (they
-// had to come small on this map before, or no spot would take them right now).
+// The next wave's bosses as they will come (Sv_BossKindHere).
 static int32_t Sv_NextWaveBosses(int32_t const wave, uint8_t *const bosses)
 {
     int32_t const count = Sv_WaveBosses(wave, bosses, 16);
-    if (s_bigBossesSmall || s_nextBigSmall)
-        for (int32_t i = 0; i < count; ++i)
-            if (s_kinds[bosses[i]].big && bosses[i] != SVK_EMPEROR)
-                bosses[i] = (uint8_t)Sv_MiniOf(bosses[i]);
-    return count;
-}
-
-// Every 5 s between waves: would a full size boss of the next wave find a spot (20 m or more by
-// the way, out of sight) if the wave started now? If not, the countdown announces it small.
-static void Sv_DryRunBigBoss(void)
-{
-    int32_t const wasSmall = s_nextBigSmall;
-    s_nextBigSmall = 0;
-    uint8_t bosses[16];
-    int32_t const count = Sv_WaveBosses(min<int32_t>(s_wave + 1, SURVIVAL_WAVES), bosses, 16);
-    int32_t big = 0;
     for (int32_t i = 0; i < count; ++i)
-        big |= s_kinds[bosses[i]].big && bosses[i] != SVK_EMPEROR;
-    if (!big || s_bigBossesSmall || Sv_AlivePlayers() == 0)
-        return;
-
-    uint32_t const seed = s_seed;  // only a look: the wave's own choices stay as they would be
-    for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
-        if (Sv_PlayerAlive(p))
-            Sv_BuildFlowField(p, SV_CLASS_BIG);
-    SvPick_t o = Sv_Pick(SV_CLASS_BIG);
-    o.boss = 1;
-    o.maxRelax = 2;
-    s_nextBigSmall = Sv_PickCandidate(o) < 0;
-    s_seed = seed;
-    if (s_nextBigSmall && !wasSmall)
-        SVLOG(1, "no full size spot for the next wave's big boss right now: it is announced small\n");
-    else if (!s_nextBigSmall && wasSmall)
-        SVLOG(1, "a full size spot for the next wave's big boss again: it is announced full size\n");
+        bosses[i] = (uint8_t)Sv_BossKindHere(bosses[i]);
+    return count;
 }
 
 // "NEXT: OVERLORD", "NEXT: 3 BOSSES", "NEXT: AIR RAID" for the corner between waves.
@@ -10648,15 +10538,10 @@ static void Sv_WaitingBossLine(char *const out, int32_t const size)
     for (int32_t r = 0; r < s_reserveCount; ++r)
         if (s_kinds[s_reserve[r]].boss)
             ++count, kind = s_reserve[r];
-    int32_t backSmall = 0;  // (it was sent round as its small self)
-    for (int32_t k = 0; k < s_bossBackCount && count == 1; ++k)
-        backSmall |= s_bossBack[k].kind == kind && s_bossBack[k].wasSmall;
-    if (count == 1 && s_kinds[kind].big && kind != SVK_EMPEROR && (s_bigBossesSmall || s_nextBigSmall || backSmall))
-        kind = Sv_MiniOf(kind);  // (as it was announced, or as it left)
     if (count == 1)
     {
         char name[32];
-        Bstrncpyz(name, s_kinds[kind].name, sizeof(name));
+        Bstrncpyz(name, s_kinds[Sv_BossKindHere(kind)].name, sizeof(name));
         Bstrupr(name);
         Bsnprintf(out, size, "%s ON ITS WAY", name);
     }
@@ -11497,8 +11382,7 @@ static int osdcmd_sv_recycletest(osdcmdptr_t parm)
         SvEnemy_t &e = s_enemy[i];
         if ((only >= 0 && i != only) || (bosses && !s_kinds[e.kind].boss))
             continue;
-        OSD_Printf("SV: recycle test: %s (sprite %d, health %d%s)\n", s_kinds[e.kind].name, e.sprite, (int32_t)sprite[e.sprite].extra,
-                   e.standIn ? ", a small stand-in" : "");
+        OSD_Printf("SV: recycle test: %s (sprite %d, health %d)\n", s_kinds[e.kind].name, e.sprite, (int32_t)sprite[e.sprite].extra);
         Sv_Recycle(i, "recycle test");
         ++sent;
     }
@@ -11849,7 +11733,7 @@ static int osdcmd_sv_markpose(osdcmdptr_t parm)
 
     int32_t spriteNum = -1;
     for (int32_t c = 0; c < s_candCount && spriteNum < 0; ++c)
-        spriteNum = Sv_SpawnEnemy(kind, c, 0, 0);
+        spriteNum = Sv_SpawnEnemy(kind, c, 0);
     if (spriteNum < 0)
     {
         OSD_Printf("SV: mark pose: no %s could come\n", s_kinds[kind].name);
@@ -12037,6 +11921,67 @@ static int osdcmd_sv_shrinkinfo(osdcmdptr_t parm)
         OSD_Printf("SV: shrink info: %s (sprite %d, tile %d, pal %d) health %d of %d, size %d x %d, shrinker hits %d of %d\n",
                    s_kinds[e.kind].name, (int32_t)e.sprite, (int32_t)s->picnum, (int32_t)s->pal, (int32_t)s->extra, e.fullHealth,
                    (int32_t)s->xrepeat, (int32_t)s->yrepeat, (int32_t)e.shrinkHits, (int32_t)s_shrinkHitsNeeded[e.kind]);
+    }
+    return OSDCMD_OK;
+}
+
+// sv_emperorfield [x1 y1 [x2 y2 ...] | none]: sets this map's Cycloid Emperor field for this game
+// (the next wave 10 brings it there), then prints the field (each point's sector, the room there,
+// its spawn points the Emperor fits at) and the Emperor while it lives.
+static int osdcmd_sv_emperorfield(osdcmdptr_t parm)
+{
+    if (!g_survivalMode)
+        return OSDCMD_OK;
+    if (parm->numparms == 1 && !Bstrcasecmp(parm->parms[0], "none"))
+        Sv_SetEmperorField(nullptr, 0);
+    else if (parm->numparms >= 2)
+    {
+        vec2_t points[SV_MAX_FIELD_POINTS];
+        int32_t count = 0;
+        for (int32_t i = 0; i + 1 < parm->numparms && count < SV_MAX_FIELD_POINTS; i += 2)
+            points[count++] = { Batol(parm->parms[i]), Batol(parm->parms[i + 1]) };
+        Sv_SetEmperorField(points, count);
+    }
+    else if (parm->numparms == 1)
+        return OSDCMD_SHOWHELP;
+
+    if (s_level == 27)
+    {
+        int32_t spots = 0, fits = 0, minGap = INT32_MAX;
+        for (int32_t k = 0; k < s_candCount; ++k)
+            if (sector[s_cand[k].sect].lotag == 3)
+                ++spots, fits += Sv_EmperorFits(s_cand[k]), minGap = min(minGap, s_cand[k].gap);
+        OSD_Printf("SV: emperor field: Stadium's lotag 3 sectors (%d spawn point(s), %d the Emperor fits at; %.1f m to the ceiling at least)\n",
+                   spots, fits, minGap / (16.0 * SV_METER));
+    }
+    else if (!Sv_HasEmperorField())
+        OSD_Printf("SV: emperor field: none on level %d (wave 10 has no Cycloid Emperor)\n", s_level);
+    for (int32_t i = 0; i < s_fieldPointCount; ++i)
+    {
+        int32_t const sectNum = s_fieldPointSect[i];
+        vec2_t const p = s_fieldPoint[i];
+        if (sectNum < 0)
+        {
+            OSD_Printf("SV: emperor field: point %d at %d,%d: in no sector\n", i + 1, p.x, p.y);
+            continue;
+        }
+        int32_t const floorZ = getflorzofslope(sectNum, p.x, p.y);
+        int32_t const gap = floorZ - getceilzofslope(sectNum, p.x, p.y);
+        int32_t spots = 0, fits = 0;
+        for (int32_t k = 0; k < s_candCount; ++k)
+            if (s_cand[k].sect == sectNum)
+                ++spots, fits += Sv_EmperorFits(s_cand[k]);
+        OSD_Printf("SV: emperor field: point %d at %d,%d: sect %d (floor %d, %.1f m to the ceiling, %.1f m needed; %d spawn point(s), %d the Emperor fits at)\n",
+                   i + 1, p.x, p.y, sectNum, floorZ, gap / (16.0 * SV_METER), (s_emperorHalfH + 1024 + 512) / (16.0 * SV_METER), spots, fits);
+    }
+    for (int32_t i = 0; i < s_enemyCount; ++i)
+    {
+        SvEnemy_t const &e = s_enemy[i];
+        spritetype const *const s = &sprite[e.sprite];
+        if (e.kind == SVK_EMPEROR)
+            OSD_Printf("SV: emperor field: the Cycloid Emperor (sprite %d) at %d,%d,%d, sect %d (%s), angle %d, health %d of %d\n", e.sprite, s->x,
+                       s->y, s->z, (int32_t)s->sectnum, Sv_EmperorSector(s->sectnum) ? "on its field" : "OFF its field", (int32_t)s->ang,
+                       (int32_t)s->extra, e.fullHealth);
     }
     return OSDCMD_OK;
 }
@@ -12926,6 +12871,8 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_testkill", "sv_testkill [distance] [metres in sight]: enemies that get this close to a player (or this close in sight, 20 m by default; any distance after 30 s standing in sight) die (soak tests)", osdcmd_sv_testkill);
     OSD_RegisterFunction("sv_log", "sv_log [level]: Survival log level", osdcmd_sv_log);
     OSD_RegisterFunction("sv_shrinkinfo", "sv_shrinkinfo: every enemy's health, size and shrinker hits (test aid)", osdcmd_sv_shrinkinfo);
+    OSD_RegisterFunction("sv_emperorfield", "sv_emperorfield [x1 y1 [x2 y2 ...] | none]: sets this map's Cycloid Emperor field for this game, prints it and the Emperor (test aid)",
+                         osdcmd_sv_emperorfield);
 }
 
 #include "survival_reach.inc"

@@ -50,6 +50,7 @@ int32_t Survival_EnemyClipDist(int32_t spriteNum, int32_t clipDist);            
 int32_t Survival_EnemySpeed(int32_t spriteNum, int32_t xvel);                     // VM_Move
 int32_t Survival_EnemyFlySpeed(int32_t spriteNum, int32_t zvel);                  // VM_Move
 int32_t Survival_KeepOutOfWater(int32_t spriteNum);                               // A_MoveSprite: no walking into water
+int32_t Survival_EmperorMayEnter(int32_t sectNum);                                // A_MoveSprite: the Cycloid Emperor's field
 int32_t Survival_ScalePlayerDamage(int32_t playerNum, int32_t attackerSprite, int32_t damage, int32_t hitPicnum);
 int32_t Survival_PlayerProtected(int32_t playerNum, int32_t attackerSprite);       // A_IncurDamage: drop the hit whole
 int32_t Survival_ScaleEnemyDamage(int32_t targetSprite, int32_t attackerSprite, int32_t damage);  // A_IncurDamage
