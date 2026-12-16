@@ -2388,12 +2388,17 @@ struct SvFieldPoint_t
 };
 
 static SvFieldPoint_t const s_emperorFields[] = {
-    // { 30, x, y },  // Castle Dukenstein
-    // { 32, x, y },  // Shaft
-    // { 33, x, y },  // Noctis Labyrinthus
-    // { 0, x, y },   // Hollywood Holocaust
-    // { 1, x, y },   // Gun Crazy
-    // { 34, x, y },  // Starlight Mall
+    { 30, 25466, 23613 }, { 30, 23912, 18292 },      // Castle Dukenstein: the great hall's west wing
+    { 32, -18112, -19008 }, { 32, -16768, -17792 },  // Shaft: the high north-west room and its ledge
+    { 33, 37952, 30016 },                            // Noctis Labyrinthus: the lava plateau's entrance
+    { 0, -32823, -22390 },                           // Hollywood Holocaust: the street
+    { 1, 6592, 30636 }, { 1, 5120, 23552 },          // Gun Crazy: the square and its road
+    // Starlight Mall: the atrium floor
+    { 34, -960, -1088 }, { 34, -3136, 0 }, { 34, -576, 512 }, { 34, -3136, 2048 },
+    { 34, -704, 2688 }, { 34, 0, -1856 }, { 34, 0, 0 }, { 34, 0, 128 },
+    { 34, 0, 2048 }, { 34, 0, 2176 }, { 34, 640, -576 }, { 34, 128, 0 },
+    { 34, 1024, 1024 }, { 34, 128, 2048 }, { 34, 896, 2944 }, { 34, -3136, -1984 },
+    { 34, -3136, 4032 },
     { -1, 0, 0 },  // (the end)
 };
 
