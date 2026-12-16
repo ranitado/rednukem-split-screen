@@ -3522,22 +3522,24 @@ static int32_t Sv_PickBattalionSpot(SvBattalion_t &b, int32_t const avoidX, int3
     }
     int32_t cand = -1;
 
-    // The Emperor comes on its field (in sight or not); with no spot on it at all, a Battlelord
-    // comes instead.
+    // The Emperor comes only on its field (in sight or not), 20 m or more by the way; when the wave
+    // has gone on for 30 s without a spot there, as close as 10 m. Until then it waits.
     if (b.kinds[0] == SVK_EMPEROR)
     {
         o.emperor = 1;
         cand = Sv_PickCandidate(o);
-        o.emperor = 0;
-        if (cand < 0)
+        if (cand < 0 && s_state == SV_STATE_WAVE && s_stateTics >= 30 * SV_TICS)
         {
-            SVLOG(1, "no spot on the Cycloid Emperor's field: a Battlelord comes instead\n");
-            b.kinds[0] = SVK_BATTLELORD;
-            o.cls = b.cls = Sv_KindClass(SVK_BATTLELORD);
+            o.boss = 0;
+            cand = Sv_PickCandidate(o);
+            if (cand >= 0)
+                SVLOG(1, "no spot 20 m away on the Cycloid Emperor's field for %d s: it comes closer\n", s_stateTics / SV_TICS);
+            o.boss = 1;
         }
+        o.emperor = 0;
     }
 
-    if (cand < 0 && b.cls == SV_CLASS_BIG)
+    if (cand < 0 && b.cls == SV_CLASS_BIG && b.kinds[0] != SVK_EMPEROR)
     {
         // A full size boss, always full size: 20 m or more by the way and out of sight, else from
         // a closet behind a transporter whose way out nobody sees (one at a time), else at a spot
@@ -3761,7 +3763,7 @@ static int32_t Sv_PickSquadSpot(SvBattalion_t &b, int32_t const base, int32_t co
     }
     // 30 s: the free spot farthest from every player that nobody sees (a full size boss: 20 m or
     // more away, with no way to the players if need be).
-    if (noneIn >= 30 * SV_TICS)
+    if (noneIn >= 30 * SV_TICS && b.kinds[0] != SVK_EMPEROR)  // (the Emperor never leaves its field)
     {
         cand = Sv_FarthestHidden(b.cls, b.mixed ? SV_CLASS_JUMP : -1, boss);
         if (cand >= 0)
@@ -7892,7 +7894,7 @@ static int32_t Sv_RealBosses(uint8_t const *const planned, int32_t const count, 
             SvBattalion_t const &bat = s_battalion[b];
             if (used[b] || bat.count != 1 || bat.spawned != 0 || !s_kinds[bat.kinds[0]].boss)
                 continue;
-            if (bat.kinds[0] != planned[i] && !(planned[i] == SVK_EMPEROR && bat.kinds[0] == SVK_BATTLELORD))
+            if (bat.kinds[0] != planned[i])
                 continue;
             used[b] = 1;
             kind = bat.kinds[0];
