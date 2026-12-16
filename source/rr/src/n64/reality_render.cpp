@@ -4178,7 +4178,7 @@ static int RT_FindBOSS2(void)
 
 void RT_AnimateBOSS2(void)
 {
-    if (rt_boardnum != 27)
+    if (rt_boardnum != 27 && !g_survivalMode)
         return;
 
     int const boss = RT_FindBOSS2();
@@ -4280,6 +4280,8 @@ void RT_AnimateModels(void)
 
 void RT_BOSS2CalcVTX(void)
 {
+    if (!boss2vtx)
+        return;
     boss2vtx_t *frame1 = &boss2vtx[BOSS2_VTXNUM * boss2_frame];
     boss2vtx_t *frame2 = &boss2vtx[BOSS2_VTXNUM * boss2_frame2];
     for (int i = 0; i < BOSS2_VTXNUM; i++)
@@ -4415,7 +4417,7 @@ void RT_DrawRooms(int x, int y, int z, fix16_t ang, fix16_t horiz, int16_t sectn
     if (sectnum < 0)
         return;
 
-    if (rt_boardnum == 27)
+    if (rt_boardnum == 27 || g_survivalMode)
         RT_BOSS2CalcVTX();
 
     RT_DisablePolymost(1);
@@ -4506,16 +4508,19 @@ void RT_DrawRooms(int x, int y, int z, fix16_t ang, fix16_t horiz, int16_t sectn
     //    RT_DrawWall(i);
     //}
 
-    if (rt_boardnum == 27 && g_survivalMode)
+    if (g_survivalMode)
     {
         // Survival: the map's own Emperor is not there (no map enemies); the wave's one is drawn
-        // where it is now, in every view, while it exists.
+        // where it is now, in every view, while it exists, on any map: as high above the floor it
+        // stands on as on Stadium's field (floor 7936, the model at 8192; a unit here is half a
+        // world one: RT_BOSS2Draw divides by 32, the world's z by 64).
         int const boss = RT_FindBOSS2();
-        if (boss >= 0)
+        if (boss >= 0 && boss2vtx)
         {
             spritetype const *const pBoss = &sprite[boss];
             vec3_t const &old = actor[boss].bpos;
-            RT_BOSS2Draw(old.x + mulscale16(pBoss->x - old.x, smoothRatio), old.y + mulscale16(pBoss->y - old.y, smoothRatio), 8192, pBoss->ang);
+            int const z = rt_boardnum == 27 ? 8192 : 8192 + (pBoss->z - 7936) / 2;
+            RT_BOSS2Draw(old.x + mulscale16(pBoss->x - old.x, smoothRatio), old.y + mulscale16(pBoss->y - old.y, smoothRatio), z, pBoss->ang);
         }
     }
     else if (rt_boardnum == 27 && ud.monsters_off == 0)
