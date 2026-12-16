@@ -1433,6 +1433,9 @@ int RT_LoadMapFile(const char *filename)
     if (!RT_BuildN64Board())
         return -4;
 
+    if (g_survivalMode)
+        RT_LoadBOSS2MDL();  // (Survival: the Cycloid Emperor comes on any map)
+
     DukePlayer_t *const pPlayer = g_player[0].ps;
     pPlayer->pos = pos;
     pPlayer->cursectnum = cursectnum;

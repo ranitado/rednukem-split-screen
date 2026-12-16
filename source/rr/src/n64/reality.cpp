@@ -885,7 +885,7 @@ void RT_LoadBoard(int boardnum)
     Xfree(boardbuf);
     Xfree(rt_sprite);
 
-    if (boardnum == 27)
+    if (boardnum == 27 || g_survivalMode)  // (Survival: the Cycloid Emperor comes on any map)
         RT_LoadBOSS2MDL();
 
     memset(explosions, 0, sizeof(explosions));
