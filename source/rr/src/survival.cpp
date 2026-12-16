@@ -2409,8 +2409,17 @@ static void Sv_SetEmperorField(vec2_t const *const points, int32_t const count)
     s_fieldPointCount = 0;
     for (int32_t i = 0; i < count && s_fieldPointCount < SV_MAX_FIELD_POINTS; ++i)
     {
-        int16_t sect = 0;
-        updatesector(points[i].x, points[i].y, &sect);
+        // Where floors lie above one another (Starlight Mall's roof over its atrium, its garage
+        // under the lot), the one with the most room there.
+        int16_t sect = -1;
+        int32_t bestGap = INT32_MIN;
+        for (int32_t s = 0; s < numsectors; ++s)
+            if (inside(points[i].x, points[i].y, s) == 1)
+            {
+                int32_t const gap = getflorzofslope(s, points[i].x, points[i].y) - getceilzofslope(s, points[i].x, points[i].y);
+                if (gap > bestGap)
+                    sect = (int16_t)s, bestGap = gap;
+            }
         s_fieldPoint[s_fieldPointCount] = points[i];
         s_fieldPointSect[s_fieldPointCount++] = sect;
         if (sect >= 0)
