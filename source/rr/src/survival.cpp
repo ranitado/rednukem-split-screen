@@ -5505,8 +5505,27 @@ static int32_t Sv_FlyerHeadRoom(int32_t const kind)
     return max(body, game + 256);
 }
 
-// Flyers: keep inside the height of the opening ahead (or of this sector), and never down
-// toward water: the game's water would carry them under it.
+// The opening its way takes after the one ahead, when the sector between is too thin for its body
+// there (Hollywood Holocaust: the strip in front of the cinema's low corner): its body reaches that
+// opening before it is through the one ahead, so it is in both at once. -1 otherwise.
+static int32_t Sv_ThinAfter(SvEnemy_t const &e, int32_t const nextSect)
+{
+    int32_t after = -1;
+    if (e.target >= 0)
+        after = Sv_FlowCost(e.target, e.cls, nextSect) < SV_UNREACHABLE ? s_flowNext[e.target][e.cls][nextSect] : -1;
+    else if (s_waitValid[e.cls])
+        after = s_waitNext[e.cls][nextSect];
+    if (after < 0 || (unsigned)wall[after].nextsector >= (unsigned)numsectors)
+        return -1;
+    int32_t const depth = s_classInfo[e.cls].radius + 64;
+    int32_t past;
+    Sv_PastOpening(e.lastWall, e.wpCorner ? Sv_WallMid(e.lastWall) : e.wp, depth, depth, &past);
+    return past < 0 ? after : -1;
+}
+
+// Flyers: keep inside the height of the opening ahead (and of the one after it, past a sector too
+// thin for them: Sv_ThinAfter), or of this sector, and never down toward water: the game's water
+// would carry them under it.
 static void Sv_FlyerHeight(SvEnemy_t const &e, spritetype *const s)
 {
     if (e.cls != SV_CLASS_FLY || (unsigned)s->sectnum >= (unsigned)numsectors)
@@ -5524,16 +5543,22 @@ static void Sv_FlyerHeight(SvEnemy_t const &e, spritetype *const s)
         int32_t const nextSect = wall[e.lastWall].nextsector;
         if ((unsigned)nextSect < (unsigned)numsectors)
         {
-            walltype const *const w = &wall[e.lastWall];
-            vec2_t const pts[3] = { { w->x, w->y }, { wall[w->point2].x, wall[w->point2].y }, Sv_WallMid(e.lastWall) };
-            int32_t highFloor = INT32_MAX, lowCeil = INT32_MIN;
-            for (int32_t k = 0; k < 3; ++k)
+            int32_t const walls[2] = { e.lastWall, Sv_ThinAfter(e, nextSect) };
+            int32_t highFloor = INT32_MAX, lowCeil = INT32_MIN, water = 0;
+            for (int32_t o = 0; o < 2 && walls[o] >= 0; ++o)
             {
-                highFloor = min(highFloor, min(getflorzofslope(nextSect, pts[k].x, pts[k].y), getflorzofslope(sectNum, pts[k].x, pts[k].y)));
-                lowCeil = max(lowCeil, max(getceilzofslope(nextSect, pts[k].x, pts[k].y), getceilzofslope(sectNum, pts[k].x, pts[k].y)));
+                walltype const *const w = &wall[walls[o]];
+                int32_t const from = o ? nextSect : sectNum, to = w->nextsector;
+                vec2_t const pts[3] = { { w->x, w->y }, { wall[w->point2].x, wall[w->point2].y }, Sv_WallMid(walls[o]) };
+                for (int32_t k = 0; k < 3; ++k)
+                {
+                    highFloor = min(highFloor, min(getflorzofslope(to, pts[k].x, pts[k].y), getflorzofslope(from, pts[k].x, pts[k].y)));
+                    lowCeil = max(lowCeil, max(getceilzofslope(to, pts[k].x, pts[k].y), getceilzofslope(from, pts[k].x, pts[k].y)));
+                }
+                water |= sector[to].lotag == ST_1_ABOVE_WATER;
             }
             top = max(top, lowCeil + headRoom);
-            bottom = min(bottom, highFloor - (sector[nextSect].lotag == ST_1_ABOVE_WATER ? twoMetres : 1024));
+            bottom = min(bottom, highFloor - (water ? twoMetres : 1024));
             // Still stuck at the same opening: higher, a little more each time.
             if (e.stuck >= 2)
                 bottom = max(top + 256, bottom - 4096 * min<int32_t>(e.stuck / 2, 4));
