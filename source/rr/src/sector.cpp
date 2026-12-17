@@ -5397,9 +5397,12 @@ void P_CheckSectors(int playerNum)
                 if (RR) break;
                 int spriteNum = (REALITY && pPlayer->newowner != -1) ? nextspritestat[pPlayer->newowner] : headspritestat[STAT_ACTOR];
                 // Try to find a camera sprite for the viewscreen.
+                // Survival: only the cameras in the play area (on the arena maps, the sectors the arena
+                // patch lists); the others are skipped.
                 for (; spriteNum >= 0; spriteNum = nextspritestat[spriteNum])
                 {
-                    if (PN(spriteNum) == CAMERA1 && (REALITY || SP(spriteNum) == 0) && sprite[nearSprite].hitag == SLT(spriteNum))
+                    if (PN(spriteNum) == CAMERA1 && (REALITY || SP(spriteNum) == 0) && sprite[nearSprite].hitag == SLT(spriteNum)
+                        && (!g_survivalMode || Arena_SectorAllowed(SECT(spriteNum))))
                     {
                         if (!REALITY)
                             sprite[spriteNum].yvel   = 1;  // Using this camera
