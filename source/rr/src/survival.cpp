@@ -11570,6 +11570,127 @@ static int osdcmd_sv_nukebutton(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
+// sv_cameras [player [screen | use]]: the map's viewscreens and the security cameras they show (a
+// CAMERA1 whose lotag is the screen's hitag; P_CheckSectors), each with its sector: outside the
+// arena, walked to from the good starts or not (in Survival). With a player and a screen's sprite:
+// moves that player in front of it, facing it, and presses their Open there; "use": presses their
+// Open where they stand (the next camera, or back to their own view). Prints the camera that
+// player looks through (test aid, any game mode).
+static int osdcmd_sv_cameras(osdcmdptr_t parm)
+{
+    static uint8_t walk[MAXSECTORS];
+    Bmemset(walk, 0, sizeof(walk));
+    for (int32_t i = 0; g_survivalMode && i < g_playerSpawnCnt && i < MAXPLAYERS; ++i)
+    {
+        playerspawn_t const &sp = g_playerSpawnPoints[i];
+        if (s_spawnPoor[i] || !Sv_FlowSearch(sp.sect, { sp.pos.x, sp.pos.y }, SV_CLASS_WALK, s_scratchCost, s_scratchNext))
+            continue;
+        for (int32_t s = 0; s < numsectors; ++s)
+            walk[s] |= s_scratchCost[s] < SV_UNREACHABLE;
+    }
+    auto where = [&](int32_t const sectNum) {
+        return (unsigned)sectNum >= (unsigned)numsectors ? "no sector"
+               : !Arena_SectorAllowed(sectNum)           ? "outside the arena"
+               : walk[sectNum]                           ? "walked to"
+                                                         : "not walked to";
+    };
+    if (parm->numparms == 0)
+    {
+        for (int32_t i = 0; i < MAXSPRITES; ++i)
+        {
+            spritetype const &s = sprite[i];
+            if (s.statnum == MAXSTATUS || (s.picnum != VIEWSCREEN && s.picnum != VIEWSCREEN2))
+                continue;
+            int32_t cams = 0;
+            for (int32_t j = headspritestat[STAT_ACTOR]; j >= 0; j = nextspritestat[j])
+                cams += sprite[j].picnum == CAMERA1 && sprite[j].lotag == s.hitag;
+            // The floor 0.75 m in front of it and behind it (a wall sprite can be used from either side).
+            int16_t side[2] = { s.sectnum, s.sectnum };
+            for (int32_t k = 0; k < 2; ++k)
+            {
+                int32_t const a = (s.ang + k * 1024) & 2047;
+                updatesector(s.x + mulscale14(sintable[(a + 512) & 2047], SV_METER * 3 / 4), s.y + mulscale14(sintable[a], SV_METER * 3 / 4), &side[k]);
+            }
+            OSD_Printf("SV: viewscreen %d (tile %d) in sect %d (%s) at %d %d %d, ang %d, cstat %d: hitag %d, lotag %d, %d camera(s);"
+                       " in front sect %d (%s), behind sect %d (%s)\n", i, (int32_t)s.picnum, (int32_t)s.sectnum, where(s.sectnum), s.x, s.y, s.z,
+                       (int32_t)s.ang, (int32_t)s.cstat, (int32_t)s.hitag, (int32_t)s.lotag, cams, (int32_t)side[0], where(side[0]),
+                       (int32_t)side[1], where(side[1]));
+        }
+        for (int32_t i = 0; i < MAXSPRITES; ++i)
+        {
+            spritetype const &s = sprite[i];
+            if (s.statnum == MAXSTATUS || s.picnum != CAMERA1)
+                continue;
+            OSD_Printf("SV: camera %d in sect %d (%s) at %d %d %d, ang %d, shade %d: lotag %d, sweep %d, stat %d, pal %d\n", i,
+                       (int32_t)s.sectnum, where(s.sectnum), s.x, s.y, s.z, (int32_t)s.ang, (int32_t)s.shade, (int32_t)s.lotag,
+                       (int32_t)s.hitag, (int32_t)s.statnum, (int32_t)s.pal);
+        }
+        return OSDCMD_OK;
+    }
+
+    int32_t const playerNum = Batol(parm->parms[0]) - 1;
+    if ((unsigned)playerNum >= MAXPLAYERS || g_player[playerNum].ps == nullptr || parm->numparms != 2)
+        return OSDCMD_SHOWHELP;
+    DukePlayer_t *const ps = g_player[playerNum].ps;
+    if (Bstrcasecmp(parm->parms[1], "use"))
+    {
+        int32_t const screen = Batol(parm->parms[1]);
+        if ((unsigned)screen >= MAXSPRITES || sprite[screen].statnum == MAXSTATUS
+            || (sprite[screen].picnum != VIEWSCREEN && sprite[screen].picnum != VIEWSCREEN2))
+            return OSDCMD_SHOWHELP;
+        spritetype const &s = sprite[screen];
+        // The way it faces or the other, 0.75 or 0.5 m off, nothing between the eyes and its middle.
+        int32_t const midZ = s.z - (s.cstat & 128 ? 0 : tilesiz[s.picnum].y * s.yrepeat * 2);
+        int32_t moved = 0;
+        for (int32_t side = 0; side < 4 && !moved; ++side)
+        {
+            int32_t const a = (s.ang + (side & 1) * 1024) & 2047;
+            int32_t const reach = side < 2 ? SV_METER * 3 / 4 : SV_METER / 2;
+            vec3_t spot = { s.x + mulscale14(sintable[(a + 512) & 2047], reach), s.y + mulscale14(sintable[a], reach), 0 };
+            int16_t sect = s.sectnum;
+            updatesector(spot.x, spot.y, &sect);
+            if (sect < 0)
+                continue;
+            spot.z = getflorzofslope(sect, spot.x, spot.y);
+            vec3_t const eye = { spot.x, spot.y, spot.z - PHEIGHT };
+            vec3_t const path = { s.x - eye.x, s.y - eye.y, midZ - eye.z };
+            hitdata_t hit;
+            hitscan(&eye, sect, path.x, path.y, path.z, &hit, CLIPMASK1);
+            // (The wall it hangs on may come a little before its middle.)
+            int32_t const hitDist = FindDistance3D(hit.x - eye.x, hit.y - eye.y, hit.z - eye.z);
+            if (hit.sprite != screen && (hit.wall >= 0 || hit.sprite >= 0) && hitDist < FindDistance3D(path.x, path.y, path.z) - 64)
+            {
+                OSD_Printf("SV: viewscreen %d: from sect %d, wall %d / sprite %d in the way\n", screen, (int32_t)sect, (int32_t)hit.wall, (int32_t)hit.sprite);
+                continue;
+            }
+            Sv_MovePlayerTo(playerNum, spot, sect, getangle(s.x - spot.x, s.y - spot.y));
+            ps->q16horiz = ps->oq16horiz = F16(100);
+            ps->q16horizoff = ps->oq16horizoff = 0;
+            moved = 1;
+        }
+        if (!moved)
+        {
+            OSD_Printf("SV: no free spot in front of viewscreen %d\n", screen);
+            return OSDCMD_OK;
+        }
+        OSD_Printf("SV: player %d moved in front of viewscreen %d (sect %d, %s)\n", playerNum + 1, screen, (int32_t)ps->cursectnum,
+                   where(ps->cursectnum));
+    }
+    input_t *const in = g_player[playerNum].inputBits;
+    uint32_t const bits = in->bits;
+    in->bits |= BIT(SK_OPEN);
+    ps->toggle_key_flag = 0;
+    P_CheckSectors(playerNum);
+    in->bits = bits;
+    int32_t const cam = ps->newowner;
+    if (cam >= 0)
+        OSD_Printf("SV: player %d pressed Open: looks through camera %d in sect %d (%s)\n", playerNum + 1, cam,
+                   (int32_t)sprite[cam].sectnum, where(sprite[cam].sectnum));
+    else
+        OSD_Printf("SV: player %d pressed Open: own view\n", playerNum + 1);
+    return OSDCMD_OK;
+}
+
 // sv_leave <player>: that player leaves, as with Disconnect Player in the pause menu (the last
 // player moves into their slot) (test aid).
 static int osdcmd_sv_leave(osdcmdptr_t parm)
@@ -12899,6 +13020,7 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_blasttest", "sv_blasttest <player> <metres> [enemy]: a rocket's blast in front of a player, theirs or an enemy's; prints the damage (test aid)", osdcmd_sv_blasttest);
     OSD_RegisterFunction("sv_markpose", "sv_markpose <player> <kind 0-12 | life> [metres] [bearing] | off: an enemy (or the extra life) put where the player looks, for screenshots of the marks (test aid)", osdcmd_sv_markpose);
     OSD_RegisterFunction("sv_items", "sv_items [tile...]: lists the weapon and ammo pickups, there or taken (test aid)", osdcmd_sv_items);
+    OSD_RegisterFunction("sv_cameras", "sv_cameras [player [screen | use]]: the viewscreens and their cameras; puts that player at a screen and presses Open (test aid)", osdcmd_sv_cameras);
     OSD_RegisterFunction("sv_leave", "sv_leave <player>: that player leaves the game, as with Disconnect Player (test aid)", osdcmd_sv_leave);
     OSD_RegisterFunction("sv_spit", "sv_spit [player]: an Enforcer's spit fired at that player from in front of them; prints the players' spit (test aid)", osdcmd_sv_spit);
     OSD_RegisterFunction("sv_nukebutton", "sv_nukebutton [player [use|break]]: puts that player in front of a nuke button, or presses their Open; prints its state (test aid)", osdcmd_sv_nukebutton);
