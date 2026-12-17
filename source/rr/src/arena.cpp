@@ -45,10 +45,10 @@ enum : uint8_t { AC_NONE, AC_CLOSE, AC_HOLD_OPEN, AC_CLOSE_DM, AC_CLOSE_SV, AC_N
 struct ArenaSector { int16_t sect, expectLotag, lotag; uint8_t close; };
 enum : uint8_t { AW_BLOCK, AW_PICNUM, AW_LOTAG, AW_BLOCK_SV, AW_BLOCK_DM };
 struct ArenaWall { int16_t wall, expectNext; uint8_t op; int16_t expectValue, value; };  // AW_BLOCK: wall and nextwall; AW_BLOCK_SV / AW_BLOCK_DM: the same in Survival only / in Duke Match only
-enum : uint8_t { AS_DELETE, AS_HITAG, AS_LOTAG, AS_PAL0, AS_MOVE, AS_START, AS_ITEM, AS_ITEM_ALL, AS_LOTAG_SV };
+enum : uint8_t { AS_DELETE, AS_HITAG, AS_LOTAG, AS_PAL0, AS_MOVE, AS_START, AS_ITEM, AS_ITEM_ALL, AS_LOTAG_SV, AS_MOVE_SV };
 // sect: the sector the sprite must be in (AS_DELETE/HITAG/LOTAG/PAL0) or goes to (AS_MOVE/START/ITEM).
 // AS_START: value is the new lotag; sprite -1 inserts a new APLAYER. AS_HITAG/AS_LOTAG: value is the new tag.
-// AS_LOTAG_SV: AS_LOTAG in Survival only.
+// AS_LOTAG_SV, AS_MOVE_SV: AS_LOTAG, AS_MOVE in Survival only.
 // AS_ITEM (sprite -1, Survival only): a new pickup of tile expectPic there; it falls to the floor.
 // AS_ITEM_ALL: the same in Duke Match too.
 struct ArenaSprite { int16_t sprite, expectPic; uint8_t op; int16_t sect; int32_t x, y, z; int16_t ang; int32_t value; };
@@ -316,7 +316,7 @@ static ArenaSprite const Arena1Sprites[] = {
     { 245, 49, AS_MOVE, 258, -8704, 12288, 9216, 0, 0 },  // from (-13568,27840,-32768) sector 225, lotag 0 pal 0
     { 110, 41, AS_MOVE, 261, 5632, 24576, 9216, 0, 0 },  // from (-17792,27840,-32768) sector 229, lotag 0 pal 0
     { 668, 41, AS_MOVE, 260, 8704, 32768, 9216, 0, 0 },  // from (-64,12800,-29696) sector 31, lotag 0 pal 0
-    { 70, 4495, AS_MOVE, 298, -4352, 26240, 8192, 0, 0 },  // from (-4352,26368,8192): a 1.2 m high prop just outside the kitchen's way out (329), with the doorway's corner, boxed in all that came out as wide as a trooper and lower than its top (walkers, Assault Commanders); 0.4 m further from it now
+    { 70, 4495, AS_MOVE_SV, 298, -4352, 26240, 8192, 0, 0 },  // from (-4352,26368,8192): a 1.2 m high prop just outside the kitchen's way out (329), with the doorway's corner, boxed in all that came out as wide as a trooper and lower than its top (walkers, Assault Commanders); 0.4 m further from it in Survival
     { -1, 24, AS_ITEM_ALL, 231, -6400, 10368, -1024, 0, 0 },  // plasma cannon, up on a ledge in the alley by the gun shop
     { -1, 37, AS_ITEM_ALL, 404, -6400, 12160, -1024, 0, 0 },  // plasma ammo, on the next ledge
     { -1, 29, AS_ITEM_ALL, 290, -4672, 23488, 3072, 0, 0 },  // missile launcher, on the ledge of Duke Burger's side room
@@ -465,6 +465,7 @@ static int32_t Arena_ApplySprite(ArenaSprite const &e, int32_t const level)
             return 1;
 
         case AS_MOVE:
+        case AS_MOVE_SV:
         case AS_START:
             if ((unsigned)e.sect >= (unsigned)numsectors)
                 return 0;
@@ -859,7 +860,8 @@ void Arena_ApplyBoardPatch(void)
         for (int32_t k = 0; k < p->spriteCount; ++k)
         {
             ArenaSprite const &e = p->sprites[k];
-            if ((e.op == AS_DELETE) != (pass == 1) || ((e.op == AS_ITEM || e.op == AS_LOTAG_SV) && !g_survivalMode))
+            int32_t const survivalOnly = e.op == AS_ITEM || e.op == AS_LOTAG_SV || e.op == AS_MOVE_SV;
+            if ((e.op == AS_DELETE) != (pass == 1) || (survivalOnly && !g_survivalMode))
                 continue;
             if (Arena_ApplySprite(e, p->level))
                 ++done;
