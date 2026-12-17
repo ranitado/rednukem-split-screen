@@ -3784,7 +3784,8 @@ static int32_t RedSplit_AllyMarkers(int32_t const viewer, SurvivalMarker_t *cons
 // Survival: marks on the enemies and the extra life Survival_HudMarkers gives. On the view (walls or
 // not): a pulsing pointer over it, down at it, projected from where it is, with the way there in
 // metres (and UP or DOWN) over the pointer. Off the view: a double chevron at the view's edge
-// pointing at it, the metres beside it. Enemies yellow-orange, the extra life green ("LIFE").
+// pointing at it, the metres beside it. Enemies yellow-orange, the extra life green ("LIFE"): the
+// life only while the player sees it (Survival_HudMarkers) and on the view, never a chevron.
 // Team mates (RedSplit_AllyMarkers) come last and give way to the rest: a smaller, steady, soft
 // blue pointer or single chevron with "P2", left out where it would cover another mark, and its
 // label left out where it has no room of its own.
@@ -3958,6 +3959,12 @@ static void RedSplit_DrawEnemyMarks(int32_t const playerNum, SurvivalMarker_t co
             }
         }
         st.onScreen = onScreen;
+        if (life && !onScreen)
+        {
+            // (The extra life: a mark only on it, in sight on the view; never a chevron to it.)
+            next[nextCount++] = st;
+            continue;
+        }
 
         char text[24];
         if (ally)

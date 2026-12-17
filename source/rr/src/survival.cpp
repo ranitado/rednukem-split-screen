@@ -508,6 +508,7 @@ static int32_t Sv_StreakOnScreen(int32_t const playerNum)
 // The extra life: a lifebuoy with "+1" over it, on the map after waves 3, 6 and 9 (SV_LIFE_TILE).
 static int32_t s_extraLifeSprite = -1;
 static int32_t s_lifeLabel[2] = { -1, -1 };  // its "+" and "1"
+static int32_t s_lifeSightUntil[SV_MAX_HUMANS];  // each player's mark on it shows until this tic (Survival_HudMarkers)
 static int32_t s_extraLifePending;
 static int32_t s_extraLivesTaken;
 
@@ -7332,7 +7333,7 @@ static void Sv_PlaceExtraLife(void)
             Sv_BuildFlowField(p, SV_CLASS_WALK);
 
     // A spot players can walk to, about 25 m away (15-40 m when the map allows), not much closer
-    // in a straight line than by the way (a transporter, a ledge) so its arrow tells the truth.
+    // in a straight line than by the way (a transporter, a ledge) so its mark's metres tell the truth.
     int32_t best = -1, bestScore = INT32_MAX;
     for (int32_t i = 0; i < s_candCount; ++i)
     {
@@ -7376,7 +7377,7 @@ static void Sv_PlaceExtraLife(void)
     if (spriteNum < 0)
         return;
     s_extraLifeSprite = spriteNum;
-    S_PlaySound(s_soundSpawn);  // heard everywhere: the arrow shows the way
+    S_PlaySound(s_soundSpawn);  // heard everywhere, no hint where: it is marked only once in sight
     OSD_Printf("SV: extra life placed in sector %d, %d m from the nearest player\n", (int32_t)c.sect,
                Sv_NearestPathCost(SV_CLASS_WALK, c.sect, { c.x, c.y }, nullptr) / SV_METER);
 }
@@ -8580,6 +8581,7 @@ static void Sv_ResetState(void)
         Sv_ClearPlayerSlot(p);
     s_extraLifeSprite = -1;
     s_lifeLabel[0] = s_lifeLabel[1] = -1;
+    Bmemset(s_lifeSightUntil, 0, sizeof(s_lifeSightUntil));  // (s_tic starts again)
     s_extraLifePending = 0;
     s_extraLivesTaken = 0;
     for (int32_t i = 0; i < SV_MAX_DROPPED; ++i)
@@ -10317,8 +10319,30 @@ int32_t Survival_DropArsenal(int32_t const playerNum)
 // HUD
 //////////////////////////////////////////////////////////////////////////////
 
-// Markers: an arrow to the extra life while it is on the map; a mark on each enemy Sv_UpdateMarks
-// picked for this player.
+// The extra life's mark shows only while the player sees it: its lifebuoy or its "+1" (where
+// Sv_AnimateLifeSymbol floats them) in sight of their eye, through the openings their view shows.
+// It stays 3 tics (0.1 s) longer, so it does not blink where the sight line just grazes a corner.
+#define SV_LIFE_SIGHT_GRACE (SV_TICS / 10)
+
+static int32_t Sv_LifeInSight(int32_t const playerNum)
+{
+    DukePlayer_t const *const ps = g_player[playerNum].ps;
+    spritetype const *const s = &sprite[s_extraLifeSprite];
+    if ((unsigned)ps->cursectnum >= (unsigned)numsectors || (unsigned)s->sectnum >= (unsigned)numsectors)
+        return 0;
+    int32_t x = s->x, y = s->y;
+    Sv_OffSectorLine(x, y, s->sectnum);
+    int32_t const ceilZ = getceilzofslope(s->sectnum, x, y) + 512;
+    int32_t const heights[2] = { s->z - (SV_LIFE_LIFT + 28) * SV_LIFE_REPEAT * 4,
+                                 SV_LIFE_LABEL ? s->z - (SV_LABEL_LIFT + 5) * SV_LABEL_REPEAT * 4 : s->z - (SV_LIFE_LIFT + 50) * SV_LIFE_REPEAT * 4 };
+    for (int32_t const z : heights)
+        if (cansee(ps->pos.x, ps->pos.y, ps->pos.z, ps->cursectnum, x, y, max(z, ceilZ), s->sectnum))
+            return 1;
+    return 0;
+}
+
+// Markers: a mark on the extra life while this player sees it (never a way to it through walls); a
+// mark on each enemy Sv_UpdateMarks picked for this player.
 int32_t Survival_HudMarkers(int32_t const playerNum, SurvivalMarker_t *const markers, int32_t const maxMarkers)
 {
     if (!g_survivalMode || maxMarkers <= 0 || !Sv_PlayerAlive(playerNum)
@@ -10329,7 +10353,14 @@ int32_t Survival_HudMarkers(int32_t const playerNum, SurvivalMarker_t *const mar
     int32_t const feetZ = sprite[ps->i].z;
     int32_t n = 0;
 
-    if (Sv_ExtraLifePresent())
+    int32_t lifeSeen = 0;
+    if (Sv_ExtraLifePresent() && (unsigned)playerNum < SV_MAX_HUMANS)
+    {
+        if (Sv_LifeInSight(playerNum))
+            s_lifeSightUntil[playerNum] = s_tic + SV_LIFE_SIGHT_GRACE;
+        lifeSeen = s_tic < s_lifeSightUntil[playerNum];
+    }
+    if (lifeSeen)
     {
         spritetype const *const s = &sprite[s_extraLifeSprite];
         SurvivalMarker_t &m = markers[n++];

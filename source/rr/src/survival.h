@@ -89,8 +89,9 @@ int32_t Survival_HudLines(int32_t playerNum, char lines[][32], int32_t maxLines)
 int32_t Survival_HudBanner(int32_t playerNum, char *line1, char *line2, int32_t size);
 int32_t Survival_HudStreak(int32_t playerNum, int32_t *alpha, int32_t *popTics);  // the kill streak: number (0: none), opacity 0-255, tics since it went up
 
-// Markers (game.cpp draws them): the extra life, and each remaining enemy the player should look for:
-// a pointer over it (through walls), or a double chevron at the view's edge when it is off the view.
+// Markers (game.cpp draws them): each remaining enemy the player should look for: a pointer over it
+// (through walls), or a double chevron at the view's edge when it is off the view; the extra life
+// only while the player sees it, and only its pointer (on the view).
 #define SURVIVAL_MARKER_LIFE  0
 #define SURVIVAL_MARKER_ENEMY 1
 #define SURVIVAL_MARKER_ALLY  2  // a team mate out of plain view (game.cpp; sprite: their player sprite)
