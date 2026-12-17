@@ -2927,6 +2927,8 @@ struct SvEnemy_t
     int32_t plainTic[SV_MAX_HUMANS];  // the last check that found it in plain view of that player (markers)
     uint8_t plainRun[SV_MAX_HUMANS];  // ... and how many checks in a row did
     uint8_t shrinkHits;      // shrinker hits taken toward being shrunk (Survival_ShrinkHit)
+    int32_t heldLogTic;      // its last "held up" line (Sv_LogHeldUp; 0: none yet)
+    int32_t outsideRun;      // checks in a row its position was not inside its own sector (the log)
 };
 
 static SvEnemy_t s_enemy[SV_MAX_ENEMIES];
@@ -6662,6 +6664,41 @@ static void Sv_HeldAtOpening(SvEnemy_t const &e, spritetype const *const s)
     s_sectPenaltyTic[s->sectnum] = s_tic;
 }
 
+// Held up, for the log and the stall report only (nothing in the game acts on it): it has a way to
+// the living player it chases and doesn't wait where that player can't be followed (the water's
+// edge, a crawlspace: Sv_WaitingAtEdge), yet for 60 checks it got no closer by the way (e.noProgress:
+// fighting its target close by in sight counts as getting on, seeing it far away across a pit does
+// not) or didn't move while it wanted to walk on (e.stuck). With no way to any player it is not held
+// up: it waits for players out of its reach.
+static int32_t Sv_HeldUp(SvEnemy_t const &e, spritetype const *const s)
+{
+    return Sv_PlayerAlive(e.target) && e.pathCost < SV_UNREACHABLE && (e.noProgress >= 60 || e.stuck >= 60) && !Sv_WaitingAtEdge(e, s);
+}
+
+// Once a second (svlog 2, the log only): "held up" at most once a minute while it is, and a line
+// when its position has not been inside its own sector for 30 s (something went badly wrong).
+static void Sv_LogHeldUp(SvEnemy_t &e, spritetype const *const s)
+{
+    if (g_survivalLog < 2)
+        return;
+    e.outsideRun = inside(s->x, s->y, s->sectnum) == 1 ? 0 : e.outsideRun + 1;
+    if (e.outsideRun == 30)
+        SVLOG(2, "%s (sprite %d) has not been inside its sector %d for 30 s (at %d,%d,%d)\n", s_kinds[e.kind].name, e.sprite,
+              (int32_t)s->sectnum, s->x, s->y, s->z);
+    if (!Sv_HeldUp(e, s) || (e.heldLogTic != 0 && s_tic - e.heldLogTic < 60 * SV_TICS))
+        return;
+    e.heldLogTic = s_tic;
+    vec2_t const pos = { s->x, s->y };
+    vec3_t const spot = Sv_PlayerSpot(e.target);
+    int32_t const way = Sv_PlayerPathCost(e.target, e.cls, s->sectnum, pos);
+    int32_t const straight = FindDistance3D(spot.x - s->x, spot.y - s->y, spot.z - s->z);  // (it scales the height itself)
+    char what[64];
+    Bsnprintf(what, sizeof(what), "player %d, %s, %s%s", e.target + 1, e.stuck >= 60 ? "not moving" : "no closer",
+              e.direct ? "sees them" : "doesn't see them", e.queued ? ", in a queue" : "");
+    SVLOG(2, "%s (sprite %d) held up 60 s in sect %d (way %d m, %d m straight, %s)\n", s_kinds[e.kind].name, e.sprite, (int32_t)s->sectnum,
+          way < SV_UNREACHABLE ? way / SV_METER : -1, straight / SV_METER, what);
+}
+
 // Once per tic for every tracked enemy: stay awake, scale health, sight checks, progress checks.
 static void Sv_UpdateEnemies(void)
 {
@@ -7078,6 +7115,7 @@ static void Sv_UpdateEnemies(void)
         int32_t const seen = Sv_EnemyVisibleToPlayers(s, halfH);
         e.unseen = seen ? 0 : e.unseen + 1;
         Sv_UpdateTrapped(e, s, seen, fightDist);
+        Sv_LogHeldUp(e, s);
 
         if (e.kind == SVK_EMPEROR)
             continue;
