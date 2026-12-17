@@ -2796,6 +2796,7 @@ int G_EnterLevel(int gameMode)
     //clearbufbyte(Actor,sizeof(Actor),0l); // JBF 20040531: yes? no?
 
     Arena_ApplyBoardPatch();  // DukeMatch/Survival arenas: before prelevel spawns anything
+    Survival_AddMapItems();   // Survival's own pickups, the same
     prelevel(gameMode);
 
     G_InitRRRASkies();
