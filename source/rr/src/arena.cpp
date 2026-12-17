@@ -217,7 +217,7 @@ static ArenaSprite const Arena0Sprites[] = {
     { 42, 621, AS_CAMERA_SV, 154, -30100, -14250, -67000, 1460, 0 },  // west building, upstairs: high in the south room's east corner, down the rooms to the north
     { 42, 621, AS_CAMERA_SV, 355, -25500, -3650, -48000, 1536, 0 },  // the street: high on the wall at its south end, up the street to the north
     { 594, 621, AS_CAMERA_SV, 239, -11300, -9750, -60000, 1280, 200 },  // cinema hall: high in the corner of the east wall and the stage's arch, over the seats to the back wall
-    { 42, 621, AS_CAMERA_SV, 201, -20406, -18858, -5528, 1739, 200 },  // entrance lobby: under the ceiling in its south-west corner, where the ceiling is low, over the lobby to the door to the drinks lobby
+    { 42, 621, AS_CAMERA_SV, 201, -20338, -18926, -5528, 1739, 200 },  // entrance lobby: under the ceiling in its south-west corner, where the ceiling is low, over the lobby to the door to the drinks lobby
 };
 // Cinema: entrance lobby 201 with the vestibule 246, the box office 203/202/158 and its crack
 // 131/132, and the front door's sector (added, not listed); the leaves 115/116 of the open door to
