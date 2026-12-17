@@ -11699,7 +11699,7 @@ static int osdcmd_sv_nukebutton(osdcmdptr_t parm)
             }
             if (moved < 0)
                 continue;
-            Sv_MovePlayerTo(playerNum, spot, sect, getangle(s.x - spot.x, s.y - spot.y));
+            Sv_MovePlayerTo(playerNum, eye, sect, getangle(s.x - spot.x, s.y - spot.y));  // the eyes at standing height
             ps->q16horiz = ps->oq16horiz = F16(100);
             ps->q16horizoff = ps->oq16horizoff = 0;
         }
@@ -11808,7 +11808,7 @@ static int osdcmd_sv_cameras(osdcmdptr_t parm)
                 OSD_Printf("SV: viewscreen %d: from sect %d, wall %d / sprite %d in the way\n", screen, (int32_t)sect, (int32_t)hit.wall, (int32_t)hit.sprite);
                 continue;
             }
-            Sv_MovePlayerTo(playerNum, spot, sect, getangle(s.x - spot.x, s.y - spot.y));
+            Sv_MovePlayerTo(playerNum, eye, sect, getangle(s.x - spot.x, s.y - spot.y));  // the eyes at standing height
             ps->q16horiz = ps->oq16horiz = F16(100);
             ps->q16horizoff = ps->oq16horizoff = 0;
             moved = 1;
