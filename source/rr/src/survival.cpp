@@ -2929,6 +2929,8 @@ struct SvEnemy_t
     uint8_t shrinkHits;      // shrinker hits taken toward being shrunk (Survival_ShrinkHit)
     int32_t heldLogTic;      // its last "held up" line (Sv_LogHeldUp; 0: none yet)
     int32_t outsideRun;      // checks in a row its position was not inside its own sector (the log)
+    vec2_t  heldPos;         // where it has kept within 4 m of since heldSince, while it could be held up (Sv_HeldUp)
+    int32_t heldSince;       // (0: not measured yet)
 };
 
 static SvEnemy_t s_enemy[SV_MAX_ENEMIES];
@@ -6664,15 +6666,27 @@ static void Sv_HeldAtOpening(SvEnemy_t const &e, spritetype const *const s)
     s_sectPenaltyTic[s->sectnum] = s_tic;
 }
 
-// Held up, for the log and the stall report only (nothing in the game acts on it): it has a way to
-// the living player it chases and doesn't wait where that player can't be followed (the water's
-// edge, a crawlspace: Sv_WaitingAtEdge), yet for 60 checks it got no closer by the way (e.noProgress:
-// fighting its target close by in sight counts as getting on, seeing it far away across a pit does
-// not) or didn't move while it wanted to walk on (e.stuck). With no way to any player it is not held
-// up: it waits for players out of its reach.
+// Held up, for the log and the stall report only (nothing in the game acts on it). It may be when it
+// has a way to the living player it chases, doesn't wait where that player can't be followed (the
+// water's edge, a crawlspace: Sv_WaitingAtEdge) and isn't fighting them in the open (it sees them
+// within 25 m and its way is no detour: Sv_UpdateEnemies doesn't count that as making no progress
+// either).
+static int32_t Sv_MayBeHeldUp(SvEnemy_t const &e, spritetype const *const s)
+{
+    if (!Sv_PlayerAlive(e.target) || e.pathCost >= SV_UNREACHABLE || Sv_WaitingAtEdge(e, s))
+        return 0;
+    DukePlayer_t const *const ps = g_player[e.target].ps;
+    return !e.direct || e.detour || FindDistance2D(ps->pos.x - s->x, ps->pos.y - s->y) > 25 * SV_METER;
+}
+
+// ... and it is when, for 60 checks while it may be, it kept within 4 m of one spot (e.heldSince;
+// its steps aside, the players moving about and the targets it switches between start the game's
+// own counts again, not this), got no closer by the way (e.noProgress) or didn't move while it
+// wanted to walk on (e.stuck). With no way to any player it is not held up: it waits for players
+// out of its reach.
 static int32_t Sv_HeldUp(SvEnemy_t const &e, spritetype const *const s)
 {
-    return Sv_PlayerAlive(e.target) && e.pathCost < SV_UNREACHABLE && (e.noProgress >= 60 || e.stuck >= 60) && !Sv_WaitingAtEdge(e, s);
+    return Sv_MayBeHeldUp(e, s) && ((e.heldSince != 0 && s_tic - e.heldSince >= 60 * SV_TICS) || e.noProgress >= 60 || e.stuck >= 60);
 }
 
 // Once a second (svlog 2, the log only): "held up" at most once a minute while it is, and a line
@@ -6681,6 +6695,12 @@ static void Sv_LogHeldUp(SvEnemy_t &e, spritetype const *const s)
 {
     if (g_survivalLog < 2)
         return;
+    vec2_t const here = { s->x, s->y };
+    if (e.heldSince == 0 || !Sv_MayBeHeldUp(e, s) || FindDistance2D(here.x - e.heldPos.x, here.y - e.heldPos.y) > 4 * SV_METER)
+    {
+        e.heldPos = here;
+        e.heldSince = s_tic;
+    }
     e.outsideRun = inside(s->x, s->y, s->sectnum) == 1 ? 0 : e.outsideRun + 1;
     if (e.outsideRun == 30)
         SVLOG(2, "%s (sprite %d) has not been inside its sector %d for 30 s (at %d,%d,%d)\n", s_kinds[e.kind].name, e.sprite,
@@ -6688,12 +6708,11 @@ static void Sv_LogHeldUp(SvEnemy_t &e, spritetype const *const s)
     if (!Sv_HeldUp(e, s) || (e.heldLogTic != 0 && s_tic - e.heldLogTic < 60 * SV_TICS))
         return;
     e.heldLogTic = s_tic;
-    vec2_t const pos = { s->x, s->y };
     vec3_t const spot = Sv_PlayerSpot(e.target);
-    int32_t const way = Sv_PlayerPathCost(e.target, e.cls, s->sectnum, pos);
+    int32_t const way = Sv_PlayerPathCost(e.target, e.cls, s->sectnum, here);
     int32_t const straight = FindDistance3D(spot.x - s->x, spot.y - s->y, spot.z - s->z);  // (it scales the height itself)
     char what[64];
-    Bsnprintf(what, sizeof(what), "player %d, %s, %s%s", e.target + 1, e.stuck >= 60 ? "not moving" : "no closer",
+    Bsnprintf(what, sizeof(what), "player %d, %s, %s%s", e.target + 1, s_tic - e.heldSince >= 60 * SV_TICS ? "keeps within 4 m" : "no closer",
               e.direct ? "sees them" : "doesn't see them", e.queued ? ", in a queue" : "");
     SVLOG(2, "%s (sprite %d) held up 60 s in sect %d (way %d m, %d m straight, %s)\n", s_kinds[e.kind].name, e.sprite, (int32_t)s->sectnum,
           way < SV_UNREACHABLE ? way / SV_METER : -1, straight / SV_METER, what);
