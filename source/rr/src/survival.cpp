@@ -8532,6 +8532,55 @@ static void Sv_LogStatus(void)
     }
 }
 
+// Lost (the safety net): no way to any player, and it can't get out of where it is. Nothing tells
+// that yet, so no enemy is: those wait (WAIT).
+static int32_t Sv_StallLost(SvEnemy_t const &, spritetype const *)
+{
+    return 0;
+}
+
+// A stalled wave, the log only (svlog 2): no kill for 120 s with enemies alive, then every 60 s,
+// where everybody is. Each enemy is WAIT (no way to any living player, or waiting where the player
+// it chases can't be followed: the players are out of its reach), LOST-pending (no way, and it
+// can't get out: Sv_StallLost), SNAG (it has a way but is held up: Sv_HeldUp) or COMING (on its
+// way, or fighting).
+static void Sv_LogStall(void)
+{
+    int32_t const since = s_tic - s_lastKillTic;
+    if (g_survivalLog < 2 || s_state != SV_STATE_WAVE || s_enemyCount == 0 || since < 120 * SV_TICS || since % (60 * SV_TICS) != 0)
+        return;
+    OSD_Printf("SV: stall: no kill for %d s in wave %d, %d enemies alive, %d to come\n", since / SV_TICS, s_wave, s_enemyCount,
+               Sv_PendingEnemies());
+    for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
+    {
+        if (!Sv_PlayerValid(p))
+            continue;
+        DukePlayer_t const *const ps = g_player[p].ps;
+        OSD_Printf("SV:   player %d %s: sect %d at %d,%d,%d\n", p + 1, s_parked[p] ? "parked" : Sv_PlayerAlive(p) ? "alive" : "dead",
+                   (int32_t)ps->cursectnum, ps->pos.x, ps->pos.y, ps->pos.z);
+    }
+    for (int32_t i = 0; i < s_enemyCount; ++i)
+    {
+        SvEnemy_t const &e = s_enemy[i];
+        spritetype const *const s = &sprite[e.sprite];
+        vec2_t const pos = { s->x, s->y };
+        int32_t nearest;
+        int32_t const way = Sv_NearestPathCost(e.cls, s->sectnum, pos, &nearest);
+        int32_t const straight = Sv_NearestPlayerDist(s->x, s->y, s->z);
+        char const *const what = way >= SV_UNREACHABLE ? (Sv_StallLost(e, s) ? "LOST-pending" : "WAIT")
+                                 : Sv_WaitingAtEdge(e, s) ? "WAIT" : Sv_HeldUp(e, s) ? "SNAG" : "COMING";
+        char wayText[32];
+        if (way < SV_UNREACHABLE)
+            Bsnprintf(wayText, sizeof(wayText), "way %d m (player %d)", way / SV_METER, nearest + 1);
+        else
+            Bstrncpyz(wayText, "no way", sizeof(wayText));
+        OSD_Printf("SV:   %s %s (sprite %d) sect %d at %d,%d,%d: %s, %d m straight, %s, stuck %d, no progress %d, no way %d%s\n", what,
+                   s_kinds[e.kind].name, e.sprite, (int32_t)s->sectnum, s->x, s->y, s->z, wayText, straight < INT32_MAX ? straight / SV_METER : -1,
+                   e.direct ? "sees its target" : "doesn't see its target", e.stuck, e.noProgress, e.unreachable,
+                   e.outsideRun >= 30 ? ", not inside its sector" : "");
+    }
+}
+
 //////////////////////////////////////////////////////////////////////////////
 // Starting, ticking, ending
 //////////////////////////////////////////////////////////////////////////////
@@ -9743,6 +9792,7 @@ void Survival_Tick(void)
         s_lastStatusSecond = s_tic / SV_TICS;
         Sv_LogStatus();
     }
+    Sv_LogStall();
 }
 
 int32_t Survival_LevelEnded(void)
