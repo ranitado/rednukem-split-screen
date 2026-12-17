@@ -4,17 +4,16 @@
 // The arena is the street round the cinema, open from end to end, the back alley, and inside the cinema its lobbies,
 // its hall, the corridor behind the hall, the restrooms and the projection booth. No spot is on the street (it is seen
 // from 30-52 % of the map): the rooms behind the west building's window (walkers only: they come out the way players
-// get in, over the awning and the car), the rooms above the alley, the drinks lobby and the corridor from it down the
-// ramp to the hall's back corners, and the restrooms off the drinks lobby. The cinema's secret room upstairs (over the
-// palm trees) and the nuke button's corridor (behind the porch on the alley's east side) are shut in Survival: their
-// spots are gone (zones 2, 3 and 6). The projection booth has no listed spot: its automatic ones serve.
-// The cinema and the alley rooms are 20 m or more from the street's north arm (sector 241), so squads still have
+// get in, over the awning and the car), the drinks lobby and the corridor from it down the ramp to the hall's back
+// corners, and the restrooms off the drinks lobby. The cinema's secret room upstairs (over the palm trees), the nuke
+// button's corridor (behind the porch on the alley's east side) and the rooms above the alley (behind the paper panels
+// at the bridge's west end) are shut in Survival: their spots are gone (zones 2-6). The projection booth has no listed
+// spot: its automatic ones serve.
+// The cinema is 20 m or more from the street's north arm (sector 241), so squads still have
 // spots when the players stand there.
 // Zones are room groups, so a wave's squads come from different parts of the map:
 //    0: west building, rooms north of the window
 //    1: west building, rooms south of the window
-//    4: rooms above the alley, north
-//    5: rooms above the alley, south
 //    7: cinema drinks lobby
 //    8: cinema corridor, the ramp
 //    9: cinema corridor behind the hall
@@ -39,27 +38,21 @@ static SvSpotDef_t const s_spotsHollywood[] = {
     { -31196, -18320, 156,   -1, SVSPOT_ROOM,     SVS_WALK,                     1,  1, 4,  34 },  //  9: room: west building, rooms south of the window, sector 156; walkers only; behind the west building's window; no point of the 4 m floor grid sees it
     { -30767, -17462, 156,   -1, SVSPOT_ROOM,     SVS_WALK,                     1,  1, 4,  34 },  // 10: room: west building, rooms south of the window, sector 156; walkers only; behind the west building's window; no point of the 4 m floor grid sees it
     { -29804, -17056, 144,   -1, SVSPOT_DOOR,     SVS_WALK,                     1,  1, 2,  34 },  // 11: door: west building, rooms south of the window, sector 144; walkers only; behind the west building's window; no point of the 4 m floor grid sees it
-    { -21129, -10474, 172,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           2,  4, 3,  13 },  // 12: room: rooms above the alley, north, sector 172; walkers and flyers; above the alley; no point of the 4 m floor grid sees it
-    { -21129,  -8464, 171,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           2,  4, 4,  17 },  // 13: room: rooms above the alley, north, sector 171; walkers and flyers; above the alley; no point of the 4 m floor grid sees it
-    { -21129,  -9616, 172,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           2,  4, 3,  17 },  // 14: room: rooms above the alley, north, sector 172; walkers and flyers; above the alley; no point of the 4 m floor grid sees it
-    { -21129,  -7606, 171,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           2,  4, 4,  23 },  // 15: room: rooms above the alley, north, sector 171; walkers and flyers; above the alley; seen from 1 grid point, up to 12 m away; none 20 m or more away
-    { -21129,  -5738, 127,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           2,  5, 2,  27 },  // 16: room: rooms above the alley, south, sector 127; walkers and flyers; above the alley; seen from 2 grid points, up to 11 m away; none 20 m or more away
-    { -20598,  -6333, 274,   -1, SVSPOT_WINDOW,   SVS_WALK | SVS_FLY,           1,  5, 2,  64 },  // 17: window: rooms above the alley, south, sector 274; walkers and flyers; above the alley; seen from 9 grid points, up to 10 m away; none 20 m or more away
-    { -12828, -21437, 227,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           2,  7, 3,  13 },  // 18: room: cinema drinks lobby, sector 227; walkers and flyers; inside the cinema; seen from 2 grid points, up to 6 m away; none 20 m or more away
-    { -16410, -20294, 234,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           2,  7, 6,  23 },  // 19: room: cinema drinks lobby, sector 234; walkers and flyers; inside the cinema; seen from 6 grid points, up to 13 m away; none 20 m or more away
-    { -16410, -18862, 234,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           2,  7, 6,  23 },  // 20: room: cinema drinks lobby, sector 234; walkers and flyers; inside the cinema; seen from 5 grid points, up to 17 m away; none 20 m or more away
-    { -17126, -19578, 234,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           1,  7, 6,  37 },  // 21: room: cinema drinks lobby, sector 234; walkers and flyers; inside the cinema; seen from 7 grid points, up to 16 m away; none 20 m or more away
-    { -13852, -21181,  65,   -1, SVSPOT_NOOK,     SVS_WALK | SVS_FLY,           1,  7, 3,  37 },  // 22: nook: cinema drinks lobby, sector 65; walkers and flyers; inside the cinema; seen from 3 grid points, up to 9 m away; none 20 m or more away
-    { -13852, -18877,  77,   -1, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           2,  8, 4,  27 },  // 23: corridor: cinema corridor, the ramp, sector 77; walkers and flyers; inside the cinema; seen from 2 grid points, up to 5 m away; none 20 m or more away
-    { -13852, -20157,  76,   -1, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           2,  8, 4,  27 },  // 24: corridor: cinema corridor, the ramp, sector 76; walkers and flyers; inside the cinema; seen from 2 grid points, up to 2 m away; none 20 m or more away
-    { -12745, -17213,  84,   -1, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           2,  9, 2,  23 },  // 25: corridor: cinema corridor behind the hall, sector 84; walkers and flyers; inside the cinema; seen from 1 grid point, up to 2 m away; none 20 m or more away
-    { -15478, -17213,  83,   -1, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           1,  9, 2,  30 },  // 26: corridor: cinema corridor behind the hall, sector 83; walkers and flyers; inside the cinema; seen from 2 grid points, up to 7 m away; none 20 m or more away
-    { -13762, -17258,  10,   -1, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           1,  9, 3,  37 },  // 27: corridor: cinema corridor behind the hall, sector 10; walkers and flyers; inside the cinema; seen from 2 grid points, up to 9 m away; none 20 m or more away
-    { -14281, -17642,  13,   -1, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           1,  9, 2,  41 },  // 28: corridor: cinema corridor behind the hall, sector 13; walkers and flyers; inside the cinema; seen from 3 grid points, up to 8 m away; none 20 m or more away
-    { -13852, -18026,   1,   -1, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           1,  9, 2,  44 },  // 29: corridor: cinema corridor behind the hall, sector 1; walkers and flyers; inside the cinema; seen from 4 grid points, up to 8 m away; none 20 m or more away
-    { -11977, -17213, 230,   -1, SVSPOT_DOOR,     SVS_WALK | SVS_FLY,           1, 10, 3, 105 },  // 30: door: cinema hall, the alcoves at its back corners, sector 230; walkers and flyers; door mouth at the back of the hall; seen from 17 grid points, up to 25 m away
-    { -16073, -16784, 231,   -1, SVSPOT_DOOR,     SVS_WALK | SVS_FLY,           1, 10, 3, 105 },  // 31: door: cinema hall, the alcoves at its back corners, sector 231; walkers and flyers; door mouth at the back of the hall; seen from 18 grid points, up to 23 m away
-    {  -3850, -27550, 364,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           2, 11, 3,  33 },  // 32: room: cinema restrooms, the far end of the room with the sinks, where it turns into the aisle, sector 364; walkers and flyers; down the corridor from the drinks lobby; seen from 10 of sv_spotcheck's eye points, the nearest 3 m away; none 20 m or more away
+    { -12828, -21437, 227,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           2,  7, 3,  13 },  // 12: room: cinema drinks lobby, sector 227; walkers and flyers; inside the cinema; seen from 2 grid points, up to 6 m away; none 20 m or more away
+    { -16410, -20294, 234,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           2,  7, 6,  23 },  // 13: room: cinema drinks lobby, sector 234; walkers and flyers; inside the cinema; seen from 6 grid points, up to 13 m away; none 20 m or more away
+    { -16410, -18862, 234,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           2,  7, 6,  23 },  // 14: room: cinema drinks lobby, sector 234; walkers and flyers; inside the cinema; seen from 5 grid points, up to 17 m away; none 20 m or more away
+    { -17126, -19578, 234,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           1,  7, 6,  37 },  // 15: room: cinema drinks lobby, sector 234; walkers and flyers; inside the cinema; seen from 7 grid points, up to 16 m away; none 20 m or more away
+    { -13852, -21181,  65,   -1, SVSPOT_NOOK,     SVS_WALK | SVS_FLY,           1,  7, 3,  37 },  // 16: nook: cinema drinks lobby, sector 65; walkers and flyers; inside the cinema; seen from 3 grid points, up to 9 m away; none 20 m or more away
+    { -13852, -18877,  77,   -1, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           2,  8, 4,  27 },  // 17: corridor: cinema corridor, the ramp, sector 77; walkers and flyers; inside the cinema; seen from 2 grid points, up to 5 m away; none 20 m or more away
+    { -13852, -20157,  76,   -1, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           2,  8, 4,  27 },  // 18: corridor: cinema corridor, the ramp, sector 76; walkers and flyers; inside the cinema; seen from 2 grid points, up to 2 m away; none 20 m or more away
+    { -12745, -17213,  84,   -1, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           2,  9, 2,  23 },  // 19: corridor: cinema corridor behind the hall, sector 84; walkers and flyers; inside the cinema; seen from 1 grid point, up to 2 m away; none 20 m or more away
+    { -15478, -17213,  83,   -1, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           1,  9, 2,  30 },  // 20: corridor: cinema corridor behind the hall, sector 83; walkers and flyers; inside the cinema; seen from 2 grid points, up to 7 m away; none 20 m or more away
+    { -13762, -17258,  10,   -1, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           1,  9, 3,  37 },  // 21: corridor: cinema corridor behind the hall, sector 10; walkers and flyers; inside the cinema; seen from 2 grid points, up to 9 m away; none 20 m or more away
+    { -14281, -17642,  13,   -1, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           1,  9, 2,  41 },  // 22: corridor: cinema corridor behind the hall, sector 13; walkers and flyers; inside the cinema; seen from 3 grid points, up to 8 m away; none 20 m or more away
+    { -13852, -18026,   1,   -1, SVSPOT_CORRIDOR, SVS_WALK | SVS_FLY,           1,  9, 2,  44 },  // 23: corridor: cinema corridor behind the hall, sector 1; walkers and flyers; inside the cinema; seen from 4 grid points, up to 8 m away; none 20 m or more away
+    { -11977, -17213, 230,   -1, SVSPOT_DOOR,     SVS_WALK | SVS_FLY,           1, 10, 3, 105 },  // 24: door: cinema hall, the alcoves at its back corners, sector 230; walkers and flyers; door mouth at the back of the hall; seen from 17 grid points, up to 25 m away
+    { -16073, -16784, 231,   -1, SVSPOT_DOOR,     SVS_WALK | SVS_FLY,           1, 10, 3, 105 },  // 25: door: cinema hall, the alcoves at its back corners, sector 231; walkers and flyers; door mouth at the back of the hall; seen from 18 grid points, up to 23 m away
+    {  -3850, -27550, 364,   -1, SVSPOT_ROOM,     SVS_WALK | SVS_FLY,           2, 11, 3,  33 },  // 26: room: cinema restrooms, the far end of the room with the sinks, where it turns into the aisle, sector 364; walkers and flyers; down the corridor from the drinks lobby; seen from 10 of sv_spotcheck's eye points, the nearest 3 m away; none 20 m or more away
 };
 
 // Sectors whose automatic spawn point is never used: open ground much of the map sees (sv_spotcheck's exposedsuggest).

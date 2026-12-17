@@ -3377,6 +3377,8 @@ void A_DamageObject(int spriteNum, int const dmgSrc)
     case PANNEL1__STATIC:
     case PANNEL2__STATIC:
         if (RR) goto default_case;
+        if (REALITY && Arena_SpriteSolid(spriteNum))  // Survival: a panel the arena patch keeps whole
+            break;
         PN(spriteNum) = BPANNEL1;
         CS(spriteNum) &= (65535-256-1);
         A_PlaySound(REALITY ? 16 : VENT_BUST,spriteNum);
