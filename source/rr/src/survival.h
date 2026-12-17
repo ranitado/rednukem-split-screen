@@ -37,6 +37,7 @@ void Survival_OnNewGame(void);    // G_NewGame: any other new game ends Survival
 void Survival_EndForLoad(void);   // loading a saved game ends Survival
 void Survival_EndForMenu(char const *why);  // the menu starts another game or goes back to the title
 void Survival_OnLevelEntered(void);
+void Survival_AddMapItems(void);  // G_EnterLevel: after the arena patch, before prelevel (Survival's own pickups)
 void Survival_Tick(void);         // once per game tic, before the world moves
 void Survival_MainLoopUpdate(void);
 void Survival_TicTimed(uint64_t counts);  // how long the game tic took (status log)
