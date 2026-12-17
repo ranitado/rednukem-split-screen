@@ -247,6 +247,7 @@ static ArenaSprite const Arena1Sprites[] = {
     { 245, 49, AS_MOVE, 258, -8704, 12288, 9216, 0, 0 },  // from (-13568,27840,-32768) sector 225, lotag 0 pal 0
     { 110, 41, AS_MOVE, 261, 5632, 24576, 9216, 0, 0 },  // from (-17792,27840,-32768) sector 229, lotag 0 pal 0
     { 668, 41, AS_MOVE, 260, 8704, 32768, 9216, 0, 0 },  // from (-64,12800,-29696) sector 31, lotag 0 pal 0
+    { 70, 4495, AS_MOVE, 298, -4352, 26240, 8192, 0, 0 },  // from (-4352,26368,8192): a 1.2 m high prop just outside the kitchen's way out (329), with the doorway's corner, boxed in all that came out as wide as a trooper and lower than its top (walkers, Assault Commanders); 0.4 m further from it now
     { -1, 24, AS_ITEM_ALL, 231, -6400, 10368, -1024, 0, 0 },  // plasma cannon, up on a ledge in the alley by the gun shop
     { -1, 37, AS_ITEM_ALL, 404, -6400, 12160, -1024, 0, 0 },  // plasma ammo, on the next ledge
     { -1, 29, AS_ITEM_ALL, 290, -4672, 23488, 3072, 0, 0 },  // missile launcher, on the ledge of Duke Burger's side room
