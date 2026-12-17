@@ -9301,6 +9301,120 @@ static void Sv_SealSecretDoors(void)
         }
 }
 
+// Pickups Survival adds, so every map has every weapon and every ammo type, DN64's second ammo
+// types too (Dum Dums, explosive shells, heat-seekers, expander ammo). Survival keeps the map's own
+// pickups (those for multiplayer only with two or more players) and brings back every one taken when
+// a wave ends; these are more of the same. Gun Crazy's are in its arena patch (arena.cpp). Each one
+// is put on the floor at (x, y) in its sector before the level spawns anything (premap.cpp, after the
+// arena patch), so the game treats it as one of the map's own. A board that does not match its sector and wall counts (another ROM, a rebuilt Starlight Mall) gets none.
+struct SvMapItemBoard_t
+{
+    int16_t level, numSectors, numWalls;
+};
+
+static SvMapItemBoard_t const s_mapItemBoards[] = {
+    { 27, 77, 619 }, { 30, 217, 1644 }, { 32, 99, 735 }, { 33, 71, 608 }, { 34, 1203, 9479 },
+};
+
+struct SvMapItem_t
+{
+    int16_t level, tile, sect;
+    int32_t x, y;
+};
+
+static SvMapItem_t const s_mapItems[] = {
+    // Stadium: all there but the pistol.
+    { 27, 21, 8, 3072, 33280 },  // pistol, on the pitch by its south edge
+    // Castle Dukenstein: the only missiles are in the exit room, which nobody gets into.
+    { 30, 21, 155, 15360, 12800 },  // pistol, in the north-west courtyard
+    { 30, 27, 197, 27648, 26880 },  // laser tripbombs, in the south part of the great hall
+    { 30, 42, 191, 24576, 30208 },  // missiles, in the south-west courtyard
+    { 30, 42, 88, 37500, 8200 },    // missiles, in the north courtyard
+    // Shaft.
+    { 32, 21, 11, -4600, -3500 },    // pistol, in the south-east room
+    { 32, 34, 12, -18900, -5200 },   // Dum Dums, in the south-west room
+    { 32, 46, 65, -11000, -800 },    // shrinker ammo, in the south hub
+    { 32, 42, 23, -21000, -20000 },  // missiles, in the west room
+    { 32, 47, 63, -21248, -25000 },  // pipebombs, in the north-west room's west end
+    { 32, 49, 68, -7680, -19456 },   // shotgun shells, in the east room
+    { 32, 37, 68, -2600, -18000 },   // plasma ammo, in the east room
+    { 32, 45, 15, 1408, -22400 },    // expander ammo, in the north-east corridor
+    // Noctis Labyrinthus: none of the Earth guns. All in the open, where walkers go too (not in the tunnels
+    // under the centre or the west bunker); second ammo boxes in other parts of the map (it is large).
+    { 33, 21, 49, 10240, 3072 },     // pistol, in the west valley
+    { 33, 40, 49, 8192, 35840 },     // pistol ammo, at the west valley's south end
+    { 33, 28, 66, 16384, 25600 },    // shotgun, in the south hollow
+    { 33, 49, 66, 18432, 28160 },    // shotgun shells, in the south hollow
+    { 33, 34, 59, 39424, 29696 },    // Dum Dums, in the south-east field
+    { 33, 49, 69, 32768, -10752 },   // shotgun shells, in the north basin
+    { 33, 50, 64, 1920, 27904 },     // explosive shells, in the south-west pit
+    { 33, 22, 35, 35840, 32768 },    // SMG, in the south-east field
+    { 33, 41, 49, 6144, -7680 },     // SMG ammo, in the west valley's north arm
+    { 33, 41, 70, 38400, 0 },        // SMG ammo, in the north-east field
+    { 33, 23, 69, 32256, -19712 },   // grenade launcher, in the north basin
+    { 33, 44, 49, 13312, -16384 },   // grenades, in the west valley's north arm
+    { 33, 44, 57, 42496, 26624 },    // grenades, in the east field
+    { 33, 47, 36, 46080, 31744 },    // pipebombs, in the south-east corner
+    { 33, 29, 51, 41984, -6400 },    // missile launcher, on the north-east plateau
+    { 33, 42, 49, 9984, 10240 },     // missiles, in the west valley
+    { 33, 42, 69, 24576, -8960 },    // missiles, in the north basin
+    { 33, 43, 21, 27904, 23808 },    // heat-seekers, in the south pass
+    // Starlight Mall (one player: the multiplayer-only SMG ammo and grenades are not there either).
+    { 34, 21, 595, 2048, 12800 },    // pistol, on the plaza
+    { 34, 34, 505, -1640, 5940 },    // Dum Dums, in the entrance hall
+    { 34, 34, 92, -6800, -2200 },    // Dum Dums, upstairs in TOY BUNKER
+    { 34, 50, 595, -3500, 13300 },   // explosive shells, on the plaza
+    { 34, 50, 776, 5500, 6000 },     // explosive shells, in KICKZ
+    { 34, 41, 26, -1000, -6200 },    // SMG ammo, in the north arcade
+    { 34, 41, 647, 5120, 17408 },    // SMG ammo, by the parking lot
+    { 34, 44, 24, -4100, -2600 },    // grenades, in the west arcade
+    { 34, 44, 832, 5632, 14080 },    // grenades, in the garage
+    { 34, 29, 12, 1900, -600 },      // missile launcher, in the atrium
+    { 34, 42, 192, 6200, -600 },     // missiles, in AMMO DEPOT
+    { 34, 42, 473, -2500, -9600 },   // missiles, upstairs in the food court
+    { 34, 43, 1134, 6400, -6200 },   // heat-seekers, upstairs in the STARLIGHT 6 lobby
+    { 34, 43, 832, 10752, 14336 },   // heat-seekers, in the garage
+    { 34, 46, 235, 5400, 2300 },     // shrinker ammo, upstairs in PET PANIC, by the shrinker
+    { 34, 45, 171, -6700, -5700 },   // expander ammo, upstairs in VIDEO VAULT
+};
+
+void Survival_AddMapItems(void)
+{
+    if (!g_survivalMode || !REALITY)
+        return;
+
+    int32_t const level = rt_levelnum;
+    int32_t boardOk = 0, added = 0, skipped = 0;
+    for (SvMapItemBoard_t const &b : s_mapItemBoards)
+        boardOk |= b.level == level && b.numSectors == numsectors && b.numWalls == numwalls;
+
+    for (SvMapItem_t const &e : s_mapItems)
+    {
+        if (e.level != level)
+            continue;
+        int32_t const i = boardOk && (unsigned)e.sect < (unsigned)numsectors && inside(e.x, e.y, e.sect) == 1 ? insertsprite(e.sect, 0) : -1;
+        if (i < 0)
+        {
+            ++skipped;
+            continue;
+        }
+        spritetype *const s = &sprite[i];
+        int16_t const sect = s->sectnum, stat = s->statnum;
+        Bmemset(s, 0, sizeof(spritetype));
+        s->sectnum = sect;
+        s->statnum = stat;
+        s->picnum = e.tile;
+        s->x = e.x;
+        s->y = e.y;
+        s->z = getflorzofslope(e.sect, e.x, e.y);
+        s->owner = -1;
+        s->xrepeat = s->yrepeat = 32;
+        ++added;
+    }
+    if (added || skipped)
+        OSD_Printf("SV: level %d: %d pickups added, %d skipped%s\n", level, added, skipped, boardOk ? "" : " (the board is not the one the list is for)");
+}
+
 int32_t Survival_KeepDoorOpen(int32_t const sectNum)
 {
     return g_survivalMode && s_doorsHeldOpen && (unsigned)sectNum < (unsigned)numsectors
@@ -11774,12 +11888,32 @@ static int osdcmd_sv_spit(osdcmdptr_t parm)
 }
 
 // sv_items [tile...]: every weapon and ammo pickup on the map (or those of the tiles given): where it
-// is, inside the arena or not, and whether it is there or taken (waiting to come back) (test aid).
+// is, inside the arena or not, whether walkers (or flyers only) get from there to a good player start
+// (a hint: players jump higher), the nearest spawn point and player start within 4 m, and whether it is
+// there or taken (waiting to come back); then how many of each tile are there (test aid).
 static int osdcmd_sv_items(osdcmdptr_t parm)
 {
     static int32_t const pickups[] = { FIRSTGUNSPRITE, CHAINGUNSPRITE, RPGSPRITE, FREEZESPRITE, SHRINKERSPRITE, HEAVYHBOMB,
                                        TRIPBOMBSPRITE, SHOTGUNSPRITE, DEVISTATORSPRITE, FREEZEAMMO, AMMO, BATTERYAMMO,
-                                       DEVISTATORAMMO, RPGAMMO, GROWAMMO, CRYSTALAMMO, HBOMBAMMO, AMMOLOTS, SHOTGUNAMMO };
+                                       DEVISTATORAMMO, RPGAMMO, GROWAMMO, CRYSTALAMMO, HBOMBAMMO, AMMOLOTS, SHOTGUNAMMO,
+                                       DN64TILE34, DN64TILE43, DN64TILE50 };  // Dum Dums, heat-seekers, explosive shells
+    static uint8_t reach[MAXSECTORS];  // bit 1: walkers get from there to a good start, bit 2: flyers
+    Bmemset(reach, 0, sizeof(reach));
+    int32_t ways = 0;
+    for (int32_t i = 0; i < g_playerSpawnCnt && i < MAXPLAYERS; ++i)
+        if (!s_spawnPoor[i])
+        {
+            playerspawn_t const &sp = g_playerSpawnPoints[i];
+            vec2_t const pos = { sp.pos.x, sp.pos.y };
+            for (int32_t c = 0; c < 2; ++c)
+                if (Sv_FlowSearch(sp.sect, pos, c ? SV_CLASS_FLY : SV_CLASS_WALK, s_scratchCost, s_scratchNext))
+                {
+                    ways = 1;
+                    for (int32_t s = 0; s < numsectors; ++s)
+                        reach[s] |= (s_scratchCost[s] < SV_UNREACHABLE) << c;
+                }
+        }
+    int32_t counts[64] = {};
     int32_t shown = 0, taken = 0;
     for (int32_t i = 0; i < MAXSPRITES; ++i)
     {
@@ -11800,9 +11934,43 @@ static int osdcmd_sv_items(osdcmdptr_t parm)
         int32_t const isTaken = (s.cstat & 32768) != 0;
         shown += !isTaken;
         taken += isTaken;
-        OSD_Printf("SV: item %d tile %d in sect %d at %d,%d,%d%s: %s\n", i, (int32_t)s.picnum, (int32_t)s.sectnum, (int32_t)s.x,
-                   (int32_t)s.y, (int32_t)s.z, Arena_SectorAllowed(s.sectnum) ? "" : " (outside the arena)", isTaken ? "taken" : "there");
+        if (!isTaken && (unsigned)s.picnum < ARRAY_SIZE(counts))
+            ++counts[s.picnum];
+        char const *const way = !ways || (unsigned)s.sectnum >= (unsigned)numsectors ? ""
+                                : (reach[s.sectnum] & 1)                               ? ", walk"
+                                : (reach[s.sectnum] & 2)                               ? ", fly only"
+                                                                                       : ", no way";
+        int32_t nearest = -1, nearestDist = 4 * SV_METER;
+        for (int32_t k = 0; k < s_candCount; ++k)
+        {
+            int32_t const dist = FindDistance2D(s_cand[k].x - s.x, s_cand[k].y - s.y);
+            if (dist < nearestDist && klabs(s_cand[k].z - s.z) < (2 * SV_METER) << 4)
+                nearest = k, nearestDist = dist;
+        }
+        char spawn[96] = "";
+        int32_t len = 0;
+        if (nearest >= 0)
+            len += Bsnprintf(spawn, sizeof(spawn), ", %d from %s spawn point %d", nearestDist, s_cand[nearest].curated ? "the map's" : "an automatic", nearest);
+        nearest = -1, nearestDist = 4 * SV_METER;
+        for (int32_t k = 0; k < g_playerSpawnCnt && k < MAXPLAYERS; ++k)
+        {
+            playerspawn_t const &sp = g_playerSpawnPoints[k];
+            int32_t const dist = FindDistance2D(sp.pos.x - s.x, sp.pos.y - s.y);
+            if (dist < nearestDist && klabs(sp.pos.z - s.z) < (4 * SV_METER) << 4)
+                nearest = k, nearestDist = dist;
+        }
+        if (nearest >= 0)
+            Bsnprintf(spawn + len, sizeof(spawn) - len, ", %d from player start %d", nearestDist, nearest);
+        OSD_Printf("SV: item %d tile %d in sect %d at %d,%d,%d%s%s%s: %s\n", i, (int32_t)s.picnum, (int32_t)s.sectnum, (int32_t)s.x,
+                   (int32_t)s.y, (int32_t)s.z, Arena_SectorAllowed(s.sectnum) ? "" : " (outside the arena)", way, spawn,
+                   isTaken ? "taken" : "there");
     }
+    char line[512];
+    int32_t len = Bsnprintf(line, sizeof(line), "SV: there by tile:");
+    for (int32_t t = 0; t < (int32_t)ARRAY_SIZE(counts); ++t)
+        if (counts[t] && len < (int32_t)sizeof(line) - 16)
+            len += Bsnprintf(line + len, sizeof(line) - len, " %d x%d", t, counts[t]);
+    OSD_Printf("%s\n", line);
     OSD_Printf("SV: %d items there, %d taken\n", shown, taken);
     return OSDCMD_OK;
 }

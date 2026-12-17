@@ -23,8 +23,8 @@ as published by the Free Software Foundation.
 //   - a door the map only paints on a wall can be opened: a new sector in the gap behind it, with
 //     the leaves standing open beside it (Hollywood Holocaust's cinema front doors);
 //   - player starts and items are moved into the arena;
-//   - a few weapons the map does not have are added (some in Survival only), and in Survival more
-//     pickups (Hollywood Holocaust: every weapon and ammo type);
+//   - a few weapons and ammo types the map does not have are added (some in Survival only), and in
+//     Survival more pickups (Hollywood Holocaust: every weapon and ammo type);
 //   - Survival only: more of the map is played (Hollywood Holocaust's restrooms and projection
 //     booth), and two rooms Duke Match plays are shut (the cinema's secret room upstairs, the nuke
 //     button's corridor), with edits and sector lists of its own; Duke Match keeps its arena.
@@ -323,6 +323,12 @@ static ArenaSprite const Arena1Sprites[] = {
     { -1, 42, AS_ITEM_ALL, 291, -5500, 23500, 8192, 0, 0 },  // missiles, in that room
     { -1, 25, AS_ITEM_ALL, 312, -7136, 30624, 3072, 0, 0 },  // shrinker, up behind Duke Burger's counter
     { -1, 45, AS_ITEM_ALL, 310, -6432, 30560, 2048, 0, 0 },  // expander ammo, beside it
+    // Survival only: the ammo types and the weapon the arena has none of, over the street and the lot.
+    { -1, 34, AS_ITEM, 259, -5120, 18432, 9216, 0, 0 },    // Dum Dums, on the street, west part
+    { -1, 27, AS_ITEM, 259, 3584, 18944, 9216, 0, 0 },     // laser tripbombs, on the street, east part
+    { -1, 50, AS_ITEM, 258, -10240, 9728, 9216, 0, 0 },    // explosive shells, at the north end of the west street
+    { -1, 46, AS_ITEM, 401, 4608, 14848, 8192, 0, 0 },     // shrinker ammo, on the north sidewalk
+    { -1, 43, AS_ITEM, 260, 10240, 29696, 9216, 0, 0 },    // heat-seekers, in the east lot
 };
 static int16_t const Arena1List[] = { 97, 130, 149, 154, 155, 171, 172, 173, 174, 175, 176, 177, 178, 179, 182, 192, 193, 194, 195, 231, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 310, 312, 313, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 327, 328, 329, 400, 401, 403, 404 };
 static int16_t const Arena1Ground[] = { 149, 154, 155, 178, 179, 258, 259, 260, 261, 262, 264, 265, 266, 267, 268, 270, 279, 280, 281, 282, 283, 286, 287, 291, 293, 294, 295, 296, 297, 298, 302, 303, 306, 315, 317, 318, 321, 322, 323, 324, 327, 329, 401, 403 };
