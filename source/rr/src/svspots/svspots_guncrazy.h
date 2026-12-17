@@ -3,7 +3,7 @@
 // with screenshots from each spot and from the street points that see it best (sv_spotshow).
 // The arena is the L of street round the Duke Burger, open from end to end (every street point is seen
 // from 8-60 % of the map), and the roofs are as open or can't be left, so every spot is inside the Duke
-// Burger: the kitchen (flyers only: walkers can't get out of it), the restrooms, the dining room behind its
+// Burger: the kitchen (flyers only), the restrooms, the dining room behind its
 // tables, plants and booths, and behind the counter. Two of the starts are in the Duke Burger, and the 8 m
 // rule leaves its front room and the room by the kitchen without spots. For players who stay at the Duke
 // Burger's entrance, where every spot inside it is too close or in sight, three spots stand in the dead-end
