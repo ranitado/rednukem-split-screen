@@ -23,9 +23,11 @@ as published by the Free Software Foundation.
 //   - a door the map only paints on a wall can be opened: a new sector in the gap behind it, with
 //     the leaves standing open beside it (Hollywood Holocaust's cinema front doors);
 //   - player starts and items are moved into the arena;
-//   - a few weapons the map does not have are added (some in Survival only);
-//   - Survival only: one more part of the map is played (Hollywood Holocaust's restrooms), with
-//     edits and sector lists of its own; Duke Match keeps it closed.
+//   - a few weapons the map does not have are added (some in Survival only), and in Survival more
+//     pickups (Hollywood Holocaust: every weapon and ammo type);
+//   - Survival only: more of the map is played (Hollywood Holocaust's restrooms and projection
+//     booth), and two rooms Duke Match plays are shut (the cinema's secret room upstairs, the nuke
+//     button's corridor), with edits and sector lists of its own; Duke Match keeps its arena.
 // Every edit checks the board size and the sprite's picnum or the wall's neighbour first; an edit
 // that does not match (another ROM region, a changed board) is skipped and counted.
 // The sector lists say where players and enemies may be: bots and Survival enemies never path out
@@ -35,16 +37,18 @@ as published by the Free Software Foundation.
 #include "osd.h"
 #include "arena.h"
 
-enum : uint8_t { AC_NONE, AC_CLOSE, AC_HOLD_OPEN, AC_CLOSE_DM, AC_CLOSE_SV };
+enum : uint8_t { AC_NONE, AC_CLOSE, AC_HOLD_OPEN, AC_CLOSE_DM, AC_CLOSE_SV, AC_NONE_DM, AC_NONE_SV };
 // AC_CLOSE: the ceiling comes down to the floor (shown closed); AC_HOLD_OPEN: a swinging door, opened
 // at the level start and never closed again (Survival holds every swinging door open anyway).
 // AC_CLOSE_DM / AC_CLOSE_SV: AC_CLOSE in Duke Match only / in Survival only (the other mode skips the entry).
+// AC_NONE_DM / AC_NONE_SV: the lotag change alone, in Duke Match only / in Survival only.
 struct ArenaSector { int16_t sect, expectLotag, lotag; uint8_t close; };
-enum : uint8_t { AW_BLOCK, AW_PICNUM, AW_LOTAG, AW_BLOCK_SV };
-struct ArenaWall { int16_t wall, expectNext; uint8_t op; int16_t expectValue, value; };  // AW_BLOCK: wall and nextwall; AW_BLOCK_SV: the same in Survival only
-enum : uint8_t { AS_DELETE, AS_HITAG, AS_LOTAG, AS_PAL0, AS_MOVE, AS_START, AS_ITEM, AS_ITEM_ALL };
+enum : uint8_t { AW_BLOCK, AW_PICNUM, AW_LOTAG, AW_BLOCK_SV, AW_BLOCK_DM };
+struct ArenaWall { int16_t wall, expectNext; uint8_t op; int16_t expectValue, value; };  // AW_BLOCK: wall and nextwall; AW_BLOCK_SV / AW_BLOCK_DM: the same in Survival only / in Duke Match only
+enum : uint8_t { AS_DELETE, AS_HITAG, AS_LOTAG, AS_PAL0, AS_MOVE, AS_START, AS_ITEM, AS_ITEM_ALL, AS_LOTAG_SV };
 // sect: the sector the sprite must be in (AS_DELETE/HITAG/LOTAG/PAL0) or goes to (AS_MOVE/START/ITEM).
 // AS_START: value is the new lotag; sprite -1 inserts a new APLAYER. AS_HITAG/AS_LOTAG: value is the new tag.
+// AS_LOTAG_SV: AS_LOTAG in Survival only.
 // AS_ITEM (sprite -1, Survival only): a new pickup of tile expectPic there; it falls to the floor.
 // AS_ITEM_ALL: the same in Duke Match too.
 struct ArenaSprite { int16_t sprite, expectPic; uint8_t op; int16_t sect; int32_t x, y, z; int16_t ang; int32_t value; };
@@ -58,8 +62,9 @@ struct ArenaSprite { int16_t sprite, expectPic; uint8_t op; int16_t sect; int32_
 // hall with the screen and the seats (through the back door from the alley, the hallway and the
 // stairs behind it, or from the drinks lobby down the corridor to the hall's back corners).
 // Every other door of the drinks lobby is locked, its lifts do not move, the corridor to the
-// restrooms is walled up in Duke Match (Survival plays the restrooms too, see below), and the
-// secrets that open with a switch or by pressing on a wall are dead: nobody gets into one to hide.
+// restrooms is walled up in Duke Match (Survival plays the restrooms and, through the east doors,
+// the projection booth too, see below), and the secrets that open with a switch or by pressing on
+// a wall are dead: nobody gets into one to hide.
 static ArenaSector const Arena0Sectors[] = {
     { 115, 23, 23, AC_HOLD_OPEN },  // door between the entrance lobby and the drinks lobby: open the whole game
     { 116, 23, 23, AC_HOLD_OPEN },  // its other leaf
@@ -68,8 +73,13 @@ static ArenaSector const Arena0Sectors[] = {
     { 309, 0, 0, AC_CLOSE_DM },  // drinks lobby: the corridor to the restrooms, walled up in Duke Match
     { 319, 0, 0, AC_CLOSE_SV },  // restrooms: the vent behind the grate at the stall row's south end (into the ducts 316/317/134), shown closed
     { 312, 0, 0, AC_CLOSE_SV },  // restrooms: the gap from the top of the stall row's north end 311 into the secret nook 313, shown closed
-    { 46, 23, 0, AC_NONE },  // drinks lobby: the doors to the east stairs and the projection booth, locked
-    { 47, 23, 0, AC_NONE },  // their other leaf
+    { 46, 23, 0, AC_NONE_DM },  // drinks lobby: the doors to the east stairs and the projection booth, locked in Duke Match (open in Survival)
+    { 47, 23, 0, AC_NONE_DM },  // their other leaf
+    { 70, 20, 0, AC_NONE_SV },  // projection floor: the door from the room east of the booth into the secret rooms 166/167 (and the ducts), locked
+    { 372, 20, 0, AC_NONE_SV },  // behind the east doors: the secret door into the closet 371, locked
+    { 187, 0, 0, AC_CLOSE_SV },  // the cinema's secret room upstairs (193): its window over the palm trees, shown closed
+    { 194, 0, 0, AC_CLOSE_SV },  // its other window
+    { 114, 0, 0, AC_CLOSE_SV },  // the porch high on the alley's east side, the way into the nuke button's corridor: shown closed
     { 275, 23, 0, AC_NONE },  // drinks lobby: the door behind the counter into the security camera's room 276, locked
     { 236, 17, 0, AC_NONE },  // drinks lobby: the lift in the north-west corner (up to a secret hatch) does not move
     { 48, 17, 0, AC_NONE },  // drinks lobby: the lift in the south-west alcove (up to the projection floor) does not move
@@ -82,7 +92,7 @@ static ArenaWall const Arena0Walls[] = {
     { 1321, 8, AW_BLOCK, 0, 0 },  // projection booth window high in the cinema hall's back wall (and wall 42)
     { 1316, 57, AW_BLOCK, 0, 0 },  // hidden way through the cinema hall's west wall (and wall 250)
     { 1317, 58, AW_BLOCK, 0, 0 },  // its other half (and wall 262)
-    { 1188, 247, AW_BLOCK, 0, 0 },  // drinks lobby: the doorway to the locked doors 46/47 (and wall 1410)
+    { 1188, 247, AW_BLOCK_DM, 0, 0 },  // drinks lobby: the doorway to the doors 46/47, locked in Duke Match (and wall 1410)
     { 1271, 184, AW_BLOCK, 0, 0 },  // drinks lobby: the secret hatch above the lift 236 (and wall 946)
     { 1267, 184, AW_BLOCK, 0, 0 },  // the same hatch from 235 (and wall 947)
     { 1247, 222, AW_BLOCK, 0, 0 },  // drinks lobby: the secret door 222 (and wall 1168)
@@ -94,6 +104,9 @@ static ArenaWall const Arena0Walls[] = {
     { 334, 103, AW_BLOCK, 0, 0 },  // the same (and wall 446)
     { 1853, 319, AW_BLOCK_SV, 0, 0 },  // restrooms: the vent's mouth behind the grate (and wall 1860)
     { 1823, 312, AW_BLOCK_SV, 0, 0 },  // restrooms: the gap into the secret nook (and wall 1828)
+    { 959, 357, AW_BLOCK_SV, 0, 0 },  // the secret room's window 187 (and wall 2136)
+    { 1007, 357, AW_BLOCK_SV, 0, 0 },  // its window 194 (and wall 2138)
+    { 512, 122, AW_BLOCK_SV, 0, 0 },  // the porch 114 above the alley (and wall 587)
 };
 static ArenaSprite const Arena0Sprites[] = {
     { 318, 1, AS_HITAG, 58, 0, 0, 0, 0, 30190 },  // SE13 in the cinema hall's west wall: the C-9s behind it no longer open it (sector 58, lotag 13, hitag 190)
@@ -101,6 +114,8 @@ static ArenaSprite const Arena0Sprites[] = {
     { 290, 546, AS_HITAG, 353, 0, 0, 0, 0, 0 },  // crack in the cinema screen can no longer be blown open (sector 353, lotag 0, hitag 223)
     { 288, 1, AS_HITAG, 117, 0, 0, 0, 0, 30223 },  // its SE13 (backup) (sector 117, lotag 13, hitag 223)
     { 289, 1, AS_HITAG, 118, 0, 0, 0, 0, 30223 },  // its SE13 (backup) (sector 118, lotag 13, hitag 223)
+    { 371, 133, AS_LOTAG_SV, 9, 0, 0, 0, 0, 0 },  // projection booth: its switch does nothing (it opened the curtain and the steps to the platform 75) (sector 9, lotag 135)
+    { 456, 2, AS_LOTAG_SV, 124, 0, 0, 0, 0, 0 },  // projection floor: activator of the secret wall 124 (into 123) that the touchplate on the platform 75 opened (sector 124, lotag 235)
     { 185, 2, AS_LOTAG, 184, 0, 0, 0, 0, 0 },  // drinks lobby: activator of the secret hatch above the lift (switch behind the counter) (sector 184, lotag 307)
     { 439, 2, AS_LOTAG, 108, 0, 0, 0, 0, 0 },  // drinks lobby: activator of the secret panel at the counter's west end (switch in the hatch's room) (sector 108, lotag 217)
     { 520, 1, AS_HITAG, 170, 0, 0, 0, 0, 30297 },  // SE13 opening 172 into 175 (sector 170, lotag 13, hitag 297, pal 0)
@@ -153,6 +168,45 @@ static ArenaSprite const Arena0Sprites[] = {
     // Survival only, in the restrooms.
     { -1, 24, AS_ITEM, 364, -4600, -27650, 8192, 0, 0 },  // plasma cannon, where the room with the sinks turns into the aisle in front of the stalls
     { -1, 37, AS_ITEM, 364, -4400, -25200, 8192, 0, 0 },  // plasma ammo, in the aisle in front of the first stall
+    // Survival only, more pickups all over (about as many as the Stadium's), with every weapon and every
+    // ammo type, DN64's second ammo types too (Dum Dums 34, explosive shells 50, heat-seekers 43, expander 45).
+    // The street:
+    { -1, 50, AS_ITEM, 163, -28500, -6000, 8192, 0, 0 },  // explosive shells, at the south end of the street, west side
+    { -1, 34, AS_ITEM, 163, -28500, -13000, 8192, 0, 0 },  // Dum Dums, on the street's west side, halfway along
+    { -1, 43, AS_ITEM, 164, -28500, -19600, 8192, 0, 0 },  // heat-seekers, at the street's bend, below the west building's window
+    { -1, 37, AS_ITEM, 165, -26900, -14500, 9216, 0, 0 },  // plasma ammo, on the street's east side, halfway along
+    { -1, 29, AS_ITEM, 355, -31500, -24500, 9216, 0, 0 },  // missile launcher, in the middle of the street's wide north-west part
+    { -1, 44, AS_ITEM, 139, -33500, -21000, 8192, 0, 0 },  // grenades, along the west building's front
+    { -1, 46, AS_ITEM, 241, -28000, -26300, 8192, 0, 0 },  // shrinker ammo, in the street's north arm
+    { -1, 52, AS_ITEM, 356, -22650, -11050, 8192, 0, 0 },  // medkit, on the sidewalk between two palm trees
+    { -1, 41, AS_ITEM, 352, -29400, -5400, 7168, 0, 0 },  // SMG ammo, in the west arcade, at its south end
+    // The west building's rooms behind the window:
+    { -1, 46, AS_ITEM, 146, -30800, -16000, -46080, 0, 0 },  // shrinker ammo, in the room south of the window
+    { -1, 43, AS_ITEM, 150, -34400, -19400, -46080, 0, 0 },  // heat-seekers, in the room north of the window
+    // The alley, the hallway behind its back door and the rooms above it (jetpack):
+    { -1, 47, AS_ITEM, 122, -19000, -4300, 8192, 0, 0 },  // pipebombs, at the alley's south end
+    { -1, 34, AS_ITEM, 122, -20200, -7000, 8192, 0, 0 },  // Dum Dums, in the alley, under the bridge
+    { -1, 50, AS_ITEM, 4, -19800, -10200, 8192, 0, 0 },  // explosive shells, in the hallway, by the foot of the stairs
+    { -1, 53, AS_ITEM, 250, -19800, -9150, 8192, 0, 0 },  // portable medkit, just inside the alley's back door
+    { -1, 100, AS_ITEM, 172, -21300, -10000, -37888, 0, 0 },  // atomic health, in the rooms above the alley
+    // The cinema: the entrance lobby, the drinks lobby, the corridor behind the hall, the hall, the restrooms:
+    { -1, 41, AS_ITEM, 201, -18300, -19300, 8192, 0, 0 },  // SMG ammo, in the entrance lobby, by the door to the drinks lobby
+    { -1, 54, AS_ITEM, 233, -13500, -26800, 8192, 0, 0 },  // armour, behind the drinks counter
+    { -1, 1348, AS_ITEM, 237, -12500, -24800, 8192, 0, 0 },  // holoduke, in the drinks lobby, east of the counter
+    { -1, 42, AS_ITEM, 226, -11300, -22800, 8192, 0, 0 },  // missiles, at the drinks lobby's east end, by the doors to the booth
+    { -1, 45, AS_ITEM, 1, -14156, -18050, -6144, 0, 0 },  // expander ammo, in the corridor behind the hall, at the foot of the ramp
+    { -1, 27, AS_ITEM, 239, -12200, -11500, 0, 0, 0 },  // laser tripbombs, in the hall, in front of the seats, east side
+    { -1, 44, AS_ITEM, 239, -16600, -14500, 0, 0, 0 },  // grenades, in the hall's west aisle
+    { -1, 49, AS_ITEM, 354, -16400, -9300, -8192, 0, 0 },  // shotgun shells, on the stage, at its west end
+    { -1, 37, AS_ITEM, 310, -9000, -26500, 8192, 0, 0 },  // plasma ammo, in the corridor to the restrooms
+    // The projection booth, its stairs and the hallway behind the drinks lobby's east doors:
+    { -1, 50, AS_ITEM, 251, -9300, -22600, 8192, 0, 0 },  // explosive shells, in the hallway just behind the doors
+    { -1, 52, AS_ITEM, 370, -9300, -20300, 8192, 0, 0 },  // medkit, in the hallway, on the way to the stairs
+    { -1, 22, AS_ITEM, 107, -9300, -18900, 8192, 0, 0 },  // SMG, at the foot of the spiral stairs
+    { -1, 25, AS_ITEM, 112, -12300, -19000, -43008, 0, 0 },  // shrinker, in the room at the top of the stairs
+    { -1, 24, AS_ITEM, 137, -13300, -19900, -43008, 0, 0 },  // plasma cannon, in the projectors' room, behind the projector
+    { -1, 42, AS_ITEM, 14, -15100, -17300, -43008, 0, 0 },  // missiles, in the booth, at its west end
+    { -1, 34, AS_ITEM, 16, -13300, -17700, -43008, 0, 0 },  // Dum Dums, in the booth, at its east end
 };
 // Cinema: entrance lobby 201 with the vestibule 246, the box office 203/202/158 and its crack
 // 131/132, and the front door's sector (added, not listed); the leaves 115/116 of the open door to
@@ -177,8 +231,23 @@ static int16_t const Arena0Ground[] = { 0, 1, 4, 5, 6, 7, 10, 11, 12, 13, 64, 65
 // Ground enemies come in only on the corridor's and the room's floor: the open stall doors stick out
 // into the aisle almost up to the light's square, and from the stalls, the bays in front of them and
 // that square the enemies seldom find the way round them.
-static int16_t const Arena0SurvivalList[] = { 66, 67, 68, 69, 243, 244, 309, 310, 311, 314, 315, 318, 364 };
-static int16_t const Arena0SurvivalGround[] = { 309, 310, 364 };
+// Survival also plays the projection booth, through the drinks lobby's east doors 46/47 (swinging doors: held
+// open): the hallway behind them 247/248/251/78/106/252/370/107, the spiral stairs 19-45, and upstairs the
+// room 112, the projectors' room 137 with the red card's alcove 133 and the raised platform 75 with its
+// steps 135/136 (jetpack, or a jump), and the booth 14/15/16 with the strip 9 at its window. The booth's
+// switch is dead, so the curtain stays closed and the steps to the platform stay low; the window over
+// the hall stays blocked (its glass can be shot out: a perch to shoot from, not a way down). The doors
+// to the secret rooms (166/167 and the ducts beyond, the closet 371) are locked, and the platform's
+// touchplate no longer opens the wall 124 into the secret room 123.
+// Survival does not play the cinema's secret room upstairs (193 with its windows 187/194 over the palm
+// trees and its corners 188-192): the windows are shut. Nor the nuke button's corridor (the porch 114
+// over the alley, 92, 93, 95 and the button's niche 94): the porch is shut. The paper sign on the bridge
+// over the alley now stands in front of a wall.
+static int16_t const Arena0SurvivalList[] = { 9, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43,
+                                              44, 45, 46, 47, 66, 67, 68, 69, 75, 78, 106, 107, 112, 133, 135, 136, 137, 243, 244, 247, 248, 251, 252,
+                                              309, 310, 311, 314, 315, 318, 364, 370 };
+static int16_t const Arena0SurvivalGround[] = { 14, 15, 16, 78, 106, 107, 112, 137, 248, 251, 252, 309, 310, 364, 370 };
+static int16_t const Arena0SurvivalOut[] = { 92, 93, 94, 95, 114, 187, 188, 189, 190, 191, 192, 193, 194 };
 
 // The cinema's front doors: the street (162) and the entrance lobby (201) each have a solid wall
 // painted with them, 128 apart. An open doorway sector goes in between.
@@ -269,7 +338,8 @@ struct ArenaPatch
     int16_t const *ground; int16_t groundCount;
     ArenaDoor const *doors; int16_t doorCount;
     int16_t const *svArena; int16_t svArenaCount;    // Survival only: more of the map in the arena,
-    int16_t const *svGround; int16_t svGroundCount;  // and the ground among it
+    int16_t const *svGround; int16_t svGroundCount;  // and the ground among it,
+    int16_t const *svOut; int16_t svOutCount;        // and the arena's sectors it does not play
 };
 
 #define ARENA_COUNT(a) ((int16_t)ARRAY_SIZE(a))
@@ -278,10 +348,11 @@ static ArenaPatch const s_arenaPatches[] = {
     { 0, 391, 2469, 711, 355, -24200, -9264, 1429,
       Arena0Sectors, ARENA_COUNT(Arena0Sectors), Arena0Walls, ARENA_COUNT(Arena0Walls), Arena0Sprites, ARENA_COUNT(Arena0Sprites),
       Arena0List, ARENA_COUNT(Arena0List), Arena0Ground, ARENA_COUNT(Arena0Ground), Arena0Doors, ARENA_COUNT(Arena0Doors),
-      Arena0SurvivalList, ARENA_COUNT(Arena0SurvivalList), Arena0SurvivalGround, ARENA_COUNT(Arena0SurvivalGround) },
+      Arena0SurvivalList, ARENA_COUNT(Arena0SurvivalList), Arena0SurvivalGround, ARENA_COUNT(Arena0SurvivalGround),
+      Arena0SurvivalOut, ARENA_COUNT(Arena0SurvivalOut) },
     { 1, 432, 2782, 928, 259, -2048, 17408, 0,  // facing east, down the street
       Arena1Sectors, ARENA_COUNT(Arena1Sectors), Arena1Walls, ARENA_COUNT(Arena1Walls), Arena1Sprites, ARENA_COUNT(Arena1Sprites),
-      Arena1List, ARENA_COUNT(Arena1List), Arena1Ground, ARENA_COUNT(Arena1Ground), nullptr, 0, nullptr, 0, nullptr, 0 },
+      Arena1List, ARENA_COUNT(Arena1List), Arena1Ground, ARENA_COUNT(Arena1Ground), nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0 },
 };
 
 enum { ARENA_ALLOWED = 1, ARENA_GROUND = 2, ARENA_HOLD_OPEN = 4 };
@@ -369,6 +440,7 @@ static int32_t Arena_ApplySprite(ArenaSprite const &e, int32_t const level)
         case AS_DELETE:
         case AS_HITAG:
         case AS_LOTAG:
+        case AS_LOTAG_SV:
         case AS_PAL0:
             if (s->sectnum != e.sect)
             {
@@ -379,7 +451,7 @@ static int32_t Arena_ApplySprite(ArenaSprite const &e, int32_t const level)
                 deletesprite(e.sprite);
             else if (e.op == AS_HITAG)
                 s->hitag = e.value;
-            else if (e.op == AS_LOTAG)
+            else if (e.op == AS_LOTAG || e.op == AS_LOTAG_SV)
                 s->lotag = e.value;
             else
                 s->pal = 0;
@@ -684,7 +756,17 @@ static void Arena_MarkLists(ArenaPatch const &p)
         s_arenaMask[p.svArena[k]] |= ARENA_ALLOWED;
     for (int32_t k = 0; g_survivalMode && k < p.svGroundCount; ++k)
         s_arenaMask[p.svGround[k]] |= ARENA_GROUND;
+    for (int32_t k = 0; g_survivalMode && k < p.svOutCount; ++k)
+        s_arenaMask[p.svOut[k]] &= ~(ARENA_ALLOWED | ARENA_GROUND);
 }
+
+// An entry of the other mode's (Duke Match only, Survival only) is skipped.
+static int32_t Arena_OtherModeSector(ArenaSector const &e)
+{
+    return g_survivalMode ? (e.close == AC_CLOSE_DM || e.close == AC_NONE_DM) : (e.close == AC_CLOSE_SV || e.close == AC_NONE_SV);
+}
+
+static int32_t Arena_OtherModeWall(ArenaWall const &e) { return e.op == (g_survivalMode ? AW_BLOCK_DM : AW_BLOCK_SV); }
 
 void Arena_ApplyBoardPatch(void)
 {
@@ -707,7 +789,7 @@ void Arena_ApplyBoardPatch(void)
     for (int32_t k = 0; k < p->sectorCount; ++k)
     {
         ArenaSector const &e = p->sectors[k];
-        if (e.close == (g_survivalMode ? AC_CLOSE_DM : AC_CLOSE_SV))  // the other mode's
+        if (Arena_OtherModeSector(e))
             continue;
         sectortype *const sec = &sector[e.sect];
         if (sec->lotag != e.expectLotag)
@@ -719,7 +801,7 @@ void Arena_ApplyBoardPatch(void)
         sec->lotag = e.lotag;
         if (e.close == AC_HOLD_OPEN)
             s_arenaMask[e.sect] |= ARENA_HOLD_OPEN;
-        else if (e.close != AC_NONE)  // AC_CLOSE, AC_CLOSE_DM, AC_CLOSE_SV
+        else if (e.close == AC_CLOSE || e.close == AC_CLOSE_DM || e.close == AC_CLOSE_SV)
         {
             sec->ceilingz = sec->floorz;
             sec->ceilingstat &= ~2;  // flat, so it meets the (flat) floor everywhere
@@ -730,7 +812,7 @@ void Arena_ApplyBoardPatch(void)
     for (int32_t k = 0; k < p->wallCount; ++k)
     {
         ArenaWall const &e = p->walls[k];
-        if (e.op == AW_BLOCK_SV && !g_survivalMode)
+        if (Arena_OtherModeWall(e))
             continue;
         walltype *const w = &wall[e.wall];
         int32_t const value = e.op == AW_PICNUM ? w->picnum : e.op == AW_LOTAG ? w->lotag : 0;
@@ -741,7 +823,7 @@ void Arena_ApplyBoardPatch(void)
             ++skipped;
             continue;
         }
-        if (e.op == AW_BLOCK || e.op == AW_BLOCK_SV)
+        if (e.op == AW_BLOCK || e.op == AW_BLOCK_SV || e.op == AW_BLOCK_DM)
         {
             w->cstat |= 1;
             if (w->nextwall >= 0)
@@ -770,7 +852,7 @@ void Arena_ApplyBoardPatch(void)
         for (int32_t k = 0; k < p->spriteCount; ++k)
         {
             ArenaSprite const &e = p->sprites[k];
-            if ((e.op == AS_DELETE) != (pass == 1) || (e.op == AS_ITEM && !g_survivalMode))
+            if ((e.op == AS_DELETE) != (pass == 1) || ((e.op == AS_ITEM || e.op == AS_LOTAG_SV) && !g_survivalMode))
                 continue;
             if (Arena_ApplySprite(e, p->level))
                 ++done;
@@ -810,9 +892,9 @@ void Arena_RestoreAfterLoad(void)
     // patched ones (a door's open bit aside) and the walls are blocked.
     int32_t patched = numsectors >= p->numSectors && numsectors <= p->numSectors + p->doorCount;
     for (int32_t k = 0; patched && k < p->sectorCount; ++k)
-        patched = (sector[p->sectors[k].sect].lotag & 0x7fff) == p->sectors[k].lotag;
+        patched = Arena_OtherModeSector(p->sectors[k]) || (sector[p->sectors[k].sect].lotag & 0x7fff) == p->sectors[k].lotag;
     for (int32_t k = 0; patched && k < p->wallCount; ++k)
-        patched = p->walls[k].op != AW_BLOCK || (wall[p->walls[k].wall].cstat & 1);
+        patched = (p->walls[k].op != AW_BLOCK && p->walls[k].op != AW_BLOCK_DM) || (wall[p->walls[k].wall].cstat & 1);
     if (!patched)
     {
         OSD_Printf("arena patch: level %d: the loaded board isn't the patched one, no arena\n", p->level);
