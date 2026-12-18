@@ -5740,9 +5740,6 @@ static void Sv_Hop(SvEnemy_t &e, spritetype *const s, int32_t const moveFlags)
     e.hopWall = wallNum;
     e.hopZ = s->z;
     e.hopRise = rise;
-    ++s_svHops;
-    SVLOG(2, "%s (sprite %d) hops up %.1f m from sector %d into sector %d\n", s_kinds[e.kind].name, e.sprite,
-          (getflorzofslope(sectNum, e.wp.x, e.wp.y) - toFloor) / (16.0 * SV_METER), sectNum, toSect);
 }
 
 // A tic of its hop (Survival_SteerActor): up an arc to the top, then held there until it is over
@@ -5750,7 +5747,8 @@ static void Sv_Hop(SvEnemy_t &e, spritetype *const s, int32_t const moveFlags)
 // and the game reads its floor only at the end: cgg, which also keeps A_MoveSprite from turning it
 // away from the lip it bumps) and turns it toward the point past the opening. At the end its floor
 // is read again and gravity lands it. A move that stops steering it (it stops to fire) ends the
-// hop at once. 1: it is hopping.
+// hop at once; before it left the floor, there was no hop (not counted, and no miss). 1: it is
+// hopping.
 static int32_t Sv_HopStep(SvEnemy_t &e, spritetype *const s, int32_t const moveFlags)
 {
     if (e.hopRise <= 0)
@@ -5759,10 +5757,20 @@ static int32_t Sv_HopStep(SvEnemy_t &e, spritetype *const s, int32_t const moveF
     int32_t const toSect = (unsigned)e.hopWall < (unsigned)numwalls ? wall[e.hopWall].nextsector : -1;
     if (s->extra <= 0 || !(moveFlags & seekplayer) || s_tic - e.hopLast > 1 || s->sectnum == toSect || k > SV_HOP_TICS + SV_HOP_HOLD)
     {
+        if (e.hopLast == e.hopTic)
+            e.hopWall = -1;
         e.hopRise = 0;
         A_GetZLimits(e.sprite);
         actor[e.sprite].cgg = 6;
         return 0;
+    }
+    if (e.hopLast == e.hopTic)
+    {
+        vec2_t const mid = Sv_WallMid(e.hopWall);
+        int32_t const fromSect = sectorofwall(e.hopWall);
+        ++s_svHops;
+        SVLOG(2, "%s (sprite %d) hops up %.1f m from sector %d into sector %d\n", s_kinds[e.kind].name, e.sprite,
+              (getflorzofslope(fromSect, mid.x, mid.y) - getflorzofslope(toSect, mid.x, mid.y)) / (16.0 * SV_METER), fromSect, toSect);
     }
     e.hopLast = s_tic;
     s->z = e.hopZ - mulscale14(e.hopRise, sintable[min(k, SV_HOP_TICS) * 512 / SV_HOP_TICS]);
