@@ -6593,22 +6593,6 @@ struct SvAimStats_t
 };
 static SvAimStats_t s_aim;
 
-// That player is where this enemy's class only gets to the way in (a crawlspace, or a spot too
-// tight for it: Sv_BuildFlowField), and another player is where it gets to: it goes for one of
-// those instead, seen or not (Noctis: a full size boss waited at the brink of the cave, 3.0 m high,
-// for a player in it while the other one was out in the canyon). With nobody it gets to, it still
-// waits at the way in.
-static int32_t Sv_OtherFirst(SvEnemy_t const &e, int32_t const p, int32_t const sectNum, vec2_t const here)
-{
-    auto wayInOnly = [&](int32_t const q) { return s_flowValid[q][e.cls] && s_flowLowRoot[q][e.cls]; };
-    if (!wayInOnly(p))
-        return 0;
-    for (int32_t q = 0; q < SV_MAX_HUMANS; ++q)
-        if (q != p && !wayInOnly(q) && Sv_PlayerPathCost(q, e.cls, sectNum, here, sprite[e.sprite].z) < SV_UNREACHABLE)
-            return 1;
-    return 0;
-}
-
 // The nearest player by the way; among players about as near (within 3 m or 20% of the way) the
 // one fewer enemies chase, so a pack splits up between team mates standing together, and the
 // rest by turns (from the sprite number), never always the lowest player number.
@@ -6617,7 +6601,7 @@ static int32_t Sv_ChooseTarget(SvEnemy_t const &e, int32_t const sectNum, vec2_t
     int32_t cost[SV_MAX_HUMANS], best = SV_UNREACHABLE;
     for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
     {
-        cost[p] = Sv_OtherFirst(e, p, sectNum, here) ? SV_UNREACHABLE : Sv_PlayerPathCost(p, e.cls, sectNum, here, sprite[e.sprite].z);
+        cost[p] = Sv_PlayerPathCost(p, e.cls, sectNum, here, sprite[e.sprite].z);
         best = min(best, cost[p]);
     }
     *pCost = best;
@@ -6653,23 +6637,22 @@ static int32_t Sv_RefreshTarget(SvEnemy_t &e, int32_t const force)
         return e.target;
 
     spritetype const *const s = &sprite[e.sprite];
-    vec2_t const here = { s->x, s->y };
-    int32_t const otherFirst = e.target >= 0 && Sv_OtherFirst(e, e.target, s->sectnum, here);
 
     // It sees the player it chases: it keeps fighting them (from where it is, when there is no way
     // to them).
-    if (!force && !otherFirst && e.direct && e.target >= 0 && Sv_PlayerAlive(e.target))
+    if (!force && e.direct && e.target >= 0 && Sv_PlayerAlive(e.target))
     {
         e.pathCost = Sv_FlowCost(e.target, e.cls, s->sectnum);
         e.targetTic = s_tic;
         return e.target;
     }
 
+    vec2_t const here = { s->x, s->y };
     int32_t cost;
     int32_t target = Sv_ChooseTarget(e, s->sectnum, here, &cost);
     // Two players about as near: it keeps the one it chases (no switching back and forth), unless
     // the other one is clearly nearer.
-    if (!force && !otherFirst && target >= 0 && e.target >= 0 && target != e.target)
+    if (!force && target >= 0 && e.target >= 0 && target != e.target)
     {
         int32_t const own = Sv_PlayerPathCost(e.target, e.cls, s->sectnum, here, s->z);
         if (own < SV_UNREACHABLE && cost + max<int32_t>(3 * SV_METER, own / 5) >= own)
@@ -8243,14 +8226,13 @@ static void Sv_UpdateEnemies(void)
             // Another player in sight: it goes for that one (the script and the way agree on who
             // it chases), even up where walkers can't get, the nearest one by the way when it sees
             // several. Not while it lost sight of the one it chases only a moment ago (two players
-            // moving about would make it flip back and forth), nor to one in a crawlspace of its
-            // class while another is where it gets to (Sv_OtherFirst).
+            // moving about would make it flip back and forth).
             int32_t const keep = e.target >= 0 && Sv_PlayerAlive(e.target) && s_tic - e.targetSeenTic < SV_TICS * 3 / 2;
             int32_t seen = -1, seenCost = INT32_MAX;
             vec2_t const here = { s->x, s->y };
             for (int32_t p = 0; p < SV_MAX_HUMANS && !sees && !keep; ++p)
             {
-                if (!Sv_PlayerAlive(p) || p == e.target || Sv_OtherFirst(e, p, s->sectnum, here))
+                if (!Sv_PlayerAlive(p) || p == e.target)
                     continue;
                 int32_t const cost = Sv_PlayerPathCost(p, e.cls, s->sectnum, here, s->z);
                 if (cost >= seenCost || !seesPlayer(p))
