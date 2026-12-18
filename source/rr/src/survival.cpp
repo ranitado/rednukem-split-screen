@@ -7623,6 +7623,29 @@ int32_t Survival_KeepOutOfWall(int32_t const spriteNum, int32_t const newSect)
     return floorZ < getflorzofslope(s->sectnum, s->x, s->y) - 256 && floorZ <= midZ + 1023;
 }
 
+// Nor does one step off an edge into a pocket (A_MoveSprite): its way never leads there
+// (Sv_FindDropPockets), but a step aside or the others' pushing took it there all the same (Mall: a
+// captain off the table 327 into the strip 224 wide west of it, held there for good). The wall it
+// crossed: the nearest one into that sector.
+int32_t Survival_KeepOutOfPocket(int32_t const spriteNum, int32_t const newSect)
+{
+    if (!g_survivalMode || (unsigned)spriteNum >= MAXSPRITES || s_enemySlot[spriteNum] < 0)
+        return 0;
+    spritetype const *const s = &sprite[spriteNum];
+    if ((unsigned)s->sectnum >= (unsigned)numsectors)
+        return 0;
+    int32_t best = -1, bestDist = INT32_MAX;
+    for (int32_t w = sector[s->sectnum].wallptr, end = w + sector[s->sectnum].wallnum; w < end; ++w)
+    {
+        if (wall[w].nextsector != newSect)
+            continue;
+        int32_t const d = Sv_PointSegmentDist(s->x, s->y, wall[w].x, wall[w].y, wall[wall[w].point2].x, wall[wall[w].point2].y);
+        if (d < bestDist)
+            bestDist = d, best = w;
+    }
+    return best >= 0 && (s_dropPocket[best] >> s_enemy[s_enemySlot[spriteNum]].cls & 1);
+}
+
 int32_t Survival_EnemyClipDist(int32_t const spriteNum, int32_t const clipDist)
 {
     UNREFERENCED_CONST_PARAMETER(spriteNum);
