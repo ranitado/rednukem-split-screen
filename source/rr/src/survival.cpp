@@ -6743,6 +6743,16 @@ static int32_t Sv_JumpStep(SvEnemy_t &e, spritetype *const s)
     return 1;
 }
 
+// A_GetZLimits: rising in that jump over another enemy's head, it takes the head as a step, as a
+// player does (no slide back off it, the game's rule for one above an enemy): crowded at the foot of
+// a ledge, the jumpers rose over each other's heads and were pushed back off them.
+int32_t Survival_StepOnHead(int32_t const spriteNum)
+{
+    if (!g_survivalMode || (unsigned)spriteNum >= MAXSPRITES || s_enemySlot[spriteNum] < 0)
+        return 0;
+    return Sv_InJump(s_enemy[s_enemySlot[spriteNum]], &sprite[spriteNum]);
+}
+
 // Cut off from every player (no way to any of them, Sv_RefreshTarget): it goes through its own part
 // of the map to where it gets nearest a player in a straight line (Sv_BuildWaitField: the foot of
 // their ledge or crate, the shore) and waits there for as long as it takes. It is never moved nor
