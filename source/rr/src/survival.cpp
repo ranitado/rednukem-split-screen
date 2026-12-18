@@ -754,6 +754,7 @@ static int32_t s_waterRootSect = -1;       // the flow search being made is root
 static int32_t s_lowRootSect = -1;         // ... or in a crawlspace too low for the class (they come to its way in)
 static int16_t s_teleSprite[MAXSECTORS];  // that transporter
 static int16_t s_islandOf[MAXSECTORS];    // a sector standing inside another one only (a rug, a platform): that one (-1: none)
+static uint8_t s_tight[MAXSECTORS];       // no room anywhere in it for the middle of a walker, a jumper or a flyer (Sv_FindTightSectors)
 static uint8_t s_hazard[MAXSECTORS];
 static int32_t s_doorNextTic[MAXSECTORS]; // enemies don't operate the same door again before this
 
@@ -1046,6 +1047,11 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
         return 0;
     if (to->lotag == ST_1_ABOVE_WATER && !ci.fly && toSect != s_waterRootSect)
         return 0;  // (walkers go to the edge of the water a player is in: they stop there)
+
+    // No room for its middle in there (Sv_FindTightSectors; flyers are as wide), but in the one
+    // the player is in: they come to its way in, as to a crawlspace (s_lowRootSect).
+    if (s_tight[toSect] && cls != SV_CLASS_BIG && toSect != s_lowRootSect)
+        return 0;
 
     int32_t const toDoor = Sv_IsDoorLotag(to->lotag);
 
@@ -1542,9 +1548,10 @@ static void Sv_BuildFlowField(int32_t const playerNum, int32_t const cls)
     ++s_flowSearches;
 
     // A player in the water: walkers may take the last step to its edge (they stop there).
-    // A player crawling where this class can't stand (Castle's vent, sector 69): the same, at
-    // the way in. Not once they have waited a minute for them while another player is out
-    // (s_outOfReach): then there is no way to them.
+    // A player crawling where this class can't stand (Castle's vent, sector 69), or somewhere too
+    // narrow for its middle (Sv_FindTightSectors): the same, at the way in. Not once they have
+    // waited a minute for them while another player is out (s_outOfReach): then there is no way
+    // to them.
     int32_t const waterRoot = (unsigned)rootSect < (unsigned)numsectors && sector[rootSect].lotag == ST_1_ABOVE_WATER;
     s_waterRootSect = waterRoot && !s_outOfReach[playerNum] ? rootSect : -1;
     s_lowRootSect = -1;
@@ -1553,7 +1560,7 @@ static void Sv_BuildFlowField(int32_t const playerNum, int32_t const cls)
     {
         SvClassInfo_t const &ci = s_classInfo[cls];
         int32_t const gap = getflorzofslope(rootSect, rootPos.x, rootPos.y) - getceilzofslope(rootSect, rootPos.x, rootPos.y);
-        lowRoot = gap < (ci.fly ? 2 * ci.halfH + 256 : ci.halfH + 1024 + 256);
+        lowRoot = gap < (ci.fly ? 2 * ci.halfH + 256 : ci.halfH + 1024 + 256) || (s_tight[rootSect] && cls != SV_CLASS_BIG);
         if (lowRoot && !s_outOfReach[playerNum])
             s_lowRootSect = rootSect;
     }
@@ -4514,6 +4521,133 @@ static int32_t Sv_OpeningBlocked(int32_t const cls, int32_t const fromSect, int3
             return 0;
     }
     return 1;
+}
+
+// Sectors where the middle of a walker, a jumper or a flyer fits nowhere: anywhere in them it would
+// be nearer than its radius (its clip distance in A_MoveSprite) to a wall that stops it (a white
+// wall, or a blocking one: glass, a fence), of that sector or of one next to it. No way goes into
+// them (Sv_EdgePassable) but the one a player is in: the Mall's glass shop fronts leave a gap of
+// 380 between their panes (sectors 155, 242 and 257), and walkers 384 wide queued at it for good.
+// Once a level, with the swinging doors open; doors and whatever else moves its walls, and the
+// sectors next to them, are left out.
+static void Sv_FindTightSectors(void)
+{
+    static uint8_t moving[MAXSECTORS];
+    Bmemset(s_tight, 0, sizeof(s_tight));
+    Bmemset(moving, 0, sizeof(moving));
+    auto markMoving = [](int32_t const sect) {
+        moving[sect] = 1;
+        for (int32_t w = sector[sect].wallptr, end = w + sector[sect].wallnum; w < end; ++w)
+            if ((unsigned)wall[w].nextsector < (unsigned)numsectors)
+                moving[wall[w].nextsector] = 1;
+    };
+    for (int32_t i = 0; i < numsectors; ++i)
+        if (Sv_IsDoorLotag(sector[i].lotag))
+            markMoving(i);
+    for (int32_t i = headspritestat[STAT_EFFECTOR]; i >= 0; i = nextspritestat[i])
+    {
+        int32_t const lotag = sprite[i].lotag;
+        if ((unsigned)sprite[i].sectnum < (unsigned)numsectors
+            && (lotag == SE_0_ROTATING_SECTOR || lotag == SE_1_PIVOT || lotag == SE_6_SUBWAY || lotag == SE_11_SWINGING_DOOR
+                || lotag == SE_14_SUBWAY_CAR || lotag == SE_15_SLIDING_DOOR || lotag == SE_30_TWO_WAY_TRAIN))
+            markMoving(sprite[i].sectnum);
+    }
+
+    int32_t const radius = s_classInfo[SV_CLASS_WALK].radius;  // (the jumpers' too)
+    double const need = radius - 1, almost = radius - 13;
+    int32_t tight = 0;
+    for (int32_t sect = 0; sect < numsectors; ++sect)
+    {
+        int32_t const start = sector[sect].wallptr, end = start + sector[sect].wallnum;
+        int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+        for (int32_t w = start; w < end; ++w)
+        {
+            x0 = min<int32_t>(x0, wall[w].x), x1 = max<int32_t>(x1, wall[w].x);
+            y0 = min<int32_t>(y0, wall[w].y), y1 = max<int32_t>(y1, wall[w].y);
+        }
+        int32_t const narrow = min(x1 - x0, y1 - y0);
+        if (moving[sect] || narrow >= 2 * radius + 64)
+            continue;
+
+        // The walls that stop it within its reach, its own and its neighbours'.
+        int32_t blocking[128], count = 0, full = 0;
+        int16_t seen[32];
+        int32_t seenCount = 0;
+        auto addWalls = [&](int32_t const s2) {
+            for (int32_t k = 0; k < seenCount; ++k)
+                if (seen[k] == s2)
+                    return;
+            if (seenCount < 32)
+                seen[seenCount++] = (int16_t)s2;
+            for (int32_t w = sector[s2].wallptr, e2 = w + sector[s2].wallnum; w < e2; ++w)
+            {
+                walltype const *const a = &wall[w], *const b = &wall[a->point2];
+                if ((a->nextsector >= 0 && !(a->cstat & 1)) || max(a->x, b->x) < x0 - radius || min(a->x, b->x) > x1 + radius
+                    || max(a->y, b->y) < y0 - radius || min(a->y, b->y) > y1 + radius)
+                    continue;
+                if (count == ARRAY_SSIZE(blocking))
+                    full = 1;
+                else
+                    blocking[count++] = w;
+            }
+        };
+        addWalls(sect);
+        for (int32_t w = start; w < end; ++w)
+            if ((unsigned)wall[w].nextsector < (unsigned)numsectors)
+                addWalls(wall[w].nextsector);
+        if (count == 0 || full || seenCount == ARRAY_SSIZE(seen))
+            continue;
+
+        // How far the nearest of them is, measured as clipmove does: it grows a wall by a square box
+        // (its clip distance along x and along y), so this is the largest of the two, not a straight line.
+        auto clearance = [&](int32_t const px, int32_t const py) {
+            double best = 1e30;
+            for (int32_t k = 0; k < count; ++k)
+            {
+                walltype const *const a = &wall[blocking[k]], *const b = &wall[a->point2];
+                double const dx = b->x - a->x, dy = b->y - a->y, ex = px - a->x, ey = py - a->y;
+                double ts[6] = { 0, 1 };
+                int32_t n = 2;
+                if (dx != 0) ts[n++] = ex / dx;
+                if (dy != 0) ts[n++] = ey / dy;
+                if (dx != dy) ts[n++] = (ex - ey) / (dx - dy);
+                if (dx != -dy) ts[n++] = (ex + ey) / (dx + dy);
+                for (int32_t i = 0; i < n; ++i)
+                {
+                    double const t = clamp(ts[i], 0.0, 1.0);
+                    best = min(best, max(fabs(ex - t * dx), fabs(ey - t * dy)));
+                }
+            }
+            return best;
+        };
+
+        // A grid over it, then finer round the points that come close to having room.
+        int32_t const step = clamp(narrow / 2, 2, 16);
+        int32_t room = 0, inPoints = 0, candCount = 0;
+        vec2_t cand[32];
+        for (int32_t y = y0 + step / 2; y < y1 && !room; y += step)
+            for (int32_t x = x0 + step / 2; x < x1 && !room; x += step)
+            {
+                if (inside(x, y, sect) != 1)
+                    continue;
+                ++inPoints;
+                double const c = clearance(x, y);
+                if (c >= need)
+                    room = 1;
+                else if (c >= almost && candCount < ARRAY_SSIZE(cand))
+                    cand[candCount++] = { x, y };
+            }
+        for (int32_t k = 0; k < candCount && !room; ++k)
+            for (int32_t dy = -10; dy <= 10 && !room; dy += 2)
+                for (int32_t dx = -10; dx <= 10 && !room; dx += 2)
+                    room = inside(cand[k].x + dx, cand[k].y + dy, sect) == 1 && clearance(cand[k].x + dx, cand[k].y + dy) >= need;
+        if (room || inPoints == 0)
+            continue;
+        s_tight[sect] = 1;
+        ++tight;
+        SVLOG(3, "sector %d: no room for a walker's middle (%d x %d)\n", sect, x1 - x0, y1 - y0);
+    }
+    SVLOG(1, "%d sector(s) with no room for a walker's middle\n", tight);
 }
 
 // The edge of a platform standing in this sector (an island) too high a step to walk up, one the
@@ -9700,6 +9834,7 @@ void Survival_OnLevelEntered(void)
     Sv_BuildNavData();
     Sv_RefreshBlockers(1);
     Sv_OpenSwingingDoors();
+    Sv_FindTightSectors();
     Sv_BuildCandidates();
     Sv_RateSpawns();
     Sv_CheckCuratedSpots();
