@@ -5382,13 +5382,14 @@ static void Sv_FindPinches(void)
 }
 
 // Is otherSect next to this sector, across an edge the whole class walks over both ways (no drop
-// it can't climb back, no step it hops, jumps or climbs up: Sv_WalkStep)?
-static int32_t Sv_OpenNeighbour(int32_t const cls, int32_t const sectNum, int32_t const otherSect)
+// it can't climb back, no step it hops, jumps or climbs up: Sv_WalkStep)? oneWay: only into it
+// (down a drop it can't climb back too).
+static int32_t Sv_OpenNeighbour(int32_t const cls, int32_t const sectNum, int32_t const otherSect, int32_t const oneWay = 0)
 {
     for (int32_t w = sector[sectNum].wallptr, end = w + sector[sectNum].wallnum; w < end; ++w)
     {
         int32_t const back = wall[w].nextwall;
-        if (wall[w].nextsector == otherSect && back >= 0 && Sv_WalkStep(cls, sectNum, w) && Sv_WalkStep(cls, otherSect, back))
+        if (wall[w].nextsector == otherSect && back >= 0 && Sv_WalkStep(cls, sectNum, w) && (oneWay || Sv_WalkStep(cls, otherSect, back)))
             return 1;
     }
     return 0;
@@ -6284,22 +6285,26 @@ static int32_t Sv_GreedyCorner(int32_t const cls, int32_t const sectNum, int32_t
 }
 
 // A short step from here to end that is clear: in this sector, or across an edge the class goes
-// over into the next one, with room there.
-static int32_t Sv_StepClear(int32_t const cls, int32_t const sectNum, vec2_t const here, vec2_t const end)
+// over into the next one, with room there. The edge must be one it walks both ways, but for
+// dropFor (a player): down an edge it can't walk back up, into a sector with a way to them.
+static int32_t Sv_StepClear(int32_t const cls, int32_t const sectNum, vec2_t const here, vec2_t const end, int32_t const dropFor = -1)
 {
     int16_t endSect = sectNum;
     updatesector(end.x, end.y, &endSect);
     if (endSect < 0 || !Sv_WalkClear(cls, sectNum, here, end, -1))
         return 0;
-    return endSect == sectNum
-           || (Sv_OpenNeighbour(cls, sectNum, endSect) && Sv_RoomAt(cls, endSect, end) && Sv_WalkClear(cls, endSect, here, end, -1));
+    int32_t const across = Sv_OpenNeighbour(cls, sectNum, endSect)
+                           || (dropFor >= 0 && Sv_FlowCost(dropFor, cls, endSect) < SV_UNREACHABLE && Sv_OpenNeighbour(cls, sectNum, endSect, 1));
+    return endSect == sectNum || (across && Sv_RoomAt(cls, endSect, end) && Sv_WalkClear(cls, endSect, here, end, -1));
 }
 
 // Stuck against something: a short walk to the side that is clear and closest to the way on, in
 // this sector or across an edge its kind goes over into the next one (out of the pocket between
 // a door panel and the edge of its sector at Castle's gate, too narrow for a long step inside
-// it). Where a long step finds nothing, a shorter one. (Each one counts as a try that failed
-// until it gets going again: see Sv_UpdateTrapped.)
+// it). Where a long step finds nothing, a shorter one; where none does, one down an edge it can't
+// walk back up, with its way on from down there (Hollywood 238: pressed against a pillar on a
+// ledge, between the pillar's corners, the only way out is off the ledge into 233). (Each one
+// counts as a try that failed until it gets going again: see Sv_UpdateTrapped.)
 static void Sv_StartUnstick(SvEnemy_t &e)
 {
     ++e.unstickTries;
@@ -6312,20 +6317,21 @@ static void Sv_StartUnstick(SvEnemy_t &e)
     int32_t const startAng = Sv_RandRange(2048);
     int32_t bestScore = INT32_MAX;
 
-    for (int32_t step = 768; step >= 384 && bestScore == INT32_MAX; step /= 2)
-        for (int32_t i = 0; i < 8; ++i)
-        {
-            int32_t const ang = (startAng + i * 256) & 2047;
-            vec2_t const end = { here.x + mulscale14(step, sintable[(ang + 512) & 2047]), here.y + mulscale14(step, sintable[ang]) };
-            if (!Sv_StepClear(e.cls, sectNum, here, end))
-                continue;
-            int32_t const score = FindDistance2D(goal.x - end.x, goal.y - end.y);
-            if (score < bestScore)
+    for (int32_t drop = 0; drop <= (e.target >= 0) && bestScore == INT32_MAX; ++drop)
+        for (int32_t step = 768; step >= 384 && bestScore == INT32_MAX; step /= 2)
+            for (int32_t i = 0; i < 8; ++i)
             {
-                bestScore = score;
-                e.unstickPoint = end;
+                int32_t const ang = (startAng + i * 256) & 2047;
+                vec2_t const end = { here.x + mulscale14(step, sintable[(ang + 512) & 2047]), here.y + mulscale14(step, sintable[ang]) };
+                if (!Sv_StepClear(e.cls, sectNum, here, end, drop ? e.target : -1))
+                    continue;
+                int32_t const score = FindDistance2D(goal.x - end.x, goal.y - end.y);
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    e.unstickPoint = end;
+                }
             }
-        }
 
     if (bestScore < INT32_MAX)
         e.unstickUntil = s_tic + SV_TICS * 3 / 2;

@@ -4042,7 +4042,9 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
 
             case RT_CON_IFGAPZL:
                 insptr++;
-                RT_VM_CONDITIONAL(((vm.pActor->floorz - vm.pActor->ceilingz) >> 8) < *insptr);
+                // Survival: a lying Pig Cop that sees nobody gets up, even under a table (rt_pigGetUp).
+                RT_VM_CONDITIONAL(((vm.pActor->floorz - vm.pActor->ceilingz) >> 8) < *insptr
+                                  && !(g_survivalMode && insptr - apScript == rt_pigGetUp));
                 continue;
 
             case RT_CON_IFHITSPACE:
