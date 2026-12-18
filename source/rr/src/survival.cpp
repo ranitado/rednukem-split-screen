@@ -3038,7 +3038,7 @@ struct SvEnemy_t
     int32_t flowStamp;       // the paths bestCost was measured on
     int32_t noProgress;      // seconds without getting closer (by the way, not in a straight line)
     int32_t directBest;      // seeing its target far away: the closest it has got (straight line)
-    int32_t spawnCost;       // its way to a player when it came in (or was last moved)
+    int32_t spawnCost;       // its way to a player when it came in
     vec2_t  wp;              // where it crosses the next opening (or a corner on the way there)
     int32_t wpWall, wpSect, wpTic, wpCorner;
     vec2_t  badCorner;       // a corner it got stuck at, avoided for a while
