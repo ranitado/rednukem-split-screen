@@ -503,8 +503,13 @@ void A_GetZLimits(int const spriteNum)
                     || (hitspr->picnum == APLAYER && A_CheckEnemySprite(pSprite)))
             {
                 actor[spriteNum].flags |= SFLAG_NOFLOORSHADOW;  // No shadows on actors
-                pSprite->xvel = -256;  // SLIDE_ABOVE_ENEMY
-                A_SetSprite(spriteNum, CLIPMASK0);
+                // Survival: an enemy jumping up a ledge on its way takes another one's head under it
+                // as a step and goes on (Survival_StepOnHead).
+                if (!(g_survivalMode && hitspr->picnum != APLAYER && Survival_StepOnHead(spriteNum)))
+                {
+                    pSprite->xvel = -256;  // SLIDE_ABOVE_ENEMY
+                    A_SetSprite(spriteNum, CLIPMASK0);
+                }
             }
             else if (pSprite->statnum == STAT_PROJECTILE && hitspr->picnum == APLAYER && pSprite->owner==florhit)
             {
@@ -4042,7 +4047,9 @@ GAMEEXEC_STATIC void RT_VM_Execute(native_t loop)
 
             case RT_CON_IFGAPZL:
                 insptr++;
-                RT_VM_CONDITIONAL(((vm.pActor->floorz - vm.pActor->ceilingz) >> 8) < *insptr);
+                // Survival: a lying Pig Cop that sees nobody gets up, even under a table (rt_pigGetUp).
+                RT_VM_CONDITIONAL(((vm.pActor->floorz - vm.pActor->ceilingz) >> 8) < *insptr
+                                  && !(g_survivalMode && insptr - apScript == rt_pigGetUp));
                 continue;
 
             case RT_CON_IFHITSPACE:

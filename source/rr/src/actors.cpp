@@ -5483,8 +5483,14 @@ ACTOR_STATIC void G_MoveActors(void)
                 {
                     int const zDiff = pPlayer->pos.z - pSprite->z;
 
-                    if (klabs(zDiff) < (48 << 8))
+                    // Survival: a height it can't get to (the floor under it keeps it more than
+                    // 48 << 8 over a player down below) held it here for good: after 3 s it goes
+                    // on as at that height, firing if it sees the player, else flying on.
+                    if (klabs(zDiff) < (48 << 8) || (g_survivalMode && ++pData[2] > GAMETICSPERSEC*3))
+                    {
                         pData[0] = 3;
+                        pData[2] = 0;  // (as it already is in the campaign)
+                    }
                     else
                         pSprite->z += ksgn(pPlayer->pos.z - pSprite->z) << (RR ? 8 : 10);
                 }
