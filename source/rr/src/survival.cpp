@@ -1155,14 +1155,18 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
 
     int32_t const toDoor = Sv_IsDoorLotag(to->lotag);
 
-    // Width: an opening made of a single short red wall between solid walls is too narrow.
+    // Width: an opening made of a single short red wall between solid walls is too narrow. The
+    // solid walls at its ends may be on either side of it: the walls of the sector behind count
+    // too (Noctis' tunnel 11, no wider than its mouth in the hole 16 above it).
     if (!toDoor && !Sv_IsDoorLotag(from->lotag))
     {
         int32_t const wallLen = FindDistance2D(wall[w->point2].x - w->x, wall[w->point2].y - w->y);
         if (wallLen < 2 * ci.radius + 48)
         {
-            int32_t const prev = Sv_PrevWall(fromSect, wallNum);
-            if (wall[prev].nextsector < 0 && wall[w->point2].nextsector < 0)
+            int32_t const back = w->nextwall;
+            int32_t const jambA = wall[Sv_PrevWall(fromSect, wallNum)].nextsector < 0 || (back >= 0 && wall[wall[back].point2].nextsector < 0);
+            int32_t const jambB = wall[w->point2].nextsector < 0 || (back >= 0 && wall[Sv_PrevWall(toSect, back)].nextsector < 0);
+            if (jambA && jambB)
                 return 0;
             *pPenalty += 256;
         }
