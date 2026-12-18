@@ -1197,8 +1197,8 @@ static uint8_t s_canLeave[SV_CLASSES][MAXSECTORS];
 
 // A player flood from the starts (Sv_ReachPlayerStep up to a player's jump, arena sectors only):
 // every sector a player gets to, or with reverse every sector a player gets back to a start from.
-// The map's stacked-room links the way they lead. Nobody gets under water and back (none of it is
-// playable).
+// The map's stacked-room links the way they lead, and the water's surface both ways: players dive
+// and swim, so enemies under water wait for a diver (they are not lost).
 static void Sv_PlayerFlood(uint8_t *const r, int32_t const reverse)
 {
     static int16_t queue[MAXSECTORS];
@@ -1222,8 +1222,9 @@ static void Sv_PlayerFlood(uint8_t *const r, int32_t const reverse)
             if (step >= 0 && step <= 2)
                 join(next);
         }
-        for (int32_t s = 0; s < numsectors && reverse; ++s)
-            if (s_teleDest[s] == sect)
+        join(s_waterSurface[sect]);
+        for (int32_t s = 0; s < numsectors; ++s)
+            if (s_waterSurface[s] == sect || (reverse && s_teleDest[s] == sect))
                 join(s);
         if (!reverse)
             join(s_teleDest[sect]);
