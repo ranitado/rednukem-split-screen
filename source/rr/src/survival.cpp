@@ -3763,11 +3763,11 @@ static int32_t Sv_ChainStart(SvBattalion_t const &b, int32_t const base)
 // nobody sees (open ground too, never one of the map's own spots dropped at load), the farthest from
 // every player in a straight line, 20 m or more away straight and by the way. Never one with no way
 // to the players (for each class of a mixed squad): while nobody can be reached, the squad waits.
-// A full size boss alone: a spot with no way to the players too (after the others: it waits there
-// and fights whoever comes), so no wave waits for ever because the players stand where it can't
-// walk. First, while someone is down, those 8 m or more from the good starts (where they come
-// back); then those with a way; then those no enemy was seen at as it came in; then those enemies
-// never got stuck at.
+// A full size boss alone: a spot with no way to the players too, but only where players can get to
+// and back from (s_playable; after the others: it waits there and fights whoever comes), so no wave
+// waits for ever because the players stand where it can't walk. First, while someone is down,
+// those 8 m or more from the good starts (where they come back); then those with a way; then those
+// no enemy was seen at as it came in; then those enemies never got stuck at.
 static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32_t const boss)
 {
     SvClassInfo_t const &ci = s_classInfo[cls];
@@ -3786,8 +3786,8 @@ static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32
         int32_t target;
         int32_t way = Sv_NearestPathCost(cls, c.sect, pos, &target);
         int32_t const reach = way < SV_UNREACHABLE;
-        if (!reach && !big)
-            continue;
+        if (!reach && (!big || !s_playable[c.sect]))
+            continue;  // (no way: a full size boss only, and only where players can get to it)
         if (alsoCls >= 0)
         {
             int32_t const alsoWay = Sv_NearestPathCost(alsoCls, c.sect, pos, nullptr);
@@ -3831,7 +3831,8 @@ static char const *Sv_SpotKindName(SvCandidate_t const &c)
 // when the ones before find nothing now:
 //   5 s:  an automatic spot in open ground, 20 m or more away, straight and by the way;
 //   30 s: the free spot farthest from every player that nobody sees, 20 m or more away, straight
-//         and by the way (Sv_FarthestHidden; a full size boss: with no way if need be).
+//         and by the way (Sv_FarthestHidden; a full size boss: with no way if need be, where
+//         players can get).
 // Never in sight (whoever is looking where), never under 20 m by the way, never with no way to the
 // players (but a full size boss after 30 s): while everyone is out of a class's reach (up on a
 // ledge), its squads wait (the corner says ENEMIES ON THEIR WAY), however long it takes. The clocks are per class
