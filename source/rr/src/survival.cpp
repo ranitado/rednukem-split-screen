@@ -4404,6 +4404,21 @@ static int32_t Sv_OpeningBlocked(int32_t const cls, int32_t const fromSect, int3
     return 1;
 }
 
+// The edge of a platform standing in this sector (an island) that is too high a step for most of
+// the class (Sv_HardStep): a wall to walk round, unless the walk starts or ends on it (ends,
+// when given). Mall's shops: the troopers' way ran straight across a 1.1 m dais, into its edge.
+static int32_t Sv_HighIsland(int32_t const cls, int32_t const sectNum, int32_t const wallNum, vec2_t const *const ends)
+{
+    int32_t const next = wall[wallNum].nextsector;
+    if ((unsigned)next >= (unsigned)numsectors || s_islandOf[next] != sectNum || !Sv_HardStep(cls, sectNum, wallNum))
+        return 0;
+    for (int32_t k = 0; ends && k < 2; ++k)
+        if (inside(ends[k].x, ends[k].y, next) == 1
+            || Sv_PointSegmentDist(ends[k].x, ends[k].y, wall[wallNum].x, wall[wallNum].y, wall[wall[wallNum].point2].x, wall[wall[wallNum].point2].y) <= 16)
+            return 0;
+    return 1;
+}
+
 // Can a body of this class walk straight from a to b inside this sector? Walls it already touches
 // only must not get closer (sliding along them is fine).
 static int32_t Sv_WalkClear(int32_t const cls, int32_t const sectNum, vec2_t const a, vec2_t const b, int32_t const playerNum)
@@ -4411,10 +4426,11 @@ static int32_t Sv_WalkClear(int32_t const cls, int32_t const sectNum, vec2_t con
     int32_t const clearance = s_classInfo[cls].radius * 3 / 4;
     int32_t const startWall = sector[sectNum].wallptr;
     int32_t const endWall = startWall + sector[sectNum].wallnum;
+    vec2_t const ends[2] = { a, b };
 
     for (int32_t w = startWall; w < endWall; ++w)
     {
-        if (!Sv_WallBlocksWay(cls, sectNum, w, playerNum))
+        if (!Sv_WallBlocksWay(cls, sectNum, w, playerNum) && !Sv_HighIsland(cls, sectNum, w, ends))
             continue;
         vec2_t const c = { wall[w].x, wall[w].y };
         vec2_t const d = { wall[wall[w].point2].x, wall[wall[w].point2].y };
@@ -4694,7 +4710,8 @@ static SvRouteCache_t const *Sv_SectorRoutes(int32_t const cls, int32_t const se
     for (int32_t w = startWall; w < endWall && rc.count < SV_ROUTE_NODES; ++w)
     {
         int32_t const prev = Sv_PrevWall(sectNum, w);
-        if (!Sv_WallBlocks(cls, sectNum, w) && !Sv_WallBlocks(cls, sectNum, prev))
+        if (!Sv_WallBlocks(cls, sectNum, w) && !Sv_WallBlocks(cls, sectNum, prev) && !Sv_HighIsland(cls, sectNum, w, nullptr)
+            && !Sv_HighIsland(cls, sectNum, prev, nullptr))
             continue;
         vec2_t const v = { wall[w].x, wall[w].y };
         vec2_t const a = { wall[prev].x, wall[prev].y };
