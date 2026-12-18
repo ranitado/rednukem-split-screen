@@ -339,9 +339,9 @@ static int32_t VM_CheckSquished(void)
     if (vm.pSprite->pal == 1 ? (floorZ - ceilZ >= ZOFFSET5 || (pSector->lotag & 32768u)) : (floorZ - ceilZ >= ZOFFSET4))
     return 0;
 
-    // Survival: an enemy a door closes on out of everyone's sight is moved out of it instead.
-    if (g_survivalMode && vm.pSprite->picnum != APLAYER && Survival_EnemySquished(vm.spriteNum))
-        return 0;
+    // Survival: which sector crushed an enemy (its log).
+    if (g_survivalMode && vm.pSprite->picnum != APLAYER)
+        Survival_EnemySquished(vm.spriteNum);
 
     // Survival: only a squished player hears about it (not whoever an enemy was near).
     if (!g_survivalMode || vm.pSprite->picnum == APLAYER)

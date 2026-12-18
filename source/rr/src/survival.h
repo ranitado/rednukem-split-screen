@@ -69,8 +69,8 @@ void Survival_TeamKill(int32_t killer, int32_t victim);                         
 int32_t Survival_RespawnBesideTeam(int32_t playerNum, vec3_t *pos, int16_t *sect, int32_t *ang);  // P_RandomSpawnPoint: between waves
 int32_t Survival_GameTic(void);                                                    // game tics since the level started
 void Survival_AfterEnemyDamage(int32_t spriteNum, int32_t attackerSprite, int32_t damage); // zero health means dead; kill credit
-int32_t Survival_EnemySquished(int32_t spriteNum);
-void Survival_OnEnemyShot(int32_t spriteNum);                                      // A_Shoot: an enemy fired (log)                                 // VM_CheckSquished: 1 = moved out, not crushed
+void Survival_EnemySquished(int32_t spriteNum);                                    // VM_CheckSquished: which sector crushed it (log)
+void Survival_OnEnemyShot(int32_t spriteNum);                                      // A_Shoot: an enemy fired (log)
 void Survival_ReconPilot(int32_t reconSprite); // a Recon Patrol Vehicle crashed: its pilot (a Pig Cop) comes out and joins the wave
 int32_t Survival_BotTarget(int32_t playerNum, vec3_t *aim, vec2_t *way);          // -dmbotplay in Survival: what to go for
 int32_t Survival_PickPlayerSpawn(int32_t playerNum);                              // P_RandomSpawnPoint
