@@ -6183,7 +6183,7 @@ static int32_t Sv_WaitWaypoint(SvEnemy_t &e, vec2_t *const pOut)
 
 static void Sv_SteerToward(SvEnemy_t &e, spritetype *const s, int32_t const slot, int32_t const moveFlags, vec2_t const point);
 static int32_t Sv_OnJetpack(SvEnemy_t const &e);
-static void Sv_JetpackOff(SvEnemy_t &e, char const *const why);
+static void Sv_JetpackOff(SvEnemy_t &e);
 
 // Troopers, captains and pig cops at the foot of a ledge on their way too high to hop up
 // (Sv_ClimbLink: up to about 3.1 m) climb up it on an ally's back. Another of them at the foot of
@@ -6364,7 +6364,7 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
             {
                 SVLOG(2, "%s (sprite %d) comes down and lands in sect %d: no player in sight for 3 s\n", s_kinds[e.kind].name, e.sprite,
                       (int32_t)s->sectnum);
-                Sv_JetpackOff(e, nullptr);
+                Sv_JetpackOff(e);
             }
             else
             {
@@ -6753,8 +6753,8 @@ static int32_t Sv_OnJetpack(SvEnemy_t const &e)
 }
 
 // It turns its jetpack off, as Troopers do on their own, drops to the ground and walks (what the
-// script's own "ai" does). why: nullptr when it lands on its own (Survival_SteerActor logs that).
-static void Sv_JetpackOff(SvEnemy_t &e, char const *const why)
+// script's own "ai" does). Survival_SteerActor logs its landing.
+static void Sv_JetpackOff(SvEnemy_t &e)
 {
     actor_t *const a = &actor[e.sprite];
     spritetype *const s = &sprite[e.sprite];
@@ -6767,11 +6767,6 @@ static void Sv_JetpackOff(SvEnemy_t &e, char const *const why)
     AC_ACTION_COUNT(a->t_data) = 0;
     AC_CURFRAME(a->t_data) = 0;
     s->zvel = 0;
-    if (!why)
-        return;
-    int32_t const above = (unsigned)s->sectnum < (unsigned)numsectors ? getflorzofslope(s->sectnum, s->x, s->y) - s->z : 0;
-    SVLOG(1, "%s (sprite %d) turns its jetpack off (%s) in sect %d, %.1f m above the floor\n", s_kinds[e.kind].name, e.sprite, why,
-          (int32_t)s->sectnum, above / (16.0 * SV_METER));
 }
 
 // Every death no player caused, at log level 1: what did it, where, and whether anybody could
