@@ -4785,8 +4785,9 @@ static void Sv_FindTightSectors(void)
             if (a->nextsector < 0 || (a->cstat & 1))
                 return 1;
             SvClassInfo_t const &ci = s_classInfo[SV_CLASS_WALK];
-            if (moving[s2] || moving[a->nextsector] || klabs(sector[s2].floorz - sector[sect].floorz) > ci.stepH)
-                return 0;  // (a door swinging open: not yet where it stays)
+            if (moving[s2] || moving[a->nextsector] || Sv_ReachIsLift(sector[sect].lotag) || Sv_ReachIsLift(sector[s2].lotag)
+                || Sv_ReachIsLift(sector[a->nextsector].lotag) || klabs(sector[s2].floorz - sector[sect].floorz) > ci.stepH)
+                return 0;  // (a door swinging open, a lift: not yet where it stays)
             vec2_t const mid = Sv_WallMid(w);  // (too high from this sector's floor too: not a step down to it)
             return getflorzofslope(a->nextsector, mid.x, mid.y) < min(getflorzofslope(s2, mid.x, mid.y), getflorzofslope(sect, mid.x, mid.y)) - ci.stepH + 1024 + 256
                    && !Sv_HopLink(SV_CLASS_WALK, s2, w) && !Sv_JumpLink(SV_CLASS_WALK, s2, w) ? 2 : 0;
