@@ -1039,6 +1039,29 @@ static int32_t Sv_HopRise(int32_t const step, int32_t const h, int32_t const hop
     return clamp(step - h + 1024 + 512, 0, hopH);
 }
 
+// The floor a hop up through this red wall at p (on it) lands its body on: the one behind it, or a
+// higher one next to that within a body's width (it clips there too). Mall's stage 704 is a rim 32
+// wide round 705, 0.09 m higher: hops that only cleared the rim left the pig cops at the lip; 606
+// is a rim 8 wide round a block 2.3 m high.
+static int32_t Sv_HopFloor(int32_t const cls, int32_t const wallNum, vec2_t const p)
+{
+    walltype const *const w = &wall[wallNum];
+    int32_t const toSect = w->nextsector, fromSect = sectorofwall(wallNum);
+    int32_t floorZ = getflorzofslope(toSect, p.x, p.y);
+    int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
+    int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy)), r = s_classInfo[cls].radius;
+    vec2_t const mid = Sv_WallMid(wallNum);
+    int32_t const t = inside(mid.x + (int32_t)((int64_t)dy * 16 / len), mid.y - (int32_t)((int64_t)dx * 16 / len), toSect) == 1 ? 1 : -1;
+    vec2_t const q = { p.x + (int32_t)((int64_t)dy * r * t / len), p.y - (int32_t)((int64_t)dx * r * t / len) };
+    for (int32_t k = sector[toSect].wallptr, end = k + sector[toSect].wallnum; k < end; ++k)
+    {
+        int32_t const n = wall[k].nextsector;
+        if ((unsigned)n < (unsigned)numsectors && n != fromSect && inside(q.x, q.y, n) == 1)
+            floorZ = min(floorZ, getflorzofslope(n, q.x, q.y));
+    }
+    return floorZ;
+}
+
 // A step up through this red wall of fromSect that the class hops up (Sv_Hop: Mall 674's 1.16 m
 // into 704, Castle 216's 1.07 m into 63): too high to walk up, no higher than its step and its hop,
 // room up there for the tallest of them (as for a step they walk up), and under the lower ceiling
@@ -1054,7 +1077,7 @@ static int32_t Sv_HopLink(int32_t const cls, int32_t const fromSect, int32_t con
     vec2_t const mid = Sv_WallMid(wallNum);
     int32_t const fromFloor = getflorzofslope(fromSect, mid.x, mid.y);
     int32_t const fromCeil  = getceilzofslope(fromSect, mid.x, mid.y);
-    int32_t const toFloor   = getflorzofslope(toSect, mid.x, mid.y);
+    int32_t const toFloor   = Sv_HopFloor(cls, wallNum, mid);
     int32_t const toCeil    = getceilzofslope(toSect, mid.x, mid.y);
     int32_t const margin    = 256;
     int32_t const midZ      = fromFloor - ci.halfH;
@@ -6588,7 +6611,7 @@ static void Sv_Hop(SvEnemy_t &e, spritetype *const s, int32_t const moveFlags)
     // A step too high for it to walk up (a small boss walks up what a trooper hops up), and it
     // stands on the floor close to the opening, facing it.
     int32_t const h = 2 * tilesiz[s->picnum].y * s->yrepeat;  // its middle (A_MoveSprite)
-    int32_t const toFloor = getflorzofslope(toSect, e.wp.x, e.wp.y);
+    int32_t const toFloor = Sv_HopFloor(e.cls, wallNum, e.wp);
     if (toFloor >= s->z - h + 1024 + 256 || getflorzofslope(sectNum, s->x, s->y) - s->z > (8 << 8)
         || FindDistance2D(e.wp.x - s->x, e.wp.y - s->y) > ci.radius + 256
         || klabs(G_GetAngleDelta(s->ang, getangle(e.wp.x - s->x, e.wp.y - s->y))) >= 96)
