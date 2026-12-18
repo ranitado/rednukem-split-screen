@@ -3521,8 +3521,9 @@ static int32_t Sv_KindOfSprite(spritetype const *const s)
 }
 
 // An enemy Survival did not send (a script that brings one back, a boss that calls for help):
-// during a wave it joins the count (arrows, "enemies left"); otherwise, or when it can't, it goes.
-// No wave ends with enemies nobody counts.
+// during a wave it joins the count (arrows, "enemies left") once there is room; between waves it
+// stays as the game made it and joins at the next wave. A kind Survival never sends stays the
+// game's own, uncounted. Nobody is taken off the map.
 static void Sv_AdoptStrays(void)
 {
     static int16_t const stats[2] = { STAT_ACTOR, STAT_ZOMBIEACTOR };
@@ -3566,12 +3567,6 @@ static void Sv_AdoptStrays(void)
                     Sv_TrackEnemy(i, kind, Sv_KindClass(kind), 0, -1);
                     s_enemy[s_enemySlot[i]].healthScaled = 1;  // it keeps the health it has
                     s_enemy[s_enemySlot[i]].noKill = counted;
-                }
-                else
-                {
-                    SVLOG(1, "an enemy nobody sent (tile %d, sprite %d, sect %d) is taken off\n", (int32_t)s->picnum, i, (int32_t)s->sectnum);
-                    A_Spawn(i, TRANSPORTERSTAR);
-                    A_DeleteSprite(i);
                 }
             }
             i = next;
