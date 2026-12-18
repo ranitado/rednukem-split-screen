@@ -6116,10 +6116,12 @@ static void Sv_Recycle(int32_t const index)
 }
 
 // The safety net's map test: where it stands, players can't get to and back from, and it can't
-// get out of (s_canLeave: the Noctis pit, a spot that went wrong). Never the Emperor or a Recon.
+// get out of (s_canLeave: the Noctis pit, a spot that went wrong). Never the Emperor or a Recon,
+// nor a trooper on its jetpack (it flies: the Mall's outside lot).
 static int32_t Sv_CantLeave(SvEnemy_t const &e, spritetype const *const s)
 {
-    return (unsigned)s->sectnum < (unsigned)numsectors && e.kind != SVK_EMPEROR && e.kind != SVK_RECON && !s_canLeave[e.cls][s->sectnum];
+    return (unsigned)s->sectnum < (unsigned)numsectors && e.kind != SVK_EMPEROR && e.kind != SVK_RECON && !s_canLeave[e.cls][s->sectnum]
+           && !Sv_OnJetpack(e);
 }
 
 // Trapped within 25 s of coming in, still where it came in: the spot is a trap (a transporter
