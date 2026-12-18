@@ -503,8 +503,13 @@ void A_GetZLimits(int const spriteNum)
                     || (hitspr->picnum == APLAYER && A_CheckEnemySprite(pSprite)))
             {
                 actor[spriteNum].flags |= SFLAG_NOFLOORSHADOW;  // No shadows on actors
-                pSprite->xvel = -256;  // SLIDE_ABOVE_ENEMY
-                A_SetSprite(spriteNum, CLIPMASK0);
+                // Survival: an enemy jumping up a ledge on its way takes another one's head under it
+                // as a step and goes on (Survival_StepOnHead).
+                if (!(g_survivalMode && hitspr->picnum != APLAYER && Survival_StepOnHead(spriteNum)))
+                {
+                    pSprite->xvel = -256;  // SLIDE_ABOVE_ENEMY
+                    A_SetSprite(spriteNum, CLIPMASK0);
+                }
             }
             else if (pSprite->statnum == STAT_PROJECTILE && hitspr->picnum == APLAYER && pSprite->owner==florhit)
             {
