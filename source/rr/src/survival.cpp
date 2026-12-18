@@ -1320,6 +1320,25 @@ static void Sv_BuildNavData(void)
             ++islands;
         }
     }
+    // A platform with a smaller one standing on it is one too (Mall's stage, sector 704 round 705).
+    for (int32_t i = 0; i < numsectors; ++i)
+    {
+        if (s_islandOf[i] >= 0)
+            continue;
+        int32_t parent = -1;
+        for (int32_t w = sector[i].wallptr, end = w + sector[i].wallnum; w < end && parent != -2; ++w)
+        {
+            int32_t const next = wall[w].nextsector;
+            if (next >= 0 && s_islandOf[next] == i)
+                continue;
+            parent = (next < 0 || (parent >= 0 && next != parent)) ? -2 : next;
+        }
+        if (parent >= 0)
+        {
+            s_islandOf[i] = (int16_t)parent;
+            ++islands;
+        }
+    }
     SVLOG(1, "%d island sector(s)\n", islands);
 
     for (int32_t i = 0; i < MAXSECTORS; ++i)
@@ -3049,6 +3068,7 @@ struct SvEnemy_t
     int32_t spawnCost;       // its way to a player when it came in
     vec2_t  wp;              // where it crosses the next opening (or a corner on the way there)
     int32_t wpWall, wpSect, wpTic, wpCorner;
+    int32_t wpOver;          // ... the edge of a platform across the way it goes over instead (Sv_IslandAcross; -1: none)
     vec2_t  badCorner;       // a corner it got stuck at, avoided for a while
     int32_t badCornerUntil;
     vec2_t  unstickPoint;    // a short walk away from what it is stuck against
@@ -3364,6 +3384,7 @@ static void Sv_TrackEnemy(int32_t const spriteNum, int32_t const kind, int32_t c
     e.directBest = INT32_MAX;
     e.flowStamp = -1;
     e.wpWall = -1;
+    e.wpOver = -1;
     e.lastCand = candIndex;
     e.placeTic = s_tic;
     e.lastPos = s->xyz;
@@ -5453,6 +5474,36 @@ static vec2_t Sv_CrossingPoint(int32_t const cls, int32_t const sectNum, int32_t
 
 #define SV_WP_OWN_SECTOR (-3)  // e.wpWall: walking inside the player's own sector
 
+// A platform standing across the walk from here to *pPoint in this sector, one its kind hops onto
+// (Sv_HopLink; not where a hop fell short lately): the edge it meets first, and where (*pPoint, a
+// body's width from the edge's ends). -1: none.
+static int32_t Sv_IslandAcross(int32_t const cls, int32_t const sectNum, vec2_t const here, vec2_t *const pPoint)
+{
+    int32_t best = -1;
+    double bestT = 2, bestU = 0;
+    double const rx = pPoint->x - here.x, ry = pPoint->y - here.y;
+    for (int32_t w = sector[sectNum].wallptr, end = w + sector[sectNum].wallnum; w < end; ++w)
+    {
+        int32_t const next = wall[w].nextsector;
+        if ((unsigned)next >= (unsigned)numsectors || s_islandOf[next] != sectNum || !Sv_HopLink(cls, sectNum, w) || s_wallPenalty[cls][w] >= 3000)
+            continue;
+        double const sx = wall[wall[w].point2].x - wall[w].x, sy = wall[wall[w].point2].y - wall[w].y;
+        double const den = rx * sy - ry * sx, qx = wall[w].x - here.x, qy = wall[w].y - here.y;
+        if (den == 0)
+            continue;
+        double const t = (qx * sy - qy * sx) / den, u = (qx * ry - qy * rx) / den;
+        if (t >= 0 && t < bestT && u >= 0 && u <= 1)
+            best = w, bestT = t, bestU = u;
+    }
+    if (best < 0)
+        return -1;
+    vec2_t const a = { wall[best].x, wall[best].y }, b = { wall[wall[best].point2].x, wall[wall[best].point2].y };
+    int32_t const len = max(1, FindDistance2D(b.x - a.x, b.y - a.y)), radius = s_classInfo[cls].radius;
+    int32_t const along = len > 2 * radius ? clamp((int32_t)(bestU * len), radius, len - radius) : len / 2;
+    *pPoint = { a.x + (int32_t)((int64_t)(b.x - a.x) * along / len), a.y + (int32_t)((int64_t)(b.y - a.y) * along / len) };
+    return best;
+}
+
 // Mates heading for the same corner each pass it on their own line, side by side: two of them
 // never stand on the very same point, blocking each other.
 static vec2_t Sv_OwnLine(SvEnemy_t const &e, int32_t const sectNum, vec2_t const here, vec2_t const corner)
@@ -5545,12 +5596,15 @@ static int32_t Sv_Waypoint(SvEnemy_t &e, int32_t const playerNum, vec2_t *const 
         e.wp = Sv_CrossingPoint(cls, sectNum, next, playerNum, here, after, &e.wpCorner, avoid);
         if (e.wpCorner)
             e.wp = Sv_OwnLine(e, sectNum, here, e.wp);
+        // No way round a platform standing across this sector (Mall 674: a stage from wall to wall
+        // but 224 and 32): over it, up its edge as up any step its kind hops or jumps.
+        e.wpOver = !e.wpCorner && !Sv_WalkClear(cls, sectNum, here, e.wp, playerNum) ? Sv_IslandAcross(cls, sectNum, here, &e.wp) : -1;
         e.wpWall = next;
         e.wpSect = sectNum;
         e.wpTic = s_tic;
     }
 
-    e.lastWall = next;
+    e.lastWall = e.wpOver >= 0 ? e.wpOver : next;
     vec2_t point = e.wp;
 
     // Close to the opening: aim a little past it so it walks through instead of stopping. Close to
@@ -5560,7 +5614,7 @@ static int32_t Sv_Waypoint(SvEnemy_t &e, int32_t const playerNum, vec2_t *const 
     else if (!e.wpCorner && FindDistance2D(point.x - here.x, point.y - here.y) < radius + 256)
     {
         int32_t pastSect;
-        point = Sv_PastOpening(next, point, radius + 384, radius + 32, &pastSect);
+        point = Sv_PastOpening(e.lastWall, point, radius + 384, radius + 32, &pastSect);
     }
 
     *pOut = point;
@@ -6250,6 +6304,7 @@ static int32_t Sv_WaitWaypoint(SvEnemy_t &e, vec2_t *const pOut)
         e.wp = Sv_CrossingPoint(cls, sectNum, next, -1, here, Sv_WallMid(after >= 0 ? after : next), &e.wpCorner, nullptr);
         if (e.wpCorner)
             e.wp = Sv_OwnLine(e, sectNum, here, e.wp);
+        e.wpOver = -1;
         e.wpWall = next;
         e.wpSect = sectNum;
         e.wpTic = s_tic;
