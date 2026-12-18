@@ -4524,6 +4524,22 @@ static vec2_t Sv_TargetAfter(int32_t const playerNum, int32_t const cls, int32_t
     return t;
 }
 
+// The same, for a walk inside that sector: in front of the next opening rather than at its
+// middle (which can be too near its jambs for a straight walk to count).
+static vec2_t Sv_WayOnTarget(int32_t const playerNum, int32_t const cls, int32_t const sectNum)
+{
+    vec2_t const t = Sv_TargetAfter(playerNum, cls, sectNum);
+    if ((unsigned)sectNum >= (unsigned)numsectors || Sv_FlowCost(playerNum, cls, sectNum) >= SV_UNREACHABLE)
+        return t;
+    int32_t const next = s_flowNext[playerNum][cls][sectNum];
+    if (next < 0 || wall[next].nextwall < 0)
+        return t;
+    int32_t const depth = s_classInfo[cls].radius + 48;
+    int32_t frontSect;
+    vec2_t const front = Sv_PastOpening(wall[next].nextwall, t, depth, depth / 2, &frontSect);
+    return frontSect == sectNum ? front : t;
+}
+
 // Around a corner of this sector: a point off a corner of the walls between here and goal, from
 // which both are in a straight line. Greedy: when no corner sees both, the corner in sight from
 // here that is nearest the goal (corners then chain as the enemy walks). Corners near avoid
@@ -4730,9 +4746,9 @@ static SvRouteCache_t const *Sv_SectorRoutes(int32_t const cls, int32_t const se
 }
 
 // The first point on the shortest way from here to goal inside this sector, round what stands
-// in it. 0: no way found (or a straight walk does).
+// in it (*pLength: how long that way is). 0: no way found (or a straight walk does).
 static int32_t Sv_RoutePoint(int32_t const cls, int32_t const sectNum, vec2_t const here, vec2_t const goal, vec2_t const *const avoid,
-                             vec2_t *const pOut)
+                             vec2_t *const pOut, int32_t *const pLength = nullptr)
 {
     ++s_routeQueries;
     SvRouteCache_t const *const rc = Sv_SectorRoutes(cls, sectNum);
@@ -4804,6 +4820,8 @@ static int32_t Sv_RoutePoint(int32_t const cls, int32_t const sectNum, vec2_t co
     while (from[first] >= 0)
         first = from[first];
     *pOut = rc->node[first];
+    if (pLength)
+        *pLength = best;
     return 1;
 }
 
@@ -5017,28 +5035,41 @@ static vec2_t Sv_CrossingPoint(int32_t const cls, int32_t const sectNum, int32_t
     int32_t const radius = s_classInfo[cls].radius;
     int32_t const margin = radius + 64;
 
-    // Short openings: the middle. Long ones: several points along it, best first.
+    // Short openings: the middle. Long ones: several points along it, best first, a body's width
+    // off its ends; only a little way off an end where the walls on both sides lead on too (there
+    // is no jamb there: Castle's gate, where the way past a door panel is at the end of the
+    // opening, the rest of it only leads into the pocket behind the panel).
     int32_t const samples = len > 2 * margin + 64 ? clamp<int32_t>(len / 256, 3, 12) : 0;
-    vec2_t points[13];
+    int32_t marginA = margin, marginB = margin;
+    if (samples > 0 && (unsigned)w->nextsector < (unsigned)numsectors && w->nextwall >= 0)
+    {
+        if (!Sv_WallBlocks(cls, sectNum, Sv_PrevWall(sectNum, wallNum)) && !Sv_WallBlocks(cls, w->nextsector, wall[w->nextwall].point2))
+            marginA = 64;
+        if (!Sv_WallBlocks(cls, sectNum, w->point2) && !Sv_WallBlocks(cls, w->nextsector, Sv_PrevWall(w->nextsector, w->nextwall)))
+            marginB = 64;
+    }
+    vec2_t points[13], pasts[13];
     int64_t scores[13];
-    int32_t clear[13];
+    int32_t clear[13], pastSects[13];
     int32_t count = 0;
 
     points[count] = Sv_WallMid(wallNum);
     clear[count] = Sv_WalkClear(cls, sectNum, here, points[count], playerNum);
     scores[count] = samples > 0 ? INT64_MAX : 0;
+    pastSects[count] = -1;
     ++count;
 
     for (int32_t i = 0; i < samples; ++i)
     {
-        int32_t const along = margin + (int32_t)((int64_t)(len - 2 * margin) * i / (samples - 1));
+        int32_t const along = marginA + (int32_t)((int64_t)(len - marginA - marginB) * i / (samples - 1));
         vec2_t const p = { a.x + (int32_t)((int64_t)(b.x - a.x) * along / len), a.y + (int32_t)((int64_t)(b.y - a.y) * along / len) };
 
         int64_t score = FindDistance2D(p.x - here.x, p.y - here.y) + FindDistance2D(after.x - p.x, after.y - p.y);
 
         int32_t pastSect;
-        vec2_t const past = Sv_PastOpening(wallNum, p, radius + 48, radius + 32, &pastSect);
-        if (pastSect < 0 || !Sv_RoomAt(cls, pastSect, past))
+        pasts[count] = Sv_PastOpening(wallNum, p, radius + 48, radius + 32, &pastSect);
+        pastSects[count] = pastSect;
+        if (pastSect < 0 || !Sv_RoomAt(cls, pastSect, pasts[count]))
             score += 1 << 20;  // no room behind it: only if nothing else works
         clear[count] = Sv_WalkClear(cls, sectNum, here, p, playerNum);
         if (!clear[count])
@@ -5048,10 +5079,37 @@ static vec2_t Sv_CrossingPoint(int32_t const cls, int32_t const sectNum, int32_t
         ++count;
     }
 
-    int32_t best = 0;
-    for (int32_t i = 1; i < count; ++i)
-        if (scores[i] < scores[best])
-            best = i;
+    auto bestPoint = [&]() {
+        int32_t best = 0;
+        for (int32_t i = 1; i < count; ++i)
+            if (scores[i] < scores[best])
+                best = i;
+        return best;
+    };
+    int32_t best = bestPoint();
+
+    // The way on behind it, inside the next sector, for the best few points: where something
+    // stands across it (a door panel at Castle's gate, the raised box in Hollywood's strip by the
+    // cinema), the way round counts, and much more where there is none inside that sector.
+    if (playerNum >= 0 && count > 1)
+    {
+        vec2_t const target = Sv_WayOnTarget(playerNum, cls, w->nextsector);
+        uint8_t checked[13] = {};
+        for (int32_t tries = 0; tries < 4 && !checked[best] && pastSects[best] >= 0 && scores[best] < (1 << 20); ++tries)
+        {
+            checked[best] = 1;
+            vec2_t const past = pasts[best];
+            if (Sv_WalkClear(cls, pastSects[best], past, target, -1))
+                continue;
+            vec2_t first;
+            int32_t length;
+            if (Sv_RoutePoint(cls, pastSects[best], past, target, nullptr, &first, &length))
+                scores[best] += max(0, length - FindDistance2D(target.x - past.x, target.y - past.y));
+            else
+                scores[best] += 1 << 18;
+            best = bestPoint();
+        }
+    }
 
     if (clear[best])
         return points[best];
