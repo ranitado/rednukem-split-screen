@@ -6926,7 +6926,9 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
     // way for it (and it holds up no opening of theirs). Flying 3 s out of sight of the players
     // (its script's count: it takes off on seeing one above it), it comes down and lands, as its
     // script does flying at a player (iffloordistl 32): up under a high ceiling its script would
-    // hover for good (Mall's atrium). Not over water.
+    // hover for good (Mall's atrium). Not over water. The floor under it is what it stands on: the
+    // game's own (actor floorz), on Mall's gallery the walkway's sprites 7.5 m over the sector's
+    // floor (it hovered there for good, pressed onto them).
     if (Sv_OnJetpack(e))
     {
         e.lastWall = -1;
@@ -6934,7 +6936,7 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
             && (unsigned)s->sectnum < (unsigned)numsectors
             && sector[s->sectnum].lotag != ST_1_ABOVE_WATER && sector[s->sectnum].lotag != ST_2_UNDERWATER)
         {
-            int32_t const floorZ = getflorzofslope(s->sectnum, s->x, s->y);
+            int32_t const floorZ = min(getflorzofslope(s->sectnum, s->x, s->y), actor[spriteNum].floorz);
             if (floorZ - s->z < (32 << 8))
             {
                 SVLOG(2, "%s (sprite %d) comes down and lands in sect %d: no player in sight for 3 s\n", s_kinds[e.kind].name, e.sprite,
