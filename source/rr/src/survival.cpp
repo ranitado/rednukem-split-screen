@@ -780,6 +780,9 @@ struct SvPinch_t { vec2_t a, b; };
 static SvPinch_t s_pinch[SV_MAX_PINCHES];
 static int32_t   s_pinchFirst[SV_CLASSES][MAXSECTORS];
 static uint8_t   s_pinchCount[SV_CLASSES][MAXSECTORS];
+// A bit per class (as for the pinches): a drop off this red wall, back up too high for the body to
+// walk, into a strip too narrow for it all along the wall (Sv_FindDropPockets, Sv_EdgePassable).
+static uint8_t s_dropPocket[MAXWALLS];
 static int16_t s_deckGroup[MAXSECTORS];   // ... the walkway it is part of (-1: none)
 #define SV_MAX_DECK_WALLS 256
 static int16_t s_deckWall[SV_MAX_DECK_WALLS];  // openings of those sectors onto a floor level with the walkway: who comes in there lands on it
@@ -1292,6 +1295,10 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
 
         if (toFloor - fromFloor > (64 << 8))
             *pPenalty += 1024;  // a long drop: fine, but not the first choice
+
+        // A drop into a strip too narrow for the body, with no way back up (Sv_FindDropPockets).
+        if (s_dropPocket[wallNum] >> cls & 1)
+            return 0;
 
         // Posts or crates standing across the opening (Piracy's balcony, sector 117) leave
         // no way through it for this body.
@@ -5327,6 +5334,60 @@ static int32_t Sv_ClipsBody(int32_t const cls, int32_t const sectNum, int32_t co
     vec2_t const mid = Sv_WallMid(wallNum);
     return getflorzofslope(toSect, mid.x, mid.y) < Sv_FootFloor(cls, sectNum, wallNum) - ci.stepH + 1024
            || getceilzofslope(toSect, mid.x, mid.y) > getflorzofslope(sectNum, mid.x, mid.y) - ci.halfH - 1024;
+}
+
+// The drops into a pocket (s_dropPocket), for the classes that walk at a trooper's width: a red wall
+// a body walks off, down a step too high to walk back up, with no room for it (Sv_RoomAt's, from
+// the walls that stop it: Sv_ClipsBody) a clip distance past the wall anywhere along it, on the
+// floor it lands on. Clipmove stops a body that is down there against the corners at each end of
+// the strip, a clip distance off them, for good: no walk, hop or step aside gets it out. Mall's
+// 836: a trooper spawned on the block 892 walked its way off the block's west face into the slit 128
+// wide between it and the block 886, 1.34 m down, and was held up there for over an hour (338's
+// strip 256 wide behind the block 346, 2.15 m under its top, held an Enforcer as long).
+static void Sv_FindDropPockets(void)
+{
+    Bmemset(s_dropPocket, 0, sizeof(s_dropPocket));
+    for (int32_t s = 0; s < numsectors; ++s)
+        for (int32_t w = sector[s].wallptr, end = w + sector[s].wallnum; w < end; ++w)
+        {
+            int32_t const toSect = wall[w].nextsector, back = wall[w].nextwall;
+            if ((unsigned)toSect >= (unsigned)numsectors || back < 0 || (wall[w].cstat & 1))
+                continue;
+            vec2_t const a = { wall[w].x, wall[w].y }, mid = Sv_WallMid(w);
+            int32_t const dx = wall[wall[w].point2].x - a.x, dy = wall[wall[w].point2].y - a.y;
+            int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy));
+            int32_t const side = inside(mid.x + (int32_t)((int64_t)dy * 16 / len), mid.y - (int32_t)((int64_t)dx * 16 / len), s) == 1 ? -1 : 1;
+            int32_t const samples = max(1, len / 128);
+            for (int32_t c = 0; c < SV_CLASSES; ++c)
+            {
+                SvClassInfo_t const &ci = s_classInfo[c];
+                if (ci.fly || c == SV_CLASS_BIG
+                    || getflorzofslope(s, mid.x, mid.y) >= Sv_FootFloor(c, toSect, back) - ci.stepH + 1024)
+                    continue;  // (no drop, or one it walks back up)
+                int32_t const r = ci.radius, clearance = ci.radius * 3 / 4;
+                int32_t room = 0;
+                for (int32_t i = 0; i < samples && !room; ++i)
+                {
+                    int32_t const t = (2 * i + 1) * len / (2 * samples);
+                    vec2_t const on = { a.x + (int32_t)((int64_t)dx * t / len), a.y + (int32_t)((int64_t)dy * t / len) };
+                    vec2_t const p = { on.x + (int32_t)((int64_t)dy * r * side / len), on.y - (int32_t)((int64_t)dx * r * side / len) };
+                    int16_t ps = toSect;
+                    updatesector(p.x, p.y, &ps);
+                    if (ps < 0 || getflorzofslope(ps, p.x, p.y) < getflorzofslope(toSect, on.x, on.y) - ci.stepH + 1024)
+                        continue;  // (the top of the next block)
+                    room = 1;
+                    for (int32_t k = sector[ps].wallptr, endK = k + sector[ps].wallnum; k < endK && room; ++k)
+                        room = Sv_PointSegmentDist(p.x, p.y, wall[k].x, wall[k].y, wall[wall[k].point2].x, wall[wall[k].point2].y) >= clearance
+                               || !Sv_ClipsBody(c, ps, k);
+                }
+                if (!room)
+                    s_dropPocket[w] |= 1 << c;
+            }
+        }
+    int32_t count = 0;
+    for (int32_t w = 0; w < numwalls; ++w)
+        count += s_dropPocket[w] != 0;
+    SVLOG(1, "%d drop(s) into a pocket too narrow for a body\n", count);
 }
 
 // The pinches (s_pinch) of every sector, for the classes that walk at a trooper's width. Mall's shop
@@ -10816,6 +10877,7 @@ void Survival_OnLevelEntered(void)
     Sv_BuildNavData();
     Sv_RefreshBlockers(1);
     Sv_OpenSwingingDoors();
+    Sv_FindDropPockets();
     Sv_FindTightSectors();
     Sv_FindDecks();
     Sv_FindPinches();  // (Sv_WalkStep: after the tight sectors and the blockers)
