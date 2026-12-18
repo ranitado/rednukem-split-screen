@@ -440,6 +440,10 @@ int32_t A_MoveSprite(int32_t spriteNum, vec3_t const * const change, uint32_t cl
     clipmove((vec3_t *)pSprite, &newSectnum, change->x << 13, change->y << 13, clipDist, ZOFFSET6, ZOFFSET6, clipType);
     pSprite->z = oldZ;
 
+    // Survival: the sector of its own storey, never one of another storey overlapping it on the map.
+    if (g_survivalMode && isEnemy && newSectnum >= 0 && newSectnum != pSprite->sectnum)
+        newSectnum = Survival_OwnStorey(spriteNum, newSectnum, newZ);
+
     if (isEnemy)
     {
         // Handle potential stayput condition (map-provided or hard-coded).
@@ -454,6 +458,9 @@ int32_t A_MoveSprite(int32_t spriteNum, vec3_t const * const change, uint32_t cl
                 // Survival: no walker of a wave walks into water (it would sink and never come back).
                 || (g_survivalMode && newSectnum != pSprite->sectnum && sector[newSectnum].lotag == ST_1_ABOVE_WATER
                     && Survival_KeepOutOfWater(spriteNum))
+                // Survival: nor through the wall of a ledge it already stood within its clip distance
+                // of, under the ledge's floor (Build lets it; the game would then lift it on top).
+                || (g_survivalMode && newSectnum != pSprite->sectnum && Survival_KeepOutOfWall(spriteNum, newSectnum))
                 ))
         {
             *(vec2_t *) pSprite = oldPos;

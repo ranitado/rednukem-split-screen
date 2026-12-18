@@ -51,6 +51,8 @@ int32_t Survival_EnemyClipDist(int32_t spriteNum, int32_t clipDist);            
 int32_t Survival_EnemySpeed(int32_t spriteNum, int32_t xvel);                     // VM_Move
 int32_t Survival_EnemyFlySpeed(int32_t spriteNum, int32_t zvel);                  // VM_Move
 int32_t Survival_KeepOutOfWater(int32_t spriteNum);                               // A_MoveSprite: no walking into water
+int32_t Survival_OwnStorey(int32_t spriteNum, int32_t sectNum, int32_t midZ);     // A_MoveSprite: no landing on another storey
+int32_t Survival_KeepOutOfWall(int32_t spriteNum, int32_t newSect);               // A_MoveSprite: no slipping under a ledge
 int32_t Survival_EmperorMayEnter(int32_t sectNum);                                // A_MoveSprite: the Cycloid Emperor's field
 int32_t Survival_ScalePlayerDamage(int32_t playerNum, int32_t attackerSprite, int32_t damage, int32_t hitPicnum);
 int32_t Survival_PlayerProtected(int32_t playerNum, int32_t attackerSprite);       // A_IncurDamage: drop the hit whole
@@ -69,8 +71,8 @@ void Survival_TeamKill(int32_t killer, int32_t victim);                         
 int32_t Survival_RespawnBesideTeam(int32_t playerNum, vec3_t *pos, int16_t *sect, int32_t *ang);  // P_RandomSpawnPoint: between waves
 int32_t Survival_GameTic(void);                                                    // game tics since the level started
 void Survival_AfterEnemyDamage(int32_t spriteNum, int32_t attackerSprite, int32_t damage); // zero health means dead; kill credit
-int32_t Survival_EnemySquished(int32_t spriteNum);
-void Survival_OnEnemyShot(int32_t spriteNum);                                      // A_Shoot: an enemy fired (log)                                 // VM_CheckSquished: 1 = moved out, not crushed
+void Survival_EnemySquished(int32_t spriteNum);                                    // VM_CheckSquished: which sector crushed it (log)
+void Survival_OnEnemyShot(int32_t spriteNum);                                      // A_Shoot: an enemy fired (log)
 void Survival_ReconPilot(int32_t reconSprite); // a Recon Patrol Vehicle crashed: its pilot (a Pig Cop) comes out and joins the wave
 int32_t Survival_BotTarget(int32_t playerNum, vec3_t *aim, vec2_t *way);          // -dmbotplay in Survival: what to go for
 int32_t Survival_PickPlayerSpawn(int32_t playerNum);                              // P_RandomSpawnPoint

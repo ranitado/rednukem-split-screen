@@ -13,6 +13,8 @@
 //                                       (1000 health every tic); "off" lets go
 // sv_reachwatch <player>                from now on, what every enemy does about that player
 // sv_reachreport [label]                prints it by kind of enemy (and starts over)
+// sv_playable [class]                   the sectors players can't get to and back from, and those
+//                                       enemies can't leave (the safety net's map)
 
 #if SV_REACH_TEST
 
@@ -66,62 +68,6 @@ static SvReachRec_t s_reachRec[SV_REACH_MAX_RECS];
 static int32_t      s_reachRecCount;
 static int16_t      s_reachRecOf[MAXSPRITES];
 static int32_t      s_reachFirstHit = -1;  // the first hit on the watched player since the last report
-
-static inline int32_t Sv_ReachIsLift(int32_t const lotag)
-{
-    switch (lotag & 0xff)
-    {
-        case ST_15_WARP_ELEVATOR:
-        case ST_16_PLATFORM_DOWN:
-        case ST_17_PLATFORM_UP:
-        case ST_18_ELEVATOR_DOWN:
-        case ST_19_ELEVATOR_UP:
-            return 1;
-    }
-    return 0;
-}
-
-// The climb a player needs to go from fromSect through its red wall w: 0 a walk (step 20<<8), 1 a
-// bot's jump (40<<8), 2 a player's jump (about 21406: the jump plus the step, see ARENA_SPEC), 3 a
-// jetpack; -1: no way (the bots' rules, DukeMatch's Nav_EdgePassable).
-static int32_t Sv_ReachPlayerStep(int32_t const fromSect, int32_t const w)
-{
-    walltype const *const wl = &wall[w];
-    int32_t const toSect = wl->nextsector;
-    if ((unsigned)toSect >= (unsigned)numsectors || (wl->cstat & 1) || !Arena_SectorAllowed(toSect))
-        return -1;
-    int32_t const len = FindDistance2D(wall[wl->point2].x - wl->x, wall[wl->point2].y - wl->y);
-    if (len < 96)
-        return -1;
-    if (len < 340)
-    {
-        int32_t const prev = Sv_PrevWall(fromSect, w);
-        if (wall[prev].nextsector < 0 && wall[wl->point2].nextsector < 0)
-            return -1;
-    }
-    int32_t const toLotag = sector[toSect].lotag, fromLotag = sector[fromSect].lotag;
-    if ((toLotag == ST_2_UNDERWATER) != (fromLotag == ST_2_UNDERWATER))
-        return -1;
-    vec2_t const mid = Sv_WallMid(w);
-    int32_t const fromFloor = getflorzofslope(fromSect, mid.x, mid.y), fromCeil = getceilzofslope(fromSect, mid.x, mid.y);
-    int32_t const toFloor = getflorzofslope(toSect, mid.x, mid.y), toCeil = getceilzofslope(toSect, mid.x, mid.y);
-    int32_t const gap = min(fromFloor, toFloor) - max(fromCeil, toCeil);
-    int32_t const lift = Sv_ReachIsLift(toLotag) || Sv_ReachIsLift(fromLotag);
-    if (gap < (26 << 8))
-    {
-        if (Sv_IsDoorLotag(toLotag) || lift)
-            return 0;
-        return -1;
-    }
-    int32_t const up = fromFloor - toFloor;
-    if (up <= (20 << 8) || lift)
-        return 0;
-    if (up <= (40 << 8))
-        return 1;
-    if (up <= 21406)
-        return 2;
-    return 3;
-}
 
 static void Sv_ReachPlayerFlood(int32_t const jetpack)
 {
@@ -747,6 +693,44 @@ static int osdcmd_sv_reachslopes(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
+// sv_playable [class]: the arena sectors with a square metre of floor or more that are not playable
+// (Sv_BuildPlayable), then for each class (or only that one: 0 walkers, 1 jumpers, 2 flyers, 3 full
+// size bosses) those its enemies can't leave (the safety net takes one that gets there).
+static int osdcmd_sv_playable(osdcmdptr_t parm)
+{
+    if (!g_survivalMode)
+        return OSDCMD_OK;
+    int32_t const only = parm->numparms >= 1 ? Batol(parm->parms[0]) : -1;
+    static char const *const names[SV_CLASSES] = { "walkers", "jumpers", "flyers", "full size bosses", "small bosses" };
+    auto list = [](char const *const what, uint8_t const *const in) {
+        char line[160];
+        int32_t len = 0, count = 0;
+        for (int32_t i = 0; i < numsectors; ++i)
+        {
+            int32_t const area = Sv_ReachSectorArea(i);
+            if (in[i] || !Arena_SectorAllowed(i) || area < 1)
+                continue;
+            len += Bsnprintf(line + len, sizeof(line) - len, " %d (%d m2)", i, area);
+            ++count;
+            if (len > (int32_t)sizeof(line) - 24)
+            {
+                OSD_Printf("SV: %s:%s\n", what, line);
+                len = 0;
+            }
+        }
+        OSD_Printf("SV: %s:%s (%d)\n", what, len ? line : "", count);
+    };
+    list("not playable", s_playable);
+    for (int32_t c = 0; c < SV_CLASSES; ++c)
+        if (only < 0 || only == c)
+        {
+            char what[48];
+            Bsnprintf(what, sizeof(what), "%s can't leave", names[c]);
+            list(what, s_canLeave[c]);
+        }
+    return OSDCMD_OK;
+}
+
 #ifdef SV_JUMP_RISE
 static int osdcmd_sv_jumpdist(osdcmdptr_t parm)
 {
@@ -765,6 +749,7 @@ static void Sv_ReachRegisterOsd(void)
     OSD_RegisterFunction("sv_reachpark", "sv_reachpark <player> <sector | -1: here> [x y | top] | off: puts that player there and holds them, 1000 health every tic (test aid)", osdcmd_sv_reachpark);
     OSD_RegisterFunction("sv_reachwatch", "sv_reachwatch <player>: records what every enemy does about that player (test aid)", osdcmd_sv_reachwatch);
     OSD_RegisterFunction("sv_reachslopes", "sv_reachslopes: the sectors whose floor slopes more than a metre, and their top (test aid)", osdcmd_sv_reachslopes);
+    OSD_RegisterFunction("sv_playable", "sv_playable [class]: the sectors players can't get to and back from, and those enemies can't leave (test aid)", osdcmd_sv_playable);
 #ifdef SV_JUMP_RISE
     OSD_RegisterFunction("sv_jumpdist", "sv_jumpdist [units]: how far past their radius from a ledge Enforcers and Protector Drones jump up it (test aid)", osdcmd_sv_jumpdist);
 #endif
