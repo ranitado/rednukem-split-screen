@@ -781,6 +781,15 @@ static inline int32_t Sv_PlayerOnDeck(int32_t const p)
     return Sv_OnDeck(sprite[ps->i].sectnum, sprite[ps->i].z);
 }
 
+// The way through this opening (s_flowNext) goes up onto a walkway. It goes on along the walkway
+// (Sv_FlowRelax), but the sector's own s_flowNext is the way from its floor below: whoever follows
+// the way sector by sector stops there (else it goes round in a loop: Mall's markers said 1800 m).
+static inline int32_t Sv_OntoDeck(int32_t const cls, int32_t const wallNum)
+{
+    int32_t const back = wall[wallNum].nextwall;
+    return !s_classInfo[cls].fly && (unsigned)back < (unsigned)numwalls && s_onDeckWall[back];
+}
+
 static uint8_t s_hazard[MAXSECTORS];
 static int32_t s_doorNextTic[MAXSECTORS]; // enemies don't operate the same door again before this
 
@@ -2667,6 +2676,8 @@ static int32_t Sv_PathEnters(int32_t const playerNum, int32_t const cls, int32_t
         if (sectNum == avoidSect)
             return 1;
         int32_t const next = s_flowNext[playerNum][cls][sectNum];
+        if (next >= 0 && Sv_OntoDeck(cls, next))
+            return wall[next].nextsector == avoidSect;  // (on along a walkway: not followed)
         if (next >= 0)
             sectNum = wall[next].nextsector;
         else if (next <= -2)
@@ -2695,6 +2706,8 @@ static int32_t Sv_WalkLength(int32_t const playerNum, int32_t const cls, int32_t
             length += FindDistance2D(mid.x - pos.x, mid.y - pos.y);
             pos = mid;
             sectNum = wall[next].nextsector;
+            if (Sv_OntoDeck(cls, next))
+                break;  // (up onto a walkway: from there straight to them)
         }
         else if (next <= -2)
         {
@@ -11435,6 +11448,8 @@ int32_t Survival_BotTarget(int32_t const playerNum, vec3_t *const aim, vec2_t *c
         {
             point = Sv_WallMid(next);
             sectNum = wall[next].nextsector;
+            if (Sv_OntoDeck(SV_CLASS_WALK, next))
+                break;  // (up onto a walkway)
         }
         else if (next <= -2)
         {
