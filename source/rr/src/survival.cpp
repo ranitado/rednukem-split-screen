@@ -1140,6 +1140,25 @@ static int32_t Sv_ClimbRise(int32_t const ledge, int32_t const h, int32_t const 
     return max(ledge - h + 1024 + 512, allyTop - h + 1024 + 256);
 }
 
+// The floor of sectNum under the middle of a body of this radius standing against its wall
+// wallNum (its radius and a bit back from the wall's middle; the wall's own floor if that is not in
+// sectNum). On a sloped floor it is not the floor at the wall.
+static int32_t Sv_StandFloor(int32_t const sectNum, int32_t const wallNum, int32_t const radius)
+{
+    vec2_t const mid = Sv_WallMid(wallNum);
+    if (!(sector[sectNum].floorstat & 2))
+        return getflorzofslope(sectNum, mid.x, mid.y);  // (a flat one is as high everywhere: no need to look for where it stands, which costs)
+    walltype const *const w = &wall[wallNum];
+    int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
+    int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy)), back = radius + 64;
+    vec2_t stand = { mid.x + (int32_t)((int64_t)dy * back / len), mid.y - (int32_t)((int64_t)dx * back / len) };
+    if (inside(stand.x, stand.y, sectNum) != 1)
+        stand = { mid.x - (int32_t)((int64_t)dy * back / len), mid.y + (int32_t)((int64_t)dx * back / len) };
+    if (inside(stand.x, stand.y, sectNum) != 1)
+        stand = mid;
+    return getflorzofslope(sectNum, stand.x, stand.y);
+}
+
 // A ledge up through this red wall of fromSect that the walkers climb up on each other's backs
 // (Sv_Climb): above their hop, and no higher than a trooper or a pig cop gets with its feet on the
 // head of another as tall (Trooper on Trooper: about 3.1 m). Room for the climber's head up there
@@ -1153,20 +1172,8 @@ static int32_t Sv_ClimbLink(int32_t const cls, int32_t const fromSect, int32_t c
         return 0;
 
     // Measured where they stand, against the wall: on a sloped floor that can be lower than at the wall.
-    // (A flat one is as high everywhere: no need to look for where they stand, which costs.)
     vec2_t const mid = Sv_WallMid(wallNum);
-    int32_t fromFloor = getflorzofslope(fromSect, mid.x, mid.y);
-    if (sector[fromSect].floorstat & 2)
-    {
-        walltype const *const w = &wall[wallNum];
-        int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
-        int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy)), back = ci.radius + 64;
-        vec2_t stand = { mid.x + (int32_t)((int64_t)dy * back / len), mid.y - (int32_t)((int64_t)dx * back / len) };
-        if (inside(stand.x, stand.y, fromSect) != 1)
-            stand = { mid.x - (int32_t)((int64_t)dy * back / len), mid.y + (int32_t)((int64_t)dx * back / len) };
-        if (inside(stand.x, stand.y, fromSect) == 1)
-            fromFloor = max(fromFloor, getflorzofslope(fromSect, stand.x, stand.y));
-    }
+    int32_t const fromFloor = max(getflorzofslope(fromSect, mid.x, mid.y), Sv_StandFloor(fromSect, wallNum, ci.radius));
     int32_t const fromCeil  = getceilzofslope(fromSect, mid.x, mid.y);
     int32_t const toFloor   = getflorzofslope(toSect, mid.x, mid.y);
     int32_t const toCeil    = getceilzofslope(toSect, mid.x, mid.y);
@@ -1215,14 +1222,18 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
 
     int32_t const toDoor = Sv_IsDoorLotag(to->lotag);
 
-    // Width: an opening made of a single short red wall between solid walls is too narrow.
+    // Width: an opening made of a single short red wall between solid walls is too narrow. The
+    // solid walls at its ends may be on either side of it: the walls of the sector behind count
+    // too (Noctis' tunnel 11, no wider than its mouth in the hole 16 above it).
     if (!toDoor && !Sv_IsDoorLotag(from->lotag))
     {
         int32_t const wallLen = FindDistance2D(wall[w->point2].x - w->x, wall[w->point2].y - w->y);
         if (wallLen < 2 * ci.radius + 48)
         {
-            int32_t const prev = Sv_PrevWall(fromSect, wallNum);
-            if (wall[prev].nextsector < 0 && wall[w->point2].nextsector < 0)
+            int32_t const back = w->nextwall;
+            int32_t const jambA = wall[Sv_PrevWall(fromSect, wallNum)].nextsector < 0 || (back >= 0 && wall[wall[back].point2].nextsector < 0);
+            int32_t const jambB = wall[w->point2].nextsector < 0 || (back >= 0 && wall[Sv_PrevWall(toSect, back)].nextsector < 0);
+            if (jambA && jambB)
                 return 0;
             *pPenalty += 256;
         }
@@ -1253,9 +1264,13 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
         // A_MoveSprite clips at the middle of the sprite, 4 units up and down. A step is as high
         // as the shortest member of the class walks up (a taller one would lead the others up
         // steps they can't climb); the room above it is the tallest one's. The step from where it
-        // stands against the wall (Sv_FootFloor).
-        int32_t const midZ = fromFloor - ci.halfH;
-        int32_t const stepZ = Sv_FootFloor(cls, fromSect, wallNum) - ci.stepH;
+        // stands against the wall (Sv_FootFloor). A full size boss is so wide that on a steep ramp
+        // its middle stands much lower or higher than the floor at the wall: both are measured at
+        // the worse of the two (Sv_StandFloor). Noctis' pit 13: up into 14 the lip is 2.8 m at the
+        // wall, 4.3 m for it; down into the tunnel 9 its middle is above the tunnel's ceiling.
+        int32_t const standFloor = cls == SV_CLASS_BIG ? Sv_StandFloor(fromSect, wallNum, ci.radius) : fromFloor;
+        int32_t const midZ = min(fromFloor, standFloor) - ci.halfH;
+        int32_t const stepZ = max(Sv_FootFloor(cls, fromSect, wallNum), standFloor) - ci.stepH;
         int32_t const toGap = toFloor - toCeil;
         int32_t const tooHigh = toFloor < stepZ + 1024 + margin;
         int32_t const noRoom = (toCeil > midZ - 1024 - margin) || (toGap < ci.halfH + 1024 + margin);
@@ -6988,6 +7003,10 @@ static int32_t Sv_WaitWaypoint(SvEnemy_t &e, vec2_t *const pOut)
 static void Sv_SteerToward(SvEnemy_t &e, spritetype *const s, int32_t const slot, int32_t const moveFlags, vec2_t const point);
 static int32_t Sv_OnJetpack(SvEnemy_t const &e);
 static void Sv_JetpackOff(SvEnemy_t &e);
+#define SV_AI_ENFORCER_WALK 8287
+#define SV_AI_ENFORCER_FLEE 8296
+static int32_t Sv_Fleeing(SvEnemy_t const &e);
+static void Sv_SetAi(SvEnemy_t &e, int32_t ai);
 
 // Troopers, captains and pig cops at the foot of a ledge on their way too high to hop up
 // (Sv_ClimbLink: up to about 3.1 m) climb up it on an ally's back. Another of them at the foot of
@@ -7178,6 +7197,17 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
                 s->zvel = max<int32_t>(s->zvel, 0);
             }
         }
+        return;
+    }
+
+    // An Enforcer that runs from a player close to it (its script's flight) turns back only on
+    // seeing a player again: out of their sight it would run about for good. 3 s out of sight, it
+    // walks again (its script's walk), and its way takes it back to them.
+    if (Sv_Fleeing(e) && !e.direct && s_tic - e.targetSeenTic >= 3 * SV_TICS && AC_COUNT(actor[spriteNum].t_data) >= 3 * SV_TICS)
+    {
+        SVLOG(2, "%s (sprite %d) stops running away in sect %d: no player in sight for 3 s\n", s_kinds[e.kind].name, e.sprite,
+              (int32_t)s->sectnum);
+        Sv_SetAi(e, SV_AI_ENFORCER_WALK);
         return;
     }
 
@@ -7558,21 +7588,35 @@ static int32_t Sv_OnJetpack(SvEnemy_t const &e)
            && apScript[SV_AI_TROOP_WALK + 1] == 6995 && (apScript[SV_AI_TROOP_WALK + 2] & seekplayer);
 }
 
-// It turns its jetpack off, as Troopers do on their own, drops to the ground and walks (what the
-// script's own "ai" does). Survival_SteerActor logs its landing.
-static void Sv_JetpackOff(SvEnemy_t &e)
+// It goes into that ai of its script, as the script's own "ai" does.
+static void Sv_SetAi(SvEnemy_t &e, int32_t const ai)
 {
     actor_t *const a = &actor[e.sprite];
-    spritetype *const s = &sprite[e.sprite];
-    int32_t const ai = SV_AI_TROOP_WALK;
     AC_AI_ID(a->t_data) = ai;
     AC_ACTION_ID(a->t_data) = apScript[ai];
     AC_MOVE_ID(a->t_data) = apScript[ai + 1];
-    s->hitag = (int16_t)apScript[ai + 2];
+    sprite[e.sprite].hitag = (int16_t)apScript[ai + 2];
     AC_COUNT(a->t_data) = 0;
     AC_ACTION_COUNT(a->t_data) = 0;
     AC_CURFRAME(a->t_data) = 0;
-    s->zvel = 0;
+}
+
+// It turns its jetpack off, as Troopers do on their own, drops to the ground and walks.
+// Survival_SteerActor logs its landing.
+static void Sv_JetpackOff(SvEnemy_t &e)
+{
+    Sv_SetAi(e, SV_AI_TROOP_WALK);
+    sprite[e.sprite].zvel = 0;
+}
+
+// An Enforcer's flight: the DN64 script's ai that runs from a player close by (fleeenemy), the
+// walk's action and move. Checked against the script, as Sv_OnJetpack.
+static int32_t Sv_Fleeing(SvEnemy_t const &e)
+{
+    if (e.kind != SVK_ENFORCER || AC_AI_ID(actor[e.sprite].t_data) != SV_AI_ENFORCER_FLEE || SV_AI_ENFORCER_FLEE + 2 >= g_scriptSize)
+        return 0;
+    return apScript[SV_AI_ENFORCER_FLEE] == apScript[SV_AI_ENFORCER_WALK] && apScript[SV_AI_ENFORCER_FLEE + 1] == apScript[SV_AI_ENFORCER_WALK + 1]
+           && (apScript[SV_AI_ENFORCER_FLEE + 2] & fleeenemy) && (apScript[SV_AI_ENFORCER_WALK + 2] & seekplayer);
 }
 
 // Every death no player caused, at log level 1: what did it, where, and whether anybody could
