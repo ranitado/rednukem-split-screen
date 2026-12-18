@@ -766,6 +766,7 @@ static int32_t s_noClimbs;                 // the search being made leaves out t
 static int16_t s_teleSprite[MAXSECTORS];  // that transporter
 static int16_t s_islandOf[MAXSECTORS];    // a sector standing inside another one only (a rug, a platform): that one (-1: none)
 static int16_t s_platformOf[MAXSECTORS];  // one of a few sectors side by side standing inside another one only: that one (-1: none)
+static uint8_t s_steepPlatform[MAXSECTORS];  // ... with a step up from it to another of them a class doesn't walk up (bit per class)
 static uint8_t s_tight[MAXSECTORS];       // no room anywhere in it for the middle of a walker or a jumper, or a flyer too (Sv_FindTightSectors)
 #define SV_TIGHT_WALK 1
 #define SV_TIGHT_FLY 2
@@ -1537,6 +1538,7 @@ static void Sv_BuildNavData(void)
     }
     SVLOG(1, "%d island sector(s), %d platform(s) of several sectors\n", islands, platforms);
     Bmemset(s_pinchCount, 0, sizeof(s_pinchCount));  // (Sv_FindPinches, once the rest is known)
+    Bmemset(s_steepPlatform, 0, sizeof(s_steepPlatform));
 
     for (int32_t i = 0; i < MAXSECTORS; ++i)
     {
@@ -5196,15 +5198,18 @@ static void Sv_FindDecks(void)
 
 // The edge of a platform standing in this sector (an island, or a few sectors: s_platformOf) too
 // high a step to walk up, one the class hops, jumps or climbs onto (Sv_HopLink, Sv_JumpLink,
-// Sv_ClimbLink; a higher one is a wall anyway): a wall to walk round, unless the walk starts or
-// ends on it (ends, when given). An enemy hops, jumps or climbs only at the opening its way leads
-// through, never on its way across a platform. Mall's shops: the troopers' way ran straight across
-// a 1.1 m dais, into its edge.
+// Sv_ClimbLink; a higher one is a wall anyway), or one it walks up onto a part of the platform with
+// a step up inside it that it doesn't walk (s_steepPlatform: Mall shop 92's display stand, its
+// ramps 0.8 m under its top): a wall to walk round, unless the walk starts or ends on it (ends,
+// when given). An enemy hops, jumps or climbs only at the opening its way leads through, never on
+// its way across a platform. Mall's shops: the troopers' way ran straight across a 1.1 m dais, into
+// its edge.
 static int32_t Sv_HighIsland(int32_t const cls, int32_t const sectNum, int32_t const wallNum, vec2_t const *const ends)
 {
     int32_t const next = wall[wallNum].nextsector;
     if ((unsigned)next >= (unsigned)numsectors || (s_islandOf[next] != sectNum && s_platformOf[next] != sectNum)
-        || (!Sv_HopLink(cls, sectNum, wallNum) && !Sv_JumpLink(cls, sectNum, wallNum) && !Sv_ClimbLink(cls, sectNum, wallNum)))
+        || (!(s_platformOf[next] == sectNum && (s_steepPlatform[next] >> cls & 1)) && !Sv_HopLink(cls, sectNum, wallNum)
+            && !Sv_JumpLink(cls, sectNum, wallNum) && !Sv_ClimbLink(cls, sectNum, wallNum)))
         return 0;
     for (int32_t k = 0; ends && k < 2; ++k)
         if (inside(ends[k].x, ends[k].y, next) == 1
@@ -5341,6 +5346,27 @@ static void Sv_FindPinches(void)
         }
     }
     SVLOG(1, "%d pinch(es) between corners%s\n", total, full ? " (list full)" : "");
+
+    // The parts of a platform with a step up from them to another part the class doesn't walk up
+    // (s_steepPlatform: Sv_HighIsland).
+    int32_t steep = 0;
+    for (int32_t pl = 0; pl < numsectors; ++pl)
+    {
+        s_steepPlatform[pl] = 0;
+        if (s_platformOf[pl] < 0)
+            continue;
+        for (int32_t w = sector[pl].wallptr, end = w + sector[pl].wallnum; w < end; ++w)
+        {
+            int32_t const next = wall[w].nextsector;
+            if ((unsigned)next >= (unsigned)numsectors || s_platformOf[next] != s_platformOf[pl])
+                continue;
+            for (int32_t c = 0; c < SV_CLASSES; ++c)
+                if (!s_classInfo[c].fly && !Sv_WalkStep(c, pl, w))
+                    s_steepPlatform[pl] |= 1 << c;
+        }
+        steep += s_steepPlatform[pl] != 0;
+    }
+    SVLOG(1, "%d platform sector(s) with a step up inside the platform\n", steep);
 }
 
 // Is otherSect next to this sector, across an edge the whole class walks over both ways (no drop
