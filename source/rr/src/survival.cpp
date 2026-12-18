@@ -763,8 +763,6 @@ static vec2_t  s_waterPoint[MAXSECTORS];   // a point of that surface (where the
 static int32_t s_waterRootSect = -1;       // the flow search being made is rooted on this water surface
 static int32_t s_lowRootSect = -1;         // ... or in a crawlspace too low for the class (they come to its way in)
 static int32_t s_noClimbs;                 // the search being made leaves out the ledges walkers climb on an ally's back
-static uint8_t s_canReturn[SV_CLASSES][MAXSECTORS];  // the class gets from there back to the players' part of the map (Sv_BuildPlayable)
-static int32_t s_canReturnBuilt;           // s_canReturn holds this level's (Sv_EdgePassable keeps out of the rest)
 static int16_t s_teleSprite[MAXSECTORS];  // that transporter
 static int16_t s_islandOf[MAXSECTORS];    // a sector standing inside another one only (a rug, a platform): that one (-1: none)
 static int16_t s_platformOf[MAXSECTORS];  // one of a few sectors side by side standing inside another one only: that one (-1: none)
@@ -1205,11 +1203,6 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
     if (w->cstat & 1)
         return 0;
 
-    // Never down into a part of the map it couldn't get back out of to the players' part
-    // (s_canReturn), from one it could (Noctis' cave under ramp 22).
-    if (s_canReturnBuilt && !ci.fly && s_canReturn[cls][fromSect] && !s_canReturn[cls][toSect])
-        return 0;
-
     if (!Arena_SectorAllowed(toSect))  // Hollywood Holocaust / Gun Crazy: outside the arena
         return 0;
 
@@ -1432,33 +1425,19 @@ static void Sv_PlayerFlood(uint8_t *const r, int32_t const reverse)
 // (Sv_EdgePassable, as no player's way is being searched; no ledge walkers climb on an ally's back:
 // one alone can't), any opening of a door or a lift (but one Survival keeps shut), and the links
 // walkers are taken by.
-// Can return: the same flood from the sectors of the good player starts instead (Sv_RateSpawns:
-// where the players come back, the players' part of the map). A part of the map players get to and
-// back from (by a crawlspace, a jump) can still be one the class never gets out of again: Noctis'
-// cave under ramp 22 and its pit 13 for walkers (players get out by a crawlspace or a jump).
-// From a sector it can return from, its way never leads down into one of those (Sv_EdgePassable),
-// nor does its step (Survival_KeepOutOfPocket): a player in there is out of its reach, and it waits
-// at the brink as at the foot of a ledge, rather than follow them in and be left there with no way
-// when they are gone. On Noctis only: elsewhere such parts are much of the map (Shaft, the Mall),
-// and the log only counts them.
 static void Sv_BuildPlayable(void)
 {
-    static uint8_t toStart[MAXSECTORS], goodStart[MAXSECTORS];
+    static uint8_t toStart[MAXSECTORS];
     static int16_t queue[MAXSECTORS];
     Sv_PlayerFlood(s_playable, 0);
     Sv_PlayerFlood(toStart, 1);
     int32_t playable = 0;
     for (int32_t i = 0; i < numsectors; ++i)
         playable += s_playable[i] &= toStart[i];
-    Bmemset(goodStart, 0, sizeof(goodStart));
-    for (int32_t k = 0; k < g_playerSpawnCnt && k < MAXPLAYERS; ++k)
-        if (!s_spawnPoor[k] && (unsigned)g_playerSpawnPoints[k].sect < (unsigned)numsectors)
-            goodStart[g_playerSpawnPoints[k].sect] = 1;
 
-    s_canReturnBuilt = 0;
     s_waterRootSect = s_lowRootSect = -1;
     s_noClimbs = 1;
-    int32_t stuck[SV_CLASSES] = {}, pocket[SV_CLASSES] = {};
+    int32_t stuck[SV_CLASSES] = {};
     auto flood = [&](int32_t const cls, uint8_t *const r, uint8_t const *const seed) {
         int32_t head = 0, tail = 0;
         auto join = [&](int32_t const sect) {
@@ -1491,28 +1470,14 @@ static void Sv_BuildPlayable(void)
     for (int32_t cls = 0; cls < SV_CLASSES; ++cls)
     {
         flood(cls, s_canLeave[cls], s_playable);
-        flood(cls, s_canReturn[cls], goodStart);
         for (int32_t i = 0; i < numsectors; ++i)
         {
             stuck[cls] += Arena_SectorAllowed(i) && !s_canLeave[cls][i];
-            pocket[cls] += s_playable[i] && !s_canReturn[cls][i];
         }
     }
     s_noClimbs = 0;
-    s_canReturnBuilt = s_level == 33;
     SVLOG(1, "%d of %d sectors playable; sectors enemies can't leave (walkers, jumpers, flyers, full size bosses): %d, %d, %d, %d\n",
           playable, numsectors, stuck[SV_CLASS_WALK], stuck[SV_CLASS_JUMP], stuck[SV_CLASS_FLY], stuck[SV_CLASS_BIG]);
-    SVLOG(1, "playable sectors enemies can't get back from to the players' part (walkers, jumpers, full size bosses, small bosses): %d, %d, %d, %d\n",
-          pocket[SV_CLASS_WALK], pocket[SV_CLASS_JUMP], pocket[SV_CLASS_BIG], pocket[SV_CLASS_SMALLBOSS]);
-    if (pocket[SV_CLASS_WALK] > 0 && g_survivalLog >= 2)
-    {
-        char line[512];
-        int32_t len = 0;
-        for (int32_t i = 0; i < numsectors && len < (int32_t)sizeof(line) - 8; ++i)
-            if (s_playable[i] && !s_canReturn[SV_CLASS_WALK][i])
-                len += Bsnprintf(line + len, sizeof(line) - len, " %d", i);
-        SVLOG(2, "  walkers' ones:%s\n", line);
-    }
 }
 
 static void Sv_BuildNavData(void)
@@ -2754,8 +2719,6 @@ static int32_t Sv_CandidateFits(SvCandidate_t const &c, int32_t const cls)
     // one coming in there slid into the shop 235 behind it and had no way out.)
     if (s_tight[c.sect] & (ci.fly ? SV_TIGHT_FLY : SV_TIGHT_WALK))
         return 0;
-    if (s_canReturnBuilt && !ci.fly && !s_canReturn[cls][c.sect])
-        return 0;  // (a part of the map it would never get out of again: Sv_BuildPlayable)
     if (cls == SV_CLASS_BIG && (!c.bigRoom || c.bigBarred))
         return 0;
     if (ci.fly)
@@ -7474,20 +7437,6 @@ int32_t Survival_KeepOutOfWater(int32_t const spriteNum)
     return slot >= 0 && s_enemy[slot].cls != SV_CLASS_FLY;
 }
 
-// Nor do they step from where they get back to the players' part of the map into where they don't
-// (A_MoveSprite, s_canReturn: the way never leads them there, Sv_EdgePassable): one that sees a
-// player down in there and walks at them stops at the brink. Not a trooper on its jetpack.
-int32_t Survival_KeepOutOfPocket(int32_t const spriteNum, int32_t const newSect)
-{
-    if (!g_survivalMode || !s_canReturnBuilt || (unsigned)spriteNum >= MAXSPRITES || (unsigned)newSect >= (unsigned)numsectors)
-        return 0;
-    int32_t const slot = s_enemySlot[spriteNum];
-    int32_t const sectNum = sprite[spriteNum].sectnum;
-    if (slot < 0 || (unsigned)sectNum >= (unsigned)numsectors || s_classInfo[s_enemy[slot].cls].fly || Sv_OnJetpack(s_enemy[slot]))
-        return 0;
-    return s_canReturn[s_enemy[slot].cls][sectNum] && !s_canReturn[s_enemy[slot].cls][newSect];
-}
-
 // The engine's move can land an enemy on another storey that overlaps its own on the map, where
 // no wall leads, and the game then sets it on that floor: across a sector too thin for one step
 // (Mall: the ring round the floor marking in the shops' hall), the engine's search for the sector
@@ -9900,7 +9849,6 @@ static void Sv_ResetState(void)
     s_stateTics = 0;
     s_tic = 0;
     s_skippedRest = INT32_MIN;  // (s_tic starts again: a break of this game on the same tic is skippable)
-    s_canReturnBuilt = 0;       // (the last level's: Sv_BuildPlayable makes this one's)
     Bmemset(s_skipPressed, 0, sizeof(s_skipPressed));
     s_wave = 0;
     s_kills = 0;
