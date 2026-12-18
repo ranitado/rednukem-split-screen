@@ -3159,6 +3159,7 @@ struct SvEnemy_t
     int32_t braceFor;        // the climber it braces for (a sprite) ...
     int32_t braceUntil;      // ... until then (Sv_Climb; 0: none)
     int32_t climbDrop;       // a climb that fell short: until then it drops straight back to the foot
+    int32_t storeyLogTic;    // its last "another storey" line (Survival_OwnStorey; 0: none yet)
 };
 
 static SvEnemy_t s_enemy[SV_MAX_ENEMIES];
@@ -6608,8 +6609,14 @@ int32_t Survival_OwnStorey(int32_t const spriteNum, int32_t const sectNum, int32
         return sectNum;
     int16_t own = s->sectnum;
     updatesectorz(s->x, s->y, midZ, &own);
-    SVLOG(2, "%s (sprite %d): the engine's move from sect %d found sect %d of another storey: sect %d\n",
-          s_kinds[s_enemy[s_enemySlot[spriteNum]].kind].name, spriteNum, (int32_t)s->sectnum, sectNum, (int32_t)own);
+    // (One pressed against such a spot tries it every tic: at svlog 2 one line in 30 s.)
+    SvEnemy_t &e = s_enemy[s_enemySlot[spriteNum]];
+    if (g_survivalLog >= 3 || !e.storeyLogTic || s_tic - e.storeyLogTic >= 30 * SV_TICS)
+    {
+        e.storeyLogTic = s_tic;
+        SVLOG(2, "%s (sprite %d): the engine's move from sect %d found sect %d of another storey: sect %d\n", s_kinds[e.kind].name,
+              spriteNum, (int32_t)s->sectnum, sectNum, (int32_t)own);
+    }
     return own;
 }
 
