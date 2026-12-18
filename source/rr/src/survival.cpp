@@ -5371,9 +5371,13 @@ static void Sv_FindDropPockets(void)
                     int32_t const t = (2 * i + 1) * len / (2 * samples);
                     vec2_t const on = { a.x + (int32_t)((int64_t)dx * t / len), a.y + (int32_t)((int64_t)dy * t / len) };
                     vec2_t const p = { on.x + (int32_t)((int64_t)dy * r * side / len), on.y - (int32_t)((int64_t)dx * r * side / len) };
+                    int32_t const landZ = getflorzofslope(toSect, on.x, on.y);
+                    // (Past the sector it lands in, the one round the middle of a body down there: not
+                    // a storey above or below it, as the Mall's 933 over the aisle 247.)
                     int16_t ps = toSect;
-                    updatesector(p.x, p.y, &ps);
-                    if (ps < 0 || getflorzofslope(ps, p.x, p.y) < getflorzofslope(toSect, on.x, on.y) - ci.stepH + 1024)
+                    if (inside(p.x, p.y, toSect) != 1)
+                        updatesectorz(p.x, p.y, landZ - ci.halfH, &ps);
+                    if (ps < 0 || getflorzofslope(ps, p.x, p.y) < landZ - ci.stepH + 1024)
                         continue;  // (the top of the next block)
                     room = 1;
                     for (int32_t k = sector[ps].wallptr, endK = k + sector[ps].wallnum; k < endK && room; ++k)
