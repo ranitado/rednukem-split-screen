@@ -6759,6 +6759,10 @@ static int32_t Sv_WaitWaypoint(SvEnemy_t &e, vec2_t *const pOut)
 static void Sv_SteerToward(SvEnemy_t &e, spritetype *const s, int32_t const slot, int32_t const moveFlags, vec2_t const point);
 static int32_t Sv_OnJetpack(SvEnemy_t const &e);
 static void Sv_JetpackOff(SvEnemy_t &e);
+#define SV_AI_ENFORCER_WALK 8287
+#define SV_AI_ENFORCER_FLEE 8296
+static int32_t Sv_Fleeing(SvEnemy_t const &e);
+static void Sv_SetAi(SvEnemy_t &e, int32_t ai);
 
 // Troopers, captains and pig cops at the foot of a ledge on their way too high to hop up
 // (Sv_ClimbLink: up to about 3.1 m) climb up it on an ally's back. Another of them at the foot of
@@ -6947,6 +6951,17 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
                 s->zvel = max<int32_t>(s->zvel, 0);
             }
         }
+        return;
+    }
+
+    // An Enforcer that runs from a player close to it (its script's flight) turns back only on
+    // seeing a player again: out of their sight it would run about for good. 3 s out of sight, it
+    // walks again (its script's walk), and its way takes it back to them.
+    if (Sv_Fleeing(e) && !e.direct && s_tic - e.targetSeenTic >= 3 * SV_TICS && AC_COUNT(actor[spriteNum].t_data) >= 3 * SV_TICS)
+    {
+        SVLOG(2, "%s (sprite %d) stops running away in sect %d: no player in sight for 3 s\n", s_kinds[e.kind].name, e.sprite,
+              (int32_t)s->sectnum);
+        Sv_SetAi(e, SV_AI_ENFORCER_WALK);
         return;
     }
 
@@ -7327,21 +7342,35 @@ static int32_t Sv_OnJetpack(SvEnemy_t const &e)
            && apScript[SV_AI_TROOP_WALK + 1] == 6995 && (apScript[SV_AI_TROOP_WALK + 2] & seekplayer);
 }
 
-// It turns its jetpack off, as Troopers do on their own, drops to the ground and walks (what the
-// script's own "ai" does). Survival_SteerActor logs its landing.
-static void Sv_JetpackOff(SvEnemy_t &e)
+// It goes into that ai of its script, as the script's own "ai" does.
+static void Sv_SetAi(SvEnemy_t &e, int32_t const ai)
 {
     actor_t *const a = &actor[e.sprite];
-    spritetype *const s = &sprite[e.sprite];
-    int32_t const ai = SV_AI_TROOP_WALK;
     AC_AI_ID(a->t_data) = ai;
     AC_ACTION_ID(a->t_data) = apScript[ai];
     AC_MOVE_ID(a->t_data) = apScript[ai + 1];
-    s->hitag = (int16_t)apScript[ai + 2];
+    sprite[e.sprite].hitag = (int16_t)apScript[ai + 2];
     AC_COUNT(a->t_data) = 0;
     AC_ACTION_COUNT(a->t_data) = 0;
     AC_CURFRAME(a->t_data) = 0;
-    s->zvel = 0;
+}
+
+// It turns its jetpack off, as Troopers do on their own, drops to the ground and walks.
+// Survival_SteerActor logs its landing.
+static void Sv_JetpackOff(SvEnemy_t &e)
+{
+    Sv_SetAi(e, SV_AI_TROOP_WALK);
+    sprite[e.sprite].zvel = 0;
+}
+
+// An Enforcer's flight: the DN64 script's ai that runs from a player close by (fleeenemy), the
+// walk's action and move. Checked against the script, as Sv_OnJetpack.
+static int32_t Sv_Fleeing(SvEnemy_t const &e)
+{
+    if (e.kind != SVK_ENFORCER || AC_AI_ID(actor[e.sprite].t_data) != SV_AI_ENFORCER_FLEE || SV_AI_ENFORCER_FLEE + 2 >= g_scriptSize)
+        return 0;
+    return apScript[SV_AI_ENFORCER_FLEE] == apScript[SV_AI_ENFORCER_WALK] && apScript[SV_AI_ENFORCER_FLEE + 1] == apScript[SV_AI_ENFORCER_WALK + 1]
+           && (apScript[SV_AI_ENFORCER_FLEE + 2] & fleeenemy) && (apScript[SV_AI_ENFORCER_WALK + 2] & seekplayer);
 }
 
 // Every death no player caused, at log level 1: what did it, where, and whether anybody could
