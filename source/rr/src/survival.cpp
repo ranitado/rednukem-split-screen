@@ -12473,8 +12473,8 @@ static int osdcmd_sv_nosight(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
-// sv_squishtest <sector> [n]: the n-th tracked enemy (0: the first) is put in the middle of that
-// sector, and an open door there closes on it.
+// sv_squishtest <sector> [n [x y]]: the n-th tracked enemy (0: the first) is put in the middle of that
+// sector (or at x y in it), and an open door there closes on it.
 static int osdcmd_sv_squishtest(osdcmdptr_t parm)
 {
     if (!g_survivalMode || parm->numparms < 1 || s_enemyCount <= 0)
@@ -12487,7 +12487,9 @@ static int osdcmd_sv_squishtest(osdcmdptr_t parm)
     int32_t const first = sector[sectNum].wallptr, count = sector[sectNum].wallnum;
     for (int32_t w = first; w < first + count; ++w)
         sx += wall[w].x, sy += wall[w].y;
-    int32_t const x = (int32_t)(sx / max<int32_t>(1, count)), y = (int32_t)(sy / max<int32_t>(1, count));
+    int32_t x = (int32_t)(sx / max<int32_t>(1, count)), y = (int32_t)(sy / max<int32_t>(1, count));
+    if (parm->numparms >= 4)
+        x = Batol(parm->parms[2]), y = Batol(parm->parms[3]);
     SvEnemy_t const &e = s_enemy[index];
     Sv_MoveSpriteTo(e.sprite, x, y, getflorzofslope(sectNum, x, y), sectNum);
     actor[e.sprite].floorz = getflorzofslope(sectNum, x, y);
@@ -14193,7 +14195,7 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_killall", "sv_killall [n]: kills every Survival enemy but the n farthest (test aid)", osdcmd_sv_killall);
     OSD_RegisterFunction("sv_nosight", "sv_nosight [0/1]: enemies in the player's sector go round to them, not to places in sight (test aid)", osdcmd_sv_nosight);
     OSD_RegisterFunction("sv_nosteer", "sv_nosteer [0/1]: the game's own enemy steering only (test aid)", osdcmd_sv_nosteer);
-    OSD_RegisterFunction("sv_squishtest", "sv_squishtest <sector> [n]: puts an enemy in that sector (test aid)", osdcmd_sv_squishtest);
+    OSD_RegisterFunction("sv_squishtest", "sv_squishtest <sector> [n [x y]]: puts an enemy in that sector (test aid)", osdcmd_sv_squishtest);
     OSD_RegisterFunction("sv_trapinfo", "sv_trapinfo: every player and Survival enemy, with what the trapped rules see (test aid)", osdcmd_sv_trapinfo);
     OSD_RegisterFunction("sv_recycletest", "sv_recycletest [boss | all | n]: sends every boss (or every enemy, or the n-th) round through the reserve as the safety net does (test aid)", osdcmd_sv_recycletest);
     OSD_RegisterFunction("sv_wave", "sv_wave <1-10>: jumps to that wave (test aid)", osdcmd_sv_wave);
