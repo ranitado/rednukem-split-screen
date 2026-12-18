@@ -5430,8 +5430,12 @@ static void Sv_ReopenDoorOnEnemy(SvEnemy_t const &e)
     SVLOG(2, "door sector %d closes on %s (sprite %d): it opens again\n", sectNum, s_kinds[e.kind].name, e.sprite);
 }
 
+static int32_t Sv_ThinAfter(SvEnemy_t const &e, int32_t const nextSect);
+
 // The map's self-closing doors (SE10) wait while a living enemy stands in them, as they do for
-// a player.
+// a player, and while one is about to go through: its way leads into the door through the
+// opening ahead of it (or the thin frame in front of the door), 5 m off at most. Mall's 795: the
+// door shut again on the troopers who had opened it before they got through the frame.
 int32_t Survival_HoldDoor(int32_t const sectNum)
 {
     if (!g_survivalMode || (unsigned)sectNum >= (unsigned)numsectors)
@@ -5439,6 +5443,20 @@ int32_t Survival_HoldDoor(int32_t const sectNum)
     for (int32_t SPRITES_OF_SECT(sectNum, j))
         if (s_enemySlot[j] >= 0 && sprite[j].extra > 0)
             return 1;
+    for (int32_t i = 0; i < s_enemyCount; ++i)
+    {
+        SvEnemy_t const &e = s_enemy[i];
+        spritetype const *const s = &sprite[e.sprite];
+        if (!Sv_EnemyAlive(e) || e.lastWall < 0 || (unsigned)wall[e.lastWall].nextsector >= (unsigned)numsectors)
+            continue;
+        vec2_t const mid = Sv_WallMid(e.lastWall);
+        if (FindDistance2D(mid.x - s->x, mid.y - s->y) > 5 * SV_METER)
+            continue;
+        int32_t const next = wall[e.lastWall].nextsector;
+        int32_t const after = next == sectNum ? -1 : Sv_ThinAfter(e, next);
+        if (next == sectNum || (after >= 0 && wall[after].nextsector == sectNum))
+            return 1;
+    }
     return 0;
 }
 
