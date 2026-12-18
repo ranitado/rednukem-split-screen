@@ -4451,6 +4451,20 @@ static int32_t Sv_RoomAt(int32_t const cls, int32_t const sectNum, vec2_t const 
     return !Sv_InBlocker(sectNum, p, clearance);
 }
 
+// Is otherSect next to this sector, across an edge the whole class walks over both ways (no drop
+// it can't climb back, no step only some of it climb: Sv_HardStep)?
+static int32_t Sv_OpenNeighbour(int32_t const cls, int32_t const sectNum, int32_t const otherSect)
+{
+    for (int32_t w = sector[sectNum].wallptr, end = w + sector[sectNum].wallnum; w < end; ++w)
+    {
+        int32_t const back = wall[w].nextwall;
+        if (wall[w].nextsector == otherSect && back >= 0 && !Sv_WallBlocks(cls, sectNum, w) && !Sv_HardStep(cls, sectNum, w)
+            && !Sv_WallBlocks(cls, otherSect, back) && !Sv_HardStep(cls, otherSect, back))
+            return 1;
+    }
+    return 0;
+}
+
 // A point a little way past an opening, inside the sector behind it (-1 sector if there is none).
 // Past means away from the wall's own sector: a pad standing inside a room has the room on both
 // sides of its edge, and the far side of the pad must not count. Where the full depth does not
@@ -4587,7 +4601,8 @@ struct SvRouteCache_t
     int32_t builtTic;
     int32_t usedTic;
     vec2_t node[SV_ROUTE_NODES];
-    uint64_t sees[SV_ROUTE_NODES];  // bit j: a straight walk to node j
+    int16_t nodeSect[SV_ROUTE_NODES];  // the sector it lies in (Sv_NodeSector)
+    uint64_t sees[SV_ROUTE_NODES];     // bit j: a straight walk to node j
 };
 static SvRouteCache_t s_routeCache[SV_ROUTE_CACHE];
 static int32_t s_routeBuilds;
@@ -4598,6 +4613,34 @@ static void Sv_ResetRoutes(void)
 {
     for (int32_t i = 0; i < SV_ROUTE_CACHE; ++i)
         s_routeCache[i].sect = -1;
+}
+
+// The sector a route node of this sector lies in, -1 if no body fits there: this sector, or one
+// next to it across an edge the class goes over. The way round a corner can run over the floor
+// beside the sector: past the end of a door panel at Castle's gate, round the raised box at the
+// end of Hollywood's strip by the cinema, where the sector alone leaves too narrow a gap.
+static int32_t Sv_NodeSector(int32_t const cls, int32_t const sectNum, vec2_t const n)
+{
+    if (!Sv_RoomAt(cls, sectNum, n))
+        return -1;
+    if (inside(n.x, n.y, sectNum) == 1)
+        return sectNum;
+    int16_t nodeSect = sectNum;
+    updatesector(n.x, n.y, &nodeSect);
+    if (nodeSect < 0 || nodeSect == sectNum || !Sv_OpenNeighbour(cls, sectNum, nodeSect) || !Sv_RoomAt(cls, nodeSect, n))
+        return -1;
+    return nodeSect;
+}
+
+// A straight walk in this sector between a and b, where either may be route node i or j (-1:
+// none) of its cache: for a node in the sector next to it, clear there as well.
+static int32_t Sv_RouteWalkClear(int32_t const cls, int32_t const sectNum, SvRouteCache_t const *const rc, int32_t const i, int32_t const j,
+                                 vec2_t const a, vec2_t const b)
+{
+    if (!Sv_WalkClear(cls, sectNum, a, b, -1))
+        return 0;
+    int32_t const si = i >= 0 ? rc->nodeSect[i] : sectNum, sj = j >= 0 ? rc->nodeSect[j] : sectNum;
+    return (si == sectNum || Sv_WalkClear(cls, si, a, b, -1)) && (sj == sectNum || sj == si || Sv_WalkClear(cls, sj, a, b, -1));
 }
 
 static SvRouteCache_t const *Sv_SectorRoutes(int32_t const cls, int32_t const sectNum)
@@ -4652,8 +4695,10 @@ static SvRouteCache_t const *Sv_SectorRoutes(int32_t const cls, int32_t const se
             continue;  // a corner of the room, not one sticking out into it
         int32_t const off = radius + 128;
         vec2_t const n = { v.x - (int32_t)((int64_t)bx * off / bl), v.y - (int32_t)((int64_t)by * off / bl) };
-        if (inside(n.x, n.y, sectNum) != 1 || !Sv_RoomAt(cls, sectNum, n))
+        int32_t const nodeSect = Sv_NodeSector(cls, sectNum, n);
+        if (nodeSect < 0)
             continue;
+        rc.nodeSect[rc.count] = (int16_t)nodeSect;
         rc.node[rc.count++] = n;
     }
     // Round the blocking things: a point off each corner of their boxes.
@@ -4664,8 +4709,11 @@ static SvRouteCache_t const *Sv_SectorRoutes(int32_t const cls, int32_t const se
         for (int32_t corner = 0; corner < 4 && rc.count < SV_ROUTE_NODES; ++corner)
         {
             vec2_t const n = { bl.x + ((corner & 1) ? off : -off), bl.y + ((corner & 2) ? off : -off) };
-            if (inside(n.x, n.y, sectNum) == 1 && Sv_RoomAt(cls, sectNum, n))
-                rc.node[rc.count++] = n;
+            int32_t const nodeSect = Sv_NodeSector(cls, sectNum, n);
+            if (nodeSect < 0)
+                continue;
+            rc.nodeSect[rc.count] = (int16_t)nodeSect;
+            rc.node[rc.count++] = n;
         }
     }
 
@@ -4673,7 +4721,7 @@ static SvRouteCache_t const *Sv_SectorRoutes(int32_t const cls, int32_t const se
         rc.sees[i] = 0;
     for (int32_t i = 0; i < rc.count; ++i)
         for (int32_t j = i + 1; j < rc.count; ++j)
-            if (Sv_WalkClear(cls, sectNum, rc.node[i], rc.node[j], -1))
+            if (Sv_RouteWalkClear(cls, sectNum, &rc, i, j, rc.node[i], rc.node[j]))
             {
                 rc.sees[i] |= (uint64_t)1 << j;
                 rc.sees[j] |= (uint64_t)1 << i;
@@ -4708,7 +4756,7 @@ static int32_t Sv_RoutePoint(int32_t const cls, int32_t const sectNum, vec2_t co
             done[i] = 1;
             continue;
         }
-        if (d > radius && Sv_WalkClear(cls, sectNum, here, p, -1))
+        if (d > radius && Sv_RouteWalkClear(cls, sectNum, rc, i, -1, here, p))
             dist[i] = d;
     }
 
@@ -4724,7 +4772,7 @@ static int32_t Sv_RoutePoint(int32_t const cls, int32_t const sectNum, vec2_t co
         done[u] = 1;
 
         vec2_t const pu = rc->node[u];
-        if (!toGoal[u] && Sv_WalkClear(cls, sectNum, pu, goal, -1))
+        if (!toGoal[u] && Sv_RouteWalkClear(cls, sectNum, rc, u, -1, pu, goal))
             toGoal[u] = 1;
         if (toGoal[u])
         {
@@ -4818,7 +4866,7 @@ static SvSightPoints_t const &Sv_SightPoints(int32_t const playerNum, int32_t co
                 continue;
             uint64_t sees = 0;
             for (int32_t j = 0; j < rc->count; ++j)
-                if (Sv_WalkClear(cls, sect, rc->node[j], p, -1))
+                if (Sv_RouteWalkClear(cls, sect, rc, j, -1, rc->node[j], p))
                     sees |= (uint64_t)1 << j;
             sp.point[sp.count] = p;
             sp.crowd[sp.count] = 0;
@@ -4878,7 +4926,7 @@ static int32_t Sv_SightWaypoint(SvEnemy_t const &e, int32_t const playerNum, int
         from[i] = -1;
         dist[i] = INT32_MAX;
         done[i] = avoid && FindDistance2D(p.x - avoid->x, p.y - avoid->y) < radius + 256;
-        if (!done[i] && d > radius && Sv_WalkClear(cls, sectNum, here, p, -1))
+        if (!done[i] && d > radius && Sv_RouteWalkClear(cls, sectNum, rc, i, -1, here, p))
             dist[i] = d;
     }
     for (int32_t iter = 0; iter < n; ++iter)
