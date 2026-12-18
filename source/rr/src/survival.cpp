@@ -1004,6 +1004,27 @@ static int32_t Sv_PrevWall(int32_t const sectNum, int32_t const wallNum)
 
 static int32_t Sv_OpeningBlocked(int32_t const cls, int32_t const fromSect, int32_t const wallNum);
 
+// How far a point is from a wall, measured as clipmove does: it grows a wall by a square box (its
+// clip distance along x and along y), so this is the largest of the two, not a straight line.
+static double Sv_BoxDist(int32_t const px, int32_t const py, int32_t const wallNum)
+{
+    walltype const *const a = &wall[wallNum], *const b = &wall[a->point2];
+    double const dx = b->x - a->x, dy = b->y - a->y, ex = px - a->x, ey = py - a->y;
+    double ts[6] = { 0, 1 };
+    int32_t n = 2;
+    if (dx != 0) ts[n++] = ex / dx;
+    if (dy != 0) ts[n++] = ey / dy;
+    if (dx != dy) ts[n++] = (ex - ey) / (dx - dy);
+    if (dx != -dy) ts[n++] = (ex + ey) / (dx + dy);
+    double best = 1e30;
+    for (int32_t i = 0; i < n; ++i)
+    {
+        double const t = clamp(ts[i], 0.0, 1.0);
+        best = min(best, max(fabs(ex - t * dx), fabs(ey - t * dy)));
+    }
+    return best;
+}
+
 // Room for a jump up a ledge, a jumper's width and a bit from the lip on each side. Behind it,
 // the floor it takes off from (not the top of a crate: Piracy's 42). In front, room to stand
 // where the ledge goes on (its own floor, sloped or not: Stadium's stands), or a floor it walks
@@ -1227,18 +1248,33 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
 
     // Width: an opening made of a single short red wall between solid walls is too narrow. The
     // solid walls at its ends may be on either side of it: the walls of the sector behind count
-    // too (Noctis' tunnel 11, no wider than its mouth in the hole 16 above it).
+    // too (Noctis' tunnel 11, no wider than its mouth in the hole 16 above it). So is a longer one
+    // where the solid wall at one end comes nearer the corner at the other end than the body is
+    // wide, as clipmove measures it (Sv_BoxDist): Castle's hall 112 narrows toward its way out 749
+    // (1492 long) to 826 between the corner at 15360,24576 and the wall 750, and its way out 979
+    // into 155 to 999 between the corner at 15360,13824 and the wall 996, where a full size boss
+    // needs 1024: it went round in circles between them.
     if (!toDoor && !Sv_IsDoorLotag(from->lotag))
     {
         int32_t const wallLen = FindDistance2D(wall[w->point2].x - w->x, wall[w->point2].y - w->y);
+        int32_t const back = w->nextwall;
+        // (The solid walls at its start A and at its end B, on this side and behind; -1: none.)
+        auto solid = [](int32_t const k) { return k >= 0 && wall[k].nextsector < 0 ? k : -1; };
+        int32_t const a1 = solid(Sv_PrevWall(fromSect, wallNum)), a2 = solid(back >= 0 ? wall[back].point2 : -1);
+        int32_t const b1 = solid(w->point2), b2 = solid(back >= 0 ? Sv_PrevWall(toSect, back) : -1);
+        int32_t const jambA = a1 >= 0 || a2 >= 0, jambB = b1 >= 0 || b2 >= 0;
         if (wallLen < 2 * ci.radius + 48)
         {
-            int32_t const back = w->nextwall;
-            int32_t const jambA = wall[Sv_PrevWall(fromSect, wallNum)].nextsector < 0 || (back >= 0 && wall[wall[back].point2].nextsector < 0);
-            int32_t const jambB = wall[w->point2].nextsector < 0 || (back >= 0 && wall[Sv_PrevWall(toSect, back)].nextsector < 0);
             if (jambA && jambB)
                 return 0;
             *pPenalty += 256;
+        }
+        else if (jambA && jambB)
+        {
+            auto nearer = [&](walltype const *const p, int32_t const k) { return k >= 0 && Sv_BoxDist(p->x, p->y, k) < 2 * ci.radius; };
+            walltype const *const b = &wall[w->point2];
+            if (nearer(w, b1) || nearer(w, b2) || nearer(b, a1) || nearer(b, a2))
+                return 0;
         }
     }
 
@@ -5051,28 +5087,12 @@ static void Sv_FindTightSectors(void)
         if (count == 0 || full || seenCount == ARRAY_SSIZE(seen))
             continue;
 
-        // How far the nearest of them is, measured as clipmove does: it grows a wall by a square box
-        // (its clip distance along x and along y), so this is the largest of the two, not a straight line.
+        // How far the nearest of them is, measured as clipmove does (Sv_BoxDist).
         auto clearance = [&](int32_t const px, int32_t const py, int32_t const withSteps) {
             double best = 1e30;
             for (int32_t k = 0; k < count; ++k)
-            {
-                if (isStep[k] && !withSteps)
-                    continue;
-                walltype const *const a = &wall[blocking[k]], *const b = &wall[a->point2];
-                double const dx = b->x - a->x, dy = b->y - a->y, ex = px - a->x, ey = py - a->y;
-                double ts[6] = { 0, 1 };
-                int32_t n = 2;
-                if (dx != 0) ts[n++] = ex / dx;
-                if (dy != 0) ts[n++] = ey / dy;
-                if (dx != dy) ts[n++] = (ex - ey) / (dx - dy);
-                if (dx != -dy) ts[n++] = (ex + ey) / (dx + dy);
-                for (int32_t i = 0; i < n; ++i)
-                {
-                    double const t = clamp(ts[i], 0.0, 1.0);
-                    best = min(best, max(fabs(ex - t * dx), fabs(ey - t * dy)));
-                }
-            }
+                if (!isStep[k] || withSteps)
+                    best = min(best, Sv_BoxDist(px, py, blocking[k]));
             return best;
         };
 
