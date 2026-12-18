@@ -714,7 +714,7 @@ struct SvClassInfo_t
     int32_t radius;   // clip distance used by A_MoveSprite
     int32_t halfH;    // half the sprite height (A_MoveSprite clips at the middle): the tallest member's, for headroom
     int32_t stepH;    // the shortest member's: the steps every member of the class can walk up
-    int32_t climbH;   // the tallest walker's: steps only some get up (the tall ones, or troopers on each other's heads), a costly way
+    int32_t hopH;     // how far its members rise to hop up a step too high to walk up (Sv_Hop; 0: they don't)
     int32_t jumpH;    // the highest ledge its members jump onto with their own jump (0: none)
     int32_t fly;
 };
@@ -722,12 +722,14 @@ struct SvClassInfo_t
 static SvClassInfo_t s_classInfo[SV_CLASSES];
 static int32_t s_emperorHalfH;  // the Cycloid Emperor's (DN64: repeat 120); its clip distance is a full size boss's
 
-// The highest ledge the jumpers' way leads up: a player's jump (3.7 m). Their own jump rises
-// about 6.5 m where nothing is above them.
+// The highest ledge the jumpers' way leads up: a player's jump (3.7 m). Their own jump lifts
+// their feet about 2 m (11456: the move's damping, and in Survival's skill they take off on its 4th
+// tic), onto a ledge up to about 2.9 m above where they stand; higher only from on top of another.
 #define SV_JUMP_RISE (83 << 8)
 
-// What a step only some of a class get up costs its way: about 12 m more walking.
-#define SV_HARDSTEP_COST (12 * SV_METER)
+// How far the walkers and jumpers rise to hop up a step a little too high to walk up (0.67 m): a
+// trooper or a pig cop gets up 1.54 m that way.
+#define SV_HOP_RISE (15 << 8)
 
 // The ai of a kind's own jump in the DN64 script (it jumps at random, or to dodge, toward the
 // player it faces: jumptoplayer, then lands and walks on). 0: none, or the script is not the
@@ -982,20 +984,28 @@ static int32_t Sv_JumpLink(int32_t const cls, int32_t const fromSect, int32_t co
            && Sv_JumpLanding(wallNum, fromSect, fromFloor, toSect, toFloor, ci);
 }
 
-// A step up through this red wall of fromSect that only some of the class climb (Castle 64, 1.1 m
-// for the walkers): too high for the shortest, not for the tallest, room up there for the tallest,
-// and not a ledge they jump onto. Sv_EdgePassable's tests (it costs SV_HARDSTEP_COST more there).
-// (The jumpers take the walkers' steps, so only where the walkers fit: none of them climbs 1.1 m
-// itself. Under Castle 141's low ceiling they went from one opening of its step to the next.)
-static int32_t Sv_HardStep(int32_t const cls, int32_t const fromSect, int32_t const wallNum)
+// How far an enemy whose middle is h above its feet rises to hop up a step this high: until its
+// middle (where A_MoveSprite clips it, 1024 up and down) is 512 over the step's top, at most hopH.
+static int32_t Sv_HopRise(int32_t const step, int32_t const h, int32_t const hopH)
+{
+    return clamp(step - h + 1024 + 512, 0, hopH);
+}
+
+// A step up through this red wall of fromSect that the class hops up (Sv_Hop: Mall 674's 1.16 m
+// into 704, Castle 216's 1.07 m into 63): too high to walk up, no higher than its step and its hop,
+// room up there for the tallest of them (as for a step they walk up), and under the lower ceiling
+// at the lip, room for the head of the shortest of them, which rises the most, at the top of its
+// hop. Not a door, nor the way into a crawlspace. Sv_EdgePassable's tests.
+static int32_t Sv_HopLink(int32_t const cls, int32_t const fromSect, int32_t const wallNum)
 {
     SvClassInfo_t const &ci = s_classInfo[cls];
     int32_t const toSect = wall[wallNum].nextsector;
-    if (ci.fly || (unsigned)toSect >= (unsigned)numsectors || Sv_IsDoorLotag(sector[toSect].lotag))
+    if (ci.fly || ci.hopH <= 0 || (unsigned)toSect >= (unsigned)numsectors || Sv_IsDoorLotag(sector[toSect].lotag))
         return 0;
 
     vec2_t const mid = Sv_WallMid(wallNum);
     int32_t const fromFloor = getflorzofslope(fromSect, mid.x, mid.y);
+    int32_t const fromCeil  = getceilzofslope(fromSect, mid.x, mid.y);
     int32_t const toFloor   = getflorzofslope(toSect, mid.x, mid.y);
     int32_t const toCeil    = getceilzofslope(toSect, mid.x, mid.y);
     int32_t const margin    = 256;
@@ -1004,8 +1014,9 @@ static int32_t Sv_HardStep(int32_t const cls, int32_t const fromSect, int32_t co
 
     int32_t const tooHigh = toFloor < fromFloor - ci.stepH + 1024 + margin;
     int32_t const noRoom  = (toCeil > midZ - 1024 - margin) || (toGap < ci.halfH + 1024 + margin);
-    return tooHigh && !noRoom && toFloor >= fromFloor - ci.climbH + 1024 + margin && toGap >= ci.climbH + 1024 + margin
-           && !Sv_JumpLink(cls, fromSect, wallNum);
+    int32_t const rise    = Sv_HopRise(fromFloor - toFloor, ci.stepH, ci.hopH);
+    return tooHigh && !noRoom && toFloor >= fromFloor - ci.stepH - ci.hopH + 1024 + margin
+           && max(fromCeil, toCeil) <= fromFloor - 2 * ci.stepH - rise - 512;
 }
 
 // Can an enemy of this class go from fromSect through its red wall wallNum? Adds the cost of
@@ -1089,15 +1100,8 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
                 *pPenalty += 768;
             else if (toSect == s_lowRootSect)
                 *pPenalty += 512;  // (the way in of the crawlspace the player is in: they stop there)
-            else if (Sv_JumpLink(cls, fromSect, wallNum))
+            else if (Sv_HopLink(cls, fromSect, wallNum) || Sv_JumpLink(cls, fromSect, wallNum))
                 *pPenalty += 384;
-            // A step only some of them get up (Castle 64, 1.1 m): the way when there's no
-            // other, rather than none at all. Those that can't climb it wait at its foot and fight
-            // from there, and some get up on the others' heads. While they wait it costs more
-            // (Sv_HeldAtOpening), so a way round, if any, takes over. Only with room up there for
-            // the tall ones that climb it (Sv_HardStep).
-            else if (tooHigh && !noRoom && !toDoor && toFloor >= fromFloor - ci.climbH + 1024 + margin && toGap >= ci.climbH + 1024 + margin)
-                *pPenalty += SV_HARDSTEP_COST;
             else
                 return 0;
         }
@@ -1382,16 +1386,16 @@ static void Sv_BuildNavData(void)
     s_classInfo[SV_CLASS_WALK].radius = 192;
     s_classInfo[SV_CLASS_WALK].halfH  = max(max(halfHeight(LIZTROOP, 40), halfHeight(PIGCOP, 40)), max(halfHeight(BOSS1, 40), halfHeight(BOSS3, 40)));
     s_classInfo[SV_CLASS_WALK].stepH  = walkLow;
-    s_classInfo[SV_CLASS_WALK].climbH = s_classInfo[SV_CLASS_WALK].halfH;
+    s_classInfo[SV_CLASS_WALK].hopH   = SV_HOP_RISE;
     s_classInfo[SV_CLASS_WALK].jumpH  = 0;
     s_classInfo[SV_CLASS_WALK].fly    = 0;
     // Jumpers: Enforcers (as wide as a trooper in Survival, A_MoveSprite) and Protector Drones.
-    // Their scripts' own jump (Sv_JumpAi) rises about 6.5 m in the open: they go up ledges as
-    // high as a player's jump (3.7 m), not only the ones the bots jump onto.
+    // Their scripts' own jump (Sv_JumpAi) gets them onto ledges up to about 2.9 m (see SV_JUMP_RISE);
+    // their way goes up ledges as high as a player's jump (3.7 m), not only the ones the bots jump onto.
     s_classInfo[SV_CLASS_JUMP].radius = 192;
     s_classInfo[SV_CLASS_JUMP].halfH  = max(halfHeight(LIZMAN, 40), halfHeight(NEWBEAST, 40));
     s_classInfo[SV_CLASS_JUMP].stepH  = min(halfHeight(LIZMAN, 40), halfHeight(NEWBEAST, 40));
-    s_classInfo[SV_CLASS_JUMP].climbH = s_classInfo[SV_CLASS_WALK].halfH;  // (where the walkers go, they follow)
+    s_classInfo[SV_CLASS_JUMP].hopH   = SV_HOP_RISE;
     s_classInfo[SV_CLASS_JUMP].jumpH  = (Sv_JumpAi(SVK_ENFORCER) && Sv_JumpAi(SVK_PROTECTOR)) ? SV_JUMP_RISE : 0;
     s_classInfo[SV_CLASS_JUMP].fly    = 0;
     s_classInfo[SV_CLASS_FLY].radius  = 192;
@@ -1400,18 +1404,18 @@ static void Sv_BuildNavData(void)
     s_classInfo[SV_CLASS_BIG].radius  = 512;  // Survival_EnemyClipDist
     s_classInfo[SV_CLASS_BIG].halfH   = max(halfHeight(BOSS1, 80), halfHeight(BOSS3, 80));
     s_classInfo[SV_CLASS_BIG].stepH   = min(halfHeight(BOSS1, 80), halfHeight(BOSS3, 80));
-    s_classInfo[SV_CLASS_BIG].climbH  = s_classInfo[SV_CLASS_BIG].halfH;
+    s_classInfo[SV_CLASS_BIG].hopH    = 0;  // (full size bosses don't hop)
     s_classInfo[SV_CLASS_BIG].jumpH   = 0;
     s_classInfo[SV_CLASS_BIG].fly     = 0;
     s_emperorHalfH = halfHeight(BOSS2, 120);
     s_classInfo[SV_CLASS_FLY].stepH   = s_classInfo[SV_CLASS_FLY].halfH;
-    s_classInfo[SV_CLASS_FLY].climbH  = s_classInfo[SV_CLASS_FLY].halfH;
+    s_classInfo[SV_CLASS_FLY].hopH    = 0;
     s_classInfo[SV_CLASS_FLY].jumpH   = 0;
 
     for (int32_t c = 0; c < SV_CLASSES; ++c)
-        SVLOG(1, "class %d: radius %d, half height %d (%d<<8), steps up to %.2f m (some up to %.2f m), jumps up to %.2f m\n", c,
+        SVLOG(1, "class %d: radius %d, half height %d (%d<<8), steps up to %.2f m (hops up to %.2f m), jumps up to %.2f m\n", c,
               s_classInfo[c].radius, s_classInfo[c].halfH, s_classInfo[c].halfH >> 8, max(0, s_classInfo[c].stepH - 1280) / (16.0 * SV_METER),
-              max(0, s_classInfo[c].climbH - 1280) / (16.0 * SV_METER), s_classInfo[c].jumpH / (16.0 * SV_METER));
+              (s_classInfo[c].hopH > 0 ? s_classInfo[c].stepH + s_classInfo[c].hopH - 1280 : 0) / (16.0 * SV_METER), s_classInfo[c].jumpH / (16.0 * SV_METER));
 
     // What the ROM's script gives the blasts (the damage at the middle of an explosion), and each
     // enemy's height as drawn at repeat 40 (where the marks go): for the log.
@@ -3072,6 +3076,13 @@ struct SvEnemy_t
     vec2_t  heldPos;         // where it has kept within 4 m of since heldSince, while it could be held up (Sv_HeldUp)
     int32_t heldSince;       // (0: not measured yet)
     int32_t lostRun;         // checks in a row with no way to any living player from where it can't get out (s_canLeave)
+    int32_t hopTic;          // when it last hopped up a step on its way (Sv_Hop; 0: never)
+    int32_t hopWall;         // the opening it hopped at then (-1 once it got through)
+    int32_t hopRise;         // in a hop: how far it rises (0: not hopping)
+    int32_t hopZ;            // ... from where its feet were when it took off
+    int32_t hopLast;         // ... the last tic it was lifted (one missed: the hop is over)
+    vec2_t  hopAim;          // ... the point past the opening it hops toward
+    vec2_t  jumpAim;         // in a jump (Sv_JumpUpLedge): the point past the opening it jumps toward
 };
 
 static SvEnemy_t s_enemy[SV_MAX_ENEMIES];
@@ -5677,6 +5688,110 @@ static void Sv_HelpFire(SvEnemy_t &e, spritetype const *const s, actor_t *const 
 static int32_t s_faceToFire = 1;  // sv_facetofire (test aid)
 #endif
 
+// Back at the foot of the opening it hopped or jumped at a moment ago (what: "hop", "jump"): that
+// one fell short. Each time, the opening costs its class more (as when enemies get stuck at one),
+// so after a few misses the way goes round, by the stairs if there are any.
+static void Sv_FellShort(SvEnemy_t const &e, int32_t const sectNum, int32_t const wallNum, char const *const what)
+{
+    int16_t &pen = s_wallPenalty[e.cls][wallNum];
+    pen = (int16_t)min<int32_t>(pen + 3000, 30000);
+    ++s_penaltyEpoch;
+    s_sectPenaltyTic[sectNum] = s_tic;
+    SVLOG(2, "%s (sprite %d): its %s from sector %d fell short (opening %d now costs %d more)\n", s_kinds[e.kind].name, e.sprite, what,
+          sectNum, wallNum, (int32_t)pen);
+}
+
+// Walkers and jumpers at the foot of a step on their way a little too high to walk up (Sv_HopLink:
+// up to 1.54 m for a trooper or a pig cop) hop up it, close to the opening and facing it, as a
+// jumper before its jump. Survival lifts it in a short arc, no higher than its middle (where
+// A_MoveSprite clips it) needs to get over the step, and turns it toward the point past the
+// opening while its own move carries it there; then the game's gravity lands it, up there or back
+// at the foot. A hop that falls short makes the opening cost more for its class, as a jump.
+#define SV_HOP_TICS 8  // the rise
+#define SV_HOP_HOLD 8  // at most this much longer at the top, to get over the lip
+
+static void Sv_Hop(SvEnemy_t &e, spritetype *const s, int32_t const moveFlags)
+{
+    int32_t const wallNum = e.lastWall;
+    int32_t const sectNum = s->sectnum;
+    SvClassInfo_t const &ci = s_classInfo[e.cls];
+    if (ci.hopH <= 0 || e.hopRise > 0 || wallNum < 0 || e.wpCorner || (unsigned)sectNum >= (unsigned)numsectors || !(moveFlags & seekplayer)
+        || s_tic - e.hopTic < SV_TICS || s_tic - e.jumpTic < SV_TICS || s->xrepeat < 32 || sector[sectNum].lotag == ST_1_ABOVE_WATER
+        || wallNum < sector[sectNum].wallptr || wallNum >= sector[sectNum].wallptr + sector[sectNum].wallnum)
+        return;
+    int32_t const toSect = wall[wallNum].nextsector;
+    if ((unsigned)toSect >= (unsigned)numsectors || !Sv_HopLink(e.cls, sectNum, wallNum))
+        return;
+
+    // A step too high for it to walk up (a small boss walks up what a trooper hops up), and it
+    // stands on the floor close to the opening, facing it.
+    int32_t const h = 2 * tilesiz[s->picnum].y * s->yrepeat;  // its middle (A_MoveSprite)
+    int32_t const toFloor = getflorzofslope(toSect, e.wp.x, e.wp.y);
+    if (toFloor >= s->z - h + 1024 + 256 || getflorzofslope(sectNum, s->x, s->y) - s->z > (8 << 8)
+        || FindDistance2D(e.wp.x - s->x, e.wp.y - s->y) > ci.radius + 256
+        || klabs(G_GetAngleDelta(s->ang, getangle(e.wp.x - s->x, e.wp.y - s->y))) >= 96)
+        return;
+
+    // As high as its middle must get, and its head kept 512 under the ceiling here and at the lip.
+    int32_t const ceilZ = max(getceilzofslope(sectNum, s->x, s->y), getceilzofslope(toSect, e.wp.x, e.wp.y));
+    int32_t const rise = min(Sv_HopRise(s->z - toFloor, h, ci.hopH), s->z - 2 * h - 512 - ceilZ);
+    if (rise < s->z - toFloor - h + 1024)
+        return;  // (it wouldn't get over: it stays at the foot, and the opening costs more while it is stuck there)
+
+    if (e.hopTic > 0 && e.hopWall == wallNum && s_tic - e.hopTic < 4 * SV_TICS)
+    {
+        ++s_svHopMisses;
+        Sv_FellShort(e, sectNum, wallNum, "hop");
+    }
+
+    int32_t pastSect;
+    e.hopAim = Sv_PastOpening(wallNum, e.wp, ci.radius + 384, ci.radius + 32, &pastSect);
+    e.hopTic = e.hopLast = s_tic;
+    e.hopWall = wallNum;
+    e.hopZ = s->z;
+    e.hopRise = rise;
+}
+
+// A tic of its hop (Survival_SteerActor): up an arc to the top, then held there until it is over
+// the step (in the sector it hops into), SV_HOP_HOLD tics at most. Survival holds its feet (zvel 0,
+// and the game reads its floor only at the end: cgg, which also keeps A_MoveSprite from turning it
+// away from the lip it bumps) and turns it toward the point past the opening. At the end its floor
+// is read again and gravity lands it. A move that stops steering it (it stops to fire) ends the
+// hop at once; before it left the floor, there was no hop (not counted, and no miss). 1: it is
+// hopping.
+static int32_t Sv_HopStep(SvEnemy_t &e, spritetype *const s, int32_t const moveFlags)
+{
+    if (e.hopRise <= 0)
+        return 0;
+    int32_t const k = s_tic - e.hopTic;
+    int32_t const toSect = (unsigned)e.hopWall < (unsigned)numwalls ? wall[e.hopWall].nextsector : -1;
+    if (s->extra <= 0 || !(moveFlags & seekplayer) || s_tic - e.hopLast > 1 || s->sectnum == toSect || k > SV_HOP_TICS + SV_HOP_HOLD)
+    {
+        if (e.hopLast == e.hopTic)
+            e.hopWall = -1;
+        e.hopRise = 0;
+        A_GetZLimits(e.sprite);
+        actor[e.sprite].cgg = 6;
+        return 0;
+    }
+    if (e.hopLast == e.hopTic)
+    {
+        vec2_t const mid = Sv_WallMid(e.hopWall);
+        int32_t const fromSect = sectorofwall(e.hopWall);
+        ++s_svHops;
+        SVLOG(2, "%s (sprite %d) hops up %.1f m from sector %d into sector %d\n", s_kinds[e.kind].name, e.sprite,
+              (getflorzofslope(fromSect, mid.x, mid.y) - getflorzofslope(toSect, mid.x, mid.y)) / (16.0 * SV_METER), fromSect, toSect);
+    }
+    e.hopLast = s_tic;
+    s->z = e.hopZ - mulscale14(e.hopRise, sintable[min(k, SV_HOP_TICS) * 512 / SV_HOP_TICS]);
+    s->zvel = 0;
+    actor[e.sprite].cgg = max<uint8_t>(actor[e.sprite].cgg, 1);
+    actor[e.sprite].lastv = e.hopAim;
+    int32_t const delta = G_GetAngleDelta(s->ang, getangle(e.hopAim.x - s->x, e.hopAim.y - s->y));
+    s->ang = (s->ang + clamp<int32_t>(delta, -128, 128)) & 2047;
+    return 1;
+}
+
 // Jumpers (Enforcers, Protector Drones) at the foot of a ledge their way leads up jump onto it
 // with their own jump: the one their script makes at random or to dodge (Sv_JumpAi), here when
 // they are close to the opening and face it. The game's jump, gravity and landing do the rest,
@@ -5700,8 +5815,8 @@ static void Sv_JumpUpLedge(SvEnemy_t &e, spritetype *const s, int32_t const move
         return;
 
     // A ledge too high to walk up, and it stands on the floor close to it, facing it. Only a ledge
-    // they can jump onto (Sv_JumpLink): not a step only some of them climb with no room to jump
-    // under the ceiling (they would hop in place), nor the way into a crawlspace (they wait there).
+    // they can jump onto (Sv_JumpLink): not one with no room to jump under the ceiling (they would
+    // hop in place), nor the way into a crawlspace (they wait there).
     SvClassInfo_t const &ci = s_classInfo[e.cls];
     vec2_t const mid = Sv_WallMid(wallNum);
     int32_t const fromFloor = getflorzofslope(sectNum, mid.x, mid.y);
@@ -5709,21 +5824,14 @@ static void Sv_JumpUpLedge(SvEnemy_t &e, spritetype *const s, int32_t const move
     if (toFloor >= fromFloor - ci.stepH + 1024 + 256 || getflorzofslope(sectNum, s->x, s->y) - s->z > (8 << 8))
         return;
     if (FindDistance2D(e.wp.x - s->x, e.wp.y - s->y) > ci.radius + s_jumpDist
-        || klabs(G_GetAngleDelta(s->ang, getangle(e.wp.x - s->x, e.wp.y - s->y))) >= 96 || !Sv_JumpLink(e.cls, sectNum, wallNum))
-        return;
+        || klabs(G_GetAngleDelta(s->ang, getangle(e.wp.x - s->x, e.wp.y - s->y))) >= 96 || !Sv_JumpLink(e.cls, sectNum, wallNum)
+        || Sv_HopLink(e.cls, sectNum, wallNum))
+        return;  // (where it can hop up, it hops: Sv_Hop)
 
-    // Back at the foot of the opening it jumped at a moment ago: that jump fell short. Each time,
-    // the opening costs its class more (as when enemies get stuck at one), so after a few misses
-    // the way goes round, by the stairs if there are any.
     if (e.jumpTic > 0 && e.jumpWall == wallNum && s_tic - e.jumpTic < 4 * SV_TICS)
     {
-        int16_t &pen = s_wallPenalty[e.cls][wallNum];
-        pen = (int16_t)min<int32_t>(pen + 3000, 30000);
-        ++s_penaltyEpoch;
-        s_sectPenaltyTic[sectNum] = s_tic;
         ++s_jumpMisses;
-        SVLOG(2, "%s (sprite %d): its jump from sector %d fell short (opening %d now costs %d more)\n", s_kinds[e.kind].name, e.sprite,
-              sectNum, wallNum, (int32_t)pen);
+        Sv_FellShort(e, sectNum, wallNum, "jump");
     }
 
     // What the script's own "ai" does.
@@ -5734,11 +5842,40 @@ static void Sv_JumpUpLedge(SvEnemy_t &e, spritetype *const s, int32_t const move
     AC_COUNT(a->t_data) = 0;
     AC_ACTION_COUNT(a->t_data) = 0;
     AC_CURFRAME(a->t_data) = 0;
+    int32_t pastSect;
+    e.jumpAim = Sv_PastOpening(wallNum, e.wp, ci.radius + 384, ci.radius + 32, &pastSect);
     e.jumpTic = s_tic;
     e.jumpWall = wallNum;
     ++s_jumpCount;
     SVLOG(2, "%s (sprite %d) jumps up %.1f m from sector %d into sector %d\n", s_kinds[e.kind].name, e.sprite,
           (fromFloor - toFloor) / (16.0 * SV_METER), sectNum, toSect);
+}
+
+// In the jump Sv_JumpUpLedge started: the jump's ai still has it, and it is not through the opening yet.
+static int32_t Sv_InJump(SvEnemy_t const &e, spritetype const *const s)
+{
+    return e.jumpTic > 0 && (unsigned)e.jumpWall < (unsigned)numwalls && s_tic - e.jumpTic <= 2 * SV_TICS && s->extra > 0
+           && AC_AI_ID(actor[e.sprite].t_data) == Sv_JumpAi(e.kind) && s->sectnum == wall[wall[e.jumpWall].nextwall].nextsector;
+}
+
+// A tic of its jump (Survival_SteerActor): Survival turns it toward the point past the opening (the
+// jump's move would turn it toward the player it faces), and reads its floor a tic before the game
+// would (cgg 0), so that A_MoveSprite doesn't turn it away from the ledge it rises against. 1: it
+// is jumping.
+static int32_t Sv_JumpStep(SvEnemy_t &e, spritetype *const s)
+{
+    if (!Sv_InJump(e, s))
+        return 0;
+    actor_t *const a = &actor[e.sprite];
+    if (a->cgg == 0)
+    {
+        A_GetZLimits(e.sprite);
+        a->cgg = 6;
+    }
+    a->lastv = e.jumpAim;
+    int32_t const delta = G_GetAngleDelta(s->ang, getangle(e.jumpAim.x - s->x, e.jumpAim.y - s->y));
+    s->ang = (s->ang + clamp<int32_t>(delta, -128, 128)) & 2047;
+    return 1;
 }
 
 // Cut off from every player (no way to any of them, Sv_RefreshTarget): it goes through its own part
@@ -5809,9 +5946,23 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
     SvEnemy_t &e = s_enemy[slot];
     spritetype *const s = &sprite[spriteNum];
 
-    // A jumper that got into the sector it jumped at: that jump didn't fall short (Sv_JumpUpLedge).
+    if (Sv_HopStep(e, s, moveFlags) || Sv_JumpStep(e, s))
+        return;
+
+    // A jumper that got into the sector it jumped at: that jump didn't fall short (Sv_JumpUpLedge),
+    // nor a hop (Sv_Hop).
     if (e.jumpTic > 0 && (unsigned)e.jumpWall < (unsigned)numwalls && s->sectnum == wall[e.jumpWall].nextsector)
+    {
+        SVLOG(3, "%s (sprite %d) got up into sector %d %.1f s after its jump\n", s_kinds[e.kind].name, e.sprite, (int32_t)s->sectnum,
+              (s_tic - e.jumpTic) / (double)SV_TICS);
         e.jumpWall = -1;
+    }
+    if (e.hopTic > 0 && (unsigned)e.hopWall < (unsigned)numwalls && s->sectnum == wall[e.hopWall].nextsector)
+    {
+        SVLOG(3, "%s (sprite %d) got up into sector %d %.1f s after its hop\n", s_kinds[e.kind].name, e.sprite, (int32_t)s->sectnum,
+              (s_tic - e.hopTic) / (double)SV_TICS);
+        e.hopWall = -1;
+    }
 
     if (s->extra <= 0 || e.kind == SVK_EMPEROR || s_noSteer)
         return;
@@ -5896,6 +6047,7 @@ static void Sv_SteerToward(SvEnemy_t &e, spritetype *const s, int32_t const slot
 
     // (Their speed: Survival_EnemySpeed.)
 
+    Sv_Hop(e, s, moveFlags);
     if (e.cls == SV_CLASS_JUMP)
         Sv_JumpUpLedge(e, s, moveFlags);
 
@@ -5980,6 +6132,8 @@ int32_t Survival_SteeringOwnsAngle(int32_t const spriteNum)
     SvEnemy_t const &e = s_enemy[slot];
     if (e.kind == SVK_EMPEROR || sprite[spriteNum].extra <= 0 || s_noSteer || Sv_OnJetpack(e))
         return 0;
+    if ((e.hopRise > 0 && s_tic - e.hopLast <= 1) || Sv_InJump(e, &sprite[spriteNum]))
+        return 1;  // hopping or jumping (Sv_HopStep, Sv_JumpStep)
     if (e.target < 0)
         return Sv_WaitWall(e, &sprite[spriteNum]) >= 0;  // on its way to where it waits
     if (e.cls != SV_CLASS_FLY && e.direct && s_tic >= e.unstickUntil && !Sv_ScriptMoves(spriteNum))
@@ -6628,8 +6782,7 @@ static void Sv_UpdateEnemies(void)
         // How far it is from the player it chases, for the close fight rules: the way's cost is
         // that of its sector, 0 anywhere in the player's own sector however far (a column jammed
         // 60 m away across Noctis' canyon floor): there, how far it really is. Seeing them, the
-        // way's length when that is less: a step only some of the class climb costs 12 m more
-        // (Sv_EdgePassable), and those below it fight from its foot (Castle 64).
+        // way's length when that is less (its cost counts hops, jumps and doors as farther).
         int32_t fightDist = e.pathCost;
         if (e.target >= 0 && Sv_PlayerAlive(e.target))
         {
@@ -6673,20 +6826,6 @@ static void Sv_UpdateEnemies(void)
         }
         else if (moved > 512)
             e.stuck = 0;
-
-        // Held at the foot of a step only some of its kind climb, fighting close below the player
-        // (Sv_HardStep: the opening it goes for, in its own sector): not stuck, it stays and fights
-        // from there. But every 4 s the step costs its kind more, as when stuck, so that the way
-        // goes round by the stairs when there are any (Castle 64). (Not on a shore above a
-        // swimmer, nor at the way into a crawlspace: there they wait, and nothing costs more.)
-        if (wantsToMove && moved < 192 && e.target >= 0 && closeFight && e.lastWall >= sector[s->sectnum].wallptr
-            && e.lastWall < sector[s->sectnum].wallptr + sector[s->sectnum].wallnum && Sv_HardStep(e.cls, s->sectnum, e.lastWall))
-        {
-            if ((++e.held % 4) == 0)
-                Sv_HeldAtOpening(e, s);
-        }
-        else if (moved > 512)
-            e.held = 0;
 
         if (e.target < 0 && Sv_AlivePlayers() > 0)
             ++e.unreachable;
@@ -6738,10 +6877,10 @@ static void Sv_UpdateEnemies(void)
         if (e.detour)
             e.pathUntil = max<int32_t>(e.pathUntil, s_tic + 2 * SV_TICS);
 
-        // A jumper close below a target on a ledge it can't walk up (a car roof, a stand): Survival
-        // leads it to the foot of the ledge and its jump (Sv_JumpUpLedge). Seeing them, the game's
-        // AI would walk it into the wall below them.
-        if (e.cls == SV_CLASS_JUMP && s_classInfo[SV_CLASS_JUMP].jumpH > 0 && e.target >= 0 && Sv_PlayerAlive(e.target)
+        // A walker or a jumper close below a target on a ledge it can't walk up (a stage, a car roof,
+        // a stand): Survival leads it to the foot of the ledge and its hop or jump (Sv_Hop,
+        // Sv_JumpUpLedge). Seeing them, the game's AI would walk it into the wall below them.
+        if ((s_classInfo[e.cls].hopH > 0 || s_classInfo[e.cls].jumpH > 0) && e.target >= 0 && Sv_PlayerAlive(e.target)
             && e.pathCost < SV_UNREACHABLE && s->sectnum != s_flowRoot[e.target][e.cls] && targetDist < 12 * SV_METER)
         {
             DukePlayer_t const *const ps = g_player[e.target].ps;
