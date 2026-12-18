@@ -1088,16 +1088,20 @@ static int32_t Sv_ClimbLink(int32_t const cls, int32_t const fromSect, int32_t c
         return 0;
 
     // Measured where they stand, against the wall: on a sloped floor that can be lower than at the wall.
+    // (A flat one is as high everywhere: no need to look for where they stand, which costs.)
     vec2_t const mid = Sv_WallMid(wallNum);
-    walltype const *const w = &wall[wallNum];
-    int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
-    int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy)), back = ci.radius + 64;
-    vec2_t stand = { mid.x + (int32_t)((int64_t)dy * back / len), mid.y - (int32_t)((int64_t)dx * back / len) };
-    if (inside(stand.x, stand.y, fromSect) != 1)
-        stand = { mid.x - (int32_t)((int64_t)dy * back / len), mid.y + (int32_t)((int64_t)dx * back / len) };
     int32_t fromFloor = getflorzofslope(fromSect, mid.x, mid.y);
-    if (inside(stand.x, stand.y, fromSect) == 1)
-        fromFloor = max(fromFloor, getflorzofslope(fromSect, stand.x, stand.y));
+    if (sector[fromSect].floorstat & 2)
+    {
+        walltype const *const w = &wall[wallNum];
+        int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
+        int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy)), back = ci.radius + 64;
+        vec2_t stand = { mid.x + (int32_t)((int64_t)dy * back / len), mid.y - (int32_t)((int64_t)dx * back / len) };
+        if (inside(stand.x, stand.y, fromSect) != 1)
+            stand = { mid.x - (int32_t)((int64_t)dy * back / len), mid.y + (int32_t)((int64_t)dx * back / len) };
+        if (inside(stand.x, stand.y, fromSect) == 1)
+            fromFloor = max(fromFloor, getflorzofslope(fromSect, stand.x, stand.y));
+    }
     int32_t const fromCeil  = getceilzofslope(fromSect, mid.x, mid.y);
     int32_t const toFloor   = getflorzofslope(toSect, mid.x, mid.y);
     int32_t const toCeil    = getceilzofslope(toSect, mid.x, mid.y);
