@@ -1786,7 +1786,11 @@ static void Sv_FlowRelax(int32_t const cls, int32_t *const cost, int16_t *const 
         }
 
         // Along a walkway (Sv_FindDecks): from the others of its openings onto it to the one into here.
-        for (int32_t wallNum = startWall; wallNum < endWall && !s_classInfo[cls].fly; ++wallNum)
+        // Not into a sector with no room for the body's middle (as Sv_EdgePassable: Sv_FindTightSectors),
+        // but the one the player is in: Mall's shop 235 has only the doorway 242 between glass panes
+        // 380 apart, and the way led the whole wave along the walkway to it.
+        int32_t const intoTight = (s_tight[sectNum] & SV_TIGHT_WALK) && cls != SV_CLASS_BIG && sectNum != s_lowRootSect;
+        for (int32_t wallNum = startWall; wallNum < endWall && !s_classInfo[cls].fly && !intoTight; ++wallNum)
         {
             int32_t const onto = wall[wallNum].nextwall;
             if ((unsigned)onto >= (unsigned)numwalls || !s_onDeckWall[onto])
@@ -1990,6 +1994,9 @@ static int32_t Sv_DeckPathCost(int32_t const p, int32_t const cls, int32_t const
             int32_t const d = dist[u] + FindDistance2D(mid.x - at.x, mid.y - at.y);
             if (s_onDeckWall[w])
             {
+                // (Not into a sector with no room for its middle, but the player's: as Sv_FlowRelax.)
+                if ((s_tight[n] & SV_TIGHT_WALK) && cls != SV_CLASS_BIG && (n != playerSect || s_outOfReach[p]))
+                    continue;
                 int32_t const c = Sv_FlowCost(p, cls, n);
                 if (c < SV_UNREACHABLE && c + d < best)
                     best = c + d, bestWall = first[u] >= 0 ? first[u] : w;
