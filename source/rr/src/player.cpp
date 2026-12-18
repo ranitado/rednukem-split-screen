@@ -795,6 +795,9 @@ int A_Shoot(int const spriteNum, int projecTile)
 #endif // POLYMER
     }
     
+    if (REALITY)
+        RT_DynLightShot(spriteNum, projecTile, startPos.x, startPos.y, startPos.z, shootAng);  // r_dynlights (rendering only)
+
     switch (DYNAMICTILEMAP(projecTile))
     {
         case BLOODSPLAT1__STATIC:

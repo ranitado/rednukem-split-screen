@@ -1316,6 +1316,11 @@ static MenuOptionSet_t MEOS_SPLIT2P = MAKE_MENUOPTIONSET( MEOSN_SPLIT2P, NULL, 0
 static MenuOption_t MEO_DISPLAYSETUP_SPLIT2P = MAKE_MENUOPTION( &MF_Redfont, &MEOS_SPLIT2P, &g_redSplitTwoPlayerLayout );
 static MenuEntry_t ME_DISPLAYSETUP_SPLIT2P = MAKE_MENUENTRY( "2P Split:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_DISPLAYSETUP_SPLIT2P, Option );
 
+// Dynamic lights (r_dynlights): gunfire and explosions light the world around them. Hidden when the
+// lit shader could not be built, and on Xbox until it has been tried there.
+static MenuOption_t MEO_DISPLAYSETUP_DYNLIGHTS = MAKE_MENUOPTION( &MF_Redfont, &MEOS_OffOn, &r_dynlights );
+static MenuEntry_t ME_DISPLAYSETUP_DYNLIGHTS = MAKE_MENUENTRY( "Dynamic lights:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_DISPLAYSETUP_DYNLIGHTS, Option );
+
 
 #ifdef USE_OPENGL
 # if !(defined EDUKE32_STANDALONE) || defined POLYMER
@@ -1581,6 +1586,7 @@ static MenuEntry_t *MEL_DISPLAYSETUP_RT[] = {
     &ME_DISPLAYSETUP_TEXFILTER,
     &ME_DISPLAYSETUP_ANISOTROPY,
     &ME_DISPLAYSETUP_SPLIT2P,
+    &ME_DISPLAYSETUP_DYNLIGHTS,
 };
 
 #ifdef POLYMER
@@ -3371,6 +3377,11 @@ static void Menu_Pre(MenuID_t cm)
 
 #ifdef USE_OPENGL
     case MENU_DISPLAYSETUP:
+#ifdef EDUKE32_UWP
+        MenuEntry_HideOnCondition(&ME_DISPLAYSETUP_DYNLIGHTS, true);
+#else
+        MenuEntry_HideOnCondition(&ME_DISPLAYSETUP_DYNLIGHTS, !RT_DynLightsAvailable());
+#endif
         if (REALITY)
             MenuMenu_ChangeEntryList(M_DISPLAYSETUP, MEL_DISPLAYSETUP_RT);
         else if (videoGetRenderMode() == REND_CLASSIC)

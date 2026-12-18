@@ -6493,9 +6493,11 @@ rrbloodpool_fallthrough:
                     break;
                 case TRIPBOMB__STATIC:
                     RT_AddSmoke(pSprite->x>>1, pSprite->y>>1, pSprite->z>>5, 1);
+                    RT_DynLightExplosion(pSprite->x, pSprite->y, pSprite->z, -1);
                     break;
                 case DN64TILE2599__STATIC:
                     RT_AddSmoke(pSprite->x>>1, pSprite->y>>1, pSprite->z>>5, 1);
+                    RT_DynLightExplosion(pSprite->x, pSprite->y, pSprite->z, -2);
                     break;
                 case RPG__STATIC:
                     RT_AddExplosion(pSprite->x>>1, pSprite->y>>1, pSprite->z>>5, 3);

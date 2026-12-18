@@ -398,6 +398,44 @@ static GLfloat rt_fogrange[2];                          // u_fogrange: start, 1 
 static float rt_fogstart, rt_foginvlen;                 // the same in Build units
 static GLfloat rt_tint[4] = { 1.f, 1.f, 1.f, 1.f };     // u_tint: times the vertex colour (voxel models)
 
+// Dynamic lights (r_dynlights, off by default): gunfire, projectiles in flight and explosions light
+// what is around them for a moment. Rendering only: nothing here changes the game. Each view gets
+// the RT_DLMAX lights nearest its eye; the world shader adds them per pixel (a second program built
+// from the same source with RT_DYNLIGHTS defined, so the option off draws exactly as before). A
+// sprite drawn in screen space (RT_DrawSpriteFace) gets one amount: the light at its middle.
+int32_t r_dynlights = 0;
+#define RT_DLMAX 8      // lights per view (the shader's arrays)
+#define RT_DLTIMED 32   // short-lived lights: shots and explosions
+#define RT_DLCANDS 96   // lights to choose from per view
+#define RT_DLFAR 16384  // lights farther than this from the eye (Build units, past their radius) are left out
+static GLuint rt_dlshaderprogram;  // the world shader with the lights; 0 when it could not be built
+static GLint rt_sdlposloc = -1, rt_sdlcolloc = -1, rt_sdleyeloc = -1, rt_sdlfixloc = -1;
+static int rt_dlprogram;           // the program in use is rt_dlshaderprogram
+static int rt_dlactive;            // the world is being drawn with lights
+static GLfloat rt_dlpos[RT_DLMAX * 4];  // u_dlpos: xyz in view units (Build x / 4, y / 4, z / 64), w = 1 / radius
+static GLfloat rt_dlcol[RT_DLMAX * 4];  // u_dlcol: rgb = colour times strength
+static GLfloat rt_dleye[4];             // u_dleye: xyz the eye, w the number of lights
+static GLfloat rt_dlfix[4];             // u_dlfix: rgb the light of a screen-space sprite, w = 1 while one is drawn
+
+struct rt_dltimed_t
+{
+    int32_t x, y, z;      // Build units
+    int32_t radius;       // Build units
+    float   r, g, b;
+    int32_t start, life;  // game time (lockclock: 120 a second, stops with the game)
+    int16_t owner;        // the sprite that fired (one light per shot); -1 none
+};
+static rt_dltimed_t rt_dltimed[RT_DLTIMED];
+
+struct rt_dlcand_t
+{
+    float x, y, z, radius;  // view units
+    float r, g, b;
+    float score;            // distance from the eye to the light's sphere: the smallest come first
+};
+static rt_dlcand_t rt_dlcands[RT_DLCANDS];
+static int rt_dlcandcount;
+
 // A voxel model's mesh for the DN64 renderer, made once (RT_GetVoxMesh).
 struct rt_voxvert_t
 {
@@ -1026,25 +1064,40 @@ void rt_gloadtile_n64(int32_t dapic, int32_t dapal, int32_t tintpalnum, int32_t 
 void RT_SetShader(void)
 {
 #ifdef USE_OPENGL
-    buildgl_useShaderProgram(rt_shaderprogram);
-    rt_stexsamplerloc = glGetUniformLocation(rt_shaderprogram, "s_texture");
-    rt_stexcombloc = glGetUniformLocation(rt_shaderprogram, "u_texcomb");
-    rt_scolor1loc = glGetUniformLocation(rt_shaderprogram, "u_color1");
-    rt_scolor2loc = glGetUniformLocation(rt_shaderprogram, "u_color2");
-    rt_texclamploc = glGetUniformLocation(rt_shaderprogram, "u_clamp");
+    // r_dynlights: the same shader with the lights (none until RT_DynLightsBegin)
+    rt_dlprogram = r_dynlights && rt_dlshaderprogram;
+    GLuint const program = rt_dlprogram ? rt_dlshaderprogram : rt_shaderprogram;
+    buildgl_useShaderProgram(program);
+    rt_stexsamplerloc = glGetUniformLocation(program, "s_texture");
+    rt_stexcombloc = glGetUniformLocation(program, "u_texcomb");
+    rt_scolor1loc = glGetUniformLocation(program, "u_color1");
+    rt_scolor2loc = glGetUniformLocation(program, "u_color2");
+    rt_texclamploc = glGetUniformLocation(program, "u_clamp");
     glUniform1i(rt_stexsamplerloc, 0);
     glUniform1f(rt_stexcombloc, rt_stexcomb);
     glUniform4fv(rt_scolor1loc, 1, rt_scolor1);
     glUniform4fv(rt_scolor2loc, 1, rt_scolor2);
     glUniform2f(rt_texclamploc, rt_texclamp.x, rt_texclamp.y);
-    rt_sfogcolorloc = glGetUniformLocation(rt_shaderprogram, "u_fogcolor");
-    rt_sfogeyeloc = glGetUniformLocation(rt_shaderprogram, "u_fogeye");
-    rt_sfograngeloc = glGetUniformLocation(rt_shaderprogram, "u_fogrange");
-    rt_stintloc = glGetUniformLocation(rt_shaderprogram, "u_tint");
+    rt_sfogcolorloc = glGetUniformLocation(program, "u_fogcolor");
+    rt_sfogeyeloc = glGetUniformLocation(program, "u_fogeye");
+    rt_sfograngeloc = glGetUniformLocation(program, "u_fogrange");
+    rt_stintloc = glGetUniformLocation(program, "u_tint");
     glUniform4fv(rt_sfogcolorloc, 1, rt_fogcolor);
     glUniform4fv(rt_sfogeyeloc, 1, rt_fogeye);
     glUniform2fv(rt_sfograngeloc, 1, rt_fogrange);
     glUniform4fv(rt_stintloc, 1, rt_tint);
+    if (rt_dlprogram)
+    {
+        rt_sdlposloc = glGetUniformLocation(program, "u_dlpos");
+        rt_sdlcolloc = glGetUniformLocation(program, "u_dlcol");
+        rt_sdleyeloc = glGetUniformLocation(program, "u_dleye");
+        rt_sdlfixloc = glGetUniformLocation(program, "u_dlfix");
+        rt_dlactive = 0;
+        rt_dleye[3] = 0.f;
+        rt_dlfix[3] = 0.f;
+        glUniform4fv(rt_sdleyeloc, 1, rt_dleye);
+        glUniform4fv(rt_sdlfixloc, 1, rt_dlfix);
+    }
 #endif
 }
 
@@ -1171,6 +1224,270 @@ static float RT_FogAt(int x, int y, int z)
     return clamp((sqrtf(dx * dx + dy * dy + dz * dz) - rt_fogstart) * rt_foginvlen, 0.f, 1.f);
 }
 
+// r_dynlights: a short-lived light (Build units; life in game time, 120 a second), brightest at
+// first. A shooter (owner) has one light per shot: the shotgun's pellets in one tic make one flash.
+void RT_DynLightAdd(int x, int y, int z, int radius, float r, float g, float b, int life, int owner)
+{
+    if (!r_dynlights)
+        return;
+    int32_t const now = (int32_t)lockclock;
+    int slot = -1;
+    if (owner >= 0)
+    {
+        for (int i = 0; i < RT_DLTIMED; i++)
+            if (rt_dltimed[i].life > 0 && rt_dltimed[i].owner == owner && rt_dltimed[i].start == now)
+            {
+                slot = i;
+                break;
+            }
+    }
+    if (slot < 0)
+    {
+        // a free one, or the one nearest its end
+        int32_t bestLeft = INT32_MAX;
+        for (int i = 0; i < RT_DLTIMED; i++)
+        {
+            rt_dltimed_t const &l = rt_dltimed[i];
+            int32_t const left = l.life > 0 ? l.start + l.life - now : 0;
+            if (left < bestLeft)
+            {
+                bestLeft = left;
+                slot = i;
+            }
+        }
+    }
+    rt_dltimed_t &l = rt_dltimed[slot];
+    l.x = x;
+    l.y = y;
+    l.z = z;
+    l.radius = radius;
+    l.r = r;
+    l.g = g;
+    l.b = b;
+    l.start = now;
+    l.life = max(life, 1);
+    l.owner = owner;
+}
+
+// r_dynlights: the muzzle flash of a shot (A_Shoot), a little in front of the gun. Its colour and size
+// go by what is fired.
+void RT_DynLightShot(int spriteNum, int projecTile, int x, int y, int z, int ang)
+{
+    if (!r_dynlights)
+        return;
+    float r = 1.f, g = 0.72f, b = 0.35f;  // bullets: warm yellow
+    int radius = 2048, life = 10;
+    if (projecTile == SHOTSPARK1 || projecTile == SHOTGUN || projecTile == CHAINGUN || projecTile == DN64TILE2596
+        || projecTile == DN64TILE2597 || projecTile == DN64TILE2598 || projecTile == DN64TILE2599)
+    {
+    }
+    else if (projecTile == RPG || projecTile == DN64TILE2606 || projecTile == MORTER || projecTile == DN64TILE3634)
+    {
+        g = 0.6f, b = 0.25f;  // rockets and grenades: orange
+        life = 14;
+    }
+    else if (projecTile == FIRELASER)
+    {
+        g = 0.4f, b = 0.15f;  // the troopers' lasers: red-orange
+        radius = 1280, life = 8;
+    }
+    else if (projecTile == SHRINKER || projecTile == SHRINKSPARK)
+        r = 0.45f, g = 1.f, b = 0.35f, radius = 1536;  // green
+    else if (projecTile == GROWSPARK)
+        r = 1.f, g = 0.3f, b = 0.25f, radius = 1536;  // red
+    else if (projecTile == FREEZEBLAST || projecTile == DN64TILE3841)
+        r = 0.35f, g = 0.6f, b = 1.f, radius = 1536;  // plasma and freeze: blue
+    else if (projecTile == COOLEXPLOSION1)
+        r = 0.6f, g = 0.3f, b = 1.f, radius = 1280;  // the Octabrain's blast: violet
+    else
+        return;
+    x += sintable[(ang + 512) & 2047] >> 6;  // 256 units ahead
+    y += sintable[ang & 2047] >> 6;
+    RT_DynLightAdd(x, y, z, radius, r, g, b, life, spriteNum);
+}
+
+int RT_DynLightsAvailable(void)
+{
+    return rt_dlshaderprogram != 0;
+}
+
+// r_dynlights: an explosion. type: the 3D explosion's (RT_AddExplosion); -1 a big one without it (a
+// tripbomb's), -2 a small one (an explosive shell's).
+void RT_DynLightExplosion(int x, int y, int z, int type)
+{
+    if (!r_dynlights)
+        return;
+    float r = 1.6f, g = 1.f, b = 0.45f;  // fire: orange, a bright flash
+    int radius = 5120, life = 100;
+    switch (type)
+    {
+    case -2:
+        radius = 2048, life = 45;
+        break;
+    case 4:
+    case 6:
+        r = 0.45f, g = 1.1f, b = 1.3f, radius = 3072;  // cyan
+        break;
+    case 5:
+        r = 0.5f, g = 1.3f, b = 0.45f, radius = 2560, life = 60;  // the shrinker's: green
+        break;
+    }
+    RT_DynLightAdd(x, y, z - (8 << 8), radius, r, g, b, life, -1);
+}
+
+// A light the view may use (Build units), with how near the eye it is.
+static void RT_DynLightCandidate(float x, float y, float z, float radius, float r, float g, float b)
+{
+    if (rt_dlcandcount >= RT_DLCANDS)
+        return;
+    float const dx = x - globalposx, dy = y - globalposy, dz = (z - globalposz) * (1.f / 16.f);
+    float const score = sqrtf(dx * dx + dy * dy + dz * dz) - radius;
+    if (score > RT_DLFAR)
+        return;
+    rt_dlcand_t &c = rt_dlcands[rt_dlcandcount++];
+    c.x = x * 0.25f;
+    c.y = y * 0.25f;
+    c.z = z * (1.f / 64.f);
+    c.radius = radius * 0.25f;
+    c.r = r;
+    c.g = g;
+    c.b = b;
+    c.score = score;
+}
+
+// What glows as it flies (and the sparks where bullets hit), where it is drawn now.
+static void RT_DynLightProjectiles(void)
+{
+    for (int i = headspritestat[STAT_PROJECTILE]; i >= 0; i = nextspritestat[i])
+    {
+        spritetype const *const s = &sprite[i];
+        int const pic = s->picnum;
+        float r, g, b;
+        int radius;
+        if (pic == RPG || pic == DN64TILE2606)
+            r = 1.2f, g = 0.72f, b = 0.3f, radius = 2560;
+        else if (pic == FIRELASER)
+            r = 1.f, g = 0.4f, b = 0.15f, radius = 1024;
+        else if (pic == SHRINKSPARK)
+            r = 0.45f, g = 1.f, b = 0.35f, radius = 1280;
+        else if (pic == FREEZEBLAST || pic == DN64TILE3841)
+            r = 0.35f, g = 0.6f, b = 1.f, radius = 1536;
+        else if (pic == COOLEXPLOSION1)
+            r = 0.6f, g = 0.3f, b = 1.f, radius = 1280;
+        else if (pic == SHOTSPARK1 || pic == DN64TILE2596 || pic == DN64TILE2597 || pic == DN64TILE2598 || pic == DN64TILE2599)
+            r = 0.7f, g = 0.5f, b = 0.25f, radius = 384;
+        else
+            continue;
+        vec3_t const &old = actor[i].bpos;
+        RT_DynLightCandidate(old.x + mulscale16(s->x - old.x, rt_smoothRatio), old.y + mulscale16(s->y - old.y, rt_smoothRatio),
+                             old.z + mulscale16(s->z - old.z, rt_smoothRatio), radius, r, g, b);
+    }
+}
+
+// Before the world of a view: its lights, the RT_DLMAX nearest the eye.
+static void RT_DynLightsBegin(void)
+{
+#ifdef USE_OPENGL
+    rt_dlactive = 0;
+    if (!rt_dlprogram || rt_renderactive != 3)
+        return;
+    rt_dlcandcount = 0;
+    float const now = (int32_t)lockclock + rt_smoothRatio * (TICSPERFRAME / 65536.f);  // drawn between tics
+    for (rt_dltimed_t &l : rt_dltimed)
+    {
+        if (l.life <= 0)
+            continue;
+        float const age = now - l.start;
+        if (age < 0.f || age >= l.life)  // over (or from before a new game)
+        {
+            l.life = 0;
+            continue;
+        }
+        float const s = 1.f - age / (float)l.life;
+        RT_DynLightCandidate(l.x, l.y, l.z, l.radius, l.r * s, l.g * s, l.b * s);
+    }
+    RT_DynLightProjectiles();
+    int n = 0;
+    for (; n < RT_DLMAX && n < rt_dlcandcount; n++)
+    {
+        int best = n;
+        for (int j = n + 1; j < rt_dlcandcount; j++)
+            if (rt_dlcands[j].score < rt_dlcands[best].score)
+                best = j;
+        swap(&rt_dlcands[n], &rt_dlcands[best]);
+        rt_dlcand_t const &c = rt_dlcands[n];
+        rt_dlpos[n * 4 + 0] = c.x;
+        rt_dlpos[n * 4 + 1] = c.y;
+        rt_dlpos[n * 4 + 2] = c.z;
+        rt_dlpos[n * 4 + 3] = 1.f / c.radius;
+        rt_dlcol[n * 4 + 0] = c.r;
+        rt_dlcol[n * 4 + 1] = c.g;
+        rt_dlcol[n * 4 + 2] = c.b;
+        rt_dlcol[n * 4 + 3] = 0.f;
+    }
+    rt_dleye[0] = rt_globalposx * 0.5f;
+    rt_dleye[1] = rt_globalposy * 0.5f;
+    rt_dleye[2] = rt_globalposz * 0.5f;
+    rt_dleye[3] = (float)n;
+    if (n > 0)
+    {
+        glUniform4fv(rt_sdlposloc, n, rt_dlpos);
+        glUniform4fv(rt_sdlcolloc, n, rt_dlcol);
+    }
+    glUniform4fv(rt_sdleyeloc, 1, rt_dleye);
+    rt_dlactive = n > 0;
+#endif
+}
+
+// After the world of a view: no lights on what comes next (explosions, smoke, the HUD).
+static void RT_DynLightsEnd(void)
+{
+#ifdef USE_OPENGL
+    if (!rt_dlactive)
+        return;
+    rt_dlactive = 0;
+    rt_dleye[3] = 0.f;
+    glUniform4fv(rt_sdleyeloc, 1, rt_dleye);
+#endif
+}
+
+// A sprite drawn in screen space has no place in the world for the shader: it gets the light at its
+// middle (view units), without facing. RT_DynLightFixEnd after it.
+static void RT_DynLightFix(float x, float y, float z)
+{
+#ifdef USE_OPENGL
+    if (!rt_dlactive)
+        return;
+    rt_dlfix[0] = rt_dlfix[1] = rt_dlfix[2] = 0.f;
+    // A rocket, a grenade or a spark is itself the light: it keeps its own colours.
+    int const n = rt_tspriteptr->statnum == STAT_PROJECTILE ? 0 : (int)rt_dleye[3];
+    for (int i = 0; i < n; i++)
+    {
+        GLfloat const *const p = &rt_dlpos[i * 4];
+        float const dx = p[0] - x, dy = p[1] - y, dz = p[2] - z;
+        float att = 1.f - sqrtf(dx * dx + dy * dy + dz * dz) * p[3];
+        if (att <= 0.f)
+            continue;
+        att *= att * 0.65f;
+        rt_dlfix[0] += rt_dlcol[i * 4 + 0] * att;
+        rt_dlfix[1] += rt_dlcol[i * 4 + 1] * att;
+        rt_dlfix[2] += rt_dlcol[i * 4 + 2] * att;
+    }
+    rt_dlfix[3] = 1.f;
+    glUniform4fv(rt_sdlfixloc, 1, rt_dlfix);
+#endif
+}
+
+static void RT_DynLightFixEnd(void)
+{
+#ifdef USE_OPENGL
+    if (!rt_dlactive)
+        return;
+    rt_dlfix[3] = 0.f;
+    glUniform4fv(rt_sdlfixloc, 1, rt_dlfix);
+#endif
+}
+
 void RT_GLInit(void)
 {
 #ifdef USE_OPENGL
@@ -1215,6 +1532,12 @@ void RT_GLInit(void)
          uniform vec4 u_fogcolor;\n\
          uniform vec4 u_fogeye;\n\
          uniform vec2 u_fogrange;\n\
+         #ifdef RT_DYNLIGHTS\n\
+         uniform vec4 u_dlpos[8];\n\
+         uniform vec4 u_dlcol[8];\n\
+         uniform vec4 u_dleye;\n\
+         uniform vec4 u_dlfix;\n\
+         #endif\n\
          \n\
          varying vec4 v_color;\n\
          varying float v_distance;\n\
@@ -1240,7 +1563,32 @@ void RT_GLInit(void)
             vec4 colorcomb;\n\
             colorcomb.rgb = mix(u_color1.rgb, u_color2.rgb, color.r);\n\
             colorcomb.a = color.a * v_color.a;\n\
+         #ifdef RT_DYNLIGHTS\n\
+            vec3 light = v_color.rgb;\n\
+            if (u_dlfix.w > c_zero)\n\
+                light += u_dlfix.rgb;\n\
+            else if (u_dleye.w > c_zero)\n\
+            {\n\
+                vec3 n = cross(dFdx(v_pos), dFdy(v_pos));\n\
+                n *= inversesqrt(max(dot(n, n), 1e-30));\n\
+                if (dot(n, u_dleye.xyz - v_pos) < c_zero)\n\
+                    n = -n;\n\
+                for (int i = 0; i < 8; i++)\n\
+                {\n\
+                    if (float(i) >= u_dleye.w)\n\
+                        break;\n\
+                    vec3 d = u_dlpos[i].xyz - v_pos;\n\
+                    float dist = length(d);\n\
+                    float att = max(c_one - dist * u_dlpos[i].w, c_zero);\n\
+                    float facing = dot(n, d) / max(dist, c_one);\n\
+                    if (facing >= c_zero)\n\
+                        light += u_dlcol[i].rgb * (att * att * (0.35 + 0.65 * facing));\n\
+                }\n\
+            }\n\
+            color.rgb = min(light, vec3(1.5)) * color.rgb;\n\
+         #else\n\
             color.rgb = v_color.rgb * color.rgb;\n\
+         #endif\n\
             \n\
             color.a *= v_color.a;\n\
             \n\
@@ -1262,6 +1610,29 @@ void RT_GLInit(void)
     glAttachShader(rt_shaderprogram, vertexshaderid);
     glAttachShader(rt_shaderprogram, fragmentshaderid);
     glLinkProgram(rt_shaderprogram);
+
+    // r_dynlights: the same shader with RT_DYNLIGHTS defined (after the #version line)
+    {
+        static char const head[] = "#version 110\n#define RT_DYNLIGHTS\n";
+        char const *const body = Bstrchr(RT_FRAGMENT_SHADER, '\n') + 1;
+        char *const source = (char *)Xmalloc(sizeof(head) + Bstrlen(body));
+        Bstrcpy(source, head);
+        Bstrcat(source, body);
+        rt_dlshaderprogram = glCreateProgram();
+        GLuint const dlfragmentshaderid = polymost2_compileShader(GL_FRAGMENT_SHADER, source);
+        Xfree(source);
+        glAttachShader(rt_dlshaderprogram, vertexshaderid);
+        glAttachShader(rt_dlshaderprogram, dlfragmentshaderid);
+        glLinkProgram(rt_dlshaderprogram);
+        GLint linked = GL_FALSE;
+        glGetProgramiv(rt_dlshaderprogram, GL_LINK_STATUS, &linked);
+        if (linked != GL_TRUE)
+        {
+            glDeleteProgram(rt_dlshaderprogram);
+            rt_dlshaderprogram = 0;
+            OSD_Printf("r_dynlights: the shader with dynamic lights could not be built; the lights stay off\n");
+        }
+    }
 
     // a new GL context: the voxel meshes of the old one are gone
     Bmemset(rt_voxmesh, 0, sizeof(rt_voxmesh));
@@ -2589,8 +2960,10 @@ void RT_DrawSpriteFace(float x, float y, float z, int pn)
         rt_fogeye[3] = RT_FogAt(rt_tspriteptr->x, rt_tspriteptr->y, rt_tspriteptr->z);
         RT_FogUniforms();
     }
+    RT_DynLightFix(x, y, z);
     RT_DisplayTileWorld(sx * x_vs + x_vt, -sy * y_vs + y_vt, rt_tspriteptr->xrepeat * tt * 4.f, rt_tspriteptr->yrepeat * tt * 4.f,
         rt_tspritepicnum, rt_tspriteptr->cstat, 0);
+    RT_DynLightFixEnd();
     if (rt_fogactive)
     {
         rt_fogeye[3] = -1.f;
@@ -3783,6 +4156,7 @@ void RT_DrawMasks(void)
 
 void RT_AddExplosion(int16_t x, int16_t y, int16_t z, uint8_t type)
 {
+    RT_DynLightExplosion(x * 2, y * 2, z * 32, type);
     if (numplayers != 1)
         return;
     for (int i = 0; i < MAXEXPLOSIONS; i++)
@@ -4398,6 +4772,7 @@ void RT_DrawRooms(int x, int y, int z, fix16_t ang, fix16_t horiz, int16_t sectn
     RT_SetupMatrix();
     RT_DisplaySky();
     RT_FogBegin();
+    RT_DynLightsBegin();
     rt_fxcolor = 0;
     sortspritescnt = 0;
     if (g_redSplitDrawingView <= 0)
@@ -4461,6 +4836,7 @@ void RT_DrawRooms(int x, int y, int z, fix16_t ang, fix16_t horiz, int16_t sectn
 
     RT_DrawMasks();
     RT_FogEnd();
+    RT_DynLightsEnd();
 
     //for (int i = 0; i < MAXSPRITES; i++)
     //{

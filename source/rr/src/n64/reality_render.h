@@ -97,6 +97,12 @@ void RT_RotateSpriteText(float x, float y, float sx, float sy, int tilenum, int 
 void RT_DrawTileFlash(int x, int y, int picnum, float sx, float sy, int orientation, int color, int weaponID = -1);
 void RT_AddSmoke(int16_t x, int16_t y, int16_t z, uint8_t type);
 void RT_AddExplosion(int16_t x, int16_t y, int16_t z, uint8_t type);
+
+// Dynamic lights (r_dynlights, a menu option, off by default): rendering only.
+extern int32_t r_dynlights;
+int RT_DynLightsAvailable(void);  // the lit shader was built (the option can be shown)
+void RT_DynLightShot(int spriteNum, int projecTile, int x, int y, int z, int ang);
+void RT_DynLightExplosion(int x, int y, int z, int type);
 void RT_AnimateModels(void);
 void RT_LoadBOSS2MDL(void);
 void RT_RenderScissor(float x1, float y1, float x2, float y2, bool absolute = false);
