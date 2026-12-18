@@ -1051,7 +1051,8 @@ static int32_t Sv_HopFloor(int32_t const cls, int32_t const wallNum, vec2_t cons
     int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
     int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy)), r = s_classInfo[cls].radius;
     vec2_t const mid = Sv_WallMid(wallNum);
-    int32_t const t = inside(mid.x + (int32_t)((int64_t)dy * 16 / len), mid.y - (int32_t)((int64_t)dx * 16 / len), toSect) == 1 ? 1 : -1;
+    // (Away from its own sector: 606's rim is narrower than a step off the wall.)
+    int32_t const t = inside(mid.x + (int32_t)((int64_t)dy * 16 / len), mid.y - (int32_t)((int64_t)dx * 16 / len), fromSect) == 1 ? -1 : 1;
     vec2_t const q = { p.x + (int32_t)((int64_t)dy * r * t / len), p.y - (int32_t)((int64_t)dx * r * t / len) };
     for (int32_t k = sector[toSect].wallptr, end = k + sector[toSect].wallnum; k < end; ++k)
     {
