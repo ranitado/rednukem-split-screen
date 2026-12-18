@@ -7537,8 +7537,12 @@ static void Sv_UpdateEnemies(void)
         // that only brushes such a nook is not lost), no living player in its sector, nobody seeing
         // any of it for 3 checks, and not one the net leaves alone (Sv_CantLeave). It leaves and comes
         // again later (Sv_Recycle). Players out of its reach, a lift away, a closed door: it waits.
+        // A walker in there with a way to a player where players can get has it only up a ledge
+        // on an ally's back (s_canLeave counts none): one alone can't take it, so it counts as none.
         int32_t const sealedIn = (unsigned)s->sectnum < (unsigned)numsectors && !s_canLeave[e.cls][s->sectnum];
-        e.lostRun = e.target < 0 && Sv_AlivePlayers() > 0 && sealedIn ? e.lostRun + 1 : 0;
+        int32_t const root = e.target >= 0 ? s_flowRoot[e.target][e.cls] : -1;
+        int32_t const legUpOnly = e.cls == SV_CLASS_WALK && (unsigned)root < (unsigned)numsectors && s_playable[root];
+        e.lostRun = (e.target < 0 || legUpOnly) && Sv_AlivePlayers() > 0 && sealedIn ? e.lostRun + 1 : 0;
         if (e.lostRun >= 30 && e.hiddenRun >= 3 && Sv_CantLeave(e, s))
         {
             int32_t playerHere = 0;
