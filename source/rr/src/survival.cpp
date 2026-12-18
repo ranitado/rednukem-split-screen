@@ -6115,6 +6115,13 @@ static void Sv_Recycle(int32_t const index)
     Sv_RemoveEnemy(index);
 }
 
+// The safety net's map test: where it stands, players can't get to and back from, and it can't
+// get out of (s_canLeave: the Noctis pit, a spot that went wrong). Never the Emperor or a Recon.
+static int32_t Sv_CantLeave(SvEnemy_t const &e, spritetype const *const s)
+{
+    return (unsigned)s->sectnum < (unsigned)numsectors && e.kind != SVK_EMPEROR && e.kind != SVK_RECON && !s_canLeave[e.cls][s->sectnum];
+}
+
 // Trapped within 25 s of coming in, still where it came in: the spot is a trap (a transporter
 // closet whose exit pad holds the walkers, a corner it can't walk out of). Twice, and it is not
 // used again.
@@ -6881,6 +6888,26 @@ static void Sv_UpdateEnemies(void)
                 SVLOG(1, "spawn point at sect %d is no good for a full size boss\n", (int32_t)s_cand[e.lastCand].sect);
             }
             Sv_AddBigStuckSect(s->sectnum);
+        }
+
+        // The safety net, the only enemy Survival moves: no way to any living player for 30 checks,
+        // where it can't get out of (Sv_CantLeave), no living player in its sector, nobody seeing
+        // any of it for 3 checks. It leaves and comes again later (Sv_Recycle). Players out of its
+        // reach, a lift away, a closed door: it waits.
+        if (e.unreachable >= 30 && e.hiddenRun >= 3 && Sv_AlivePlayers() > 0 && Sv_CantLeave(e, s))
+        {
+            int32_t playerHere = 0;
+            for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
+                playerHere |= Sv_PlayerAlive(p) && sprite[g_player[p].ps->i].sectnum == s->sectnum;
+            if (!playerHere)
+            {
+                SVLOG(1, "%s (sprite %d) is lost in sect %d (players can't get there and it can't get out%s): it leaves and comes again later\n",
+                      s_kinds[e.kind].name, e.sprite, (int32_t)s->sectnum, sector[s->sectnum].lotag == ST_2_UNDERWATER ? ", under water" : "");
+                ++s_svLost;
+                Sv_Recycle(i);
+                --i;  // (i holds another enemy now)
+                continue;
+            }
         }
     }
 
@@ -8221,11 +8248,11 @@ static void Sv_LogStatus(void)
     }
 }
 
-// Lost (the safety net): no way to any player, and it can't get out of where it is. Nothing tells
-// that yet, so no enemy is: those wait (WAIT).
-static int32_t Sv_StallLost(SvEnemy_t const &, spritetype const *)
+// Lost (the safety net): no way to any player, and it can't get out of where it is. It leaves once
+// nobody has seen it for 3 checks and no player is in its sector (Sv_UpdateEnemies).
+static int32_t Sv_StallLost(SvEnemy_t const &e, spritetype const *const s)
 {
-    return 0;
+    return Sv_CantLeave(e, s);
 }
 
 // A stalled wave, the log only (svlog 2): no kill for 120 s with enemies alive, then every 60 s,
