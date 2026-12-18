@@ -39,6 +39,7 @@ int rt_levelnum;
 int rt_captainCloak[2] = { -1, -1 };  // script index of each Assault Captain cloak "ifspritepal 21" operand
 int rt_octaGrowHit[2] = { -1, -1 };   // script index of the Octabrain's "ifhitweapon", and its "ai" while it grows
 int rt_bigCorpse[2] = { -1, -1 };     // script index of the dead Battlelord's and Overlord's "ifspritepal 0" operand
+int rt_pigGetUp = -1;                 // script index of the lying Pig Cop's "ifgapzl 32" operand where it sees nobody
 // int rt_level7unlock, rt_level18unlock, rt_level28unlock, rt_level29unlock, rt_level33unlock;
 
 struct {
@@ -560,6 +561,18 @@ int RT_PrepareScript(void)
                            && apScript[c[2] + 1] == 0 && apScript[c[3]] == RT_CON_CACTOR && apScript[c[3] + 1] == c[4];
         rt_bigCorpse[i] = found ? c[2] + 1 : -1;
     }
+
+    // Survival: a Pig Cop lying down (its dive, "ai 9983", which never crawls: it stands still) that
+    // doesn't see the player gets up and walks. Its script keeps it down while something low is
+    // over it ("ifgapzl 32": the flat sprite of a table 0.9 m up, Gun Crazy 296), and down there it
+    // waits for good. That "ifgapzl 32" doesn't match there (RT_CON_IFGAPZL), so it goes on to "ai
+    // 9965", its walk. Seeing the player it still lies there and fires. Checked against the script,
+    // else left as it is.
+    // { ifcansee's else, ifgapzl 32, ai 9983, else, ai 9965 }
+    bool const pigFound = apScript[10358] == RT_CON_ELSE && apScript[10360] == RT_CON_IFGAPZL && apScript[10361] == 32
+                          && apScript[10363] == RT_CON_AI && apScript[10364] == 9983 && apScript[10365] == RT_CON_ELSE
+                          && apScript[10367] == RT_CON_AI && apScript[10368] == 9965;
+    rt_pigGetUp = pigFound ? 10361 : -1;
 
     for (int i = 0; i < 6144; i++)
     {
