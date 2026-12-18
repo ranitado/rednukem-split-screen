@@ -3034,7 +3034,6 @@ struct SvEnemy_t
     int32_t target;          // the player it chases: the nearest by the way (-1: none)
     int32_t targetTic;       // when that was decided
     int32_t targetSeenTic;   // the last sight check that found it seeing that player
-    int32_t padTics;         // tics standing on a transporter it wants to take
     int32_t pathCost;        // the way to its target, at the last check
     int32_t bestCost;        // the shortest way to a player it has had (since the paths last changed)
     int32_t flowStamp;       // the paths bestCost was measured on
@@ -3061,8 +3060,6 @@ struct SvEnemy_t
     uint8_t loopVoid;        // ... and it saw its target, or had none, at some check: that time says nothing
     uint8_t looping;         // the last 30 s it went round in circles
     uint8_t queued;          // at the last check: held up by others ahead of it that get on (Sv_Queued)
-    int32_t teleTic[3];      // its last transporter trips
-    int32_t teleNext;
     uint8_t nearMask;        // the players it is close to or in front of (no arrow to it for them)
     int32_t testKillTic;
     vec3_t  lastPos;         // where it was at its last update (the report of a death no player caused)
@@ -3357,8 +3354,6 @@ static void Sv_TrackEnemy(int32_t const spriteNum, int32_t const kind, int32_t c
     e.lastPos = s->xyz;
     e.lastSect = s->sectnum;
     e.locator = -1;
-    for (int32_t k = 0; k < 3; ++k)
-        e.teleTic[k] = INT32_MIN / 2;
     s_enemySlot[spriteNum] = s_enemyCount++;
     s_markHalfH[spriteNum] = 0;
     s_hitBy[spriteNum] = -1;
@@ -5441,95 +5436,6 @@ int32_t Survival_HoldDoor(int32_t const sectNum)
     return 0;
 }
 
-// Transporters: the game holds an enemy on a pad while the pad cools down after the last warp,
-// and keeps holding it as long as it stands there, so a group following each other gets stuck.
-// An enemy whose way goes through the pad it stands on is sent across here instead, and then
-// walks off the far pad toward the way on (so it does not step straight back onto it).
-static int32_t Sv_TakeTransporter(SvEnemy_t &e, int32_t const playerNum)
-{
-    spritetype *const s = &sprite[e.sprite];
-    int32_t const sectNum = s->sectnum;
-
-    if (e.cls == SV_CLASS_FLY || (unsigned)sectNum >= (unsigned)numsectors || s_teleSprite[sectNum] < 0)
-    {
-        e.padTics = 0;
-        return 0;
-    }
-
-    int32_t const tele = s_teleSprite[sectNum];
-    if (s_flowNext[playerNum][e.cls][sectNum] != -(tele + 2) || Sv_FlowCost(playerNum, e.cls, sectNum) >= SV_UNREACHABLE)
-    {
-        e.padTics = 0;
-        return 0;
-    }
-
-    if (++e.padTics < 8)
-        return 0;
-
-    spritetype const *const t = &sprite[tele];
-    int32_t const owner = t->owner;
-    int32_t const destSect = sprite[owner].sectnum;
-    if (G_CheckPlayerInSector(sectNum) >= 0 || G_CheckPlayerInSector(destSect) >= 0)
-        return 0;
-
-    // Another enemy still stands where it would come out: a moment's wait (up to 2 s), no pile
-    // up on the arrival pad.
-    if (e.padTics < 8 + 2 * SV_TICS)
-    {
-        int32_t const arriveX = s->x + sprite[owner].x - t->x, arriveY = s->y + sprite[owner].y - t->y;
-        for (int32_t k = 0; k < s_enemyCount; ++k)
-        {
-            spritetype const *const o = &sprite[s_enemy[k].sprite];
-            if (s_enemy[k].sprite != e.sprite && o->sectnum == destSect
-                && FindDistance2D(o->x - arriveX, o->y - arriveY) < 2 * s_classInfo[e.cls].radius)
-                return 0;
-        }
-    }
-
-    s->x += sprite[owner].x - t->x;
-    s->y += sprite[owner].y - t->y;
-    if (actor[tele].t_data[4])
-        s->z -= t->z - sector[destSect].floorz;
-    else
-        s->z = sprite[owner].z + 4096;
-    s->ang = sprite[owner].ang;
-    actor[e.sprite].bpos = s->xyz;
-
-    if (t->pal == 0)
-    {
-        A_PlaySound(45, A_Spawn(tele, TRANSPORTERBEAM));
-        A_PlaySound(45, A_Spawn(owner, TRANSPORTERBEAM));
-    }
-    if (sprite[owner].owner != owner)
-    {
-        actor[tele].t_data[0] = 13;
-        actor[owner].t_data[0] = 13;
-    }
-    changespritesect(e.sprite, destSect);
-    actor[e.sprite].floorz = getflorzofslope(destSect, s->x, s->y);
-    actor[e.sprite].ceilingz = getceilzofslope(destSect, s->x, s->y);
-
-    vec2_t const after = Sv_TargetAfter(playerNum, e.cls, destSect);
-    int32_t const ang = getangle(after.x - s->x, after.y - s->y);
-    int32_t const step = 3 * s_classInfo[e.cls].radius;
-    s->ang = ang;
-    e.unstickPoint.x = s->x + mulscale14(step, sintable[(ang + 512) & 2047]);
-    e.unstickPoint.y = s->y + mulscale14(step, sintable[ang & 2047]);
-    e.unstickUntil = s_tic + SV_TICS;
-
-    e.padTics = 0;
-    e.noProgress = 0;
-    e.bestCost = SV_UNREACHABLE;
-    e.directBest = INT32_MAX;
-    e.flowStamp = -1;
-    e.checkPos.x = s->x;
-    e.checkPos.y = s->y;
-    e.teleTic[e.teleNext] = s_tic;
-    e.teleNext = (e.teleNext + 1) % 3;
-    SVLOG(2, "%s (sprite %d) takes the transporter in sector %d to sector %d\n", s_kinds[e.kind].name, e.sprite, sectNum, destSect);
-    return 1;
-}
-
 // Who the enemies go for (sv_aimstats, test aid), counted while two or more players are alive.
 // Per player: enemy-seconds chasing them and being the nearest one by the way, switches to them
 // on sight, enemy volleys aimed at them (the one straight ahead of the shooter), hits from enemies.
@@ -6671,16 +6577,6 @@ static void Sv_UpdateEnemies(void)
             Sv_SteerRecon(e);  // (it flies by its own code, to the locator moved here)
 
         Sv_ReopenDoorOnEnemy(e);
-
-        // On a transporter its way goes through: across.
-        if (s_teleSprite[s->sectnum] >= 0 && e.cls != SV_CLASS_FLY)
-        {
-            int32_t const target = Sv_RefreshTarget(e, 0);
-            if (target >= 0)
-                Sv_TakeTransporter(e, target);
-        }
-        else
-            e.padTics = 0;
 
         int32_t const phase = (s_tic + i) % SV_TICS;
         int32_t const halfH = s_classInfo[e.cls].halfH;
