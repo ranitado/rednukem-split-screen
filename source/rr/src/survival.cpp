@@ -765,6 +765,7 @@ static int32_t s_lowRootSect = -1;         // ... or in a crawlspace too low for
 static int32_t s_noClimbs;                 // the search being made leaves out the ledges walkers climb on an ally's back
 static int16_t s_teleSprite[MAXSECTORS];  // that transporter
 static int16_t s_islandOf[MAXSECTORS];    // a sector standing inside another one only (a rug, a platform): that one (-1: none)
+static int16_t s_platformOf[MAXSECTORS];  // one of a few sectors side by side standing inside another one only: that one (-1: none)
 static uint8_t s_tight[MAXSECTORS];       // no room anywhere in it for the middle of a walker or a jumper, or a flyer too (Sv_FindTightSectors)
 #define SV_TIGHT_WALK 1
 #define SV_TIGHT_FLY 2
@@ -1435,7 +1436,46 @@ static void Sv_BuildNavData(void)
             ++islands;
         }
     }
-    SVLOG(1, "%d island sector(s)\n", islands);
+    // A platform of a few sectors side by side, every wall of them leading into another of them or
+    // into the one sector round them (Mall's shop 192: the dais 193-196, its way round by the east
+    // end a body too narrow): its edges a walker hops up are walls to walk round, as an island's.
+    int32_t platforms = 0;
+    for (int32_t i = 0; i < MAXSECTORS; ++i)
+        s_platformOf[i] = -1;
+    for (int32_t i = 0; i < numsectors; ++i)
+    {
+        if (s_islandOf[i] >= 0 || s_platformOf[i] >= 0)
+            continue;
+        for (int32_t w0 = sector[i].wallptr, end0 = w0 + sector[i].wallnum; w0 < end0 && s_platformOf[i] < 0; ++w0)
+        {
+            int32_t const parent = wall[w0].nextsector;
+            if (parent < 0)
+                break;
+            int16_t group[8];
+            int32_t count = 1, ok = 1;
+            group[0] = (int16_t)i;
+            for (int32_t g = 0; g < count && ok; ++g)
+                for (int32_t w = sector[group[g]].wallptr, end = w + sector[group[g]].wallnum; w < end && ok; ++w)
+                {
+                    int32_t const next = wall[w].nextsector;
+                    int32_t known = (next == parent);
+                    for (int32_t k = 0; k < count && !known; ++k)
+                        known = (group[k] == next);
+                    if (known)
+                        continue;
+                    if (next < 0 || count == ARRAY_SSIZE(group))
+                        ok = 0;
+                    else
+                        group[count++] = (int16_t)next;
+                }
+            if (!ok || count < 2)
+                continue;
+            ++platforms;
+            for (int32_t k = 0; k < count; ++k)
+                s_platformOf[group[k]] = (int16_t)parent;
+        }
+    }
+    SVLOG(1, "%d island sector(s), %d platform(s) of several sectors\n", islands, platforms);
 
     for (int32_t i = 0; i < MAXSECTORS; ++i)
     {
@@ -5083,15 +5123,16 @@ static void Sv_FindDecks(void)
     SVLOG(1, "%d walkway(s) of flat sprites with a way onto them, %d opening(s) onto them\n", kept, s_deckWallCount);
 }
 
-// The edge of a platform standing in this sector (an island) too high a step to walk up, one the
-// class hops, jumps or climbs onto (Sv_HopLink, Sv_JumpLink, Sv_ClimbLink; a higher one is a wall
-// anyway): a wall to walk round, unless the walk starts or ends on it (ends, when given). An enemy
-// hops, jumps or climbs only at the opening its way leads through, never on its way across a
-// platform. Mall's shops: the troopers' way ran straight across a 1.1 m dais, into its edge.
+// The edge of a platform standing in this sector (an island, or a few sectors: s_platformOf) too
+// high a step to walk up, one the class hops, jumps or climbs onto (Sv_HopLink, Sv_JumpLink,
+// Sv_ClimbLink; a higher one is a wall anyway): a wall to walk round, unless the walk starts or
+// ends on it (ends, when given). An enemy hops, jumps or climbs only at the opening its way leads
+// through, never on its way across a platform. Mall's shops: the troopers' way ran straight across
+// a 1.1 m dais, into its edge.
 static int32_t Sv_HighIsland(int32_t const cls, int32_t const sectNum, int32_t const wallNum, vec2_t const *const ends)
 {
     int32_t const next = wall[wallNum].nextsector;
-    if ((unsigned)next >= (unsigned)numsectors || s_islandOf[next] != sectNum
+    if ((unsigned)next >= (unsigned)numsectors || (s_islandOf[next] != sectNum && s_platformOf[next] != sectNum)
         || (!Sv_HopLink(cls, sectNum, wallNum) && !Sv_JumpLink(cls, sectNum, wallNum) && !Sv_ClimbLink(cls, sectNum, wallNum)))
         return 0;
     for (int32_t k = 0; ends && k < 2; ++k)
