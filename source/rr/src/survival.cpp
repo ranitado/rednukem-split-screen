@@ -15,11 +15,11 @@ as published by the Free Software Foundation.
 // Waves. Each wave is a list of enemy kinds (table s_waves; every map but Stadium has its own,
 // s_mapWaves), scaled by the number of players and the difficulty. Enemies come in battalions of
 // one kind of mover (walkers, flyers, a boss): each battalion picks a spawn point that no player
-// can see and that is at least 20 m from everyone, then its members walk out of it one after the
-// other. All battalions start within the first seconds of the wave; past the limit of enemies
-// alive at once, the rest wait and come in as reinforcements. A battalion whose spot stays blocked
-// moves to another one, and a wave with enemies still to come but none alive for 10 s is planned
-// again.
+// can see and that is at least 20 m from everyone by the way, then its members walk out of it one
+// after the other. All battalions start within the first seconds of the wave; past the limit of
+// enemies alive at once, the rest wait and come in as reinforcements. A battalion whose spot stays
+// blocked moves to another one, and a wave with enemies still to come but none alive for 10 s is
+// planned again.
 //
 // Chasing. The game's own AI walks an enemy toward the last place it saw a player (actor.lastv)
 // and gives up when it can't see anybody. Here every enemy gets a path instead: for each living
@@ -27,7 +27,7 @@ as published by the Free Software Foundation.
 // the sector graph gives, for every sector, the opening to go through to get closer. Each enemy
 // chases the player nearest to it by that path; when it can't see them, lastv and its angle are
 // set to the opening (or to a corner on the way, inside a sector). Enemies never fall asleep,
-// open the doors in their way, and far from everyone they walk faster. When one gets stuck the
+// open the doors in their way, and move a quarter faster than in the campaign. When one gets stuck the
 // opening is penalized; when it stays stuck, or can't reach anybody, and nobody sees it, it is
 // moved to a better spawn point.
 //
@@ -7946,8 +7946,8 @@ static int32_t Sv_BossLines(uint8_t const *const bosses, int32_t const count, ch
     return 1;
 }
 
-// The bosses as they will really come: as listed (Sv_BossKindHere), but a Cycloid Emperor that
-// found no spot on its field comes as a Battlelord (its planned battalion says so).
+// The bosses as they will really come: as listed, each as it comes on this map (Sv_BossKindHere).
+// The Cycloid Emperor always comes as itself.
 static int32_t Sv_RealBosses(uint8_t const *const planned, int32_t const count, uint8_t *const out)
 {
     int32_t n = 0;
