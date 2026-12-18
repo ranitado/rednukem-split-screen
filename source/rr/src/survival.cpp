@@ -3074,6 +3074,7 @@ struct SvEnemy_t
     int32_t outsideRun;      // checks in a row its position was not inside its own sector (the log)
     vec2_t  heldPos;         // where it has kept within 4 m of since heldSince, while it could be held up (Sv_HeldUp)
     int32_t heldSince;       // (0: not measured yet)
+    int32_t lostRun;         // checks in a row with no way to any living player from where it can't get out (Sv_CantLeave)
 };
 
 static SvEnemy_t s_enemy[SV_MAX_ENEMIES];
@@ -6891,11 +6892,13 @@ static void Sv_UpdateEnemies(void)
             Sv_AddBigStuckSect(s->sectnum);
         }
 
-        // The safety net, the only enemy Survival moves: no way to any living player for 30 checks,
-        // where it can't get out of (Sv_CantLeave), no living player in its sector, nobody seeing
+        // The safety net, the only enemy Survival moves: for 30 checks in a row no way to any living
+        // player from where it can't get out of (Sv_CantLeave; one waiting out of the players' reach
+        // that only brushes such a nook is not lost), no living player in its sector, nobody seeing
         // any of it for 3 checks. It leaves and comes again later (Sv_Recycle). Players out of its
         // reach, a lift away, a closed door: it waits.
-        if (e.unreachable >= 30 && e.hiddenRun >= 3 && Sv_AlivePlayers() > 0 && Sv_CantLeave(e, s))
+        e.lostRun = e.target < 0 && Sv_AlivePlayers() > 0 && Sv_CantLeave(e, s) ? e.lostRun + 1 : 0;
+        if (e.lostRun >= 30 && e.hiddenRun >= 3)
         {
             int32_t playerHere = 0;
             for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
@@ -8250,7 +8253,8 @@ static void Sv_LogStatus(void)
 }
 
 // Lost (the safety net): no way to any player, and it can't get out of where it is. It leaves once
-// nobody has seen it for 3 checks and no player is in its sector (Sv_UpdateEnemies).
+// that has held for 30 checks, nobody has seen it for 3 and no player is in its sector
+// (Sv_UpdateEnemies).
 static int32_t Sv_StallLost(SvEnemy_t const &e, spritetype const *const s)
 {
     return Sv_CantLeave(e, s);
