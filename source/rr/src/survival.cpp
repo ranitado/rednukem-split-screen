@@ -3975,7 +3975,7 @@ static int32_t Sv_PickSquadSpot(SvBattalion_t &b, int32_t const base, int32_t co
         }
     }
     // 30 s: the free spot farthest from every player that nobody sees, 20 m or more away straight
-    // and by the way (a full size boss: with no way to the players if need be).
+    // and by the way (a full size boss: with no way to the players if need be, where players can get).
     if (noneIn >= 30 * SV_TICS && b.kinds[0] != SVK_EMPEROR)  // (the Emperor never leaves its field)
     {
         cand = Sv_FarthestHidden(b.cls, b.mixed ? SV_CLASS_JUMP : -1, boss);
