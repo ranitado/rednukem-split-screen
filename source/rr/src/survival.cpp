@@ -770,6 +770,15 @@ static uint8_t s_tight[MAXSECTORS];       // no room anywhere in it for the midd
 #define SV_TIGHT_WALK 1
 #define SV_TIGHT_FLY 2
 static int32_t s_deckZ[MAXSECTORS];       // the top of a walkway of blocking flat sprites high over its floor (Sv_FindDecks); INT32_MIN: none
+// Two corners of what stops a body (Sv_ClipsBody) closer than twice its clip distance along x and
+// along y, with the sector's floor between them: clipmove grows each corner into a square box of
+// that half size, the boxes meet, and nothing gets between them (Sv_FindPinches). Walls for
+// walking straight (Sv_WalkClear), per class (walkers' sizes) and sector.
+struct SvPinch_t { vec2_t a, b; };
+#define SV_MAX_PINCHES 8192
+static SvPinch_t s_pinch[SV_MAX_PINCHES];
+static int32_t   s_pinchFirst[SV_CLASSES][MAXSECTORS];
+static uint8_t   s_pinchCount[SV_CLASSES][MAXSECTORS];
 static int16_t s_deckGroup[MAXSECTORS];   // ... the walkway it is part of (-1: none)
 #define SV_MAX_DECK_WALLS 256
 static int16_t s_deckWall[SV_MAX_DECK_WALLS];  // openings of those sectors onto a floor level with the walkway: who comes in there lands on it
@@ -1519,6 +1528,7 @@ static void Sv_BuildNavData(void)
         }
     }
     SVLOG(1, "%d island sector(s), %d platform(s) of several sectors\n", islands, platforms);
+    Bmemset(s_pinchCount, 0, sizeof(s_pinchCount));  // (Sv_FindPinches, once the rest is known)
 
     for (int32_t i = 0; i < MAXSECTORS; ++i)
     {
@@ -5214,6 +5224,14 @@ static int32_t Sv_WalkClear(int32_t const cls, int32_t const sectNum, vec2_t con
         if (Sv_SegmentDist(a, b, c, d) < min(clearance, already - 16))
             return 0;
     }
+    // Pinches between corners (Sv_FindPinches), as walls.
+    for (int32_t k = s_pinchFirst[cls][sectNum], end = k + s_pinchCount[cls][sectNum]; k < end; ++k)
+    {
+        SvPinch_t const &p = s_pinch[k];
+        int32_t const already = Sv_PointSegmentDist(a.x, a.y, p.a.x, p.a.y, p.b.x, p.b.y);
+        if (Sv_SegmentDist(a, b, p.a, p.b) < min(clearance, already - 16))
+            return 0;
+    }
     // Blocking things, as round as the box's corners reach.
     for (int32_t k = s_blockerFirst[sectNum], end = k + s_blockerCount[sectNum]; k < end; ++k)
     {
@@ -5250,6 +5268,72 @@ static int32_t Sv_WalkStep(int32_t const cls, int32_t const sectNum, int32_t con
 {
     return !Sv_WallBlocks(cls, sectNum, wallNum) && !Sv_HopLink(cls, sectNum, wallNum) && !Sv_JumpLink(cls, sectNum, wallNum)
            && !Sv_ClimbLink(cls, sectNum, wallNum);
+}
+
+// A wall of sectNum clipmove stops a body of this class at, on that sector's floor: solid, a step
+// up its middle doesn't clear or a gap its middle doesn't fit (cliptestsector), whatever hop, jump
+// or climb gets it over.
+static int32_t Sv_ClipsBody(int32_t const cls, int32_t const sectNum, int32_t const wallNum)
+{
+    walltype const *const w = &wall[wallNum];
+    int32_t const toSect = w->nextsector;
+    if ((unsigned)toSect >= (unsigned)numsectors || (w->cstat & 1))
+        return 1;
+    SvClassInfo_t const &ci = s_classInfo[cls];
+    vec2_t const mid = Sv_WallMid(wallNum);
+    int32_t const fromFloor = Sv_FootFloor(cls, sectNum, wallNum);
+    return getflorzofslope(toSect, mid.x, mid.y) < fromFloor - ci.stepH + 1024
+           || getceilzofslope(toSect, mid.x, mid.y) > fromFloor - ci.halfH - 1024;
+}
+
+// The pinches (s_pinch) of every sector, for the classes that walk at a trooper's width. Mall's shop
+// 92: the end of the display stand and the window jamb by the door, 352 apart along x and 296
+// along y, had a pig cop pressing between them for over an hour, its way out round the stand.
+static void Sv_FindPinches(void)
+{
+    int32_t total = 0, full = 0;
+    for (int32_t c = 0; c < SV_CLASSES; ++c)
+    {
+        SvClassInfo_t const &ci = s_classInfo[c];
+        int32_t const use = !ci.fly && c != SV_CLASS_BIG;
+        int32_t const span = 2 * ci.radius;
+        for (int32_t s = 0; s < numsectors; ++s)
+        {
+            s_pinchFirst[c][s] = total;
+            s_pinchCount[c][s] = 0;
+            if (!use)
+                continue;
+            int32_t const start = sector[s].wallptr, end = start + sector[s].wallnum;
+            for (int32_t i = start; i < end; ++i)
+            {
+                if (!Sv_ClipsBody(c, s, i) && !Sv_ClipsBody(c, s, Sv_PrevWall(s, i)))
+                    continue;
+                for (int32_t j = i + 1; j < end; ++j)
+                {
+                    vec2_t const p = { wall[i].x, wall[i].y }, q = { wall[j].x, wall[j].y };
+                    if (klabs(p.x - q.x) >= span || klabs(p.y - q.y) >= span || (p.x == q.x && p.y == q.y)
+                        || (!Sv_ClipsBody(c, s, j) && !Sv_ClipsBody(c, s, Sv_PrevWall(s, j))))
+                        continue;
+                    // Floor of the sector between them, not along its edge (a doorway is the
+                    // opening's own business: Sv_EdgePassable).
+                    vec2_t const m = { (p.x + q.x) >> 1, (p.y + q.y) >> 1 };
+                    int32_t open = inside(m.x, m.y, s) == 1;
+                    for (int32_t k = start; k < end && open; ++k)
+                        open = Sv_PointSegmentDist(m.x, m.y, wall[k].x, wall[k].y, wall[wall[k].point2].x, wall[wall[k].point2].y) > 8;
+                    if (!open)
+                        continue;
+                    if (total == SV_MAX_PINCHES || s_pinchCount[c][s] == UINT8_MAX)
+                    {
+                        full = 1;
+                        continue;
+                    }
+                    s_pinch[total++] = { p, q };
+                    ++s_pinchCount[c][s];
+                }
+            }
+        }
+    }
+    SVLOG(1, "%d pinch(es) between corners%s\n", total, full ? " (list full)" : "");
 }
 
 // Is otherSect next to this sector, across an edge the whole class walks over both ways (no drop
@@ -10625,6 +10709,7 @@ void Survival_OnLevelEntered(void)
     Sv_OpenSwingingDoors();
     Sv_FindTightSectors();
     Sv_FindDecks();
+    Sv_FindPinches();  // (Sv_WalkStep: after the tight sectors and the blockers)
     Sv_BuildCandidates();
     Sv_RateSpawns();
     Sv_CheckCuratedSpots();
