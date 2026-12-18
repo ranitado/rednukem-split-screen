@@ -4789,6 +4789,13 @@ static void Sv_RefreshBlockers(int32_t const force)
         return;
     s_blockerTic = s_tic;
     s_blockerCountAll = 0;
+    // The lowest middle of a body on foot (A_MoveSprite clips it there, 1024 up and down): a thing
+    // whose top stays under that is walked over. Mall's teddy bears are 0.33 m high, and one by shop
+    // 92's door had shut the shop to walkers.
+    int32_t lowMid = INT32_MAX;
+    for (int32_t c = 0; c < SV_CLASSES; ++c)
+        if (!s_classInfo[c].fly)
+            lowMid = min(lowMid, s_classInfo[c].stepH);
     for (int32_t sect = 0; sect < numsectors; ++sect)
     {
         s_blockerFirst[sect] = (int16_t)s_blockerCountAll;
@@ -4802,6 +4809,9 @@ static void Sv_RefreshBlockers(int32_t const force)
                 continue;
             if (spr->z < floorZ - (64 << 8))
                 continue;  // hangs high above the floor
+            int32_t height;
+            if (spr->z + spriteheightofs(j, &height, 1) - height >= floorZ - lowMid + 1024 + 256)
+                continue;  // too low to stop a body
             if (s_blockerCountAll >= SV_MAX_BLOCKERS || s_blockerCount[sect] == UINT8_MAX)
                 break;
             SvBlocker_t &b = s_blocker[s_blockerCountAll++];
