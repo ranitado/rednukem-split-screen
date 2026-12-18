@@ -1075,6 +1075,23 @@ static int32_t Sv_ClimbRise(int32_t const ledge, int32_t const h, int32_t const 
     return max(ledge - h + 1024 + 512, allyTop - h + 1024 + 256);
 }
 
+// The floor of sectNum under the middle of a body of this radius standing against its wall
+// wallNum (its radius and a bit back from the wall's middle; the wall's own floor if that is not in
+// sectNum). On a sloped floor it is not the floor at the wall.
+static int32_t Sv_StandFloor(int32_t const sectNum, int32_t const wallNum, int32_t const radius)
+{
+    vec2_t const mid = Sv_WallMid(wallNum);
+    walltype const *const w = &wall[wallNum];
+    int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
+    int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy)), back = radius + 64;
+    vec2_t stand = { mid.x + (int32_t)((int64_t)dy * back / len), mid.y - (int32_t)((int64_t)dx * back / len) };
+    if (inside(stand.x, stand.y, sectNum) != 1)
+        stand = { mid.x - (int32_t)((int64_t)dy * back / len), mid.y + (int32_t)((int64_t)dx * back / len) };
+    if (inside(stand.x, stand.y, sectNum) != 1)
+        stand = mid;
+    return getflorzofslope(sectNum, stand.x, stand.y);
+}
+
 // A ledge up through this red wall of fromSect that the walkers climb up on each other's backs
 // (Sv_Climb): above their hop, and no higher than a trooper or a pig cop gets with its feet on the
 // head of another as tall (Trooper on Trooper: about 3.1 m). Room for the climber's head up there
@@ -1089,15 +1106,7 @@ static int32_t Sv_ClimbLink(int32_t const cls, int32_t const fromSect, int32_t c
 
     // Measured where they stand, against the wall: on a sloped floor that can be lower than at the wall.
     vec2_t const mid = Sv_WallMid(wallNum);
-    walltype const *const w = &wall[wallNum];
-    int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
-    int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy)), back = ci.radius + 64;
-    vec2_t stand = { mid.x + (int32_t)((int64_t)dy * back / len), mid.y - (int32_t)((int64_t)dx * back / len) };
-    if (inside(stand.x, stand.y, fromSect) != 1)
-        stand = { mid.x - (int32_t)((int64_t)dy * back / len), mid.y + (int32_t)((int64_t)dx * back / len) };
-    int32_t fromFloor = getflorzofslope(fromSect, mid.x, mid.y);
-    if (inside(stand.x, stand.y, fromSect) == 1)
-        fromFloor = max(fromFloor, getflorzofslope(fromSect, stand.x, stand.y));
+    int32_t const fromFloor = max(getflorzofslope(fromSect, mid.x, mid.y), Sv_StandFloor(fromSect, wallNum, ci.radius));
     int32_t const fromCeil  = getceilzofslope(fromSect, mid.x, mid.y);
     int32_t const toFloor   = getflorzofslope(toSect, mid.x, mid.y);
     int32_t const toCeil    = getceilzofslope(toSect, mid.x, mid.y);
@@ -1183,9 +1192,14 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
     {
         // A_MoveSprite clips at the middle of the sprite, 4 units up and down. A step is as high
         // as the shortest member of the class walks up (a taller one would lead the others up
-        // steps they can't climb); the room above it is the tallest one's.
-        int32_t const midZ = fromFloor - ci.halfH;
-        int32_t const stepZ = fromFloor - ci.stepH;
+        // steps they can't climb); the room above it is the tallest one's. A full size boss is so
+        // wide that on a steep ramp its middle stands much lower or higher than the floor at the
+        // wall: both are measured at the worse of the two (Sv_StandFloor). Noctis' pit 13: up into
+        // 14 the lip is 2.8 m at the wall, 4.3 m for it; down into the tunnel 9 its middle is above
+        // the tunnel's ceiling.
+        int32_t const standFloor = cls == SV_CLASS_BIG ? Sv_StandFloor(fromSect, wallNum, ci.radius) : fromFloor;
+        int32_t const midZ = min(fromFloor, standFloor) - ci.halfH;
+        int32_t const stepZ = max(fromFloor, standFloor) - ci.stepH;
         int32_t const toGap = toFloor - toCeil;
         int32_t const tooHigh = toFloor < stepZ + 1024 + margin;
         int32_t const noRoom = (toCeil > midZ - 1024 - margin) || (toGap < ci.halfH + 1024 + margin);
