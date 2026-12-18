@@ -10312,39 +10312,7 @@ int32_t Survival_PickPlayerSpawn(int32_t const playerNum)
 
         if (s_state == SV_STATE_WAVE)
         {
-            // Enemies right there that nobody sees (none of it, for 3 checks): they go somewhere
-            // else, 20 m or more from every player and from this start, no closer to the players
-            // by the way. A crowd still close: a little more protection.
-            if (nearest < 10 * SV_METER)
-            {
-                vec3_t const startPos = { spawn.pos.x, spawn.pos.y, spawnFloor };
-                for (int32_t k = 0; k < s_enemyCount; ++k)
-                {
-                    SvEnemy_t &e = s_enemy[k];
-                    spritetype const *const s = &sprite[e.sprite];
-                    int32_t const d = FindDistance3D(s->x - spawn.pos.x, s->y - spawn.pos.y, s->z - spawnFloor);
-                    if (s_kinds[e.kind].boss || s->extra <= 0 || d >= 15 * SV_METER
-                        || (d >= 5 * SV_METER  // (one right on the spot goes, whether it sees the start or not)
-                            && cansee(s->x, s->y, s->z - (24 << 8), s->sectnum, spawn.pos.x, spawn.pos.y, spawnFloor - (32 << 8), spawn.sect)))
-                        continue;
-                    if (e.hiddenRun < 3 || !Sv_EnemyHiddenWell(s, e.cls))
-                    {
-                        SVLOG(1, "%s (sprite %d) is right by player %d's way back in, but a player saw it lately: it stays\n", s_kinds[e.kind].name, e.sprite,
-                              playerNum + 1);
-                        continue;
-                    }
-                    SVLOG(1, "%s (sprite %d) is right by player %d's way back in: moved away\n", s_kinds[e.kind].name, e.sprite, playerNum + 1);
-                    if (Sv_Relocate(k, "by a respawn", &startPos) == 2)
-                        --k;
-                }
-                int32_t after = INT32_MAX;
-                for (int32_t k = 0; k < s_enemyCount; ++k)
-                {
-                    spritetype const *const s = &sprite[s_enemy[k].sprite];
-                    after = min(after, FindDistance3D(s->x - spawn.pos.x, s->y - spawn.pos.y, s->z - spawnFloor));
-                }
-                SVLOG(1, "player %d: nearest enemy now %d m\n", playerNum + 1, after == INT32_MAX ? -1 : after / SV_METER);
-            }
+            // A crowd close by: a little more protection (nobody is moved away from the start).
             if (close >= 3 && s_protectUntil[playerNum])
             {
                 s_protectUntil[playerNum] = max(s_protectUntil[playerNum], s_tic + 3 * SV_TICS);
