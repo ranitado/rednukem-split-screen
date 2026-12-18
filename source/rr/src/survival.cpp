@@ -7312,49 +7312,6 @@ static void Sv_UpdateEnemies(void)
                   s_kinds[e.kind].name, e.sprite);
         }
 
-        // Moved only when trapped (Sv_UpdateTrapped: cut off while others of its kind can get to a
-        // player, too big to get through, can't move, going round in circles; never
-        // while every player is out of its kind's reach),
-        // in the water, or going back and forth through a transporter, and only once nobody has
-        // seen any of it for 3 checks in a row. Under water (a walker that fell in, a flyer carried
-        // down): out at once. Never closer to the players (Sv_Relocate). Far away, out of sight for
-        // long, one of the last few: it walks (the last few have their markers).
-        int32_t const underWater = sector[s->sectnum].lotag == ST_2_UNDERWATER;
-        int32_t const waterStuck = inWater && e.cls != SV_CLASS_FLY && e.stuck >= 3;
-        int32_t const teleLoop = s_tic - e.teleTic[e.teleNext] < 10 * SV_TICS;
-        char const *reason = nullptr;
-        if (underWater)
-            reason = "under water";
-        else if (e.hiddenRun >= 3)
-        {
-            if (waterStuck)
-            {
-                reason = "stuck in the water";
-                SVLOG(1, "%s (sprite %d) stands in the water at sect %d: it can't move\n", s_kinds[e.kind].name, e.sprite, (int32_t)s->sectnum);
-            }
-            else if (teleLoop)
-            {
-                reason = "transporter loop";
-                for (int32_t k = 0; k < 3; ++k)
-                    e.teleTic[k] = INT32_MIN / 2;
-            }
-            else if (e.trapped)
-                reason = e.trapped == 'E' ? "stuck" : Sv_TrappedName(e.trapped);
-        }
-        if (!underWater && !waterStuck && !teleLoop && !e.trapped)
-            e.hopFailTic = 0;  // nothing to get out of (any more)
-
-        if (!reason)
-            continue;
-        if (Sv_AlivePlayers() == 0 && sector[s->sectnum].lotag != ST_2_UNDERWATER)
-            continue;  // everybody down: nobody to go for yet
-
-        // (Never the sector of a player: every way ends there.)
-        if ((e.stuck >= 6 || e.noProgress >= 12) && G_CheckPlayerInSector(s->sectnum) < 0)
-        {
-            e.stuckSect = s->sectnum;
-            e.stuckSectUntil = s_tic + 30 * SV_TICS;
-        }
         // A full size boss stuck right after coming in, or before getting much closer than where
         // it came in: that spot is no good for its size, nor is any spot whose way leads through
         // where it got stuck.
@@ -7369,9 +7326,6 @@ static void Sv_UpdateEnemies(void)
             }
             Sv_AddBigStuckSect(s->sectnum);
         }
-
-        if (Sv_Relocate(i, reason) == 2)
-            --i;
     }
 
     // Openings that blocked enemies a while ago may be fine now.
