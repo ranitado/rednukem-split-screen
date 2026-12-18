@@ -2949,7 +2949,7 @@ struct SvBattalion_t
     int32_t nextTic;
     int32_t cls;          // the class every member moves as (and the spot was chosen for)
     int32_t minDist;      // how far from players the spot was when chosen: kept for every member
-    uint8_t mixed;       // walkers with jumpers among them (moves as walkers, at a spot jumpers fit too)
+    uint8_t mixed;        // walkers with jumpers among them (moves as walkers, at a spot jumpers fit too)
     int32_t allowSeen;    // the spot was chosen in sight (nothing else was left)
     int32_t blockedTic;   // since when somebody has stood on the spot (0: free)
     uint8_t lowFlow;      // its spot is a closet behind a transporter
