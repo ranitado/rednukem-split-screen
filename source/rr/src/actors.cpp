@@ -454,6 +454,9 @@ int32_t A_MoveSprite(int32_t spriteNum, vec3_t const * const change, uint32_t cl
                 // Survival: no walker of a wave walks into water (it would sink and never come back).
                 || (g_survivalMode && newSectnum != pSprite->sectnum && sector[newSectnum].lotag == ST_1_ABOVE_WATER
                     && Survival_KeepOutOfWater(spriteNum))
+                // Survival: nor through the wall of a ledge it already stood within its clip distance
+                // of, under the ledge's floor (Build lets it; the game would then lift it on top).
+                || (g_survivalMode && newSectnum != pSprite->sectnum && Survival_KeepOutOfWall(spriteNum, newSectnum))
                 ))
         {
             *(vec2_t *) pSprite = oldPos;

@@ -6374,6 +6374,23 @@ int32_t Survival_KeepOutOfWater(int32_t const spriteNum)
     return slot >= 0 && s_enemy[slot].cls != SV_CLASS_FLY;
 }
 
+// Nor does one slip under a ledge (A_MoveSprite). Build lets a body that already stands within its
+// clip distance of a wall (one that came down from its jetpack beside a ledge, or that the others
+// pressed there) walk on through it, under the floor beyond, and the game then lifts it on top of
+// the ledge in one go. The wall's own rule holds there too: a floor higher than a curb must be 1024
+// under its middle (where A_MoveSprite clips it).
+int32_t Survival_KeepOutOfWall(int32_t const spriteNum, int32_t const newSect)
+{
+    if (!g_survivalMode || (unsigned)spriteNum >= MAXSPRITES || s_enemySlot[spriteNum] < 0 || (unsigned)newSect >= (unsigned)numsectors)
+        return 0;
+    spritetype const *const s = &sprite[spriteNum];
+    if ((unsigned)s->sectnum >= (unsigned)numsectors || (sector[newSect].floorstat & 1))
+        return 0;  // (a parallaxed floor doesn't clip)
+    int32_t const floorZ = getflorzofslope(newSect, s->x, s->y);
+    int32_t const midZ = s->z - 2 * tilesiz[s->picnum].y * s->yrepeat;
+    return floorZ < getflorzofslope(s->sectnum, s->x, s->y) - 256 && floorZ <= midZ + 1023;
+}
+
 int32_t Survival_EnemyClipDist(int32_t const spriteNum, int32_t const clipDist)
 {
     UNREFERENCED_CONST_PARAMETER(spriteNum);
