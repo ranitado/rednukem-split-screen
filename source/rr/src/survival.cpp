@@ -6846,7 +6846,10 @@ static int32_t Sv_Queued(SvEnemy_t const &e, spritetype const *const s, int32_t 
 
 // Two enemies jammed against each other (face to face in a doorway, or wedged side by side), both
 // held up: the one farther along its way backs off 1.5 m for 1.5 s, so the other gets through
-// (and neither keeps the other queued for good, see Sv_Queued). 1: it backs off.
+// (and neither keeps the other queued for good, see Sv_Queued). A jam that backing off doesn't
+// clear (nobody gets any closer: Mall 552, Shaft 41) would have it back off and come back every
+// 2 s for good: it backs off in the first 10 s of each minute without getting closer, and waits
+// its turn the rest of it. 1: it backs off or waits.
 static int32_t Sv_BackOff(SvEnemy_t &e, spritetype const *const s)
 {
     if ((unsigned)s->sectnum >= (unsigned)numsectors)
@@ -6872,6 +6875,8 @@ static int32_t Sv_BackOff(SvEnemy_t &e, spritetype const *const s)
     }
     if (!jammed)
         return 0;
+    if (e.noProgress % 60 >= 10)
+        return 1;
 
     vec2_t const here = { s->x, s->y };
     int32_t const back = getangle(-dir.x, -dir.y);
