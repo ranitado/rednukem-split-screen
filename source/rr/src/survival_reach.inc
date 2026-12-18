@@ -701,7 +701,7 @@ static int osdcmd_sv_playable(osdcmdptr_t parm)
     if (!g_survivalMode)
         return OSDCMD_OK;
     int32_t const only = parm->numparms >= 1 ? Batol(parm->parms[0]) : -1;
-    static char const *const names[SV_CLASSES] = { "walkers", "jumpers", "flyers", "full size bosses" };
+    static char const *const names[SV_CLASSES] = { "walkers", "jumpers", "flyers", "full size bosses", "small bosses" };
     auto list = [](char const *const what, uint8_t const *const in) {
         char line[160];
         int32_t len = 0, count = 0;

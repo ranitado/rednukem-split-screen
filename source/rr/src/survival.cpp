@@ -110,10 +110,11 @@ static int32_t Sv_RandRange(int32_t const n)
 
 enum SvClass_t
 {
-    SV_CLASS_WALK,  // troopers, pig cops, small bosses
+    SV_CLASS_WALK,  // troopers, pig cops: they walk, and climb up ledges on each other's backs
     SV_CLASS_JUMP,  // enforcers and protector drones: they walk, and jump up ledges with their own jump
     SV_CLASS_FLY,   // octabrains, sentry drones, commanders
     SV_CLASS_BIG,   // full size Battlelord and Overlord
+    SV_CLASS_SMALLBOSS,  // small bosses: they walk as the walkers do, but climb up no ledge (Sv_ClimbLink)
     SV_CLASSES
 };
 
@@ -155,9 +156,9 @@ static SvKindInfo_t const s_kinds[SVK_COUNT] = {
     { "Sentry Drone",      SV_CLASS_FLY,  0,  0, 0, 150 },
     { "Protector Drone",   SV_CLASS_JUMP, 0,  0, 0, 300 },
     { "Assault Commander", SV_CLASS_FLY,  0,  0, 0, 350 },
-    { "Mini Battlelord",   SV_CLASS_WALK, 21, 1, 0, 1000 },
+    { "Mini Battlelord",   SV_CLASS_SMALLBOSS, 21, 1, 0, 1000 },
     { "Battlelord",        SV_CLASS_BIG,  0,  1, 1, 2500 },
-    { "Mini Overlord",     SV_CLASS_WALK, 21, 1, 0, 2000 },
+    { "Mini Overlord",     SV_CLASS_SMALLBOSS, 21, 1, 0, 2000 },
     { "Overlord",          SV_CLASS_BIG,  0,  1, 1, 4500 },
     { "Cycloid Emperor",   SV_CLASS_BIG,  0,  1, 1, 6000 },
     { "Recon Patrol Vehicle", SV_CLASS_FLY, 0, 0, 0, 130 },  // flies by its own code (Sv_SteerRecon)
@@ -1449,6 +1450,9 @@ static void Sv_BuildNavData(void)
     s_classInfo[SV_CLASS_WALK].hopH   = SV_HOP_RISE;
     s_classInfo[SV_CLASS_WALK].jumpH  = 0;
     s_classInfo[SV_CLASS_WALK].fly    = 0;
+    // Small bosses: the walkers' sizes (their halfH is the small bosses' already), as their own
+    // class only so that their way climbs up no ledge (Sv_ClimbLink: they never climb).
+    s_classInfo[SV_CLASS_SMALLBOSS] = s_classInfo[SV_CLASS_WALK];
     // Jumpers: Enforcers (as wide as a trooper in Survival, A_MoveSprite) and Protector Drones.
     // Their scripts' own jump (Sv_JumpAi), taking off harder up a ledge on their way, gets them onto
     // ledges as high as a player's jump (3.7 m, see SV_JUMP_RISE), not only the ones the bots jump onto.
@@ -2085,11 +2089,12 @@ static void Sv_AddCandidate(int32_t const sectNum, int32_t const x, int32_t cons
 
 static int32_t Sv_CandidateFits(SvCandidate_t const &c, int32_t const cls);
 
-// Which bit of SvSpotDef_t::classes a class needs (Enforcers and Protector Drones walk: SVS_WALK).
+// Which bit of SvSpotDef_t::classes a class needs (Enforcers, Protector Drones and small bosses
+// walk: SVS_WALK).
 static inline int32_t Sv_ClassBit(int32_t const cls)
 {
     static_assert(SVS_WALK == 1 << SV_CLASS_WALK && SVS_FLY == 1 << SV_CLASS_FLY && SVS_BIG == 1 << SV_CLASS_BIG, "svspots class bits");
-    return cls == SV_CLASS_JUMP ? SVS_WALK : 1 << cls;
+    return cls == SV_CLASS_JUMP || cls == SV_CLASS_SMALLBOSS ? SVS_WALK : 1 << cls;
 }
 
 // The map's own spawn spots (svspots/), appended after the automatic ones so those keep their
