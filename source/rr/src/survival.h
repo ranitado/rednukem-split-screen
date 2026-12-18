@@ -54,6 +54,7 @@ int32_t Survival_KeepOutOfWater(int32_t spriteNum);                             
 int32_t Survival_StepOnHead(int32_t spriteNum);                                   // A_GetZLimits: no sliding off a head in a jump up a ledge
 int32_t Survival_OwnStorey(int32_t spriteNum, int32_t sectNum, int32_t midZ);     // A_MoveSprite: no landing on another storey
 int32_t Survival_KeepOutOfWall(int32_t spriteNum, int32_t newSect);               // A_MoveSprite: no slipping under a ledge
+int32_t Survival_KeepOutOfPocket(int32_t spriteNum, int32_t newSect);             // A_MoveSprite: no stepping off into a pocket
 int32_t Survival_EmperorMayEnter(int32_t sectNum);                                // A_MoveSprite: the Cycloid Emperor's field
 int32_t Survival_ScalePlayerDamage(int32_t playerNum, int32_t attackerSprite, int32_t damage, int32_t hitPicnum);
 int32_t Survival_PlayerProtected(int32_t playerNum, int32_t attackerSprite);       // A_IncurDamage: drop the hit whole

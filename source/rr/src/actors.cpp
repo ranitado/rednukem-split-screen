@@ -461,6 +461,8 @@ int32_t A_MoveSprite(int32_t spriteNum, vec3_t const * const change, uint32_t cl
                 // Survival: nor through the wall of a ledge it already stood within its clip distance
                 // of, under the ledge's floor (Build lets it; the game would then lift it on top).
                 || (g_survivalMode && newSectnum != pSprite->sectnum && Survival_KeepOutOfWall(spriteNum, newSectnum))
+                // Survival: nor off an edge into a strip too narrow for it, where its way never leads (it would be held there).
+                || (g_survivalMode && newSectnum != pSprite->sectnum && Survival_KeepOutOfPocket(spriteNum, newSectnum))
                 ))
         {
             *(vec2_t *) pSprite = oldPos;
