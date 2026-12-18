@@ -5844,7 +5844,7 @@ static void Sv_JumpUpLedge(SvEnemy_t &e, spritetype *const s, int32_t const move
 // In the jump Sv_JumpUpLedge started: the jump's ai still has it, and it is not through the opening yet.
 static int32_t Sv_InJump(SvEnemy_t const &e, spritetype const *const s)
 {
-    return (unsigned)e.jumpWall < (unsigned)numwalls && s_tic - e.jumpTic <= 2 * SV_TICS && s->extra > 0
+    return e.jumpTic > 0 && (unsigned)e.jumpWall < (unsigned)numwalls && s_tic - e.jumpTic <= 2 * SV_TICS && s->extra > 0
            && AC_AI_ID(actor[e.sprite].t_data) == Sv_JumpAi(e.kind) && s->sectnum == wall[wall[e.jumpWall].nextwall].nextsector;
 }
 
