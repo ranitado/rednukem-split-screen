@@ -4423,6 +4423,39 @@ static int32_t Sv_WallBlocksWay(int32_t const cls, int32_t const sectNum, int32_
     return Sv_FlowCost(playerNum, cls, next) >= Sv_FlowCost(playerNum, cls, sectNum);
 }
 
+// A walk straight from a (in sectNum) to b runs into a wall this class can't go through: glass or
+// a fence the player is seen through, the edge of a floor too high for it, the water's edge.
+// Sector by sector along the line.
+static int32_t Sv_StraightBlocked(int32_t const cls, int32_t sectNum, vec2_t const a, vec2_t const b)
+{
+    double const rx = b.x - a.x, ry = b.y - a.y;
+    double done = 0;
+    for (int32_t step = 0; step < 32 && (unsigned)sectNum < (unsigned)numsectors; ++step)
+    {
+        if (inside(b.x, b.y, sectNum) == 1)
+            return 0;
+        int32_t exitWall = -1;
+        double exitT = 2;
+        for (int32_t w = sector[sectNum].wallptr, end = w + sector[sectNum].wallnum; w < end; ++w)
+        {
+            walltype const *const c = &wall[w], *const d = &wall[c->point2];
+            double const sx = d->x - c->x, sy = d->y - c->y, den = rx * sy - ry * sx;
+            if (den == 0)
+                continue;
+            double const t = ((c->x - a.x) * sy - (c->y - a.y) * sx) / den, u = ((c->x - a.x) * ry - (c->y - a.y) * rx) / den;
+            if (u >= 0 && u <= 1 && t > done && t <= 1 && t < exitT)
+                exitT = t, exitWall = w;
+        }
+        if (exitWall < 0)
+            return 0;
+        if (Sv_WallBlocks(cls, sectNum, exitWall))
+            return 1;
+        sectNum = wall[exitWall].nextsector;
+        done = exitT;
+    }
+    return 0;
+}
+
 // Things that stand in the way inside sectors (crates, statues, the Stadium's props; not
 // enemies nor players): boxes the enemies walk round. Looked at again every 10 s.
 #define SV_MAX_BLOCKERS 512
@@ -7277,18 +7310,21 @@ static void Sv_UpdateEnemies(void)
                                                  : 0;
 
         // Its way to its target much longer than the straight line (up the stands, round to the
-        // stairs of a balcony): it follows the way even while it sees them, instead of walking
+        // stairs of a balcony), or a wall it can't get through between them (glass, the edge of a
+        // floor too high): it follows the way even while it sees them, instead of walking
         // straight to the foot of the wall below them. It stops only after two checks in a row
         // without the detour (under a ledge's lip it loses and finds sight of them every few tics).
         if (e.target >= 0 && Sv_PlayerAlive(e.target))
         {
             vec2_t const pos = { s->x, s->y };
             int32_t const way = s->sectnum == s_flowRoot[e.target][e.cls] ? 0 : Sv_PlayerPathCost(e.target, e.cls, s->sectnum, pos);
-            if (way < SV_UNREACHABLE && way > targetDist * 4 / 3 + 3 * SV_METER)
+            int32_t const walled = way < SV_UNREACHABLE && e.direct
+                                   && Sv_StraightBlocked(e.cls, s->sectnum, pos, { g_player[e.target].ps->pos.x, g_player[e.target].ps->pos.y });
+            if (way < SV_UNREACHABLE && (way > targetDist * 4 / 3 + 3 * SV_METER || walled))
             {
                 if (!e.detour)
-                    SVLOG(2, "%s (sprite %d): way to player %d %.1f m, straight %.1f m: follows the way\n", s_kinds[e.kind].name, e.sprite,
-                          e.target + 1, way / (double)SV_METER, targetDist / (double)SV_METER);
+                    SVLOG(2, "%s (sprite %d): way to player %d %.1f m, straight %.1f m%s: follows the way\n", s_kinds[e.kind].name, e.sprite,
+                          e.target + 1, way / (double)SV_METER, targetDist / (double)SV_METER, walled ? " (a wall in between)" : "");
                 e.detour = 1;
                 e.detourOff = 0;
             }
