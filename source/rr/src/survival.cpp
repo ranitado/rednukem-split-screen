@@ -26,10 +26,11 @@ as published by the Free Software Foundation.
 // player and each kind of mover (walkers, flyers, full size bosses) a reverse Dijkstra over
 // the sector graph gives, for every sector, the opening to go through to get closer. Each enemy
 // chases the player nearest to it by that path; when it can't see them, lastv and its angle are
-// set to the opening (or to a corner on the way, inside a sector). Enemies never fall asleep,
-// open the doors in their way, and far from everyone they walk faster. When one gets stuck the
-// opening is penalized; when it stays stuck, or can't reach anybody, and nobody sees it, it is
-// moved to a better spawn point.
+// set to the opening (or to a corner on the way, inside a sector). Enemies never fall asleep and
+// open the doors in their way. When one gets stuck the opening is penalized, so the way goes
+// round. Nobody is moved: one with no way to any player waits as near them as it gets, and the
+// wave waits with it. The only exception is the safety net: an enemy where players can't get to
+// and it can't get out of (the Noctis pit), unseen for a while, leaves and comes again later.
 //
 // Lives are shared. A dead player can wait for the end of the wave (free) or respawn at once for
 // one life; when everybody is down, the first one comes back by itself for a life after 10 s.
@@ -3044,7 +3045,7 @@ struct SvEnemy_t
     int32_t badCornerUntil;
     vec2_t  unstickPoint;    // a short walk away from what it is stuck against
     int32_t unstickUntil;
-    int32_t lastCand;        // the spawn point it came in at or was last moved to
+    int32_t lastCand;        // the spawn point it came in at
     int32_t placeTic;        // when that was
     int32_t unstickTries;    // steps aside tried since it last got going (Sv_StartUnstick)
     int32_t held;            // seconds held at the foot of a step, fighting close below the player
@@ -5772,8 +5773,9 @@ static void Sv_JumpUpLedge(SvEnemy_t &e, spritetype *const s, int32_t const move
 // Cut off from every player (no way to any of them, Sv_RefreshTarget): it goes through its own part
 // of the map to where it gets nearest a player in a straight line (Sv_BuildWaitField: the foot of
 // their ledge or crate, the shore) and waits there for as long as it takes. It is never moved nor
-// sent round for that, so the wave waits too. Once there, or seeing a player, its script has it: it
-// walks at the nearest player as far as it gets and fights. The opening it goes for (-1: none).
+// sent round for that (only the safety net sends one round: Sv_CantLeave), so the wave waits too.
+// Once there, or seeing a player, its script has it: it walks at the nearest player as far as it
+// gets and fights. The opening it goes for (-1: none).
 static int32_t Sv_WaitWall(SvEnemy_t const &e, spritetype const *const s)
 {
     if (e.direct || !s_waitValid[e.cls] || (unsigned)s->sectnum >= (unsigned)numsectors)
@@ -6195,7 +6197,7 @@ static void Sv_ReportOtherDeath(SvEnemy_t const &e, int32_t const owner)
     else
         Bstrncpyz(wayText, "no way", sizeof(wayText));
     SVLOG(1, "%s (sprite %d) died, no player's kill: %s; sect %d, %d m from the nearest player (%s by the way), %s, unseen %d s, "
-             "moved by Survival %d s ago, %d left\n",
+             "came in %d s ago, %d left\n",
           s_kinds[e.kind].name, e.sprite, cause, e.lastSect, dist < INT32_MAX ? dist / SV_METER : -1, wayText, seen ? "in sight" : "out of sight",
           e.unseen, (s_tic - e.placeTic) / SV_TICS, Sv_EnemiesLeft() - 1);
 }
@@ -6211,14 +6213,13 @@ void Survival_EnemySquished(int32_t const spriteNum)
     e.squishSect = sprite[spriteNum].sectnum;
 }
 
-// Trapped enemies. Survival moves an enemy only when it is trapped, and only once nobody has seen
-// any of it for 3 checks in a row (Sv_EnemyHiddenWell); under water it is moved at once. Trapped:
+// Trapped enemies, for the log and the spawn points' record (Sv_BlameSpot): nobody is moved for
+// it. Trapped:
 // D cut off: no way to any player for 10 checks, while some spawn point of its class has one (it was
 //   left behind: it fell into a pit, or the player it chased left by a way it can't take; the
 //   players are not simply out of its kind's reach, up on a ledge);
 // B too big to get through: a full size boss with no way to any player for 10 checks, while its
-//   small self would have one from where it stands (it is moved where it can get to them, if a
-//   spot is free, else it stays and fights from there);
+//   small self would have one from where it stands;
 // E can't move: stuck for 10 checks (under half a metre a second while it wants to walk to the
 //   player it chases), 3 steps aside tried, no enemy right in front of it (a queue), no fight (it
 //   sees its target within 8 m);
@@ -6228,7 +6229,7 @@ void Survival_EnemySquished(int32_t const spriteNum)
 // Never trapped: far away, out of sight for long, the players running away, waiting at the water's
 // edge or at a crawlspace for a player it can't follow, one of the last few, out of reach of every
 // player because they all are out of its kind's reach (it waits as near them as it gets,
-// Sv_WaitWaypoint, and is never moved or sent round for it).
+// Sv_WaitWaypoint).
 
 static vec2_t  s_stillPos[SV_MAX_HUMANS];  // where each player has kept within 8 m of since s_stillTic
 static int32_t s_stillTic[SV_MAX_HUMANS];
