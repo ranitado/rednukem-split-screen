@@ -761,6 +761,7 @@ static vec2_t  s_waterOffset[MAXSECTORS];  // from the under water copy to the s
 static vec2_t  s_waterPoint[MAXSECTORS];   // a point of that surface (where the pair's sprite is)
 static int32_t s_waterRootSect = -1;       // the flow search being made is rooted on this water surface
 static int32_t s_lowRootSect = -1;         // ... or in a crawlspace too low for the class (they come to its way in)
+static int32_t s_noClimbs;                 // the search being made leaves out the ledges walkers climb on an ally's back
 static int16_t s_teleSprite[MAXSECTORS];  // that transporter
 static int16_t s_islandOf[MAXSECTORS];    // a sector standing inside another one only (a rug, a platform): that one (-1: none)
 static uint8_t s_hazard[MAXSECTORS];
@@ -1156,7 +1157,7 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
                 *pPenalty += 512;  // (the way in of the crawlspace the player is in: they stop there)
             else if (Sv_HopLink(cls, fromSect, wallNum) || Sv_JumpLink(cls, fromSect, wallNum))
                 *pPenalty += 384;
-            else if (Sv_ClimbLink(cls, fromSect, wallNum))
+            else if (!s_noClimbs && Sv_ClimbLink(cls, fromSect, wallNum))
                 *pPenalty += SV_CLIMB_COST;  // (one alone at its foot waits there and fights)
             else
                 return 0;
@@ -1250,7 +1251,7 @@ static int32_t Sv_ReachPlayerStep(int32_t const fromSect, int32_t const w)
 
 // The safety net's map (Sv_BuildPlayable, once a level). Playable: a player gets there from a start
 // and back to one, walking or jumping (no jetpack). Can leave: an enemy of that class gets from
-// there into a playable sector.
+// there into a playable sector on its own (no leg-up: that needs an ally).
 static uint8_t s_playable[MAXSECTORS];
 static uint8_t s_canLeave[SV_CLASSES][MAXSECTORS];
 
@@ -1293,8 +1294,9 @@ static void Sv_PlayerFlood(uint8_t *const r, int32_t const reverse)
 // Built once a level, after the doors are set and the blockers known (none of it depends on where
 // the players are, nor on where lifts and doors happen to be). Playable: both player floods.
 // Can leave: a reverse flood per class from the playable sectors, through the openings it walks
-// (Sv_EdgePassable, as no player's way is being searched), any opening of a door or a lift (but
-// one Survival keeps shut), and the links walkers are taken by.
+// (Sv_EdgePassable, as no player's way is being searched; no ledge walkers climb on an ally's back:
+// one alone can't), any opening of a door or a lift (but one Survival keeps shut), and the links
+// walkers are taken by.
 static void Sv_BuildPlayable(void)
 {
     static uint8_t toStart[MAXSECTORS];
@@ -1306,6 +1308,7 @@ static void Sv_BuildPlayable(void)
         playable += s_playable[i] &= toStart[i];
 
     s_waterRootSect = s_lowRootSect = -1;
+    s_noClimbs = 1;
     int32_t stuck[SV_CLASSES] = {};
     for (int32_t cls = 0; cls < SV_CLASSES; ++cls)
     {
@@ -1340,6 +1343,7 @@ static void Sv_BuildPlayable(void)
         for (int32_t i = 0; i < numsectors; ++i)
             stuck[cls] += Arena_SectorAllowed(i) && !r[i];
     }
+    s_noClimbs = 0;
     SVLOG(1, "%d of %d sectors playable; sectors enemies can't leave (walkers, jumpers, flyers, full size bosses): %d, %d, %d, %d\n",
           playable, numsectors, stuck[SV_CLASS_WALK], stuck[SV_CLASS_JUMP], stuck[SV_CLASS_FLY], stuck[SV_CLASS_BIG]);
 }
