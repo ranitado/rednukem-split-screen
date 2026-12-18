@@ -765,10 +765,21 @@ static int32_t s_lowRootSect = -1;         // ... or in a crawlspace too low for
 static int32_t s_noClimbs;                 // the search being made leaves out the ledges walkers climb on an ally's back
 static int16_t s_teleSprite[MAXSECTORS];  // that transporter
 static int16_t s_islandOf[MAXSECTORS];    // a sector standing inside another one only (a rug, a platform): that one (-1: none)
+static int16_t s_platformOf[MAXSECTORS];  // one of a few sectors side by side standing inside another one only: that one (-1: none)
+static uint8_t s_steepPlatform[MAXSECTORS];  // ... with a step up from it to another of them a class doesn't walk up (bit per class)
 static uint8_t s_tight[MAXSECTORS];       // no room anywhere in it for the middle of a walker or a jumper, or a flyer too (Sv_FindTightSectors)
 #define SV_TIGHT_WALK 1
 #define SV_TIGHT_FLY 2
 static int32_t s_deckZ[MAXSECTORS];       // the top of a walkway of blocking flat sprites high over its floor (Sv_FindDecks); INT32_MIN: none
+// Two corners of what stops a body (Sv_ClipsBody) closer than twice its clip distance along x and
+// along y, with the sector's floor between them: clipmove grows each corner into a square box of
+// that half size, the boxes meet, and nothing gets between them (Sv_FindPinches). Walls for
+// walking straight (Sv_WalkClear), per class (walkers' sizes) and sector.
+struct SvPinch_t { vec2_t a, b; };
+#define SV_MAX_PINCHES 8192
+static SvPinch_t s_pinch[SV_MAX_PINCHES];
+static int32_t   s_pinchFirst[SV_CLASSES][MAXSECTORS];
+static uint8_t   s_pinchCount[SV_CLASSES][MAXSECTORS];
 static int16_t s_deckGroup[MAXSECTORS];   // ... the walkway it is part of (-1: none)
 #define SV_MAX_DECK_WALLS 256
 static int16_t s_deckWall[SV_MAX_DECK_WALLS];  // openings of those sectors onto a floor level with the walkway: who comes in there lands on it
@@ -949,6 +960,32 @@ static inline vec2_t Sv_WallMid(int32_t const wallNum)
     return mid;
 }
 
+// The floor a body of this class stands on against this wall of sectNum, a step back from its middle
+// (clipmove stops it about its clip distance off the wall and tests the step from its middle there,
+// cliptestsector): on a floor sloping up to the wall that is lower than at the wall. Mall's shop 92:
+// the display stand's ramp ends 0.80 m under its top, 0.96 m where a pig cop stops.
+static int32_t Sv_FootFloor(int32_t const cls, int32_t const sectNum, int32_t const wallNum)
+{
+    vec2_t const mid = Sv_WallMid(wallNum);
+    int32_t const floorZ = getflorzofslope(sectNum, mid.x, mid.y);
+    if (!(sector[sectNum].floorstat & 2))
+        return floorZ;  // (a flat floor: as high where it stands; no inside() for every wall of every walk test)
+    walltype const *const w = &wall[wallNum];
+    int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
+    int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy));
+    // (Nearer the wall in a sector narrower than that: 92's ramp is 224 deep.)
+    for (int32_t back = s_classInfo[cls].radius + 64; back >= 64; back >>= 1)
+    {
+        vec2_t const d = { (int32_t)((int64_t)dy * back / len), -(int32_t)((int64_t)dx * back / len) };
+        vec2_t stand = { mid.x + d.x, mid.y + d.y };
+        if (inside(stand.x, stand.y, sectNum) != 1)
+            stand = { mid.x - d.x, mid.y - d.y };
+        if (inside(stand.x, stand.y, sectNum) == 1)
+            return max(floorZ, getflorzofslope(sectNum, stand.x, stand.y));
+    }
+    return floorZ;
+}
+
 static int32_t Sv_PrevWall(int32_t const sectNum, int32_t const wallNum)
 {
     int32_t prev = wallNum - 1;
@@ -1038,6 +1075,30 @@ static int32_t Sv_HopRise(int32_t const step, int32_t const h, int32_t const hop
     return clamp(step - h + 1024 + 512, 0, hopH);
 }
 
+// The floor a hop up through this red wall at p (on it) lands its body on: the one behind it, or a
+// higher one next to that within a body's width (it clips there too). Mall's stage 704 is a rim 32
+// wide round 705, 0.09 m higher: hops that only cleared the rim left the pig cops at the lip; 606
+// is a rim 8 wide round a block 2.3 m high.
+static int32_t Sv_HopFloor(int32_t const cls, int32_t const wallNum, vec2_t const p)
+{
+    walltype const *const w = &wall[wallNum];
+    int32_t const toSect = w->nextsector, fromSect = sectorofwall(wallNum);
+    int32_t floorZ = getflorzofslope(toSect, p.x, p.y);
+    int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
+    int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy)), r = s_classInfo[cls].radius;
+    vec2_t const mid = Sv_WallMid(wallNum);
+    // (Away from its own sector: 606's rim is narrower than a step off the wall.)
+    int32_t const t = inside(mid.x + (int32_t)((int64_t)dy * 16 / len), mid.y - (int32_t)((int64_t)dx * 16 / len), fromSect) == 1 ? -1 : 1;
+    vec2_t const q = { p.x + (int32_t)((int64_t)dy * r * t / len), p.y - (int32_t)((int64_t)dx * r * t / len) };
+    for (int32_t k = sector[toSect].wallptr, end = k + sector[toSect].wallnum; k < end; ++k)
+    {
+        int32_t const n = wall[k].nextsector;
+        if ((unsigned)n < (unsigned)numsectors && n != fromSect && inside(q.x, q.y, n) == 1)
+            floorZ = min(floorZ, getflorzofslope(n, q.x, q.y));
+    }
+    return floorZ;
+}
+
 // A step up through this red wall of fromSect that the class hops up (Sv_Hop: Mall 674's 1.16 m
 // into 704, Castle 216's 1.07 m into 63): too high to walk up, no higher than its step and its hop,
 // room up there for the tallest of them (as for a step they walk up), and under the lower ceiling
@@ -1052,6 +1113,7 @@ static int32_t Sv_HopLink(int32_t const cls, int32_t const fromSect, int32_t con
 
     vec2_t const mid = Sv_WallMid(wallNum);
     int32_t const fromFloor = getflorzofslope(fromSect, mid.x, mid.y);
+    int32_t const footFloor = Sv_FootFloor(cls, fromSect, wallNum);  // (the step: from where it stands)
     int32_t const fromCeil  = getceilzofslope(fromSect, mid.x, mid.y);
     int32_t const toFloor   = getflorzofslope(toSect, mid.x, mid.y);
     int32_t const toCeil    = getceilzofslope(toSect, mid.x, mid.y);
@@ -1059,10 +1121,13 @@ static int32_t Sv_HopLink(int32_t const cls, int32_t const fromSect, int32_t con
     int32_t const midZ      = fromFloor - ci.halfH;
     int32_t const toGap     = toFloor - toCeil;
 
-    int32_t const tooHigh = toFloor < fromFloor - ci.stepH + 1024 + margin;
+    int32_t const tooHigh = toFloor < footFloor - ci.stepH + 1024 + margin;
     int32_t const noRoom  = (toCeil > midZ - 1024 - margin) || (toGap < ci.halfH + 1024 + margin);
-    int32_t const rise    = Sv_HopRise(fromFloor - toFloor, ci.stepH, ci.hopH);
-    return tooHigh && !noRoom && toFloor >= fromFloor - ci.stepH - ci.hopH + 1024 + margin
+    int32_t const reach   = footFloor - ci.stepH - ci.hopH + 1024 + margin;  // (the highest floor it hops onto)
+    // (Where its body lands: looked for past a rim it might hop onto only, as it is never lower than the rim.)
+    int32_t const land    = tooHigh && !noRoom && toFloor >= reach ? Sv_HopFloor(cls, wallNum, mid) : toFloor;
+    int32_t const rise    = Sv_HopRise(footFloor - land, ci.stepH, ci.hopH);
+    return tooHigh && !noRoom && land >= reach
            && max(fromCeil, toCeil) <= fromFloor - 2 * ci.stepH - rise - 512;
 }
 
@@ -1073,6 +1138,25 @@ static int32_t Sv_HopLink(int32_t const cls, int32_t const fromSect, int32_t con
 static int32_t Sv_ClimbRise(int32_t const ledge, int32_t const h, int32_t const allyTop)
 {
     return max(ledge - h + 1024 + 512, allyTop - h + 1024 + 256);
+}
+
+// The floor of sectNum under the middle of a body of this radius standing against its wall
+// wallNum (its radius and a bit back from the wall's middle; the wall's own floor if that is not in
+// sectNum). On a sloped floor it is not the floor at the wall.
+static int32_t Sv_StandFloor(int32_t const sectNum, int32_t const wallNum, int32_t const radius)
+{
+    vec2_t const mid = Sv_WallMid(wallNum);
+    if (!(sector[sectNum].floorstat & 2))
+        return getflorzofslope(sectNum, mid.x, mid.y);  // (a flat one is as high everywhere: no need to look for where it stands, which costs)
+    walltype const *const w = &wall[wallNum];
+    int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
+    int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy)), back = radius + 64;
+    vec2_t stand = { mid.x + (int32_t)((int64_t)dy * back / len), mid.y - (int32_t)((int64_t)dx * back / len) };
+    if (inside(stand.x, stand.y, sectNum) != 1)
+        stand = { mid.x - (int32_t)((int64_t)dy * back / len), mid.y + (int32_t)((int64_t)dx * back / len) };
+    if (inside(stand.x, stand.y, sectNum) != 1)
+        stand = mid;
+    return getflorzofslope(sectNum, stand.x, stand.y);
 }
 
 // A ledge up through this red wall of fromSect that the walkers climb up on each other's backs
@@ -1088,20 +1172,8 @@ static int32_t Sv_ClimbLink(int32_t const cls, int32_t const fromSect, int32_t c
         return 0;
 
     // Measured where they stand, against the wall: on a sloped floor that can be lower than at the wall.
-    // (A flat one is as high everywhere: no need to look for where they stand, which costs.)
     vec2_t const mid = Sv_WallMid(wallNum);
-    int32_t fromFloor = getflorzofslope(fromSect, mid.x, mid.y);
-    if (sector[fromSect].floorstat & 2)
-    {
-        walltype const *const w = &wall[wallNum];
-        int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
-        int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy)), back = ci.radius + 64;
-        vec2_t stand = { mid.x + (int32_t)((int64_t)dy * back / len), mid.y - (int32_t)((int64_t)dx * back / len) };
-        if (inside(stand.x, stand.y, fromSect) != 1)
-            stand = { mid.x - (int32_t)((int64_t)dy * back / len), mid.y + (int32_t)((int64_t)dx * back / len) };
-        if (inside(stand.x, stand.y, fromSect) == 1)
-            fromFloor = max(fromFloor, getflorzofslope(fromSect, stand.x, stand.y));
-    }
+    int32_t const fromFloor = max(getflorzofslope(fromSect, mid.x, mid.y), Sv_StandFloor(fromSect, wallNum, ci.radius));
     int32_t const fromCeil  = getceilzofslope(fromSect, mid.x, mid.y);
     int32_t const toFloor   = getflorzofslope(toSect, mid.x, mid.y);
     int32_t const toCeil    = getceilzofslope(toSect, mid.x, mid.y);
@@ -1150,14 +1222,18 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
 
     int32_t const toDoor = Sv_IsDoorLotag(to->lotag);
 
-    // Width: an opening made of a single short red wall between solid walls is too narrow.
+    // Width: an opening made of a single short red wall between solid walls is too narrow. The
+    // solid walls at its ends may be on either side of it: the walls of the sector behind count
+    // too (Noctis' tunnel 11, no wider than its mouth in the hole 16 above it).
     if (!toDoor && !Sv_IsDoorLotag(from->lotag))
     {
         int32_t const wallLen = FindDistance2D(wall[w->point2].x - w->x, wall[w->point2].y - w->y);
         if (wallLen < 2 * ci.radius + 48)
         {
-            int32_t const prev = Sv_PrevWall(fromSect, wallNum);
-            if (wall[prev].nextsector < 0 && wall[w->point2].nextsector < 0)
+            int32_t const back = w->nextwall;
+            int32_t const jambA = wall[Sv_PrevWall(fromSect, wallNum)].nextsector < 0 || (back >= 0 && wall[wall[back].point2].nextsector < 0);
+            int32_t const jambB = wall[w->point2].nextsector < 0 || (back >= 0 && wall[Sv_PrevWall(toSect, back)].nextsector < 0);
+            if (jambA && jambB)
                 return 0;
             *pPenalty += 256;
         }
@@ -1187,9 +1263,14 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
     {
         // A_MoveSprite clips at the middle of the sprite, 4 units up and down. A step is as high
         // as the shortest member of the class walks up (a taller one would lead the others up
-        // steps they can't climb); the room above it is the tallest one's.
-        int32_t const midZ = fromFloor - ci.halfH;
-        int32_t const stepZ = fromFloor - ci.stepH;
+        // steps they can't climb); the room above it is the tallest one's. The step from where it
+        // stands against the wall (Sv_FootFloor). A full size boss is so wide that on a steep ramp
+        // its middle stands much lower or higher than the floor at the wall: both are measured at
+        // the worse of the two (Sv_StandFloor). Noctis' pit 13: up into 14 the lip is 2.8 m at the
+        // wall, 4.3 m for it; down into the tunnel 9 its middle is above the tunnel's ceiling.
+        int32_t const standFloor = cls == SV_CLASS_BIG ? Sv_StandFloor(fromSect, wallNum, ci.radius) : fromFloor;
+        int32_t const midZ = min(fromFloor, standFloor) - ci.halfH;
+        int32_t const stepZ = max(Sv_FootFloor(cls, fromSect, wallNum), standFloor) - ci.stepH;
         int32_t const toGap = toFloor - toCeil;
         int32_t const tooHigh = toFloor < stepZ + 1024 + margin;
         int32_t const noRoom = (toCeil > midZ - 1024 - margin) || (toGap < ci.halfH + 1024 + margin);
@@ -1300,6 +1381,7 @@ static int32_t Sv_ReachPlayerStep(int32_t const fromSect, int32_t const w)
 // there into a playable sector on its own (no leg-up: that needs an ally).
 static uint8_t s_playable[MAXSECTORS];
 static uint8_t s_canLeave[SV_CLASSES][MAXSECTORS];
+static uint8_t s_spawnPoor[MAXPLAYERS];  // a player start enemies hardly reach, or apart from the team's part (Sv_RateSpawns)
 
 // A player flood from the starts (Sv_ReachPlayerStep up to a player's jump, arena sectors only):
 // every sector a player gets to, or with reverse every sector a player gets back to a start from.
@@ -1356,9 +1438,7 @@ static void Sv_BuildPlayable(void)
     s_waterRootSect = s_lowRootSect = -1;
     s_noClimbs = 1;
     int32_t stuck[SV_CLASSES] = {};
-    for (int32_t cls = 0; cls < SV_CLASSES; ++cls)
-    {
-        uint8_t *const r = s_canLeave[cls];
+    auto flood = [&](int32_t const cls, uint8_t *const r, uint8_t const *const seed) {
         int32_t head = 0, tail = 0;
         auto join = [&](int32_t const sect) {
             if (!r[sect])
@@ -1366,7 +1446,7 @@ static void Sv_BuildPlayable(void)
         };
         Bmemset(r, 0, MAXSECTORS);
         for (int32_t i = 0; i < numsectors; ++i)
-            if (s_playable[i])
+            if (seed[i])
                 join(i);
         while (head < tail)
         {
@@ -1386,8 +1466,14 @@ static void Sv_BuildPlayable(void)
                 if (s_teleDest[s] == sect)
                     join(s);
         }
+    };
+    for (int32_t cls = 0; cls < SV_CLASSES; ++cls)
+    {
+        flood(cls, s_canLeave[cls], s_playable);
         for (int32_t i = 0; i < numsectors; ++i)
-            stuck[cls] += Arena_SectorAllowed(i) && !r[i];
+        {
+            stuck[cls] += Arena_SectorAllowed(i) && !s_canLeave[cls][i];
+        }
     }
     s_noClimbs = 0;
     SVLOG(1, "%d of %d sectors playable; sectors enemies can't leave (walkers, jumpers, flyers, full size bosses): %d, %d, %d, %d\n",
@@ -1439,7 +1525,48 @@ static void Sv_BuildNavData(void)
             ++islands;
         }
     }
-    SVLOG(1, "%d island sector(s)\n", islands);
+    // A platform of a few sectors side by side, every wall of them leading into another of them or
+    // into the one sector round them (Mall's shop 192: the dais 193-196, its way round by the east
+    // end a body too narrow): its edges a walker hops up are walls to walk round, as an island's.
+    int32_t platforms = 0;
+    for (int32_t i = 0; i < MAXSECTORS; ++i)
+        s_platformOf[i] = -1;
+    for (int32_t i = 0; i < numsectors; ++i)
+    {
+        if (s_islandOf[i] >= 0 || s_platformOf[i] >= 0)
+            continue;
+        for (int32_t w0 = sector[i].wallptr, end0 = w0 + sector[i].wallnum; w0 < end0 && s_platformOf[i] < 0; ++w0)
+        {
+            int32_t const parent = wall[w0].nextsector;
+            if (parent < 0)
+                break;
+            int16_t group[8];
+            int32_t count = 1, ok = 1;
+            group[0] = (int16_t)i;
+            for (int32_t g = 0; g < count && ok; ++g)
+                for (int32_t w = sector[group[g]].wallptr, end = w + sector[group[g]].wallnum; w < end && ok; ++w)
+                {
+                    int32_t const next = wall[w].nextsector;
+                    int32_t known = (next == parent);
+                    for (int32_t k = 0; k < count && !known; ++k)
+                        known = (group[k] == next);
+                    if (known)
+                        continue;
+                    if (next < 0 || count == ARRAY_SSIZE(group))
+                        ok = 0;
+                    else
+                        group[count++] = (int16_t)next;
+                }
+            if (!ok || count < 2)
+                continue;
+            ++platforms;
+            for (int32_t k = 0; k < count; ++k)
+                s_platformOf[group[k]] = (int16_t)parent;
+        }
+    }
+    SVLOG(1, "%d island sector(s), %d platform(s) of several sectors\n", islands, platforms);
+    Bmemset(s_pinchCount, 0, sizeof(s_pinchCount));  // (Sv_FindPinches, once the rest is known)
+    Bmemset(s_steepPlatform, 0, sizeof(s_steepPlatform));
 
     for (int32_t i = 0; i < MAXSECTORS; ++i)
     {
@@ -2406,7 +2533,6 @@ static void Sv_AddCuratedSpots(void)
 // its kind allows. Otherwise it is dropped (never used).
 static int32_t s_scratchCost[MAXSECTORS];
 static int16_t s_scratchNext[MAXSECTORS];
-static uint8_t s_spawnPoor[MAXPLAYERS];
 static int32_t Sv_NearGoodStart(int32_t x, int32_t y, int32_t z);
 
 // In tenths of a percent of the map's eye points. Coming in at a door or down a corridor in front
@@ -4732,6 +4858,13 @@ static void Sv_RefreshBlockers(int32_t const force)
         return;
     s_blockerTic = s_tic;
     s_blockerCountAll = 0;
+    // The lowest middle of a body on foot (A_MoveSprite clips it there, 1024 up and down): a thing
+    // whose top stays under that is walked over. Mall's teddy bears are 0.33 m high, and one by shop
+    // 92's door had shut the shop to walkers.
+    int32_t lowMid = INT32_MAX;
+    for (int32_t c = 0; c < SV_CLASSES; ++c)
+        if (!s_classInfo[c].fly)
+            lowMid = min(lowMid, s_classInfo[c].stepH);
     for (int32_t sect = 0; sect < numsectors; ++sect)
     {
         s_blockerFirst[sect] = (int16_t)s_blockerCountAll;
@@ -4745,6 +4878,9 @@ static void Sv_RefreshBlockers(int32_t const force)
                 continue;
             if (spr->z < floorZ - (64 << 8))
                 continue;  // hangs high above the floor
+            int32_t height;
+            if (spr->z + spriteheightofs(j, &height, 1) - height >= floorZ - lowMid + 1024 + 256)
+                continue;  // too low to stop a body
             if (s_blockerCountAll >= SV_MAX_BLOCKERS || s_blockerCount[sect] == UINT8_MAX)
                 break;
             SvBlocker_t &b = s_blocker[s_blockerCountAll++];
@@ -5091,16 +5227,20 @@ static void Sv_FindDecks(void)
     SVLOG(1, "%d walkway(s) of flat sprites with a way onto them, %d opening(s) onto them\n", kept, s_deckWallCount);
 }
 
-// The edge of a platform standing in this sector (an island) too high a step to walk up, one the
-// class hops, jumps or climbs onto (Sv_HopLink, Sv_JumpLink, Sv_ClimbLink; a higher one is a wall
-// anyway): a wall to walk round, unless the walk starts or ends on it (ends, when given). An enemy
-// hops, jumps or climbs only at the opening its way leads through, never on its way across a
-// platform. Mall's shops: the troopers' way ran straight across a 1.1 m dais, into its edge.
+// The edge of a platform standing in this sector (an island, or a few sectors: s_platformOf) too
+// high a step to walk up, one the class hops, jumps or climbs onto (Sv_HopLink, Sv_JumpLink,
+// Sv_ClimbLink; a higher one is a wall anyway), or one it walks up onto a part of the platform with
+// a step up inside it that it doesn't walk (s_steepPlatform: Mall shop 92's display stand, its
+// ramps 0.8 m under its top): a wall to walk round, unless the walk starts or ends on it (ends,
+// when given). An enemy hops, jumps or climbs only at the opening its way leads through, never on
+// its way across a platform. Mall's shops: the troopers' way ran straight across a 1.1 m dais, into
+// its edge.
 static int32_t Sv_HighIsland(int32_t const cls, int32_t const sectNum, int32_t const wallNum, vec2_t const *const ends)
 {
     int32_t const next = wall[wallNum].nextsector;
-    if ((unsigned)next >= (unsigned)numsectors || s_islandOf[next] != sectNum
-        || (!Sv_HopLink(cls, sectNum, wallNum) && !Sv_JumpLink(cls, sectNum, wallNum) && !Sv_ClimbLink(cls, sectNum, wallNum)))
+    if ((unsigned)next >= (unsigned)numsectors || (s_islandOf[next] != sectNum && s_platformOf[next] != sectNum)
+        || (!(s_platformOf[next] == sectNum && (s_steepPlatform[next] >> cls & 1)) && !Sv_HopLink(cls, sectNum, wallNum)
+            && !Sv_JumpLink(cls, sectNum, wallNum) && !Sv_ClimbLink(cls, sectNum, wallNum)))
         return 0;
     for (int32_t k = 0; ends && k < 2; ++k)
         if (inside(ends[k].x, ends[k].y, next) == 1
@@ -5126,6 +5266,14 @@ static int32_t Sv_WalkClear(int32_t const cls, int32_t const sectNum, vec2_t con
         vec2_t const d = { wall[wall[w].point2].x, wall[wall[w].point2].y };
         int32_t const already = Sv_PointSegmentDist(a.x, a.y, c.x, c.y, d.x, d.y);
         if (Sv_SegmentDist(a, b, c, d) < min(clearance, already - 16))
+            return 0;
+    }
+    // Pinches between corners (Sv_FindPinches), as walls.
+    for (int32_t k = s_pinchFirst[cls][sectNum], end = k + s_pinchCount[cls][sectNum]; k < end; ++k)
+    {
+        SvPinch_t const &p = s_pinch[k];
+        int32_t const already = Sv_PointSegmentDist(a.x, a.y, p.a.x, p.a.y, p.b.x, p.b.y);
+        if (Sv_SegmentDist(a, b, p.a, p.b) < min(clearance, already - 16))
             return 0;
     }
     // Blocking things, as round as the box's corners reach.
@@ -5166,14 +5314,101 @@ static int32_t Sv_WalkStep(int32_t const cls, int32_t const sectNum, int32_t con
            && !Sv_ClimbLink(cls, sectNum, wallNum);
 }
 
+// A wall of sectNum clipmove stops a body of this class at, on that sector's floor: solid, a step
+// up its middle doesn't clear or a gap its middle doesn't fit (cliptestsector), whatever hop, jump
+// or climb gets it over.
+static int32_t Sv_ClipsBody(int32_t const cls, int32_t const sectNum, int32_t const wallNum)
+{
+    walltype const *const w = &wall[wallNum];
+    int32_t const toSect = w->nextsector;
+    if ((unsigned)toSect >= (unsigned)numsectors || (w->cstat & 1))
+        return 1;
+    SvClassInfo_t const &ci = s_classInfo[cls];
+    vec2_t const mid = Sv_WallMid(wallNum);
+    return getflorzofslope(toSect, mid.x, mid.y) < Sv_FootFloor(cls, sectNum, wallNum) - ci.stepH + 1024
+           || getceilzofslope(toSect, mid.x, mid.y) > getflorzofslope(sectNum, mid.x, mid.y) - ci.halfH - 1024;
+}
+
+// The pinches (s_pinch) of every sector, for the classes that walk at a trooper's width. Mall's shop
+// 92: the end of the display stand and the window jamb by the door, 352 apart along x and 296
+// along y, had a pig cop pressing between them for over an hour, its way out round the stand.
+static void Sv_FindPinches(void)
+{
+    int32_t total = 0, full = 0;
+    for (int32_t c = 0; c < SV_CLASSES; ++c)
+    {
+        SvClassInfo_t const &ci = s_classInfo[c];
+        int32_t const use = !ci.fly && c != SV_CLASS_BIG;
+        int32_t const span = 2 * ci.radius;
+        for (int32_t s = 0; s < numsectors; ++s)
+        {
+            s_pinchFirst[c][s] = total;
+            s_pinchCount[c][s] = 0;
+            if (!use)
+                continue;
+            int32_t const start = sector[s].wallptr, end = start + sector[s].wallnum;
+            for (int32_t i = start; i < end; ++i)
+            {
+                if (!Sv_ClipsBody(c, s, i) && !Sv_ClipsBody(c, s, Sv_PrevWall(s, i)))
+                    continue;
+                for (int32_t j = i + 1; j < end; ++j)
+                {
+                    vec2_t const p = { wall[i].x, wall[i].y }, q = { wall[j].x, wall[j].y };
+                    if (klabs(p.x - q.x) >= span || klabs(p.y - q.y) >= span || (p.x == q.x && p.y == q.y)
+                        || (!Sv_ClipsBody(c, s, j) && !Sv_ClipsBody(c, s, Sv_PrevWall(s, j))))
+                        continue;
+                    // Floor of the sector between them, not along its edge (a doorway is the
+                    // opening's own business: Sv_EdgePassable).
+                    vec2_t const m = { (p.x + q.x) >> 1, (p.y + q.y) >> 1 };
+                    int32_t open = inside(m.x, m.y, s) == 1;
+                    for (int32_t k = start; k < end && open; ++k)
+                        open = Sv_PointSegmentDist(m.x, m.y, wall[k].x, wall[k].y, wall[wall[k].point2].x, wall[wall[k].point2].y) > 8;
+                    if (!open)
+                        continue;
+                    if (total == SV_MAX_PINCHES || s_pinchCount[c][s] == UINT8_MAX)
+                    {
+                        full = 1;
+                        continue;
+                    }
+                    s_pinch[total++] = { p, q };
+                    ++s_pinchCount[c][s];
+                }
+            }
+        }
+    }
+    SVLOG(1, "%d pinch(es) between corners%s\n", total, full ? " (list full)" : "");
+
+    // The parts of a platform with a step up from them to another part the class doesn't walk up
+    // (s_steepPlatform: Sv_HighIsland).
+    int32_t steep = 0;
+    for (int32_t pl = 0; pl < numsectors; ++pl)
+    {
+        s_steepPlatform[pl] = 0;
+        if (s_platformOf[pl] < 0)
+            continue;
+        for (int32_t w = sector[pl].wallptr, end = w + sector[pl].wallnum; w < end; ++w)
+        {
+            int32_t const next = wall[w].nextsector;
+            if ((unsigned)next >= (unsigned)numsectors || s_platformOf[next] != s_platformOf[pl])
+                continue;
+            for (int32_t c = 0; c < SV_CLASSES; ++c)
+                if (!s_classInfo[c].fly && !Sv_WalkStep(c, pl, w))
+                    s_steepPlatform[pl] |= 1 << c;
+        }
+        steep += s_steepPlatform[pl] != 0;
+    }
+    SVLOG(1, "%d platform sector(s) with a step up inside the platform\n", steep);
+}
+
 // Is otherSect next to this sector, across an edge the whole class walks over both ways (no drop
-// it can't climb back, no step it hops, jumps or climbs up: Sv_WalkStep)?
-static int32_t Sv_OpenNeighbour(int32_t const cls, int32_t const sectNum, int32_t const otherSect)
+// it can't climb back, no step it hops, jumps or climbs up: Sv_WalkStep)? oneWay: only into it
+// (down a drop it can't climb back too).
+static int32_t Sv_OpenNeighbour(int32_t const cls, int32_t const sectNum, int32_t const otherSect, int32_t const oneWay = 0)
 {
     for (int32_t w = sector[sectNum].wallptr, end = w + sector[sectNum].wallnum; w < end; ++w)
     {
         int32_t const back = wall[w].nextwall;
-        if (wall[w].nextsector == otherSect && back >= 0 && Sv_WalkStep(cls, sectNum, w) && Sv_WalkStep(cls, otherSect, back))
+        if (wall[w].nextsector == otherSect && back >= 0 && Sv_WalkStep(cls, sectNum, w) && (oneWay || Sv_WalkStep(cls, otherSect, back)))
             return 1;
     }
     return 0;
@@ -6069,22 +6304,26 @@ static int32_t Sv_GreedyCorner(int32_t const cls, int32_t const sectNum, int32_t
 }
 
 // A short step from here to end that is clear: in this sector, or across an edge the class goes
-// over into the next one, with room there.
-static int32_t Sv_StepClear(int32_t const cls, int32_t const sectNum, vec2_t const here, vec2_t const end)
+// over into the next one, with room there. The edge must be one it walks both ways, but for
+// dropFor (a player): down an edge it can't walk back up, into a sector with a way to them.
+static int32_t Sv_StepClear(int32_t const cls, int32_t const sectNum, vec2_t const here, vec2_t const end, int32_t const dropFor = -1)
 {
     int16_t endSect = sectNum;
     updatesector(end.x, end.y, &endSect);
     if (endSect < 0 || !Sv_WalkClear(cls, sectNum, here, end, -1))
         return 0;
-    return endSect == sectNum
-           || (Sv_OpenNeighbour(cls, sectNum, endSect) && Sv_RoomAt(cls, endSect, end) && Sv_WalkClear(cls, endSect, here, end, -1));
+    int32_t const across = Sv_OpenNeighbour(cls, sectNum, endSect)
+                           || (dropFor >= 0 && Sv_FlowCost(dropFor, cls, endSect) < SV_UNREACHABLE && Sv_OpenNeighbour(cls, sectNum, endSect, 1));
+    return endSect == sectNum || (across && Sv_RoomAt(cls, endSect, end) && Sv_WalkClear(cls, endSect, here, end, -1));
 }
 
 // Stuck against something: a short walk to the side that is clear and closest to the way on, in
 // this sector or across an edge its kind goes over into the next one (out of the pocket between
 // a door panel and the edge of its sector at Castle's gate, too narrow for a long step inside
-// it). Where a long step finds nothing, a shorter one. (Each one counts as a try that failed
-// until it gets going again: see Sv_UpdateTrapped.)
+// it). Where a long step finds nothing, a shorter one; where none does, one down an edge it can't
+// walk back up, with its way on from down there (Hollywood 238: pressed against a pillar on a
+// ledge, between the pillar's corners, the only way out is off the ledge into 233). (Each one
+// counts as a try that failed until it gets going again: see Sv_UpdateTrapped.)
 static void Sv_StartUnstick(SvEnemy_t &e)
 {
     ++e.unstickTries;
@@ -6097,20 +6336,21 @@ static void Sv_StartUnstick(SvEnemy_t &e)
     int32_t const startAng = Sv_RandRange(2048);
     int32_t bestScore = INT32_MAX;
 
-    for (int32_t step = 768; step >= 384 && bestScore == INT32_MAX; step /= 2)
-        for (int32_t i = 0; i < 8; ++i)
-        {
-            int32_t const ang = (startAng + i * 256) & 2047;
-            vec2_t const end = { here.x + mulscale14(step, sintable[(ang + 512) & 2047]), here.y + mulscale14(step, sintable[ang]) };
-            if (!Sv_StepClear(e.cls, sectNum, here, end))
-                continue;
-            int32_t const score = FindDistance2D(goal.x - end.x, goal.y - end.y);
-            if (score < bestScore)
+    for (int32_t drop = 0; drop <= (e.target >= 0) && bestScore == INT32_MAX; ++drop)
+        for (int32_t step = 768; step >= 384 && bestScore == INT32_MAX; step /= 2)
+            for (int32_t i = 0; i < 8; ++i)
             {
-                bestScore = score;
-                e.unstickPoint = end;
+                int32_t const ang = (startAng + i * 256) & 2047;
+                vec2_t const end = { here.x + mulscale14(step, sintable[(ang + 512) & 2047]), here.y + mulscale14(step, sintable[ang]) };
+                if (!Sv_StepClear(e.cls, sectNum, here, end, drop ? e.target : -1))
+                    continue;
+                int32_t const score = FindDistance2D(goal.x - end.x, goal.y - end.y);
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    e.unstickPoint = end;
+                }
             }
-        }
 
     if (bestScore < INT32_MAX)
         e.unstickUntil = s_tic + SV_TICS * 3 / 2;
@@ -6555,7 +6795,7 @@ static void Sv_Hop(SvEnemy_t &e, spritetype *const s, int32_t const moveFlags)
     // A step too high for it to walk up (a small boss walks up what a trooper hops up), and it
     // stands on the floor close to the opening, facing it.
     int32_t const h = 2 * tilesiz[s->picnum].y * s->yrepeat;  // its middle (A_MoveSprite)
-    int32_t const toFloor = getflorzofslope(toSect, e.wp.x, e.wp.y);
+    int32_t const toFloor = Sv_HopFloor(e.cls, wallNum, e.wp);
     if (toFloor >= s->z - h + 1024 + 256 || getflorzofslope(sectNum, s->x, s->y) - s->z > (8 << 8)
         || FindDistance2D(e.wp.x - s->x, e.wp.y - s->y) > ci.radius + 256
         || klabs(G_GetAngleDelta(s->ang, getangle(e.wp.x - s->x, e.wp.y - s->y))) >= 96)
@@ -6710,6 +6950,16 @@ static int32_t Sv_JumpStep(SvEnemy_t &e, spritetype *const s)
     return 1;
 }
 
+// A_GetZLimits: rising in that jump over another enemy's head, it takes the head as a step, as a
+// player does (no slide back off it, the game's rule for one above an enemy): crowded at the foot of
+// a ledge, the jumpers rose over each other's heads and were pushed back off them.
+int32_t Survival_StepOnHead(int32_t const spriteNum)
+{
+    if (!g_survivalMode || (unsigned)spriteNum >= MAXSPRITES || s_enemySlot[spriteNum] < 0)
+        return 0;
+    return Sv_InJump(s_enemy[s_enemySlot[spriteNum]], &sprite[spriteNum]);
+}
+
 // Cut off from every player (no way to any of them, Sv_RefreshTarget): it goes through its own part
 // of the map to where it gets nearest a player in a straight line (Sv_BuildWaitField: the foot of
 // their ledge or crate, the shore) and waits there for as long as it takes. It is never moved nor
@@ -6767,6 +7017,10 @@ static int32_t Sv_WaitWaypoint(SvEnemy_t &e, vec2_t *const pOut)
 static void Sv_SteerToward(SvEnemy_t &e, spritetype *const s, int32_t const slot, int32_t const moveFlags, vec2_t const point);
 static int32_t Sv_OnJetpack(SvEnemy_t const &e);
 static void Sv_JetpackOff(SvEnemy_t &e);
+#define SV_AI_ENFORCER_WALK 8287
+#define SV_AI_ENFORCER_FLEE 8296
+static int32_t Sv_Fleeing(SvEnemy_t const &e);
+static void Sv_SetAi(SvEnemy_t &e, int32_t ai);
 
 // Troopers, captains and pig cops at the foot of a ledge on their way too high to hop up
 // (Sv_ClimbLink: up to about 3.1 m) climb up it on an ally's back. Another of them at the foot of
@@ -6934,7 +7188,9 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
     // way for it (and it holds up no opening of theirs). Flying 3 s out of sight of the players
     // (its script's count: it takes off on seeing one above it), it comes down and lands, as its
     // script does flying at a player (iffloordistl 32): up under a high ceiling its script would
-    // hover for good (Mall's atrium). Not over water.
+    // hover for good (Mall's atrium). Not over water. The floor under it is what it stands on: the
+    // game's own (actor floorz), on Mall's gallery the walkway's sprites 7.5 m over the sector's
+    // floor (it hovered there for good, pressed onto them).
     if (Sv_OnJetpack(e))
     {
         e.lastWall = -1;
@@ -6942,7 +7198,7 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
             && (unsigned)s->sectnum < (unsigned)numsectors
             && sector[s->sectnum].lotag != ST_1_ABOVE_WATER && sector[s->sectnum].lotag != ST_2_UNDERWATER)
         {
-            int32_t const floorZ = getflorzofslope(s->sectnum, s->x, s->y);
+            int32_t const floorZ = min(getflorzofslope(s->sectnum, s->x, s->y), actor[spriteNum].floorz);
             if (floorZ - s->z < (32 << 8))
             {
                 SVLOG(2, "%s (sprite %d) comes down and lands in sect %d: no player in sight for 3 s\n", s_kinds[e.kind].name, e.sprite,
@@ -6955,6 +7211,17 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
                 s->zvel = max<int32_t>(s->zvel, 0);
             }
         }
+        return;
+    }
+
+    // An Enforcer that runs from a player close to it (its script's flight) turns back only on
+    // seeing a player again: out of their sight it would run about for good. 3 s out of sight, it
+    // walks again (its script's walk), and its way takes it back to them.
+    if (Sv_Fleeing(e) && !e.direct && s_tic - e.targetSeenTic >= 3 * SV_TICS && AC_COUNT(actor[spriteNum].t_data) >= 3 * SV_TICS)
+    {
+        SVLOG(2, "%s (sprite %d) stops running away in sect %d: no player in sight for 3 s\n", s_kinds[e.kind].name, e.sprite,
+              (int32_t)s->sectnum);
+        Sv_SetAi(e, SV_AI_ENFORCER_WALK);
         return;
     }
 
@@ -7335,21 +7602,35 @@ static int32_t Sv_OnJetpack(SvEnemy_t const &e)
            && apScript[SV_AI_TROOP_WALK + 1] == 6995 && (apScript[SV_AI_TROOP_WALK + 2] & seekplayer);
 }
 
-// It turns its jetpack off, as Troopers do on their own, drops to the ground and walks (what the
-// script's own "ai" does). Survival_SteerActor logs its landing.
-static void Sv_JetpackOff(SvEnemy_t &e)
+// It goes into that ai of its script, as the script's own "ai" does.
+static void Sv_SetAi(SvEnemy_t &e, int32_t const ai)
 {
     actor_t *const a = &actor[e.sprite];
-    spritetype *const s = &sprite[e.sprite];
-    int32_t const ai = SV_AI_TROOP_WALK;
     AC_AI_ID(a->t_data) = ai;
     AC_ACTION_ID(a->t_data) = apScript[ai];
     AC_MOVE_ID(a->t_data) = apScript[ai + 1];
-    s->hitag = (int16_t)apScript[ai + 2];
+    sprite[e.sprite].hitag = (int16_t)apScript[ai + 2];
     AC_COUNT(a->t_data) = 0;
     AC_ACTION_COUNT(a->t_data) = 0;
     AC_CURFRAME(a->t_data) = 0;
-    s->zvel = 0;
+}
+
+// It turns its jetpack off, as Troopers do on their own, drops to the ground and walks.
+// Survival_SteerActor logs its landing.
+static void Sv_JetpackOff(SvEnemy_t &e)
+{
+    Sv_SetAi(e, SV_AI_TROOP_WALK);
+    sprite[e.sprite].zvel = 0;
+}
+
+// An Enforcer's flight: the DN64 script's ai that runs from a player close by (fleeenemy), the
+// walk's action and move. Checked against the script, as Sv_OnJetpack.
+static int32_t Sv_Fleeing(SvEnemy_t const &e)
+{
+    if (e.kind != SVK_ENFORCER || AC_AI_ID(actor[e.sprite].t_data) != SV_AI_ENFORCER_FLEE || SV_AI_ENFORCER_FLEE + 2 >= g_scriptSize)
+        return 0;
+    return apScript[SV_AI_ENFORCER_FLEE] == apScript[SV_AI_ENFORCER_WALK] && apScript[SV_AI_ENFORCER_FLEE + 1] == apScript[SV_AI_ENFORCER_WALK + 1]
+           && (apScript[SV_AI_ENFORCER_FLEE + 2] & fleeenemy) && (apScript[SV_AI_ENFORCER_WALK + 2] & seekplayer);
 }
 
 // Every death no player caused, at log level 1: what did it, where, and whether anybody could
@@ -10537,6 +10818,7 @@ void Survival_OnLevelEntered(void)
     Sv_OpenSwingingDoors();
     Sv_FindTightSectors();
     Sv_FindDecks();
+    Sv_FindPinches();  // (Sv_WalkStep: after the tight sectors and the blockers)
     Sv_BuildCandidates();
     Sv_RateSpawns();
     Sv_CheckCuratedSpots();
@@ -12479,8 +12761,8 @@ static int osdcmd_sv_nosight(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
-// sv_squishtest <sector> [n]: the n-th tracked enemy (0: the first) is put in the middle of that
-// sector, and an open door there closes on it.
+// sv_squishtest <sector> [n [x y]]: the n-th tracked enemy (0: the first) is put in the middle of that
+// sector (or at x y in it), and an open door there closes on it.
 static int osdcmd_sv_squishtest(osdcmdptr_t parm)
 {
     if (!g_survivalMode || parm->numparms < 1 || s_enemyCount <= 0)
@@ -12493,7 +12775,9 @@ static int osdcmd_sv_squishtest(osdcmdptr_t parm)
     int32_t const first = sector[sectNum].wallptr, count = sector[sectNum].wallnum;
     for (int32_t w = first; w < first + count; ++w)
         sx += wall[w].x, sy += wall[w].y;
-    int32_t const x = (int32_t)(sx / max<int32_t>(1, count)), y = (int32_t)(sy / max<int32_t>(1, count));
+    int32_t x = (int32_t)(sx / max<int32_t>(1, count)), y = (int32_t)(sy / max<int32_t>(1, count));
+    if (parm->numparms >= 4)
+        x = Batol(parm->parms[2]), y = Batol(parm->parms[3]);
     SvEnemy_t const &e = s_enemy[index];
     Sv_MoveSpriteTo(e.sprite, x, y, getflorzofslope(sectNum, x, y), sectNum);
     actor[e.sprite].floorz = getflorzofslope(sectNum, x, y);
@@ -14199,7 +14483,7 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_killall", "sv_killall [n]: kills every Survival enemy but the n farthest (test aid)", osdcmd_sv_killall);
     OSD_RegisterFunction("sv_nosight", "sv_nosight [0/1]: enemies in the player's sector go round to them, not to places in sight (test aid)", osdcmd_sv_nosight);
     OSD_RegisterFunction("sv_nosteer", "sv_nosteer [0/1]: the game's own enemy steering only (test aid)", osdcmd_sv_nosteer);
-    OSD_RegisterFunction("sv_squishtest", "sv_squishtest <sector> [n]: puts an enemy in that sector (test aid)", osdcmd_sv_squishtest);
+    OSD_RegisterFunction("sv_squishtest", "sv_squishtest <sector> [n [x y]]: puts an enemy in that sector (test aid)", osdcmd_sv_squishtest);
     OSD_RegisterFunction("sv_trapinfo", "sv_trapinfo: every player and Survival enemy, with what the trapped rules see (test aid)", osdcmd_sv_trapinfo);
     OSD_RegisterFunction("sv_recycletest", "sv_recycletest [boss | all | n]: sends every boss (or every enemy, or the n-th) round through the reserve as the safety net does (test aid)", osdcmd_sv_recycletest);
     OSD_RegisterFunction("sv_wave", "sv_wave <1-10>: jumps to that wave (test aid)", osdcmd_sv_wave);

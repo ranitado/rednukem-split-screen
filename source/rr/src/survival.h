@@ -51,6 +51,7 @@ int32_t Survival_EnemyClipDist(int32_t spriteNum, int32_t clipDist);            
 int32_t Survival_EnemySpeed(int32_t spriteNum, int32_t xvel);                     // VM_Move
 int32_t Survival_EnemyFlySpeed(int32_t spriteNum, int32_t zvel);                  // VM_Move
 int32_t Survival_KeepOutOfWater(int32_t spriteNum);                               // A_MoveSprite: no walking into water
+int32_t Survival_StepOnHead(int32_t spriteNum);                                   // A_GetZLimits: no sliding off a head in a jump up a ledge
 int32_t Survival_OwnStorey(int32_t spriteNum, int32_t sectNum, int32_t midZ);     // A_MoveSprite: no landing on another storey
 int32_t Survival_KeepOutOfWall(int32_t spriteNum, int32_t newSect);               // A_MoveSprite: no slipping under a ledge
 int32_t Survival_EmperorMayEnter(int32_t sectNum);                                // A_MoveSprite: the Cycloid Emperor's field
