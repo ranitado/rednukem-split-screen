@@ -11015,11 +11015,11 @@ static int32_t s_cmdQuitWall;   // -svquit @N: real time
 static int32_t s_cmdShotEvery;  // -svshotevery N: a screenshot every N seconds of play
 static int32_t s_cmdShotNext;
 #define SV_MAX_CMDS 64
-static int32_t s_cmdShotSeconds[SV_MAX_CMDS];
+static int32_t s_cmdShotMs[SV_MAX_CMDS];    // milliseconds
 static uint8_t s_cmdShotWall[SV_MAX_CMDS];
 static uint8_t s_cmdShotDone[SV_MAX_CMDS];
 static int32_t s_cmdShotCount;
-static int32_t s_cmdExecSeconds[SV_MAX_CMDS];
+static int32_t s_cmdExecMs[SV_MAX_CMDS];    // milliseconds
 static uint8_t s_cmdExecWall[SV_MAX_CMDS];
 static char    s_cmdExecText[SV_MAX_CMDS][128];
 static int32_t s_cmdExecCount;
@@ -11046,6 +11046,7 @@ int32_t Survival_RunInBackground(void)
 // -svshotevery seconds                       a screenshot every so many seconds of play
 // -svcmd seconds,command                     console command at this time (repeatable)
 //                                            "@seconds": real time since the game started (menus stop the game time)
+//                                            -svshot and -svcmd times may have a fraction: "5.25"
 // -svspeed n                                 n game tics per frame: a faster game for soak tests
 // -svcontinue                                after the results screen, on to the Survival menu instead
 //                                            of quitting (with -svquit @N: menu tests after a game)
@@ -11132,7 +11133,7 @@ int32_t Survival_ParseCommandLineArg(char const *const arg, int32_t const argc, 
         if (value && s_cmdShotCount < SV_MAX_CMDS)
         {
             s_cmdShotWall[s_cmdShotCount] = value[0] == '@';
-            s_cmdShotSeconds[s_cmdShotCount++] = Batol(value + (value[0] == '@'));
+            s_cmdShotMs[s_cmdShotCount++] = (int32_t)(strtod(value + (value[0] == '@'), nullptr) * 1000.0 + 0.5);
         }
         else if (value)
             initprintf("SV: too many -svshot (%d at most): %s is dropped\n", SV_MAX_CMDS, value);
@@ -11146,7 +11147,7 @@ int32_t Survival_ParseCommandLineArg(char const *const arg, int32_t const argc, 
         if (comma && s_cmdExecCount < SV_MAX_CMDS && Bstrlen(comma + 1) < sizeof(s_cmdExecText[0]))
         {
             s_cmdExecWall[s_cmdExecCount] = value[0] == '@';
-            s_cmdExecSeconds[s_cmdExecCount] = Batol(value + (value[0] == '@'));
+            s_cmdExecMs[s_cmdExecCount] = (int32_t)(strtod(value + (value[0] == '@'), nullptr) * 1000.0 + 0.5);
             Bstrncpyz(s_cmdExecText[s_cmdExecCount], comma + 1, sizeof(s_cmdExecText[0]));
             ++s_cmdExecCount;
         }
@@ -11252,6 +11253,8 @@ void Survival_MainLoopUpdate(void)
     if (s_cmdWallStartMs < 0)
         s_cmdWallStartMs = nowMs;
     int32_t const wallSeconds = (nowMs - s_cmdWallStartMs) / 1000;
+    int32_t const gameMs = inGame ? s_tic * 1000 / SV_TICS : -1;
+    int32_t const wallMs = nowMs - s_cmdWallStartMs;
 
     // sv_key: the key is let go after a moment (unless something read it already).
     for (int32_t k = 0; k < 2; ++k)
@@ -11263,7 +11266,7 @@ void Survival_MainLoopUpdate(void)
 
     for (int32_t i = 0; i < s_cmdShotCount; ++i)
     {
-        if (s_cmdShotDone[i] || (s_cmdShotWall[i] ? wallSeconds : seconds) < s_cmdShotSeconds[i])
+        if (s_cmdShotDone[i] || (s_cmdShotWall[i] ? wallMs : gameMs) < s_cmdShotMs[i])
             continue;
         s_cmdShotDone[i] = 1;
         videoCaptureScreen("survival0000.png", 0);
@@ -11297,7 +11300,7 @@ void Survival_MainLoopUpdate(void)
 
     for (int32_t i = 0; i < s_cmdExecCount; ++i)
     {
-        if (s_cmdExecDone[i] || (s_cmdExecWall[i] ? wallSeconds : seconds) < s_cmdExecSeconds[i])
+        if (s_cmdExecDone[i] || (s_cmdExecWall[i] ? wallMs : gameMs) < s_cmdExecMs[i])
             continue;
         s_cmdExecDone[i] = 1;
         OSD_Printf("SV: -svcmd at %d s (real time %d s): %s\n", seconds, wallSeconds, s_cmdExecText[i]);
