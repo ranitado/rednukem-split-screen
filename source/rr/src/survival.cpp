@@ -11641,11 +11641,6 @@ static int osdcmd_sv_squishtest(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
-// sv_traptest [n]: every tracked enemy (or the n-th, 0 the first) is moved as if it were trapped,
-// when nobody sees any of it: where it goes (the spot nearest to it that nobody sees, no closer to
-// the players by the way), or that it stays. Prints whether it is trapped (and how), its way to the
-// nearest player before and after, and whether it lands in sight (test aid; not counted toward
-// sending it back).
 // sv_trapinfo: every player and every tracked enemy, with what the trapped rules see (test aid).
 static int osdcmd_sv_trapinfo(osdcmdptr_t UNUSED(parm))
 {
@@ -11686,44 +11681,6 @@ static int osdcmd_sv_trapinfo(osdcmdptr_t UNUSED(parm))
                    e.loopSects, e.loopVoid, Sv_ClassReachable(e.cls), wantsToMove, moveId, (int32_t)AC_AI_ID(a->t_data), (int32_t)AC_ACTION_ID(a->t_data),
                    (int32_t)s->xvel, max<int32_t>(0, e.pathUntil - s_tic), max<int32_t>(0, e.unstickUntil - s_tic), e.lastWall, e.wp.x, e.wp.y,
                    e.hopFailTic ? (s_tic - e.hopFailTic) / SV_TICS : -1);
-    }
-    return OSDCMD_OK;
-}
-
-static int osdcmd_sv_traptest(osdcmdptr_t parm)
-{
-    if (!g_survivalMode)
-        return OSDCMD_OK;
-    int32_t const only = parm->numparms >= 1 ? Batol(parm->parms[0]) : -1;
-    for (int32_t i = 0; i < s_enemyCount; ++i)
-    {
-        if (only >= 0 && i != only)
-            continue;
-        SvEnemy_t &e = s_enemy[i];
-        int32_t const spriteNum = e.sprite;
-        spritetype const *const s = &sprite[spriteNum];
-        char const *const trapped = Sv_TrappedName(e.trapped);
-        int32_t const wayBefore = Sv_NearestPathCost(e.cls, s->sectnum, { s->x, s->y }, nullptr);
-        if (!Sv_EnemyHiddenWell(s, e.cls))
-        {
-            OSD_Printf("SV: trap test: %s (sprite %d, %s, hidden %d checks), %d m by the way: in sight, it stays\n", s_kinds[e.kind].name,
-                       spriteNum, trapped, e.hiddenRun, wayBefore < SV_UNREACHABLE ? wayBefore / SV_METER : -1);
-            continue;
-        }
-        int32_t const oldSect = s->sectnum;
-        int32_t const result = Sv_Relocate(i, "trap test");
-        if (result == 2)
-        {
-            OSD_Printf("SV: trap test: sprite %d left the map\n", spriteNum);
-            --i;
-            continue;
-        }
-        int32_t const wayAfter = Sv_NearestPathCost(e.cls, s->sectnum, { s->x, s->y }, nullptr);
-        int32_t const dist = Sv_NearestPlayerDist(s->x, s->y, s->z);
-        OSD_Printf("SV: trap test: %s (sprite %d, %s): %s, sect %d -> %d, %d m -> %d m by the way, %d m from the nearest player, %s\n",
-                   s_kinds[e.kind].name, spriteNum, trapped, result ? "moved" : "no spot, it stays", oldSect, (int32_t)s->sectnum,
-                   wayBefore < SV_UNREACHABLE ? wayBefore / SV_METER : -1, wayAfter < SV_UNREACHABLE ? wayAfter / SV_METER : -1,
-                   dist < INT32_MAX ? dist / SV_METER : -1, Sv_EnemyHiddenWell(s, e.cls) ? "out of sight" : "IN SIGHT");
     }
     return OSDCMD_OK;
 }
@@ -13381,7 +13338,6 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_squishtest", "sv_squishtest <sector> [n]: puts an enemy in that sector (test aid)", osdcmd_sv_squishtest);
     OSD_RegisterFunction("sv_trapinfo", "sv_trapinfo: every player and Survival enemy, with what the trapped rules see (test aid)", osdcmd_sv_trapinfo);
     OSD_RegisterFunction("sv_recycletest", "sv_recycletest [boss | all | n]: sends every boss (or every enemy, or the n-th) round through the reserve as if trapped (test aid)", osdcmd_sv_recycletest);
-    OSD_RegisterFunction("sv_traptest", "sv_traptest [n]: moves every Survival enemy (or the n-th) as if it were trapped, when nobody sees it (test aid)", osdcmd_sv_traptest);
     OSD_RegisterFunction("sv_wave", "sv_wave <1-10>: jumps to that wave (test aid)", osdcmd_sv_wave);
     OSD_RegisterFunction("sv_killplayer", "sv_killplayer <1-4>: kills that player (test aid)", osdcmd_sv_killplayer);
     OSD_RegisterFunction("sv_key", "sv_key <scan code>: as if that key was pressed (test aid)", osdcmd_sv_key);
