@@ -3083,6 +3083,7 @@ struct SvEnemy_t
     int32_t hopLast;         // ... the last tic it was lifted (one missed: the hop is over)
     vec2_t  hopAim;          // ... the point past the opening it hops toward
     vec2_t  jumpAim;         // in a jump (Sv_JumpUpLedge): the point past the opening it jumps toward
+    int32_t backOffLogTic;   // its last "backs off" line (Sv_BackOff; 0: none yet)
 };
 
 static SvEnemy_t s_enemy[SV_MAX_ENEMIES];
@@ -6716,7 +6717,13 @@ static int32_t Sv_BackOff(SvEnemy_t &e, spritetype const *const s)
             ++e.unstickTries;  // (as a step aside)
             e.unstickPoint = end;
             e.unstickUntil = s_tic + SV_TICS * 3 / 2;
-            SVLOG(2, "%s (sprite %d) backs off from another one jammed against it in sect %d\n", s_kinds[e.kind].name, e.sprite, (int32_t)s->sectnum);
+            // (In a jam nobody clears it backs off every few seconds: at svlog 2 one line in 30 s.)
+            if (g_survivalLog >= 3 || !e.backOffLogTic || s_tic - e.backOffLogTic >= 30 * SV_TICS)
+            {
+                e.backOffLogTic = s_tic;
+                SVLOG(2, "%s (sprite %d) backs off from another one jammed against it in sect %d\n", s_kinds[e.kind].name, e.sprite,
+                      (int32_t)s->sectnum);
+            }
             return 1;
         }
     }
