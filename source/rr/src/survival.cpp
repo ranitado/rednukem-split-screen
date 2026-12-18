@@ -5785,6 +5785,7 @@ static int32_t Sv_WaitWaypoint(SvEnemy_t &e, vec2_t *const pOut)
 
 static void Sv_SteerToward(SvEnemy_t &e, spritetype *const s, int32_t const slot, int32_t const moveFlags, vec2_t const point);
 static int32_t Sv_OnJetpack(SvEnemy_t const &e);
+static void Sv_JetpackOff(SvEnemy_t &e, char const *const why);
 
 void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32_t const moveFlags)
 {
@@ -5806,10 +5807,24 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
         return;
 
     // A trooper on its jetpack flies as in the campaign: the walkers' way along the floor is no
-    // way for it (and it holds up no opening of theirs).
+    // way for it (and it holds up no opening of theirs). Out of sight of the players for 3 s, it
+    // comes down and lands, as its script does flying at a player (iffloordistl 32): up under a
+    // high ceiling its script would hover for good (Mall's atrium). Not over water.
     if (Sv_OnJetpack(e))
     {
         e.lastWall = -1;
+        if (!e.direct && s_tic - e.targetSeenTic >= 3 * SV_TICS && (unsigned)s->sectnum < (unsigned)numsectors
+            && sector[s->sectnum].lotag != ST_1_ABOVE_WATER && sector[s->sectnum].lotag != ST_2_UNDERWATER)
+        {
+            int32_t const floorZ = getflorzofslope(s->sectnum, s->x, s->y);
+            if (floorZ - s->z < (32 << 8))
+                Sv_JetpackOff(e, "it lands out of sight of the players");
+            else
+            {
+                s->z += 384;
+                s->zvel = max<int32_t>(s->zvel, 0);
+            }
+        }
         return;
     }
 
