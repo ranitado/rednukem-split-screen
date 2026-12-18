@@ -1077,7 +1077,7 @@ static int32_t Sv_HopLink(int32_t const cls, int32_t const fromSect, int32_t con
     vec2_t const mid = Sv_WallMid(wallNum);
     int32_t const fromFloor = getflorzofslope(fromSect, mid.x, mid.y);
     int32_t const fromCeil  = getceilzofslope(fromSect, mid.x, mid.y);
-    int32_t const toFloor   = Sv_HopFloor(cls, wallNum, mid);
+    int32_t const toFloor   = getflorzofslope(toSect, mid.x, mid.y);
     int32_t const toCeil    = getceilzofslope(toSect, mid.x, mid.y);
     int32_t const margin    = 256;
     int32_t const midZ      = fromFloor - ci.halfH;
@@ -1085,8 +1085,9 @@ static int32_t Sv_HopLink(int32_t const cls, int32_t const fromSect, int32_t con
 
     int32_t const tooHigh = toFloor < fromFloor - ci.stepH + 1024 + margin;
     int32_t const noRoom  = (toCeil > midZ - 1024 - margin) || (toGap < ci.halfH + 1024 + margin);
-    int32_t const rise    = Sv_HopRise(fromFloor - toFloor, ci.stepH, ci.hopH);
-    return tooHigh && !noRoom && toFloor >= fromFloor - ci.stepH - ci.hopH + 1024 + margin
+    int32_t const land    = tooHigh && !noRoom ? Sv_HopFloor(cls, wallNum, mid) : toFloor;  // (where its body lands)
+    int32_t const rise    = Sv_HopRise(fromFloor - land, ci.stepH, ci.hopH);
+    return tooHigh && !noRoom && land >= fromFloor - ci.stepH - ci.hopH + 1024 + margin
            && max(fromCeil, toCeil) <= fromFloor - 2 * ci.stepH - rise - 512;
 }
 
