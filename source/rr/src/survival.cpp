@@ -6199,14 +6199,17 @@ int32_t Survival_KeepOutOfWater(int32_t const spriteNum)
 // (Mall: the ring round the floor marking in the shops' hall), the engine's search for the sector
 // it is in finds the roof over the atrium, 13 m up, before the one on its own floor. The sector
 // of its own storey there instead (the one holding it at its height); none: its move stops, as at
-// a wall (-1). (A_MoveSprite; midZ: the height its move was clipped at.)
+// a wall (-1). (A_MoveSprite; midZ: the height its move was clipped at.) The engine lets a body
+// into a sector only with its middle between that sector's floor and ceiling, so the sector found
+// counts when its middle is there (a metre more for slopes). Its feet are no measure: a walker on
+// Mall's 9.3 m floor has them less than 4 m under the roof's 13.2 m floor.
 int32_t Survival_OwnStorey(int32_t const spriteNum, int32_t const sectNum, int32_t const midZ)
 {
     if (!g_survivalMode || (unsigned)spriteNum >= MAXSPRITES || (unsigned)sectNum >= (unsigned)numsectors || s_enemySlot[spriteNum] < 0)
         return sectNum;
     spritetype const *const s = &sprite[spriteNum];
-    int32_t const margin = 4 * SV_METER * 16;
-    if (s->z <= getflorzofslope(sectNum, s->x, s->y) + margin && s->z >= getceilzofslope(sectNum, s->x, s->y) - margin)
+    int32_t const slack = SV_METER * 16;
+    if (midZ <= getflorzofslope(sectNum, s->x, s->y) + slack && midZ >= getceilzofslope(sectNum, s->x, s->y) - slack)
         return sectNum;
     int16_t own = s->sectnum;
     updatesectorz(s->x, s->y, midZ, &own);
