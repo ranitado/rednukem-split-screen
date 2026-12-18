@@ -15,11 +15,11 @@ as published by the Free Software Foundation.
 // Waves. Each wave is a list of enemy kinds (table s_waves; every map but Stadium has its own,
 // s_mapWaves), scaled by the number of players and the difficulty. Enemies come in battalions of
 // one kind of mover (walkers, flyers, a boss): each battalion picks a spawn point that no player
-// can see and that is at least 20 m from everyone, then its members walk out of it one after the
-// other. All battalions start within the first seconds of the wave; past the limit of enemies
-// alive at once, the rest wait and come in as reinforcements. A battalion whose spot stays blocked
-// moves to another one, and a wave with enemies still to come but none alive for 10 s is planned
-// again.
+// can see and that is at least 20 m from everyone by the way, then its members walk out of it one
+// after the other. All battalions start within the first seconds of the wave; past the limit of
+// enemies alive at once, the rest wait and come in as reinforcements. A battalion whose spot stays
+// blocked moves to another one, and a wave with enemies still to come but none alive for 10 s is
+// planned again.
 //
 // Chasing. The game's own AI walks an enemy toward the last place it saw a player (actor.lastv)
 // and gives up when it can't see anybody. Here every enemy gets a path instead: for each living
@@ -27,7 +27,7 @@ as published by the Free Software Foundation.
 // the sector graph gives, for every sector, the opening to go through to get closer. Each enemy
 // chases the player nearest to it by that path; when it can't see them, lastv and its angle are
 // set to the opening (or to a corner on the way, inside a sector). Enemies never fall asleep,
-// open the doors in their way, and far from everyone they walk faster. When one gets stuck the
+// open the doors in their way, and move a quarter faster than in the campaign. When one gets stuck the
 // opening is penalized; when it stays stuck, or can't reach anybody, and nobody sees it, it is
 // moved to a better spawn point.
 //
@@ -2521,8 +2521,6 @@ struct SvPick_t
     int32_t midX, midY;      // ... the players' middle
     int32_t zoneMask;        // ... the zones the wave's other squads come from
     int32_t openGround;      // last resort: automatic spots in open ground too (Sv_PickSquadSpot)
-    int32_t escalate;        // a squad that has waited 12 s: 10 m or more away, straight and by the way,
-                             // the map's own spots too (Sv_PickSquadSpot)
     int32_t alsoCls;         // walkers with jumpers among them: room, sight and way for jumpers too (-1: none)
     int32_t squadRules;      // ordinary battalions: never relax 3 (spots enemies got stuck at), and the
                              // map's own spots only 20 m or more away (not at relax 2)
@@ -2555,7 +2553,6 @@ static SvPick_t Sv_Pick(int32_t const cls)
     o.zoneMask = 0;
     o.squadRules = 0;
     o.openGround = 0;
-    o.escalate = 0;
     o.alsoCls = -1;
     o.relaxUsed = -1;
     o.seenUsed = 0;
@@ -2654,8 +2651,7 @@ static void Sv_PickPass(SvPick_t const &o, int32_t const relax, int32_t const se
     SvClassInfo_t const &ci = s_classInfo[o.cls];
     int32_t const withRelax1 = relax == 0 && o.maxRelax >= 1;  // relax 1 spots (20-25 m of way) go with relax 0
     int32_t const minDist = Sv_RelaxMinDist(relax);
-    // (A squad that has waited 12 s: 10 m by the way at relax 2.)
-    int32_t const minPath = o.escalate && relax >= 2 ? SV_MIN_SPAWN_DIST / 2 : Sv_RelaxMinPath(withRelax1 ? 1 : relax);
+    int32_t const minPath = Sv_RelaxMinPath(withRelax1 ? 1 : relax);
     // Never in sight, whatever the relax level. Only the Cycloid Emperor's field is open ground
     // everyone sees: it awakens there in sight (announced first), still 20 m or more away.
     int32_t const allowSeen = o.emperor;
@@ -2675,7 +2671,7 @@ static void Sv_PickPass(SvPick_t const &o, int32_t const relax, int32_t const se
             SV_SKIP(SV_WHY_EXPOSED);
         if (o.curatedOnly && !c.curated)
             SV_SKIP(SV_WHY_NOTLISTED);
-        if (o.squadRules && c.curated && relax == 2 && !o.escalate)
+        if (o.squadRules && c.curated && relax == 2)
             SV_SKIP(SV_WHY_CLOSE);  // (10-20 m: automatic spots only)
         if (c.curated && s_tic - c.hiddenSince < 2 * SV_TICS)
             SV_SKIP(SV_WHY_SEENRECENTLY);
@@ -2953,7 +2949,6 @@ struct SvBattalion_t
     int32_t nextTic;
     int32_t cls;          // the class every member moves as (and the spot was chosen for)
     int32_t minDist;      // how far from players the spot was when chosen: kept for every member
-    int32_t minWay;       // ... and by the way: 20 m (10 m for a squad that waited 12 s or more)
     uint8_t mixed;        // walkers with jumpers among them (moves as walkers, at a spot jumpers fit too)
     int32_t allowSeen;    // the spot was chosen in sight (nothing else was left)
     int32_t blockedTic;   // since when somebody has stood on the spot (0: free)
@@ -3454,7 +3449,6 @@ struct SvSquadPlan_t
     int32_t active, count;
     int32_t curatedOnly, shared;  // only the map's own spots; another squad's spot allowed
     int32_t openGround;           // the last resort: open ground too (20 m, out of sight)
-    int32_t escalate;             // a squad that has waited 12 s: 10 m (SvPick_t)
     int32_t midX, midY;
     int32_t zoneMask;
     int32_t spotCount;
@@ -3464,12 +3458,12 @@ static SvSquadPlan_t s_squadPlan;
 static int32_t s_squadWaiting;  // the last plan had no spot for a squad: they wait (corner text)
 // Per class of squad (walkers with their jumpers, jumpers alone, flyers; bosses last), see
 // Sv_PickSquadSpot: since when its squads have found no spot by the usual rules (0: one has since,
-// or a wave started), and since when none has come in at all but by an escalation step.
+// or a wave started), and since when none has come in at all but by the 30 s step.
 static int32_t s_noSpotSince[SV_CLASSES + 1];
 static int32_t s_noneInSince[SV_CLASSES + 1];
 static int32_t s_lastWaitTic[SV_CLASSES + 1];  // when a squad of the class last found no spot at all
 static int32_t s_openGroundSquads;  // squads sent to open ground as the last resort, this game
-static int32_t s_escalatedSquads;   // squads that came in after waiting 12 s or 30 s, this game
+static int32_t s_escalatedSquads;   // squads that came in after waiting 30 s, this game
 static int32_t s_farthestLogTic = INT32_MIN / 2;
 
 // The middle of the players alive (0, 0 with nobody alive).
@@ -3485,13 +3479,11 @@ static void Sv_PlayersMiddle(int32_t *const pX, int32_t *const pY)
 }
 
 // A battalion takes this spot. Each member checks again as it comes in that the spot is still out
-// of sight, minDist or more away in a straight line and minWay or more by the way (Sv_UpdateBattalions).
-static void Sv_TakeSpot(SvBattalion_t &b, int32_t const cand, int32_t const minDist, int32_t const minWay, int32_t const relax,
-                        int32_t const seen)
+// of sight, minDist or more away in a straight line and 20 m or more by the way (Sv_UpdateBattalions).
+static void Sv_TakeSpot(SvBattalion_t &b, int32_t const cand, int32_t const minDist, int32_t const relax, int32_t const seen)
 {
     b.cand = cand;
     b.minDist = minDist;
-    b.minWay = minWay;
     b.allowSeen = b.kinds[0] == SVK_EMPEROR;
     b.relax = (uint8_t)max<int32_t>(relax, 0);
     b.seen = (uint8_t)seen;
@@ -3516,7 +3508,6 @@ static int32_t Sv_PickBattalionSpot(SvBattalion_t &b, int32_t const avoidX, int3
     o.avoidY = avoidY;
     o.exclude = exclude;
     o.openGround = s_squadPlan.active && s_squadPlan.openGround;
-    o.escalate = s_squadPlan.active && s_squadPlan.escalate && !o.boss;
     o.alsoCls = b.mixed ? SV_CLASS_JUMP : -1;
     if (s_squadPlan.active && !o.boss)
     {
@@ -3582,7 +3573,7 @@ static int32_t Sv_PickBattalionSpot(SvBattalion_t &b, int32_t const avoidX, int3
         // straight line at worst, and the map's own spots 20 m or more; never a spot enemies got
         // stuck at (relax 3) nor one with no way to the players (relax 4 and 5): while nobody can
         // be reached (everyone up on a ledge, say), the squads wait.
-        o.maxRelax = o.openGround && !o.escalate ? 1 : 2;  // (open ground: 20 m)
+        o.maxRelax = o.openGround ? 1 : 2;  // (open ground: 20 m)
         o.squadRules = 1;
         cand = Sv_PickCandidate(o);
         if (cand < 0 && avoidX != INT32_MIN)
@@ -3596,9 +3587,9 @@ static int32_t Sv_PickBattalionSpot(SvBattalion_t &b, int32_t const avoidX, int3
     {
         // Every member checks again that the spot is unseen and far enough: in a straight line 15 m
         // for the map's own spots (hidden by measure), as far as the pick asked for automatic ones;
-        // 20 m by the way. A squad that has waited 12 s: 10 m both ways.
-        int32_t const minDist = o.escalate ? SV_MIN_SPAWN_DIST / 2 : s_cand[cand].curated ? 15 * SV_METER : Sv_RelaxMinDist(o.relaxUsed);
-        Sv_TakeSpot(b, cand, minDist, o.escalate ? SV_MIN_SPAWN_DIST / 2 : SV_MIN_SPAWN_DIST, o.relaxUsed, o.seenUsed);
+        // 20 m by the way.
+        int32_t const minDist = s_cand[cand].curated ? 15 * SV_METER : Sv_RelaxMinDist(o.relaxUsed);
+        Sv_TakeSpot(b, cand, minDist, o.relaxUsed, o.seenUsed);
     }
     return cand;
 }
@@ -3622,13 +3613,13 @@ static int32_t Sv_ChainStart(SvBattalion_t const &b, int32_t const base)
 
 // The last step for a squad that has waited 30 s (Sv_PickSquadSpot): of the free spawn points
 // nobody sees (open ground too, never one of the map's own spots dropped at load), the farthest from
-// every player in a straight line, 10 m or more away straight and by the way. Never one with no way
+// every player in a straight line, 20 m or more away straight and by the way. Never one with no way
 // to the players (for each class of a mixed squad): while nobody can be reached, the squad waits.
-// A full size boss alone: 20 m or more away, and a spot with no way to the players too (after the
-// others: it waits there and fights whoever comes), so no wave waits for ever because the players
-// stand where it can't walk. First, while someone is down, those 8 m or more from the good starts
-// (where they come back); then those with a way; then those 20 m or more away by the way; then those
-// no enemy was seen at as it came in; then those enemies never got stuck at.
+// A full size boss alone: a spot with no way to the players too (after the others: it waits there
+// and fights whoever comes), so no wave waits for ever because the players stand where it can't
+// walk. First, while someone is down, those 8 m or more from the good starts (where they come
+// back); then those with a way; then those no enemy was seen at as it came in; then those enemies
+// never got stuck at.
 static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32_t const boss)
 {
     SvClassInfo_t const &ci = s_classInfo[cls];
@@ -3656,7 +3647,7 @@ static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32
                 continue;
             way = min(way, alsoWay);
         }
-        if (dist < (big ? SV_MIN_SPAWN_DIST : SV_MIN_SPAWN_DIST / 2) || way < SV_MIN_SPAWN_DIST / 2)
+        if (dist < SV_MIN_SPAWN_DIST || way < SV_MIN_SPAWN_DIST)
             continue;
         if (!Sv_SpotFree(c.sect, pos, ci.radius) || Sv_SpotBusy(c.x, c.y))
             continue;
@@ -3669,9 +3660,8 @@ static int32_t Sv_FarthestHidden(int32_t const cls, int32_t const alsoCls, int32
             continue;
         if (Sv_CandidateSeen(c, cls) || (alsoCls >= 0 && Sv_CandidateSeen(c, alsoCls)))
             continue;
-        int32_t const wayFar = way >= SV_MIN_SPAWN_DIST;
         int32_t const nearStart = someoneDown && Sv_NearGoodStart(c.x, c.y, c.z);
-        int32_t const tier = !nearStart * 16 + reach * 8 + wayFar * 4 + !c.leaky * 2 + !c.stucky;
+        int32_t const tier = !nearStart * 8 + reach * 4 + !c.leaky * 2 + !c.stucky;
         if (tier > bestTier || (tier == bestTier && dist > bestDist))
             best = i, bestTier = tier, bestDist = dist;
     }
@@ -3692,19 +3682,18 @@ static char const *Sv_SpotKindName(SvCandidate_t const &c)
 // that way for a while bend the rules one step at a time, the longer they have waited, each step only
 // when the ones before find nothing now:
 //   5 s:  an automatic spot in open ground, 20 m or more away, straight and by the way;
-//   12 s: any spot, open ground too, 10 m or more away, straight and by the way (not a boss);
-//   30 s: the free spot farthest from every player that nobody sees, 10 m or more away, straight
-//         and by the way (Sv_FarthestHidden; a full size boss: 20 m, with no way if need be).
-// Never in sight (whoever is looking where), never under 10 m by the way, never with no way to the
+//   30 s: the free spot farthest from every player that nobody sees, 20 m or more away, straight
+//         and by the way (Sv_FarthestHidden; a full size boss: with no way if need be).
+// Never in sight (whoever is looking where), never under 20 m by the way, never with no way to the
 // players (but a full size boss after 30 s): while everyone is out of a class's reach (up on a
 // ledge), its squads wait (the corner says ENEMIES ON THEIR WAY), however long it takes. The clocks are per class
 // (walkers with their jumpers, jumpers alone, flyers, bosses). The 5 s one runs while the class's
-// squads find no spot by the usual rules; the 12 s and 30 s one while none of them comes in at all
-// (squads still coming in by the 5 s step keep it at 0, an escalated one does not: the rest of the
-// class's squads then come without waiting again). Both stop when a squad of the class finds a spot by
-// the usual rules, when none of its squads has been left waiting for 15 s (a waiting squad tries
-// again within about 11 s while there's room for it), or when a wave starts. So a squad sent round
-// or held back by the alive limit, planned later, waits the 5, 12 and 30 s like the first.
+// squads find no spot by the usual rules; the 30 s one while none of them comes in at all
+// (squads still coming in by the 5 s step keep it at 0, one sent by the 30 s step does not: the rest
+// of the class's squads then come without waiting again). Both stop when a squad of the class finds a
+// spot by the usual rules, when none of its squads has been left waiting for 15 s (a waiting squad
+// tries again within about 11 s while there's room for it), or when a wave starts. So a squad sent
+// round or held back by the alive limit, planned later, waits the 5 and 30 s like the first.
 static int32_t Sv_PickSquadSpot(SvBattalion_t &b, int32_t const base, int32_t const latest)
 {
     static int32_t const order[4][2] = { { 1, 0 }, { 1, 1 }, { 0, 0 }, { 0, 1 } };  // the map's own spots only, shared
@@ -3759,30 +3748,14 @@ static int32_t Sv_PickSquadSpot(SvBattalion_t &b, int32_t const base, int32_t co
             return cand;
         }
     }
-    // 12 s: any spot, open ground too, 10 m or more away straight and by the way.
-    if (noneIn >= 12 * SV_TICS && !boss)
-    {
-        s_squadPlan.openGround = s_squadPlan.escalate = 1;
-        cand = Sv_PickBattalionSpot(b, INT32_MIN, INT32_MIN, -1);
-        s_squadPlan.openGround = s_squadPlan.escalate = 0;
-        if (cand >= 0)
-        {
-            ++s_escalatedSquads;
-            SVLOG(1, "no spot 20 m away for %d s: a squad of %d %s comes at sect %d (%s), out of sight, %d m away (%d m by the way; escalation %d)\n",
-                  noneIn / SV_TICS, b.count, s_kinds[b.kinds[0]].name, (int32_t)s_cand[cand].sect, Sv_SpotKindName(s_cand[cand]),
-                  Sv_NearestPlayerDist(s_cand[cand].x, s_cand[cand].y, s_cand[cand].z) / SV_METER,
-                  b.way < SV_UNREACHABLE ? b.way / SV_METER : -1, s_escalatedSquads);
-            return cand;
-        }
-    }
-    // 30 s: the free spot farthest from every player that nobody sees (a full size boss: 20 m or
-    // more away, with no way to the players if need be).
+    // 30 s: the free spot farthest from every player that nobody sees, 20 m or more away straight
+    // and by the way (a full size boss: with no way to the players if need be).
     if (noneIn >= 30 * SV_TICS && b.kinds[0] != SVK_EMPEROR)  // (the Emperor never leaves its field)
     {
         cand = Sv_FarthestHidden(b.cls, b.mixed ? SV_CLASS_JUMP : -1, boss);
         if (cand >= 0)
         {
-            Sv_TakeSpot(b, cand, b.cls == SV_CLASS_BIG ? SV_MIN_SPAWN_DIST : SV_MIN_SPAWN_DIST / 2, SV_MIN_SPAWN_DIST / 2, 2, 0);
+            Sv_TakeSpot(b, cand, SV_MIN_SPAWN_DIST, 2, 0);
             ++s_escalatedSquads;
             SVLOG(1, "no spot for %d s: a squad of %d %s comes at the farthest spot nobody sees, sect %d (%s), %d m away (%d m by the way; escalation %d)\n",
                   noneIn / SV_TICS, b.count, s_kinds[b.kinds[0]].name, (int32_t)s_cand[cand].sect,
@@ -3791,7 +3764,7 @@ static int32_t Sv_PickSquadSpot(SvBattalion_t &b, int32_t const base, int32_t co
             return cand;
         }
         if (Sv_LogEvery(s_farthestLogTic, 10))
-            SVLOG(1, "no free spot nobody sees 10 m away for a squad of %d %s after %d s: it waits\n", b.count, s_kinds[b.kinds[0]].name,
+            SVLOG(1, "no free spot nobody sees 20 m away for a squad of %d %s after %d s: it waits\n", b.count, s_kinds[b.kinds[0]].name,
                   noneIn / SV_TICS);
     }
     s_lastWaitTic[clock] = s_tic;
@@ -3941,10 +3914,8 @@ static void Sv_PlanBattalions(uint8_t const *const kinds, int32_t const count, i
             ++s_battalionCount;
 
             char how[80] = "";
-            int32_t const escalated = b.minWay < SV_MIN_SPAWN_DIST;
-            if (b.relax > 0 || b.seen || b.lowFlow || escalated)
-                Bsnprintf(how, sizeof(how), ", relax %d%s%s%s", b.relax, b.seen ? ", in sight" : "", b.lowFlow ? ", closet" : "",
-                          escalated ? ", escalated" : "");
+            if (b.relax > 0 || b.seen || b.lowFlow)
+                Bsnprintf(how, sizeof(how), ", relax %d%s%s", b.relax, b.seen ? ", in sight" : "", b.lowFlow ? ", closet" : "");
             SVLOG(1, "battalion of %d (first: %s) at sect %d (%s), %d m away (%d m by the way)%s, in %.1f s\n", b.count,
                   s_kinds[Sv_BossKindHere(b.kinds[0])].name, spot.sect, spot.curated ? "listed spot" : "automatic spot",
                   Sv_NearestPlayerDist(spot.x, spot.y, spot.z) / SV_METER, b.way < SV_UNREACHABLE ? b.way / SV_METER : -1, how,
@@ -3991,9 +3962,7 @@ static int32_t Sv_MoveBattalion(SvBattalion_t &bat, char const *const why)
         }
         s_squadPlan.count = s_squadPlan.spotCount + 1;
         s_squadPlan.active = 1;
-        // A squad that came after waiting 12 s or more keeps those rules (10 m, open ground too).
-        s_squadPlan.escalate = bat.minWay < SV_MIN_SPAWN_DIST;
-        s_squadPlan.openGround = (s_cand[bat.cand].exposed && !s_cand[bat.cand].curated) || s_squadPlan.escalate;
+        s_squadPlan.openGround = s_cand[bat.cand].exposed && !s_cand[bat.cand].curated;
         for (int32_t k = s_spotMap ? 0 : 1; k < 2 && picked < 0; ++k)
         {
             s_squadPlan.curatedOnly = k == 0;
@@ -4093,16 +4062,16 @@ static void Sv_UpdateBattalions(void)
         int32_t const memberCls = Sv_KindClass(kind) == SV_CLASS_JUMP ? SV_CLASS_JUMP : bat.cls;
 
         // Every member checks the spot is still out of sight and far enough, in a straight line
-        // and by the way (20 m; 10 m for a squad that waited 12 s or more), as it moves: players move.
+        // and by the way (20 m), as it moves: players move.
         // A ring point, when somebody stands on the spot, keeps the same floor (Sv_SpawnSpot). While
         // someone is down, no member comes within 8 m of a good start (unless the spot was taken
         // there, the 30 s step having nothing else).
         s_memberMinDist = bat.allowSeen ? 0 : bat.minDist;
-        s_memberMinWay = bat.allowSeen ? 0 : bat.minWay;
+        s_memberMinWay = bat.allowSeen ? 0 : SV_MIN_SPAWN_DIST;
         if (!bat.allowSeen)
         {
             int32_t const tooClose = Sv_NearestPlayerDist(c.x, c.y, Sv_CandidateEyeZ(c)) < bat.minDist
-                                     || Sv_NearestPathCost(memberCls, c.sect, { c.x, c.y }, nullptr) < bat.minWay;
+                                     || Sv_NearestPathCost(memberCls, c.sect, { c.x, c.y }, nullptr) < SV_MIN_SPAWN_DIST;
             int32_t const nearStart = !bat.nearStart && Sv_SomeoneDown() && Sv_NearGoodStart(c.x, c.y, c.z);
             if (tooClose || nearStart || Sv_CandidateSeen(c, memberCls))
             {
@@ -7977,8 +7946,8 @@ static int32_t Sv_BossLines(uint8_t const *const bosses, int32_t const count, ch
     return 1;
 }
 
-// The bosses as they will really come: as listed (Sv_BossKindHere), but a Cycloid Emperor that
-// found no spot on its field comes as a Battlelord (its planned battalion says so).
+// The bosses as they will really come: as listed, each as it comes on this map (Sv_BossKindHere).
+// The Cycloid Emperor always comes as itself.
 static int32_t Sv_RealBosses(uint8_t const *const planned, int32_t const count, uint8_t *const out)
 {
     int32_t n = 0;
