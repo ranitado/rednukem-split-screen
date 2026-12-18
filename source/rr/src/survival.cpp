@@ -3076,8 +3076,6 @@ struct SvEnemy_t
     int32_t lastSect;
     int32_t squishTic;       // when a closing sector (a door) last caught it (0: never)
     int32_t squishSect;
-    uint8_t squishPending;   // caught out of everyone's sight: moved out at its next update
-    uint8_t squishFailed;    // ... and no spot was free: the sector may crush it
     int16_t locator;         // a Recon Patrol Vehicle: the locator it flies to (Sv_SteerRecon); -1: none
     int32_t bumpTic;         // the last time Sv_HelpFire nudged it (the enemy fire rate block)
     int32_t plainTic[SV_MAX_HUMANS];  // the last check that found it in plain view of that player (markers)
@@ -6592,33 +6590,15 @@ static void Sv_ReportOtherDeath(SvEnemy_t const &e, int32_t const owner)
           e.unseen, (s_tic - e.placeTic) / SV_TICS, Sv_EnemiesLeft() - 1);
 }
 
-// VM_CheckSquished: a closing sector (a door) caught a Survival enemy. Out of everyone's sight it
-// is moved out at its next update instead (1: not crushed); in sight it is crushed as usual.
-int32_t Survival_EnemySquished(int32_t const spriteNum)
+// VM_CheckSquished: a closing sector (a door, a lift) caught a Survival enemy. The game crushes it
+// as usual; this only notes which sector did, for the report of its death (Sv_ReportOtherDeath).
+void Survival_EnemySquished(int32_t const spriteNum)
 {
     if (!g_survivalMode || (unsigned)spriteNum >= MAXSPRITES || s_enemySlot[spriteNum] < 0)
-        return 0;
-
+        return;
     SvEnemy_t &e = s_enemy[s_enemySlot[spriteNum]];
-    spritetype const *const s = &sprite[spriteNum];
-    int32_t const first = e.squishTic != s_tic && e.squishTic != s_tic - 1;
     e.squishTic = s_tic;
-    e.squishSect = s->sectnum;
-    if (e.squishFailed)
-        return 0;
-    if (e.squishPending)
-        return 1;
-    if (Sv_EnemyVisibleToPlayers(s, s_classInfo[e.cls].halfH))
-    {
-        if (first)
-            SVLOG(1, "%s (sprite %d) is crushed by sector %d (lotag %d) in sight of a player\n", s_kinds[e.kind].name, spriteNum,
-                  (int32_t)s->sectnum, (int32_t)sector[s->sectnum].lotag);
-        return 0;
-    }
-    SVLOG(1, "%s (sprite %d) is caught by closing sector %d (lotag %d, %d high) out of sight: it is moved out\n", s_kinds[e.kind].name,
-          spriteNum, (int32_t)s->sectnum, (int32_t)sector[s->sectnum].lotag, (sector[s->sectnum].floorz - sector[s->sectnum].ceilingz) >> 8);
-    e.squishPending = 1;
-    return 1;
+    e.squishSect = sprite[spriteNum].sectnum;
 }
 
 // Trapped enemies. Survival moves an enemy only when it is trapped, and only once nobody has seen
@@ -6958,25 +6938,6 @@ static void Sv_UpdateEnemies(void)
             ++s_sightTics[e.kind];
 
         Sv_HelpFire(e, s, a);  // the enemy fire rate block
-
-        // Caught by a closing door out of everyone's sight (Survival_EnemySquished): out of it.
-        if (e.squishPending)
-        {
-            e.squishPending = 0;
-            // (Its edges showing now: it stays, and the door may have it, as in sight.)
-            int32_t const hidden = Sv_EnemyHiddenWell(s, e.cls);
-            if (!hidden)
-                SVLOG(1, "%s (sprite %d) caught by a closing door shows at its edges: it stays\n", s_kinds[e.kind].name, e.sprite);
-            int32_t const result = hidden ? Sv_Relocate(i, "caught by a closing door") : 0;
-            if (result == 2)
-            {
-                --i;
-                continue;
-            }
-            e.squishFailed = result == 0;  // nowhere to go: the door may have it
-            e.lastPos = s->xyz;
-            e.lastSect = s->sectnum;
-        }
 
         // Never asleep.
         a->timetosleep = 0;
