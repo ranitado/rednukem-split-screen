@@ -1005,6 +1005,27 @@ static int32_t Sv_PrevWall(int32_t const sectNum, int32_t const wallNum)
 
 static int32_t Sv_OpeningBlocked(int32_t const cls, int32_t const fromSect, int32_t const wallNum);
 
+// How far a point is from a wall, measured as clipmove does: it grows a wall by a square box (its
+// clip distance along x and along y), so this is the largest of the two, not a straight line.
+static double Sv_BoxDist(int32_t const px, int32_t const py, int32_t const wallNum)
+{
+    walltype const *const a = &wall[wallNum], *const b = &wall[a->point2];
+    double const dx = b->x - a->x, dy = b->y - a->y, ex = px - a->x, ey = py - a->y;
+    double ts[6] = { 0, 1 };
+    int32_t n = 2;
+    if (dx != 0) ts[n++] = ex / dx;
+    if (dy != 0) ts[n++] = ey / dy;
+    if (dx != dy) ts[n++] = (ex - ey) / (dx - dy);
+    if (dx != -dy) ts[n++] = (ex + ey) / (dx + dy);
+    double best = 1e30;
+    for (int32_t i = 0; i < n; ++i)
+    {
+        double const t = clamp(ts[i], 0.0, 1.0);
+        best = min(best, max(fabs(ex - t * dx), fabs(ey - t * dy)));
+    }
+    return best;
+}
+
 // Room for a jump up a ledge, a jumper's width and a bit from the lip on each side. Behind it,
 // the floor it takes off from (not the top of a crate: Piracy's 42). In front, room to stand
 // where the ledge goes on (its own floor, sloped or not: Stadium's stands), or a floor it walks
@@ -1228,18 +1249,33 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
 
     // Width: an opening made of a single short red wall between solid walls is too narrow. The
     // solid walls at its ends may be on either side of it: the walls of the sector behind count
-    // too (Noctis' tunnel 11, no wider than its mouth in the hole 16 above it).
+    // too (Noctis' tunnel 11, no wider than its mouth in the hole 16 above it). So is a longer one
+    // where the solid wall at one end comes nearer the corner at the other end than the body is
+    // wide, as clipmove measures it (Sv_BoxDist): Castle's hall 112 narrows toward its way out 749
+    // (1492 long) to 826 between the corner at 15360,24576 and the wall 750, and its way out 979
+    // into 155 to 999 between the corner at 15360,13824 and the wall 996, where a full size boss
+    // needs 1024: it went round in circles between them.
     if (!toDoor && !Sv_IsDoorLotag(from->lotag))
     {
         int32_t const wallLen = FindDistance2D(wall[w->point2].x - w->x, wall[w->point2].y - w->y);
+        int32_t const back = w->nextwall;
+        // (The solid walls at its start A and at its end B, on this side and behind; -1: none.)
+        auto solid = [](int32_t const k) { return k >= 0 && wall[k].nextsector < 0 ? k : -1; };
+        int32_t const a1 = solid(Sv_PrevWall(fromSect, wallNum)), a2 = solid(back >= 0 ? wall[back].point2 : -1);
+        int32_t const b1 = solid(w->point2), b2 = solid(back >= 0 ? Sv_PrevWall(toSect, back) : -1);
+        int32_t const jambA = a1 >= 0 || a2 >= 0, jambB = b1 >= 0 || b2 >= 0;
         if (wallLen < 2 * ci.radius + 48)
         {
-            int32_t const back = w->nextwall;
-            int32_t const jambA = wall[Sv_PrevWall(fromSect, wallNum)].nextsector < 0 || (back >= 0 && wall[wall[back].point2].nextsector < 0);
-            int32_t const jambB = wall[w->point2].nextsector < 0 || (back >= 0 && wall[Sv_PrevWall(toSect, back)].nextsector < 0);
             if (jambA && jambB)
                 return 0;
             *pPenalty += 256;
+        }
+        else if (jambA && jambB)
+        {
+            auto nearer = [&](walltype const *const p, int32_t const k) { return k >= 0 && Sv_BoxDist(p->x, p->y, k) < 2 * ci.radius; };
+            walltype const *const b = &wall[w->point2];
+            if (nearer(w, b1) || nearer(w, b2) || nearer(b, a1) || nearer(b, a2))
+                return 0;
         }
     }
 
@@ -3545,6 +3581,7 @@ struct SvEnemy_t
     int32_t climbLast;       // ... the last tic it was held up (one missed: the climb is over)
     int32_t climbAlly;       // ... the ally it climbs on (a sprite)
     vec2_t  climbAim;        // ... the point past the lip it goes for
+    int32_t climbSect;       // ... and the sector of that point (the ledge's, or the floor past a rim)
     int32_t braceFor;        // the climber it braces for (a sprite) ...
     int32_t braceUntil;      // ... until then (Sv_Climb; 0: none)
     int32_t climbDrop;       // a climb that fell short: until then it drops straight back to the foot
@@ -5120,28 +5157,12 @@ static void Sv_FindTightSectors(void)
         if (count == 0 || full || seenCount == ARRAY_SSIZE(seen))
             continue;
 
-        // How far the nearest of them is, measured as clipmove does: it grows a wall by a square box
-        // (its clip distance along x and along y), so this is the largest of the two, not a straight line.
+        // How far the nearest of them is, measured as clipmove does (Sv_BoxDist).
         auto clearance = [&](int32_t const px, int32_t const py, int32_t const withSteps) {
             double best = 1e30;
             for (int32_t k = 0; k < count; ++k)
-            {
-                if (isStep[k] && !withSteps)
-                    continue;
-                walltype const *const a = &wall[blocking[k]], *const b = &wall[a->point2];
-                double const dx = b->x - a->x, dy = b->y - a->y, ex = px - a->x, ey = py - a->y;
-                double ts[6] = { 0, 1 };
-                int32_t n = 2;
-                if (dx != 0) ts[n++] = ex / dx;
-                if (dy != 0) ts[n++] = ey / dy;
-                if (dx != dy) ts[n++] = (ex - ey) / (dx - dy);
-                if (dx != -dy) ts[n++] = (ex + ey) / (dx + dy);
-                for (int32_t i = 0; i < n; ++i)
-                {
-                    double const t = clamp(ts[i], 0.0, 1.0);
-                    best = min(best, max(fabs(ex - t * dx), fabs(ey - t * dy)));
-                }
-            }
+                if (!isStep[k] || withSteps)
+                    best = min(best, Sv_BoxDist(px, py, blocking[k]));
             return best;
         };
 
@@ -5553,8 +5574,10 @@ static int32_t Sv_OpenNeighbour(int32_t const cls, int32_t const sectNum, int32_
 // A point a little way past an opening, inside the sector behind it (-1 sector if there is none).
 // Past means away from the wall's own sector: a pad standing inside a room has the room on both
 // sides of its edge, and the far side of the pad must not count. Where the full depth does not
-// fit in the sector behind, a shorter one does (down to minDepth).
-static vec2_t Sv_PastOpening(int32_t const wallNum, vec2_t const p, int32_t const depth, int32_t const minDepth, int32_t *const pSect)
+// fit in the sector behind, a shorter one does (down to minDepth). overRim: where none does (a rim
+// narrower than that), the point at the full depth past it, in the sector there (not its own).
+static vec2_t Sv_PastOpening(int32_t const wallNum, vec2_t const p, int32_t const depth, int32_t const minDepth, int32_t *const pSect,
+                             int32_t const overRim = 0)
 {
     walltype const *const w = &wall[wallNum];
     int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
@@ -5587,6 +5610,17 @@ static vec2_t Sv_PastOpening(int32_t const wallNum, vec2_t const p, int32_t cons
         }
         if (d <= minDepth)
             break;
+    }
+    if (overRim)
+    {
+        vec2_t const q = { p.x + (int32_t)((int64_t)dy * depth * sign / len), p.y - (int32_t)((int64_t)dx * depth * sign / len) };
+        int16_t sect = nextSect;
+        updatesector(q.x, q.y, &sect);
+        if (sect >= 0 && sect != sectorofwall(wallNum))
+        {
+            *pSect = sect;
+            return q;
+        }
     }
     return p;
 }
@@ -7164,9 +7198,11 @@ static void Sv_SetAi(SvEnemy_t &e, int32_t ai);
 // for a second at most. The climber rises straight up beside it, held there by Survival as in a hop
 // (zvel 0, cgg), until its middle (where A_MoveSprite clips it) is over the ally's head and the
 // lip, then its own move takes it over them to two of its widths past the lip; then its floor is
-// read again and the game's gravity lands it, up there. If the ally leaves or dies before it is
-// over the ledge, or it stops to fire, it drops back to the foot: that climb fell short, and the
-// opening costs its class more, as a hop. One alone at the foot waits there and fights.
+// read again and the game's gravity lands it, up there, or past a rim narrower than that on the
+// floor it drops to (Hollywood's 141, 64 wide round the pit 140: the climb that needed room on the
+// rim itself never started there). If the ally leaves or dies before it is over the ledge, or it
+// stops to fire, it drops back to the foot: that climb fell short, and the opening costs its class
+// more, as a hop. One alone at the foot waits there and fights.
 #define SV_CLIMB_RISE 15  // tics to rise beside the ally
 #define SV_CLIMB_OVER 15  // at most this much longer up there, to get over the lip
 
@@ -7219,14 +7255,17 @@ static void Sv_Climb(SvEnemy_t &e, spritetype *const s, int32_t const moveFlags)
     int32_t const rise = Sv_ClimbRise(s->z - getflorzofslope(toSect, e.wp.x, e.wp.y), h, allyTop);
     int32_t const ceilZ = max(getceilzofslope(sectNum, s->x, s->y), getceilzofslope(toSect, e.wp.x, e.wp.y));
     int32_t pastSect;
-    vec2_t const aim = Sv_PastOpening(wallNum, e.wp, 2 * ci.radius + 256, 2 * ci.radius + 64, &pastSect);
-    if (rise > allyTop + 512 || s->z - rise - 2 * h - 512 < ceilZ || pastSect != toSect)
+    vec2_t const aim = Sv_PastOpening(wallNum, e.wp, 2 * ci.radius + 256, 2 * ci.radius + 64, &pastSect, 1);
+    // (Past a rim: on a floor no higher than its top.)
+    int32_t const overRim = pastSect >= 0 && pastSect != toSect && getflorzofslope(pastSect, aim.x, aim.y) >= getflorzofslope(toSect, e.wp.x, e.wp.y);
+    if (rise > allyTop + 512 || s->z - rise - 2 * h - 512 < ceilZ || (pastSect != toSect && !overRim))
         return;  // (too high for these two, or no room: it stays at the foot)
 
     SvEnemy_t &o = s_enemy[ally];
     o.braceFor = e.sprite;
     o.braceUntil = s_tic + SV_TICS;
     e.climbAim = aim;
+    e.climbSect = pastSect;
     e.climbTic = e.climbLast = s_tic;
     e.climbWall = wallNum;
     e.climbZ = s->z;
@@ -7246,7 +7285,7 @@ static int32_t Sv_ClimbStep(SvEnemy_t &e, spritetype *const s, int32_t const mov
     int32_t const radius = s_classInfo[e.cls].radius;
     int32_t const allySlot = (unsigned)e.climbAlly < MAXSPRITES ? s_enemySlot[e.climbAlly] : -1;
     spritetype const *const as = &sprite[e.climbAlly];
-    int32_t const over = s->sectnum == w->nextsector;
+    int32_t const over = s->sectnum == w->nextsector || s->sectnum == e.climbSect;
     int32_t const ally = allySlot >= 0 && Sv_EnemyAlive(s_enemy[allySlot]) && as->extra > 0
                          && FindDistance2D(as->x - s->x, as->y - s->y) <= 2 * radius + 256;
     int32_t const past = over && Sv_PointSegmentDist(s->x, s->y, w->x, w->y, wall[w->point2].x, wall[w->point2].y) >= 2 * radius;
