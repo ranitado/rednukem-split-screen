@@ -723,8 +723,9 @@ struct SvClassInfo_t
 static SvClassInfo_t s_classInfo[SV_CLASSES];
 static int32_t s_emperorHalfH;  // the Cycloid Emperor's (DN64: repeat 120); its clip distance is a full size boss's
 
-// The highest ledge the jumpers' way leads up: a player's jump (3.7 m). Their own jump rises
-// about 6.5 m where nothing is above them.
+// The highest ledge the jumpers' way leads up: a player's jump (3.7 m). Their own jump lifts
+// their feet about 2 m (11456: the move's damping, and in Survival's skill they take off on its 4th
+// tic), onto a ledge up to about 2.9 m above where they stand; higher only from on top of another.
 #define SV_JUMP_RISE (83 << 8)
 
 // How far the walkers and jumpers rise to hop up a step a little too high to walk up (0.67 m): a
@@ -2940,6 +2941,7 @@ struct SvEnemy_t
     int32_t hopZ;            // ... from where its feet were when it took off
     int32_t hopLast;         // ... the last tic it was lifted (one missed: the hop is over)
     vec2_t  hopAim;          // ... the point past the opening it hops toward
+    vec2_t  jumpAim;         // in a jump (Sv_JumpUpLedge): the point past the opening it jumps toward
 };
 
 static SvEnemy_t s_enemy[SV_MAX_ENEMIES];
@@ -5822,11 +5824,40 @@ static void Sv_JumpUpLedge(SvEnemy_t &e, spritetype *const s, int32_t const move
     AC_COUNT(a->t_data) = 0;
     AC_ACTION_COUNT(a->t_data) = 0;
     AC_CURFRAME(a->t_data) = 0;
+    int32_t pastSect;
+    e.jumpAim = Sv_PastOpening(wallNum, e.wp, ci.radius + 384, ci.radius + 32, &pastSect);
     e.jumpTic = s_tic;
     e.jumpWall = wallNum;
     ++s_jumpCount;
     SVLOG(2, "%s (sprite %d) jumps up %.1f m from sector %d into sector %d\n", s_kinds[e.kind].name, e.sprite,
           (fromFloor - toFloor) / (16.0 * SV_METER), sectNum, toSect);
+}
+
+// In the jump Sv_JumpUpLedge started: the jump's ai still has it, and it is not through the opening yet.
+static int32_t Sv_InJump(SvEnemy_t const &e, spritetype const *const s)
+{
+    return (unsigned)e.jumpWall < (unsigned)numwalls && s_tic - e.jumpTic <= 2 * SV_TICS && s->extra > 0
+           && AC_AI_ID(actor[e.sprite].t_data) == Sv_JumpAi(e.kind) && s->sectnum == wall[wall[e.jumpWall].nextwall].nextsector;
+}
+
+// A tic of its jump (Survival_SteerActor): Survival turns it toward the point past the opening (the
+// jump's move would turn it toward the player it faces), and reads its floor a tic before the game
+// would (cgg 0), so that A_MoveSprite doesn't turn it away from the ledge it rises against. 1: it
+// is jumping.
+static int32_t Sv_JumpStep(SvEnemy_t &e, spritetype *const s)
+{
+    if (!Sv_InJump(e, s))
+        return 0;
+    actor_t *const a = &actor[e.sprite];
+    if (a->cgg == 0)
+    {
+        A_GetZLimits(e.sprite);
+        a->cgg = 6;
+    }
+    a->lastv = e.jumpAim;
+    int32_t const delta = G_GetAngleDelta(s->ang, getangle(e.jumpAim.x - s->x, e.jumpAim.y - s->y));
+    s->ang = (s->ang + clamp<int32_t>(delta, -128, 128)) & 2047;
+    return 1;
 }
 
 // Cut off from every player (no way to any of them, Sv_RefreshTarget): it goes through its own part
@@ -5896,7 +5927,7 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
     SvEnemy_t &e = s_enemy[slot];
     spritetype *const s = &sprite[spriteNum];
 
-    if (Sv_HopStep(e, s, moveFlags))
+    if (Sv_HopStep(e, s, moveFlags) || Sv_JumpStep(e, s))
         return;
 
     // A jumper that got into the sector it jumped at: that jump didn't fall short (Sv_JumpUpLedge),
@@ -6082,8 +6113,8 @@ int32_t Survival_SteeringOwnsAngle(int32_t const spriteNum)
     SvEnemy_t const &e = s_enemy[slot];
     if (e.kind == SVK_EMPEROR || sprite[spriteNum].extra <= 0 || s_noSteer || Sv_OnJetpack(e))
         return 0;
-    if (e.hopRise > 0 && s_tic - e.hopLast <= 1)
-        return 1;  // hopping (Sv_HopStep)
+    if ((e.hopRise > 0 && s_tic - e.hopLast <= 1) || Sv_InJump(e, &sprite[spriteNum]))
+        return 1;  // hopping or jumping (Sv_HopStep, Sv_JumpStep)
     if (e.target < 0)
         return Sv_WaitWall(e, &sprite[spriteNum]) >= 0;  // on its way to where it waits
     if (e.cls != SV_CLASS_FLY && e.direct && s_tic >= e.unstickUntil && !Sv_ScriptMoves(spriteNum))
