@@ -1235,8 +1235,8 @@ static void Sv_BuildNavData(void)
     s_classInfo[SV_CLASS_WALK].jumpH  = 0;
     s_classInfo[SV_CLASS_WALK].fly    = 0;
     // Jumpers: Enforcers (as wide as a trooper in Survival, A_MoveSprite) and Protector Drones.
-    // Their scripts' own jump (Sv_JumpAi) rises about 6.5 m in the open: they go up ledges as
-    // high as a player's jump (3.7 m), not only the ones the bots jump onto.
+    // Their scripts' own jump (Sv_JumpAi) gets them onto ledges up to about 2.9 m (see SV_JUMP_RISE);
+    // their way goes up ledges as high as a player's jump (3.7 m), not only the ones the bots jump onto.
     s_classInfo[SV_CLASS_JUMP].radius = 192;
     s_classInfo[SV_CLASS_JUMP].halfH  = max(halfHeight(LIZMAN, 40), halfHeight(NEWBEAST, 40));
     s_classInfo[SV_CLASS_JUMP].stepH  = min(halfHeight(LIZMAN, 40), halfHeight(NEWBEAST, 40));
@@ -5805,8 +5805,8 @@ static void Sv_JumpUpLedge(SvEnemy_t &e, spritetype *const s, int32_t const move
         return;
 
     // A ledge too high to walk up, and it stands on the floor close to it, facing it. Only a ledge
-    // they can jump onto (Sv_JumpLink): not a step only some of them climb with no room to jump
-    // under the ceiling (they would hop in place), nor the way into a crawlspace (they wait there).
+    // they can jump onto (Sv_JumpLink): not one with no room to jump under the ceiling (they would
+    // hop in place), nor the way into a crawlspace (they wait there).
     SvClassInfo_t const &ci = s_classInfo[e.cls];
     vec2_t const mid = Sv_WallMid(wallNum);
     int32_t const fromFloor = getflorzofslope(sectNum, mid.x, mid.y);
