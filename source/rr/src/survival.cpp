@@ -3007,6 +3007,7 @@ struct SvEnemy_t
     vec2_t  climbAim;        // ... the point past the lip it goes for
     int32_t braceFor;        // the climber it braces for (a sprite) ...
     int32_t braceUntil;      // ... until then (Sv_Climb; 0: none)
+    int32_t climbDrop;       // a climb that fell short: until then it drops straight back to the foot
 };
 
 static SvEnemy_t s_enemy[SV_MAX_ENEMIES];
@@ -6086,11 +6087,14 @@ static int32_t Sv_ClimbStep(SvEnemy_t &e, spritetype *const s, int32_t const mov
     if (s->extra <= 0 || !(moveFlags & seekplayer) || s_tic - e.climbLast > 1 || (!over && !ally) || past
         || k > SV_CLIMB_RISE + SV_CLIMB_OVER)
     {
-        // Up from the floor and not over the ledge: it falls back to the foot.
+        // Up from the floor and not over the ledge: it falls back to the foot, straight down
+        // (Survival_EnemySpeed). Its move would carry it on over the lip as it falls, with the
+        // foot's floor still its own for a few tics, down into the ledge.
         if (e.climbLast != e.climbTic && !over)
         {
             ++s_svClimbMisses;
             Sv_FellShort(e, sectorofwall(e.climbWall), e.climbWall, "climb");
+            e.climbDrop = s_tic + SV_TICS;
         }
         if (allySlot >= 0 && s_enemy[allySlot].braceFor == e.sprite)
             s_enemy[allySlot].braceUntil = 0;
@@ -6392,6 +6396,9 @@ int32_t Survival_EnemySpeed(int32_t const spriteNum, int32_t const xvel)
     SvEnemy_t const &e = s_enemy[slot];
     if (s_tic < e.braceUntil || (e.climbRise > 0 && s_tic - e.climbTic < SV_CLIMB_RISE))
         return 0;  // bracing for a climber, or rising beside its ally (Sv_Climb)
+    spritetype const *const s = &sprite[spriteNum];
+    if (s_tic < e.climbDrop && (unsigned)s->sectnum < (unsigned)numsectors && getflorzofslope(s->sectnum, s->x, s->y) - s->z > (8 << 8))
+        return 0;  // a climb that fell short: it drops straight back to the foot (Sv_ClimbStep)
     if (s_tic - e.jumpTic < 4 && Sv_InJump(e, &sprite[spriteNum]))
         return 0;  // taking off up a ledge: straight up first (up a ramp, a step forward would put it back on the floor)
     return xvel * SV_SPEED_PERCENT / 100;
