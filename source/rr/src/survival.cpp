@@ -2585,6 +2585,10 @@ static int32_t Sv_CandidateFits(SvCandidate_t const &c, int32_t const cls)
         return 0;
     if (c.clearance < ci.radius + 64 || (c.flyOnly && !ci.fly))
         return 0;
+    // (No room for its middle anywhere in that sector, Sv_FindTightSectors: Mall's glass gap 242,
+    // one coming in there slid into the shop 235 behind it and had no way out.)
+    if (s_tight[c.sect] & (ci.fly ? SV_TIGHT_FLY : SV_TIGHT_WALK))
+        return 0;
     if (cls == SV_CLASS_BIG && (!c.bigRoom || c.bigBarred))
         return 0;
     if (ci.fly)
