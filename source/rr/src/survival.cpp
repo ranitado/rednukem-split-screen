@@ -6194,6 +6194,27 @@ int32_t Survival_KeepOutOfWater(int32_t const spriteNum)
     return slot >= 0 && s_enemy[slot].cls != SV_CLASS_FLY;
 }
 
+// The engine's move can land an enemy on another storey that overlaps its own on the map, where
+// no wall leads, and the game then sets it on that floor: across a sector too thin for one step
+// (Mall: the ring round the floor marking in the shops' hall), the engine's search for the sector
+// it is in finds the roof over the atrium, 13 m up, before the one on its own floor. The sector
+// of its own storey there instead (the one holding it at its height); none: its move stops, as at
+// a wall (-1). (A_MoveSprite; midZ: the height its move was clipped at.)
+int32_t Survival_OwnStorey(int32_t const spriteNum, int32_t const sectNum, int32_t const midZ)
+{
+    if (!g_survivalMode || (unsigned)spriteNum >= MAXSPRITES || (unsigned)sectNum >= (unsigned)numsectors || s_enemySlot[spriteNum] < 0)
+        return sectNum;
+    spritetype const *const s = &sprite[spriteNum];
+    int32_t const margin = 4 * SV_METER * 16;
+    if (s->z <= getflorzofslope(sectNum, s->x, s->y) + margin && s->z >= getceilzofslope(sectNum, s->x, s->y) - margin)
+        return sectNum;
+    int16_t own = s->sectnum;
+    updatesectorz(s->x, s->y, midZ, &own);
+    SVLOG(2, "%s (sprite %d): the engine's move from sect %d found sect %d of another storey: sect %d\n",
+          s_kinds[s_enemy[s_enemySlot[spriteNum]].kind].name, spriteNum, (int32_t)s->sectnum, sectNum, (int32_t)own);
+    return own;
+}
+
 int32_t Survival_EnemyClipDist(int32_t const spriteNum, int32_t const clipDist)
 {
     UNREFERENCED_CONST_PARAMETER(spriteNum);
