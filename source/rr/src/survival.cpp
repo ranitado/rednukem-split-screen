@@ -950,6 +950,30 @@ static inline vec2_t Sv_WallMid(int32_t const wallNum)
     return mid;
 }
 
+// The floor a body of this class stands on against this wall of sectNum, a step back from its middle
+// (clipmove stops it about its clip distance off the wall and tests the step from its middle there,
+// cliptestsector): on a floor sloping up to the wall that is lower than at the wall. Mall's shop 92:
+// the display stand's ramp ends 0.80 m under its top, 0.96 m where a pig cop stops.
+static int32_t Sv_FootFloor(int32_t const cls, int32_t const sectNum, int32_t const wallNum)
+{
+    vec2_t const mid = Sv_WallMid(wallNum);
+    walltype const *const w = &wall[wallNum];
+    int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
+    int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy));
+    int32_t const floorZ = getflorzofslope(sectNum, mid.x, mid.y);
+    // (Nearer the wall in a sector narrower than that: 92's ramp is 224 deep.)
+    for (int32_t back = s_classInfo[cls].radius + 64; back >= 64; back >>= 1)
+    {
+        vec2_t const d = { (int32_t)((int64_t)dy * back / len), -(int32_t)((int64_t)dx * back / len) };
+        vec2_t stand = { mid.x + d.x, mid.y + d.y };
+        if (inside(stand.x, stand.y, sectNum) != 1)
+            stand = { mid.x - d.x, mid.y - d.y };
+        if (inside(stand.x, stand.y, sectNum) == 1)
+            return max(floorZ, getflorzofslope(sectNum, stand.x, stand.y));
+    }
+    return floorZ;
+}
+
 static int32_t Sv_PrevWall(int32_t const sectNum, int32_t const wallNum)
 {
     int32_t prev = wallNum - 1;
@@ -1076,7 +1100,7 @@ static int32_t Sv_HopLink(int32_t const cls, int32_t const fromSect, int32_t con
         return 0;
 
     vec2_t const mid = Sv_WallMid(wallNum);
-    int32_t const fromFloor = getflorzofslope(fromSect, mid.x, mid.y);
+    int32_t const fromFloor = Sv_FootFloor(cls, fromSect, wallNum);  // (where it stands)
     int32_t const fromCeil  = getceilzofslope(fromSect, mid.x, mid.y);
     int32_t const toFloor   = getflorzofslope(toSect, mid.x, mid.y);
     int32_t const toCeil    = getceilzofslope(toSect, mid.x, mid.y);
@@ -1115,15 +1139,7 @@ static int32_t Sv_ClimbLink(int32_t const cls, int32_t const fromSect, int32_t c
 
     // Measured where they stand, against the wall: on a sloped floor that can be lower than at the wall.
     vec2_t const mid = Sv_WallMid(wallNum);
-    walltype const *const w = &wall[wallNum];
-    int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
-    int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy)), back = ci.radius + 64;
-    vec2_t stand = { mid.x + (int32_t)((int64_t)dy * back / len), mid.y - (int32_t)((int64_t)dx * back / len) };
-    if (inside(stand.x, stand.y, fromSect) != 1)
-        stand = { mid.x - (int32_t)((int64_t)dy * back / len), mid.y + (int32_t)((int64_t)dx * back / len) };
-    int32_t fromFloor = getflorzofslope(fromSect, mid.x, mid.y);
-    if (inside(stand.x, stand.y, fromSect) == 1)
-        fromFloor = max(fromFloor, getflorzofslope(fromSect, stand.x, stand.y));
+    int32_t const fromFloor = Sv_FootFloor(cls, fromSect, wallNum);
     int32_t const fromCeil  = getceilzofslope(fromSect, mid.x, mid.y);
     int32_t const toFloor   = getflorzofslope(toSect, mid.x, mid.y);
     int32_t const toCeil    = getceilzofslope(toSect, mid.x, mid.y);
@@ -1209,9 +1225,11 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
     {
         // A_MoveSprite clips at the middle of the sprite, 4 units up and down. A step is as high
         // as the shortest member of the class walks up (a taller one would lead the others up
-        // steps they can't climb); the room above it is the tallest one's.
-        int32_t const midZ = fromFloor - ci.halfH;
-        int32_t const stepZ = fromFloor - ci.stepH;
+        // steps they can't climb); the room above it is the tallest one's. From where it stands
+        // against the wall (Sv_FootFloor).
+        int32_t const footFloor = Sv_FootFloor(cls, fromSect, wallNum);
+        int32_t const midZ = footFloor - ci.halfH;
+        int32_t const stepZ = footFloor - ci.stepH;
         int32_t const toGap = toFloor - toCeil;
         int32_t const tooHigh = toFloor < stepZ + 1024 + margin;
         int32_t const noRoom = (toCeil > midZ - 1024 - margin) || (toGap < ci.halfH + 1024 + margin);
