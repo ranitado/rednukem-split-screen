@@ -6736,6 +6736,53 @@ static int32_t Sv_Queued(SvEnemy_t const &e, spritetype const *const s, int32_t 
     return queued;
 }
 
+// Two enemies jammed against each other (face to face in a doorway, or wedged side by side), both
+// held up: the one farther along its way backs off 1.5 m for 1.5 s, so the other gets through
+// (and neither keeps the other queued for good, see Sv_Queued). 1: it backs off.
+static int32_t Sv_BackOff(SvEnemy_t &e, spritetype const *const s)
+{
+    if ((unsigned)s->sectnum >= (unsigned)numsectors)
+        return 0;
+    vec2_t dir = { sintable[(s->ang + 512) & 2047], sintable[s->ang & 2047] };
+    if (e.lastWall >= 0 && FindDistance2D(e.wp.x - s->x, e.wp.y - s->y) >= 64)
+        dir = { e.wp.x - s->x, e.wp.y - s->y };
+    else if (e.target >= 0 && Sv_PlayerAlive(e.target) && FindDistance2D(g_player[e.target].ps->pos.x - s->x, g_player[e.target].ps->pos.y - s->y) >= 64)
+        dir = { g_player[e.target].ps->pos.x - s->x, g_player[e.target].ps->pos.y - s->y };
+
+    int32_t jammed = 0;
+    for (int32_t k = 0; k < s_enemyCount && !jammed; ++k)
+    {
+        SvEnemy_t const &o = s_enemy[k];
+        spritetype const *const os = &sprite[o.sprite];
+        if (o.sprite == e.sprite || os->extra <= 0 || o.direct || o.stuck < 2 || klabs(os->z - s->z) > (64 << 8))
+            continue;
+        int32_t const dx = os->x - s->x, dy = os->y - s->y;
+        if (FindDistance2D(dx, dy) >= s_classInfo[e.cls].radius + s_classInfo[o.cls].radius + 256)
+            continue;
+        jammed = (int64_t)dx * dir.x + (int64_t)dy * dir.y > 0  // (in front of it)
+                 && (o.pathCost < e.pathCost || (o.pathCost == e.pathCost && o.sprite < e.sprite));
+    }
+    if (!jammed)
+        return 0;
+
+    vec2_t const here = { s->x, s->y };
+    int32_t const back = getangle(-dir.x, -dir.y);
+    for (int32_t k = 0; k < 3; ++k)
+    {
+        int32_t const ang = (back + (k == 1 ? 256 : k == 2 ? -256 : 0)) & 2047;
+        vec2_t const end = { here.x + mulscale14(3 * SV_METER / 2, sintable[(ang + 512) & 2047]), here.y + mulscale14(3 * SV_METER / 2, sintable[ang]) };
+        if (Sv_StepClear(e.cls, s->sectnum, here, end))
+        {
+            ++e.unstickTries;  // (as a step aside)
+            e.unstickPoint = end;
+            e.unstickUntil = s_tic + SV_TICS * 3 / 2;
+            SVLOG(2, "%s (sprite %d) backs off from another one jammed against it in sect %d\n", s_kinds[e.kind].name, e.sprite, (int32_t)s->sectnum);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 // Waiting where the player it chases can't be followed (as in Sv_UpdateEnemies): at the water's
 // edge for a swimmer or a diver, at the way into a crawlspace. However long it has waited: once
 // that player has stayed a minute while a team mate is out, the walkers have no way to them any
@@ -7149,7 +7196,7 @@ static void Sv_UpdateEnemies(void)
                     e.wpTic = s_tic - 8;
                 }
                 Sv_MaybeOpenDoor(e, e.lastWall >= 0 ? getangle(e.wp.x - s->x, e.wp.y - s->y) : s->ang);
-                if (!e.direct)  // (one that sees its target is left to fight it)
+                if (!e.direct && !Sv_BackOff(e, s))  // (one that sees its target is left to fight it)
                     Sv_StartUnstick(e);
             }
         }
