@@ -754,7 +754,9 @@ static int32_t s_waterRootSect = -1;       // the flow search being made is root
 static int32_t s_lowRootSect = -1;         // ... or in a crawlspace too low for the class (they come to its way in)
 static int16_t s_teleSprite[MAXSECTORS];  // that transporter
 static int16_t s_islandOf[MAXSECTORS];    // a sector standing inside another one only (a rug, a platform): that one (-1: none)
-static uint8_t s_tight[MAXSECTORS];       // no room anywhere in it for the middle of a walker, a jumper or a flyer (Sv_FindTightSectors)
+static uint8_t s_tight[MAXSECTORS];       // no room anywhere in it for the middle of a walker or a jumper, or a flyer too (Sv_FindTightSectors)
+#define SV_TIGHT_WALK 1
+#define SV_TIGHT_FLY 2
 static int32_t s_deckZ[MAXSECTORS];       // the top of a walkway of blocking flat sprites high over its floor (Sv_FindDecks); INT32_MIN: none
 static int16_t s_deckGroup[MAXSECTORS];   // ... the walkway it is part of (-1: none)
 #define SV_MAX_DECK_WALLS 256
@@ -1074,7 +1076,7 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
 
     // No room for its middle in there (Sv_FindTightSectors; flyers are as wide), but in the one
     // the player is in: they come to its way in, as to a crawlspace (s_lowRootSect).
-    if (s_tight[toSect] && cls != SV_CLASS_BIG && toSect != s_lowRootSect)
+    if ((s_tight[toSect] & (ci.fly ? SV_TIGHT_FLY : SV_TIGHT_WALK)) && cls != SV_CLASS_BIG && toSect != s_lowRootSect)
         return 0;
 
     int32_t const toDoor = Sv_IsDoorLotag(to->lotag);
@@ -1652,7 +1654,7 @@ static void Sv_BuildFlowField(int32_t const playerNum, int32_t const cls)
     {
         SvClassInfo_t const &ci = s_classInfo[cls];
         int32_t const gap = getflorzofslope(rootSect, rootPos.x, rootPos.y) - getceilzofslope(rootSect, rootPos.x, rootPos.y);
-        lowRoot = gap < (ci.fly ? 2 * ci.halfH + 256 : ci.halfH + 1024 + 256) || (s_tight[rootSect] && cls != SV_CLASS_BIG);
+        lowRoot = gap < (ci.fly ? 2 * ci.halfH + 256 : ci.halfH + 1024 + 256) || ((s_tight[rootSect] & (ci.fly ? SV_TIGHT_FLY : SV_TIGHT_WALK)) && cls != SV_CLASS_BIG);
         if (lowRoot && !s_outOfReach[playerNum])
             s_lowRootSect = rootSect;
     }
@@ -4716,11 +4718,12 @@ static int32_t Sv_OpeningBlocked(int32_t const cls, int32_t const fromSect, int3
 
 // Sectors where the middle of a walker, a jumper or a flyer fits nowhere: anywhere in them it would
 // be nearer than its radius (its clip distance in A_MoveSprite) to a wall that stops it (a white
-// wall, or a blocking one: glass, a fence), of that sector or of one next to it. No way goes into
-// them (Sv_EdgePassable) but the one a player is in: the Mall's glass shop fronts leave a gap of
-// 380 between their panes (sectors 155, 242 and 257), and walkers 384 wide queued at it for good.
-// Once a level, with the swinging doors open; doors and whatever else moves its walls, and the
-// sectors next to them, are left out.
+// wall, a blocking one: glass, a fence, or a step up too high but for a flyer), of that sector or
+// of one next to it. No way goes into them (Sv_EdgePassable) but the one a player is in: the
+// Mall's glass shop fronts leave a gap of 380 between their panes (sectors 155, 242 and 257), and
+// walkers 384 wide queued at it for good; so did they at the doorway 151, between the stairs and
+// a wall. Once a level, with the swinging doors open; doors and whatever else moves its walls,
+// and the sectors next to them, are left out.
 static void Sv_FindTightSectors(void)
 {
     static uint8_t moving[MAXSECTORS];
@@ -4760,8 +4763,23 @@ static void Sv_FindTightSectors(void)
         if (moving[sect] || narrow >= 2 * radius + 64)
             continue;
 
-        // The walls that stop it within its reach, its own and its neighbours'.
-        int32_t blocking[128], count = 0, full = 0;
+        // The walls that stop it within its reach, its own and its neighbours'. A step up from a
+        // floor level with it that a walker can't walk or hop up stops it as a wall does (Mall's
+        // stairs in front of the doorway 151 leave it 128 of its 640).
+        // Flyers go over such a step (2: a step).
+        auto stops = [&](int32_t const s2, int32_t const w) {
+            walltype const *const a = &wall[w];
+            if (a->nextsector < 0 || (a->cstat & 1))
+                return 1;
+            SvClassInfo_t const &ci = s_classInfo[SV_CLASS_WALK];
+            if (moving[s2] || moving[a->nextsector] || klabs(sector[s2].floorz - sector[sect].floorz) > ci.stepH)
+                return 0;  // (a door swinging open: not yet where it stays)
+            vec2_t const mid = Sv_WallMid(w);
+            return getflorzofslope(a->nextsector, mid.x, mid.y) < getflorzofslope(s2, mid.x, mid.y) - ci.stepH + 1024 + 256
+                   && !Sv_HopLink(SV_CLASS_WALK, s2, w) && !Sv_JumpLink(SV_CLASS_WALK, s2, w) ? 2 : 0;
+        };
+        int32_t blocking[128], count = 0, full = 0, steps = 0;
+        uint8_t isStep[128];
         int16_t seen[32];
         int32_t seenCount = 0;
         auto addWalls = [&](int32_t const s2) {
@@ -4773,13 +4791,16 @@ static void Sv_FindTightSectors(void)
             for (int32_t w = sector[s2].wallptr, e2 = w + sector[s2].wallnum; w < e2; ++w)
             {
                 walltype const *const a = &wall[w], *const b = &wall[a->point2];
-                if ((a->nextsector >= 0 && !(a->cstat & 1)) || max(a->x, b->x) < x0 - radius || min(a->x, b->x) > x1 + radius
-                    || max(a->y, b->y) < y0 - radius || min(a->y, b->y) > y1 + radius)
+                if (max(a->x, b->x) < x0 - radius || min(a->x, b->x) > x1 + radius || max(a->y, b->y) < y0 - radius
+                    || min(a->y, b->y) > y1 + radius)
+                    continue;
+                int32_t const kind = stops(s2, w);
+                if (!kind)
                     continue;
                 if (count == ARRAY_SSIZE(blocking))
                     full = 1;
                 else
-                    blocking[count++] = w;
+                    isStep[count] = kind == 2, steps += kind == 2, blocking[count++] = w;
             }
         };
         addWalls(sect);
@@ -4791,10 +4812,12 @@ static void Sv_FindTightSectors(void)
 
         // How far the nearest of them is, measured as clipmove does: it grows a wall by a square box
         // (its clip distance along x and along y), so this is the largest of the two, not a straight line.
-        auto clearance = [&](int32_t const px, int32_t const py) {
+        auto clearance = [&](int32_t const px, int32_t const py, int32_t const withSteps) {
             double best = 1e30;
             for (int32_t k = 0; k < count; ++k)
             {
+                if (isStep[k] && !withSteps)
+                    continue;
                 walltype const *const a = &wall[blocking[k]], *const b = &wall[a->point2];
                 double const dx = b->x - a->x, dy = b->y - a->y, ex = px - a->x, ey = py - a->y;
                 double ts[6] = { 0, 1 };
@@ -4812,31 +4835,35 @@ static void Sv_FindTightSectors(void)
             return best;
         };
 
-        // A grid over it, then finer round the points that come close to having room.
-        int32_t const step = clamp(narrow / 2, 2, 16);
-        int32_t room = 0, inPoints = 0, candCount = 0;
-        vec2_t cand[32];
-        for (int32_t y = y0 + step / 2; y < y1 && !room; y += step)
-            for (int32_t x = x0 + step / 2; x < x1 && !room; x += step)
-            {
-                if (inside(x, y, sect) != 1)
-                    continue;
-                ++inPoints;
-                double const c = clearance(x, y);
-                if (c >= need)
-                    room = 1;
-                else if (c >= almost && candCount < ARRAY_SSIZE(cand))
-                    cand[candCount++] = { x, y };
-            }
-        for (int32_t k = 0; k < candCount && !room; ++k)
-            for (int32_t dy = -10; dy <= 10 && !room; dy += 2)
-                for (int32_t dx = -10; dx <= 10 && !room; dx += 2)
-                    room = inside(cand[k].x + dx, cand[k].y + dy, sect) == 1 && clearance(cand[k].x + dx, cand[k].y + dy) >= need;
-        if (room || inPoints == 0)
+        // A grid over it, then finer round the points that come close to having room (-1: no
+        // point inside it).
+        auto hasRoom = [&](int32_t const withSteps) {
+            int32_t const step = clamp(narrow / 2, 2, 16);
+            int32_t room = 0, inPoints = 0, candCount = 0;
+            vec2_t cand[32];
+            for (int32_t y = y0 + step / 2; y < y1 && !room; y += step)
+                for (int32_t x = x0 + step / 2; x < x1 && !room; x += step)
+                {
+                    if (inside(x, y, sect) != 1)
+                        continue;
+                    ++inPoints;
+                    double const c = clearance(x, y, withSteps);
+                    if (c >= need)
+                        room = 1;
+                    else if (c >= almost && candCount < ARRAY_SSIZE(cand))
+                        cand[candCount++] = { x, y };
+                }
+            for (int32_t k = 0; k < candCount && !room; ++k)
+                for (int32_t dy = -10; dy <= 10 && !room; dy += 2)
+                    for (int32_t dx = -10; dx <= 10 && !room; dx += 2)
+                        room = inside(cand[k].x + dx, cand[k].y + dy, sect) == 1 && clearance(cand[k].x + dx, cand[k].y + dy, withSteps) >= need;
+            return inPoints ? room : -1;
+        };
+        if (hasRoom(1))
             continue;
-        s_tight[sect] = 1;
+        s_tight[sect] = SV_TIGHT_WALK | (steps && hasRoom(0) ? 0 : SV_TIGHT_FLY);
         ++tight;
-        SVLOG(3, "sector %d: no room for a walker's middle (%d x %d)\n", sect, x1 - x0, y1 - y0);
+        SVLOG(3, "sector %d: no room for a walker's middle (%d x %d)%s\n", sect, x1 - x0, y1 - y0, (s_tight[sect] & SV_TIGHT_FLY) ? "" : ", a flyer's goes over the step");
     }
     SVLOG(1, "%d sector(s) with no room for a walker's middle\n", tight);
 }
