@@ -439,19 +439,17 @@ static int32_t s_level = 30;
 static int32_t s_lives;
 static int32_t s_kills;
 static int32_t s_lastRespawnTic;   // a player came back: the walkers' ways may all change
-static int32_t s_removed;          // enemies taken off the map for good (hopelessly stuck): not kills
 static int8_t  s_hitBy[MAXSPRITES];       // the last player who hurt this sprite (-1: none) ...
 static int32_t s_hitTic[MAXSPRITES];      // ... and when: a kill within 5 s of it is theirs
 static int16_t s_countedPic[MAXSPRITES];  // tile of an enemy whose death was counted (-1: none): never twice
 static int32_t s_markHalfH[MAXSPRITES];   // the height its mark goes over it (eased; 0: none yet)
 static int16_t s_zeroPic[MAXSPRITES];     // an untracked enemy seen standing at 0 health a second ago
-static int32_t s_relocations;
 static int32_t s_stuckEvents;
 // This game's skills and safety net (the log: the wave cleared and status lines). Jumps are
 // s_jumpCount and s_jumpMisses (Sv_JumpUpLedge).
 static int32_t s_svHops, s_svHopMisses;      // hops up a step too high to walk, and those that fell short
 static int32_t s_svClimbs, s_svClimbMisses;  // climbs up a ledge on an ally, and those that fell short
-static int32_t s_svLost;                     // enemies sealed away from every player: sent round
+static int32_t s_svLost;                     // enemies sealed away from every player: sent round (the safety net)
 static int32_t s_wavesCleared;
 static uint32_t s_clearedWaveBits; // which waves were cleared in this game (the map's star needs all ten)
 static int32_t s_lastStatusSecond;
@@ -7965,8 +7963,8 @@ static void Sv_WaveCleared(void)
 {
     ++s_wavesCleared;
     s_clearedWaveBits |= 1u << (s_wave - 1);
-    OSD_Printf("SV: wave %d cleared at %d s (kills %d, taken off %d, relocations %d, stuck events %d) (hops %d, hop misses %d, climbs %d, "
-               "climb misses %d, jumps %d, jump misses %d, lost %d)\n", s_wave, s_tic / SV_TICS, s_kills, s_removed, s_relocations, s_stuckEvents,
+    OSD_Printf("SV: wave %d cleared at %d s (kills %d, stuck events %d) (hops %d, hop misses %d, climbs %d, "
+               "climb misses %d, jumps %d, jump misses %d, lost %d)\n", s_wave, s_tic / SV_TICS, s_kills, s_stuckEvents,
                s_svHops, s_svHopMisses, s_svClimbs, s_svClimbMisses, s_jumpCount, s_jumpMisses, s_svLost);
     Sv_LogShotRates();
     static int32_t damageBefore;
@@ -8195,11 +8193,11 @@ static void Sv_LogStatus(void)
 
     double const freq = (double)timerGetPerformanceFrequency();
     OSD_Printf("SV: status t=%ds fps=%.0f tic=%.2f/%.2fms state=%d wave=%d alive=%d pending=%d lives=%d kills=%d sprites=%d "
-               "seeing=%d stuck=%d near10m=%d avgdist=%dm reloc=%d searches=%d removed=%d routes=%d/%d charge=%d cutoff=%d unreachable=%d "
+               "seeing=%d stuck=%d near10m=%d avgdist=%dm searches=%d routes=%d/%d charge=%d cutoff=%d unreachable=%d "
                "hops=%d hopmiss=%d climbs=%d climbmiss=%d jumps=%d jumpmiss=%d lost=%d\n",
                s_tic / SV_TICS, (double)g_frameRate, s_ticTimeCount ? 1000.0 * (double)s_ticTimeSum / s_ticTimeCount / freq : 0.0,
                1000.0 * (double)s_ticTimeMax / freq, s_state, s_wave, s_enemyCount, Sv_PendingEnemies(), s_lives, s_kills, Numsprites,
-               direct, stuck, nearCount, distCount ? (int32_t)(distSum / distCount / SV_METER) : -1, s_relocations, s_flowSearches, s_removed,
+               direct, stuck, nearCount, distCount ? (int32_t)(distSum / distCount / SV_METER) : -1, s_flowSearches,
                s_routeBuilds, s_routeQueries, REALITY ? (int32_t)g_sounds[265].num : 0,  // charge: plasma cannon charge sounds playing
                cutOff, !Sv_ClassReachable(SV_CLASS_WALK),  // cutoff: alive, no way to any player; unreachable: no walker spot has one
                s_svHops, s_svHopMisses, s_svClimbs, s_svClimbMisses, s_jumpCount, s_jumpMisses, s_svLost);
@@ -8329,7 +8327,6 @@ static void Sv_ResetState(void)
     s_wave = 0;
     s_kills = 0;
     s_departedKills = 0;
-    s_removed = 0;
     for (int32_t k = 0; k < SV_RECENT_SPOTS; ++k)
         s_recentSpot[k].tic = INT32_MIN / 2;
     for (int32_t i = 0; i < MAXSPRITES; ++i)
@@ -8338,7 +8335,6 @@ static void Sv_ResetState(void)
         s_countedPic[i] = -1;
         s_zeroPic[i] = -1;
     }
-    s_relocations = 0;
     s_stuckEvents = 0;
     s_svHops = s_svHopMisses = s_svClimbs = s_svClimbMisses = s_svLost = 0;
     s_jumpCount = s_jumpMisses = 0;
