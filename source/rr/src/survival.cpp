@@ -967,10 +967,12 @@ static inline vec2_t Sv_WallMid(int32_t const wallNum)
 static int32_t Sv_FootFloor(int32_t const cls, int32_t const sectNum, int32_t const wallNum)
 {
     vec2_t const mid = Sv_WallMid(wallNum);
+    int32_t const floorZ = getflorzofslope(sectNum, mid.x, mid.y);
+    if (!(sector[sectNum].floorstat & 2))
+        return floorZ;  // (a flat floor: as high where it stands; no inside() for every wall of every walk test)
     walltype const *const w = &wall[wallNum];
     int32_t const dx = wall[w->point2].x - w->x, dy = wall[w->point2].y - w->y;
     int32_t const len = max<int32_t>(1, FindDistance2D(dx, dy));
-    int32_t const floorZ = getflorzofslope(sectNum, mid.x, mid.y);
     // (Nearer the wall in a sector narrower than that: 92's ramp is 224 deep.)
     for (int32_t back = s_classInfo[cls].radius + 64; back >= 64; back >>= 1)
     {
@@ -1121,9 +1123,11 @@ static int32_t Sv_HopLink(int32_t const cls, int32_t const fromSect, int32_t con
 
     int32_t const tooHigh = toFloor < footFloor - ci.stepH + 1024 + margin;
     int32_t const noRoom  = (toCeil > midZ - 1024 - margin) || (toGap < ci.halfH + 1024 + margin);
-    int32_t const land    = tooHigh && !noRoom ? Sv_HopFloor(cls, wallNum, mid) : toFloor;  // (where its body lands)
+    int32_t const reach   = footFloor - ci.stepH - ci.hopH + 1024 + margin;  // (the highest floor it hops onto)
+    // (Where its body lands: looked for past a rim it might hop onto only, as it is never lower than the rim.)
+    int32_t const land    = tooHigh && !noRoom && toFloor >= reach ? Sv_HopFloor(cls, wallNum, mid) : toFloor;
     int32_t const rise    = Sv_HopRise(footFloor - land, ci.stepH, ci.hopH);
-    return tooHigh && !noRoom && land >= footFloor - ci.stepH - ci.hopH + 1024 + margin
+    return tooHigh && !noRoom && land >= reach
            && max(fromCeil, toCeil) <= fromFloor - 2 * ci.stepH - rise - 512;
 }
 
