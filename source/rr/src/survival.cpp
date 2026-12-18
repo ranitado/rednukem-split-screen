@@ -723,10 +723,15 @@ struct SvClassInfo_t
 static SvClassInfo_t s_classInfo[SV_CLASSES];
 static int32_t s_emperorHalfH;  // the Cycloid Emperor's (DN64: repeat 120); its clip distance is a full size boss's
 
-// The highest ledge the jumpers' way leads up: a player's jump (3.7 m). Their own jump lifts
-// their feet about 2 m (11456: the move's damping, and in Survival's skill they take off on its 4th
-// tic), onto a ledge up to about 2.9 m above where they stand; higher only from on top of another.
+// The highest ledge the jumpers' way leads up: a player's jump (3.7 m). The game's own jump lifts
+// their feet about 2 m (11456: the move's damping, and at Survival's skill they take off only on its
+// 4th tic), onto a ledge up to about 2.9 m. The jump up a ledge on their way takes off at once and
+// harder (SV_JUMP_TAKEOFF): their feet rise about 3.3 m, onto ledges this high with room to spare.
 #define SV_JUMP_RISE (83 << 8)
+
+// The upward speed a jump up a ledge on their way takes off with (Sv_JumpUpLedge), for the game's
+// jump, gravity and ceiling to carry on from.
+#define SV_JUMP_TAKEOFF 640
 
 // How far the walkers and jumpers rise to hop up a step a little too high to walk up (0.67 m): a
 // trooper or a pig cop gets up 1.54 m that way.
@@ -1235,8 +1240,8 @@ static void Sv_BuildNavData(void)
     s_classInfo[SV_CLASS_WALK].jumpH  = 0;
     s_classInfo[SV_CLASS_WALK].fly    = 0;
     // Jumpers: Enforcers (as wide as a trooper in Survival, A_MoveSprite) and Protector Drones.
-    // Their scripts' own jump (Sv_JumpAi) gets them onto ledges up to about 2.9 m (see SV_JUMP_RISE);
-    // their way goes up ledges as high as a player's jump (3.7 m), not only the ones the bots jump onto.
+    // Their scripts' own jump (Sv_JumpAi), taking off harder up a ledge on their way, gets them onto
+    // ledges as high as a player's jump (3.7 m, see SV_JUMP_RISE), not only the ones the bots jump onto.
     s_classInfo[SV_CLASS_JUMP].radius = 192;
     s_classInfo[SV_CLASS_JUMP].halfH  = max(halfHeight(LIZMAN, 40), halfHeight(NEWBEAST, 40));
     s_classInfo[SV_CLASS_JUMP].stepH  = min(halfHeight(LIZMAN, 40), halfHeight(NEWBEAST, 40));
@@ -5784,9 +5789,9 @@ static int32_t Sv_HopStep(SvEnemy_t &e, spritetype *const s, int32_t const moveF
 
 // Jumpers (Enforcers, Protector Drones) at the foot of a ledge their way leads up jump onto it
 // with their own jump: the one their script makes at random or to dodge (Sv_JumpAi), here when
-// they are close to the opening and face it. The game's jump, gravity and landing do the rest,
-// and Survival steers them on in the air. A jump that falls short is tried again a second later,
-// and the opening costs more for its class each time.
+// they are close to the opening and face it, taking off harder (SV_JUMP_TAKEOFF). The game's
+// jump, gravity and landing do the rest, and Survival steers them on in the air. A jump that falls
+// short is tried again a second later, and the opening costs more for its class each time.
 static int32_t s_jumpDist = 320;  // how far from the opening they take off, past their radius (sv_jumpdist, test aid)
 static int32_t s_jumpCount;       // jumps made this game (the log)
 static int32_t s_jumpMisses;      // jumps that fell short
@@ -5832,6 +5837,9 @@ static void Sv_JumpUpLedge(SvEnemy_t &e, spritetype *const s, int32_t const move
     AC_COUNT(a->t_data) = 0;
     AC_ACTION_COUNT(a->t_data) = 0;
     AC_CURFRAME(a->t_data) = 0;
+    // It takes off at once, harder than the game's own jump (SV_JUMP_TAKEOFF) and straight up for
+    // its first tics (Survival_EnemySpeed); from there the jump, gravity and the ceiling make the arc.
+    s->zvel = -SV_JUMP_TAKEOFF;
     int32_t pastSect;
     e.jumpAim = Sv_PastOpening(wallNum, e.wp, ci.radius + 384, ci.radius + 32, &pastSect);
     e.jumpTic = s_tic;
@@ -6192,6 +6200,9 @@ int32_t Survival_EnemySpeed(int32_t const spriteNum, int32_t const xvel)
     int32_t const slot = s_enemySlot[spriteNum];
     if (slot < 0 || sprite[spriteNum].extra <= 0)
         return xvel;
+    SvEnemy_t const &e = s_enemy[slot];
+    if (s_tic - e.jumpTic < 4 && Sv_InJump(e, &sprite[spriteNum]))
+        return 0;  // taking off up a ledge: straight up first (up a ramp, a step forward would put it back on the floor)
     return xvel * SV_SPEED_PERCENT / 100;
 }
 
