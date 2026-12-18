@@ -5978,7 +5978,11 @@ void Survival_SteerActor(int32_t const spriteNum, int32_t const playerNum, int32
         {
             int32_t const floorZ = getflorzofslope(s->sectnum, s->x, s->y);
             if (floorZ - s->z < (32 << 8))
-                Sv_JetpackOff(e, "it lands out of sight of the players");
+            {
+                SVLOG(2, "%s (sprite %d) comes down and lands in sect %d: no player in sight for 3 s\n", s_kinds[e.kind].name, e.sprite,
+                      (int32_t)s->sectnum);
+                Sv_JetpackOff(e, nullptr);
+            }
             else
             {
                 s->z += 384;
@@ -6481,7 +6485,7 @@ static int32_t Sv_OnJetpack(SvEnemy_t const &e)
 }
 
 // It turns its jetpack off, as Troopers do on their own, drops to the ground and walks (what the
-// script's own "ai" does).
+// script's own "ai" does). why: nullptr when it lands on its own (Survival_SteerActor logs that).
 static void Sv_JetpackOff(SvEnemy_t &e, char const *const why)
 {
     actor_t *const a = &actor[e.sprite];
@@ -6495,6 +6499,8 @@ static void Sv_JetpackOff(SvEnemy_t &e, char const *const why)
     AC_ACTION_COUNT(a->t_data) = 0;
     AC_CURFRAME(a->t_data) = 0;
     s->zvel = 0;
+    if (!why)
+        return;
     int32_t const above = (unsigned)s->sectnum < (unsigned)numsectors ? getflorzofslope(s->sectnum, s->x, s->y) - s->z : 0;
     SVLOG(1, "%s (sprite %d) turns its jetpack off (%s) in sect %d, %.1f m above the floor\n", s_kinds[e.kind].name, e.sprite, why,
           (int32_t)s->sectnum, above / (16.0 * SV_METER));
