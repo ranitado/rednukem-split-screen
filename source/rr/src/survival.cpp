@@ -14406,6 +14406,10 @@ static int osdcmd_sv_dumpnav(osdcmdptr_t parm)
     for (int32_t s = 0; s < numsectors; ++s)
         for (int32_t k = s_blockerFirst[s], end = k + s_blockerCount[s]; k < end; ++k)
             fprintf(fp, "blocker %d %d %d %d\n", s, s_blocker[k].x, s_blocker[k].y, s_blocker[k].half);
+    for (int32_t c = 0; c < SV_CLASSES; ++c)
+        for (int32_t s = 0; s < numsectors; ++s)
+            for (int32_t k = s_pinchFirst[c][s], end = k + s_pinchCount[c][s]; k < end; ++k)
+                fprintf(fp, "pinch %d %d %d %d %d %d\n", c, s, s_pinch[k].a.x, s_pinch[k].a.y, s_pinch[k].b.x, s_pinch[k].b.y);
     for (int32_t w = 0; w < numwalls; ++w)
     {
         walltype const *const wl = &wall[w];
