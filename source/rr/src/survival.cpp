@@ -6666,17 +6666,22 @@ static void Sv_HeldAtOpening(SvEnemy_t const &e, spritetype const *const s)
     s_sectPenaltyTic[s->sectnum] = s_tic;
 }
 
-// Held up, for the log and the stall report only (nothing in the game acts on it). It may be when it
-// has a way to the living player it chases, doesn't wait where that player can't be followed (the
-// water's edge, a crawlspace: Sv_WaitingAtEdge) and isn't fighting them in the open (it sees them
-// within 25 m and its way is no detour: Sv_UpdateEnemies doesn't count that as making no progress
-// either).
-static int32_t Sv_MayBeHeldUp(SvEnemy_t const &e, spritetype const *const s)
+// Fighting the player it chases in the open: it sees them within 25 m and its way is no detour
+// (Sv_UpdateEnemies doesn't count that as making no progress either). The log only.
+static int32_t Sv_FightsInOpen(SvEnemy_t const &e, spritetype const *const s)
 {
-    if (!Sv_PlayerAlive(e.target) || e.pathCost >= SV_UNREACHABLE || Sv_WaitingAtEdge(e, s))
+    if (!e.direct || e.detour || !Sv_PlayerAlive(e.target))
         return 0;
     DukePlayer_t const *const ps = g_player[e.target].ps;
-    return !e.direct || e.detour || FindDistance2D(ps->pos.x - s->x, ps->pos.y - s->y) > 25 * SV_METER;
+    return FindDistance2D(ps->pos.x - s->x, ps->pos.y - s->y) <= 25 * SV_METER;
+}
+
+// Held up, for the log and the stall report only (nothing in the game acts on it). It may be when it
+// has a way to the living player it chases, doesn't wait where that player can't be followed (the
+// water's edge, a crawlspace: Sv_WaitingAtEdge) and isn't fighting them in the open.
+static int32_t Sv_MayBeHeldUp(SvEnemy_t const &e, spritetype const *const s)
+{
+    return Sv_PlayerAlive(e.target) && e.pathCost < SV_UNREACHABLE && !Sv_WaitingAtEdge(e, s) && !Sv_FightsInOpen(e, s);
 }
 
 // ... and it is when, for 60 checks while it may be, it kept within 4 m of one spot (e.heldSince;
@@ -8561,8 +8566,8 @@ static int32_t Sv_StallLost(SvEnemy_t const &, spritetype const *)
 // A stalled wave, the log only (svlog 2): no kill for 120 s with enemies alive, then every 60 s,
 // where everybody is. Each enemy is WAIT (no way to any living player, or waiting where the player
 // it chases can't be followed: the players are out of its reach), LOST-pending (no way, and it
-// can't get out: Sv_StallLost), SNAG (it has a way but is held up: Sv_HeldUp) or COMING (on its
-// way, or fighting).
+// can't get out: Sv_StallLost), SNAG (it has a way but is held up: Sv_HeldUp), FIGHT (it fights the
+// player it chases in the open: Sv_FightsInOpen) or COMING (on its way).
 static void Sv_LogStall(void)
 {
     int32_t const since = s_tic - s_lastKillTic;
@@ -8587,7 +8592,7 @@ static void Sv_LogStall(void)
         int32_t const way = Sv_NearestPathCost(e.cls, s->sectnum, pos, &nearest);
         int32_t const straight = Sv_NearestPlayerDist(s->x, s->y, s->z);
         char const *const what = way >= SV_UNREACHABLE ? (Sv_StallLost(e, s) ? "LOST-pending" : "WAIT")
-                                 : Sv_WaitingAtEdge(e, s) ? "WAIT" : Sv_HeldUp(e, s) ? "SNAG" : "COMING";
+                                 : Sv_WaitingAtEdge(e, s) ? "WAIT" : Sv_HeldUp(e, s) ? "SNAG" : Sv_FightsInOpen(e, s) ? "FIGHT" : "COMING";
         char wayText[32];
         if (way < SV_UNREACHABLE)
             Bsnprintf(wayText, sizeof(wayText), "way %d m (player %d)", way / SV_METER, nearest + 1);
