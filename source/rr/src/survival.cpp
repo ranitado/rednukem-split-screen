@@ -1129,6 +1129,161 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
     return 1;
 }
 
+static inline int32_t Sv_ReachIsLift(int32_t const lotag)
+{
+    switch (lotag & 0xff)
+    {
+        case ST_15_WARP_ELEVATOR:
+        case ST_16_PLATFORM_DOWN:
+        case ST_17_PLATFORM_UP:
+        case ST_18_ELEVATOR_DOWN:
+        case ST_19_ELEVATOR_UP:
+            return 1;
+    }
+    return 0;
+}
+
+static int32_t Sv_SealedDoor(int32_t sectNum);
+
+// The climb a player needs to go from fromSect through its red wall w: 0 a walk (step 20<<8), 1 a
+// bot's jump (40<<8), 2 a player's jump (about 21406: the jump plus the step, see ARENA_SPEC), 3 a
+// jetpack; -1: no way (the bots' rules, DukeMatch's Nav_EdgePassable). Doors and lifts pass at any
+// height (players work them), but a door Survival keeps shut (Sv_SealSecretDoors) is a wall.
+static int32_t Sv_ReachPlayerStep(int32_t const fromSect, int32_t const w)
+{
+    walltype const *const wl = &wall[w];
+    int32_t const toSect = wl->nextsector;
+    if ((unsigned)toSect >= (unsigned)numsectors || (wl->cstat & 1) || !Arena_SectorAllowed(toSect) || Sv_SealedDoor(toSect)
+        || Sv_SealedDoor(fromSect))
+        return -1;
+    int32_t const len = FindDistance2D(wall[wl->point2].x - wl->x, wall[wl->point2].y - wl->y);
+    if (len < 96)
+        return -1;
+    if (len < 340)
+    {
+        int32_t const prev = Sv_PrevWall(fromSect, w);
+        if (wall[prev].nextsector < 0 && wall[wl->point2].nextsector < 0)
+            return -1;
+    }
+    int32_t const toLotag = sector[toSect].lotag, fromLotag = sector[fromSect].lotag;
+    if ((toLotag == ST_2_UNDERWATER) != (fromLotag == ST_2_UNDERWATER))
+        return -1;
+    vec2_t const mid = Sv_WallMid(w);
+    int32_t const fromFloor = getflorzofslope(fromSect, mid.x, mid.y), fromCeil = getceilzofslope(fromSect, mid.x, mid.y);
+    int32_t const toFloor = getflorzofslope(toSect, mid.x, mid.y), toCeil = getceilzofslope(toSect, mid.x, mid.y);
+    int32_t const gap = min(fromFloor, toFloor) - max(fromCeil, toCeil);
+    int32_t const lift = Sv_ReachIsLift(toLotag) || Sv_ReachIsLift(fromLotag);
+    if (gap < (26 << 8))
+    {
+        if (Sv_IsDoorLotag(toLotag) || Sv_IsDoorLotag(fromLotag) || lift)
+            return 0;  // (a closed door, into it or out of it)
+        return -1;
+    }
+    int32_t const up = fromFloor - toFloor;
+    if (up <= (20 << 8) || lift)
+        return 0;
+    if (up <= (40 << 8))
+        return 1;
+    if (up <= 21406)
+        return 2;
+    return 3;
+}
+
+// The safety net's map (Sv_BuildPlayable, once a level). Playable: a player gets there from a start
+// and back to one, walking or jumping (no jetpack). Can leave: an enemy of that class gets from
+// there into a playable sector.
+static uint8_t s_playable[MAXSECTORS];
+static uint8_t s_canLeave[SV_CLASSES][MAXSECTORS];
+
+// A player flood from the starts (Sv_ReachPlayerStep up to a player's jump, arena sectors only):
+// every sector a player gets to, or with reverse every sector a player gets back to a start from.
+// The map's stacked-room links the way they lead. Nobody gets under water and back (none of it is
+// playable).
+static void Sv_PlayerFlood(uint8_t *const r, int32_t const reverse)
+{
+    static int16_t queue[MAXSECTORS];
+    int32_t head = 0, tail = 0;
+    auto join = [&](int32_t const sect) {
+        if ((unsigned)sect < (unsigned)numsectors && !r[sect] && Arena_SectorAllowed(sect))
+            r[sect] = 1, queue[tail++] = (int16_t)sect;
+    };
+    Bmemset(r, 0, MAXSECTORS);
+    for (int32_t k = 0; k < g_playerSpawnCnt; ++k)
+        join(g_playerSpawnPoints[k].sect);
+    while (head < tail)
+    {
+        int32_t const sect = queue[head++];
+        for (int32_t w = sector[sect].wallptr, end = w + sector[sect].wallnum; w < end; ++w)
+        {
+            int32_t const next = wall[w].nextsector, back = wall[w].nextwall;
+            if ((unsigned)next >= (unsigned)numsectors || (unsigned)back >= (unsigned)numwalls || r[next])
+                continue;
+            int32_t const step = reverse ? Sv_ReachPlayerStep(next, back) : Sv_ReachPlayerStep(sect, w);
+            if (step >= 0 && step <= 2)
+                join(next);
+        }
+        for (int32_t s = 0; s < numsectors && reverse; ++s)
+            if (s_teleDest[s] == sect)
+                join(s);
+        if (!reverse)
+            join(s_teleDest[sect]);
+    }
+}
+
+// Built once a level, after the doors are set and the blockers known (none of it depends on where
+// the players are, nor on where lifts and doors happen to be). Playable: both player floods.
+// Can leave: a reverse flood per class from the playable sectors, through the openings it walks
+// (Sv_EdgePassable, as no player's way is being searched), any opening of a door or a lift (but
+// one Survival keeps shut), and the links walkers are taken by.
+static void Sv_BuildPlayable(void)
+{
+    static uint8_t toStart[MAXSECTORS];
+    static int16_t queue[MAXSECTORS];
+    Sv_PlayerFlood(s_playable, 0);
+    Sv_PlayerFlood(toStart, 1);
+    int32_t playable = 0;
+    for (int32_t i = 0; i < numsectors; ++i)
+        playable += s_playable[i] &= toStart[i];
+
+    s_waterRootSect = s_lowRootSect = -1;
+    int32_t stuck[SV_CLASSES] = {};
+    for (int32_t cls = 0; cls < SV_CLASSES; ++cls)
+    {
+        uint8_t *const r = s_canLeave[cls];
+        int32_t head = 0, tail = 0;
+        auto join = [&](int32_t const sect) {
+            if (!r[sect])
+                r[sect] = 1, queue[tail++] = (int16_t)sect;
+        };
+        Bmemset(r, 0, MAXSECTORS);
+        for (int32_t i = 0; i < numsectors; ++i)
+            if (s_playable[i])
+                join(i);
+        while (head < tail)
+        {
+            int32_t const sect = queue[head++];
+            for (int32_t w = sector[sect].wallptr, end = w + sector[sect].wallnum; w < end; ++w)
+            {
+                int32_t const from = wall[w].nextsector, back = wall[w].nextwall;
+                int32_t pen;
+                if ((unsigned)from >= (unsigned)numsectors || (unsigned)back >= (unsigned)numwalls || r[from])
+                    continue;
+                int32_t const doorOrLift = Sv_IsDoorLotag(sector[from].lotag) || Sv_IsDoorLotag(sector[sect].lotag)
+                                           || Sv_ReachIsLift(sector[from].lotag) || Sv_ReachIsLift(sector[sect].lotag);
+                if (doorOrLift ? !(wall[back].cstat & 1) && !Sv_SealedDoor(from) && !Sv_SealedDoor(sect) : Sv_EdgePassable(cls, from, back, &pen))
+                    join(from);
+            }
+            for (int32_t s = 0; s < numsectors && cls != SV_CLASS_FLY; ++s)
+                if (s_teleDest[s] == sect)
+                    join(s);
+        }
+        for (int32_t i = 0; i < numsectors; ++i)
+            stuck[cls] += Arena_SectorAllowed(i) && !r[i];
+    }
+    SVLOG(1, "%d of %d sectors playable; sectors enemies can't leave (walkers, jumpers, flyers, full size bosses): %d, %d, %d, %d\n",
+          playable, numsectors, stuck[SV_CLASS_WALK], stuck[SV_CLASS_JUMP], stuck[SV_CLASS_FLY], stuck[SV_CLASS_BIG]);
+}
+
 static void Sv_BuildNavData(void)
 {
     // Islands: every wall leads into the same sector around them. Walking across one only leads
@@ -9422,6 +9577,15 @@ static void Sv_SealSecretDoors(void)
         }
 }
 
+// A door Survival keeps shut (a wall to the players, Sv_ReachPlayerStep).
+static int32_t Sv_SealedDoor(int32_t const sectNum)
+{
+    for (SvSealedDoor_t const &d : s_sealedDoors)
+        if (d.level == s_level && d.sect == sectNum && (sector[sectNum].lotag & 16384))
+            return 1;
+    return 0;
+}
+
 // Pickups Survival adds, so every map has every weapon and every ammo type, DN64's second ammo
 // types too (Dum Dums, explosive shells, heat-seekers, expander ammo). Survival keeps the map's own
 // pickups (those for multiplayer only with two or more players) and brings back every one taken when
@@ -9597,6 +9761,7 @@ void Survival_OnLevelEntered(void)
     Sv_BuildCandidates();
     Sv_RateSpawns();
     Sv_CheckCuratedSpots();
+    Sv_BuildPlayable();
     for (int32_t p = 0; p < MAXPLAYERS; ++p)
         s_spawnAng[p] = -1;
     if (Sv_HumanCount() >= 2)
