@@ -715,7 +715,7 @@ struct SvClassInfo_t
     int32_t radius;   // clip distance used by A_MoveSprite
     int32_t halfH;    // half the sprite height (A_MoveSprite clips at the middle): the tallest member's, for headroom
     int32_t stepH;    // the shortest member's: the steps every member of the class can walk up
-    int32_t climbH;   // the tallest walker's: steps only some get up (the tall ones, or troopers on each other's heads), a costly way
+    int32_t hopH;     // how far its members rise to hop up a step too high to walk up (Sv_Hop; 0: they don't)
     int32_t jumpH;    // the highest ledge its members jump onto with their own jump (0: none)
     int32_t fly;
 };
@@ -727,8 +727,9 @@ static int32_t s_emperorHalfH;  // the Cycloid Emperor's (DN64: repeat 120); its
 // about 6.5 m where nothing is above them.
 #define SV_JUMP_RISE (83 << 8)
 
-// What a step only some of a class get up costs its way: about 12 m more walking.
-#define SV_HARDSTEP_COST (12 * SV_METER)
+// How far the walkers and jumpers rise to hop up a step a little too high to walk up (0.67 m): a
+// trooper or a pig cop gets up 1.54 m that way.
+#define SV_HOP_RISE (15 << 8)
 
 // The ai of a kind's own jump in the DN64 script (it jumps at random, or to dodge, toward the
 // player it faces: jumptoplayer, then lands and walks on). 0: none, or the script is not the
@@ -983,20 +984,28 @@ static int32_t Sv_JumpLink(int32_t const cls, int32_t const fromSect, int32_t co
            && Sv_JumpLanding(wallNum, fromSect, fromFloor, toSect, toFloor, ci);
 }
 
-// A step up through this red wall of fromSect that only some of the class climb (Castle 64, 1.1 m
-// for the walkers): too high for the shortest, not for the tallest, room up there for the tallest,
-// and not a ledge they jump onto. Sv_EdgePassable's tests (it costs SV_HARDSTEP_COST more there).
-// (The jumpers take the walkers' steps, so only where the walkers fit: none of them climbs 1.1 m
-// itself. Under Castle 141's low ceiling they went from one opening of its step to the next.)
-static int32_t Sv_HardStep(int32_t const cls, int32_t const fromSect, int32_t const wallNum)
+// How far an enemy whose middle is h above its feet rises to hop up a step this high: until its
+// middle (where A_MoveSprite clips it, 1024 up and down) is 512 over the step's top, at most hopH.
+static int32_t Sv_HopRise(int32_t const step, int32_t const h, int32_t const hopH)
+{
+    return clamp(step - h + 1024 + 512, 0, hopH);
+}
+
+// A step up through this red wall of fromSect that the class hops up (Sv_Hop: Mall 674's 1.16 m
+// into 704, Castle 216's 1.07 m into 63): too high to walk up, no higher than its step and its hop,
+// room up there for the tallest of them (as for a step they walk up), and under the lower ceiling
+// at the lip, room for the head of the shortest of them, which rises the most, at the top of its
+// hop. Not a door, nor the way into a crawlspace. Sv_EdgePassable's tests.
+static int32_t Sv_HopLink(int32_t const cls, int32_t const fromSect, int32_t const wallNum)
 {
     SvClassInfo_t const &ci = s_classInfo[cls];
     int32_t const toSect = wall[wallNum].nextsector;
-    if (ci.fly || (unsigned)toSect >= (unsigned)numsectors || Sv_IsDoorLotag(sector[toSect].lotag))
+    if (ci.fly || ci.hopH <= 0 || (unsigned)toSect >= (unsigned)numsectors || Sv_IsDoorLotag(sector[toSect].lotag))
         return 0;
 
     vec2_t const mid = Sv_WallMid(wallNum);
     int32_t const fromFloor = getflorzofslope(fromSect, mid.x, mid.y);
+    int32_t const fromCeil  = getceilzofslope(fromSect, mid.x, mid.y);
     int32_t const toFloor   = getflorzofslope(toSect, mid.x, mid.y);
     int32_t const toCeil    = getceilzofslope(toSect, mid.x, mid.y);
     int32_t const margin    = 256;
@@ -1005,8 +1014,9 @@ static int32_t Sv_HardStep(int32_t const cls, int32_t const fromSect, int32_t co
 
     int32_t const tooHigh = toFloor < fromFloor - ci.stepH + 1024 + margin;
     int32_t const noRoom  = (toCeil > midZ - 1024 - margin) || (toGap < ci.halfH + 1024 + margin);
-    return tooHigh && !noRoom && toFloor >= fromFloor - ci.climbH + 1024 + margin && toGap >= ci.climbH + 1024 + margin
-           && !Sv_JumpLink(cls, fromSect, wallNum);
+    int32_t const rise    = Sv_HopRise(fromFloor - toFloor, ci.stepH, ci.hopH);
+    return tooHigh && !noRoom && toFloor >= fromFloor - ci.stepH - ci.hopH + 1024 + margin
+           && max(fromCeil, toCeil) <= fromFloor - 2 * ci.stepH - rise - 512;
 }
 
 // Can an enemy of this class go from fromSect through its red wall wallNum? Adds the cost of
@@ -1090,15 +1100,8 @@ static int32_t Sv_EdgePassable(int32_t const cls, int32_t const fromSect, int32_
                 *pPenalty += 768;
             else if (toSect == s_lowRootSect)
                 *pPenalty += 512;  // (the way in of the crawlspace the player is in: they stop there)
-            else if (Sv_JumpLink(cls, fromSect, wallNum))
+            else if (Sv_HopLink(cls, fromSect, wallNum) || Sv_JumpLink(cls, fromSect, wallNum))
                 *pPenalty += 384;
-            // A step only some of them get up (Castle 64, 1.1 m): the way when there's no
-            // other, rather than none at all. Those that can't climb it wait at its foot and fight
-            // from there, and some get up on the others' heads. While they wait it costs more
-            // (Sv_HeldAtOpening), so a way round, if any, takes over. Only with room up there for
-            // the tall ones that climb it (Sv_HardStep).
-            else if (tooHigh && !noRoom && !toDoor && toFloor >= fromFloor - ci.climbH + 1024 + margin && toGap >= ci.climbH + 1024 + margin)
-                *pPenalty += SV_HARDSTEP_COST;
             else
                 return 0;
         }
@@ -1227,7 +1230,7 @@ static void Sv_BuildNavData(void)
     s_classInfo[SV_CLASS_WALK].radius = 192;
     s_classInfo[SV_CLASS_WALK].halfH  = max(max(halfHeight(LIZTROOP, 40), halfHeight(PIGCOP, 40)), max(halfHeight(BOSS1, 40), halfHeight(BOSS3, 40)));
     s_classInfo[SV_CLASS_WALK].stepH  = walkLow;
-    s_classInfo[SV_CLASS_WALK].climbH = s_classInfo[SV_CLASS_WALK].halfH;
+    s_classInfo[SV_CLASS_WALK].hopH   = SV_HOP_RISE;
     s_classInfo[SV_CLASS_WALK].jumpH  = 0;
     s_classInfo[SV_CLASS_WALK].fly    = 0;
     // Jumpers: Enforcers (as wide as a trooper in Survival, A_MoveSprite) and Protector Drones.
@@ -1236,7 +1239,7 @@ static void Sv_BuildNavData(void)
     s_classInfo[SV_CLASS_JUMP].radius = 192;
     s_classInfo[SV_CLASS_JUMP].halfH  = max(halfHeight(LIZMAN, 40), halfHeight(NEWBEAST, 40));
     s_classInfo[SV_CLASS_JUMP].stepH  = min(halfHeight(LIZMAN, 40), halfHeight(NEWBEAST, 40));
-    s_classInfo[SV_CLASS_JUMP].climbH = s_classInfo[SV_CLASS_WALK].halfH;  // (where the walkers go, they follow)
+    s_classInfo[SV_CLASS_JUMP].hopH   = SV_HOP_RISE;
     s_classInfo[SV_CLASS_JUMP].jumpH  = (Sv_JumpAi(SVK_ENFORCER) && Sv_JumpAi(SVK_PROTECTOR)) ? SV_JUMP_RISE : 0;
     s_classInfo[SV_CLASS_JUMP].fly    = 0;
     s_classInfo[SV_CLASS_FLY].radius  = 192;
@@ -1245,18 +1248,18 @@ static void Sv_BuildNavData(void)
     s_classInfo[SV_CLASS_BIG].radius  = 512;  // Survival_EnemyClipDist
     s_classInfo[SV_CLASS_BIG].halfH   = max(halfHeight(BOSS1, 80), halfHeight(BOSS3, 80));
     s_classInfo[SV_CLASS_BIG].stepH   = min(halfHeight(BOSS1, 80), halfHeight(BOSS3, 80));
-    s_classInfo[SV_CLASS_BIG].climbH  = s_classInfo[SV_CLASS_BIG].halfH;
+    s_classInfo[SV_CLASS_BIG].hopH    = 0;  // (full size bosses don't hop)
     s_classInfo[SV_CLASS_BIG].jumpH   = 0;
     s_classInfo[SV_CLASS_BIG].fly     = 0;
     s_emperorHalfH = halfHeight(BOSS2, 120);
     s_classInfo[SV_CLASS_FLY].stepH   = s_classInfo[SV_CLASS_FLY].halfH;
-    s_classInfo[SV_CLASS_FLY].climbH  = s_classInfo[SV_CLASS_FLY].halfH;
+    s_classInfo[SV_CLASS_FLY].hopH    = 0;
     s_classInfo[SV_CLASS_FLY].jumpH   = 0;
 
     for (int32_t c = 0; c < SV_CLASSES; ++c)
-        SVLOG(1, "class %d: radius %d, half height %d (%d<<8), steps up to %.2f m (some up to %.2f m), jumps up to %.2f m\n", c,
+        SVLOG(1, "class %d: radius %d, half height %d (%d<<8), steps up to %.2f m (hops up to %.2f m), jumps up to %.2f m\n", c,
               s_classInfo[c].radius, s_classInfo[c].halfH, s_classInfo[c].halfH >> 8, max(0, s_classInfo[c].stepH - 1280) / (16.0 * SV_METER),
-              max(0, s_classInfo[c].climbH - 1280) / (16.0 * SV_METER), s_classInfo[c].jumpH / (16.0 * SV_METER));
+              (s_classInfo[c].hopH > 0 ? s_classInfo[c].stepH + s_classInfo[c].hopH - 1280 : 0) / (16.0 * SV_METER), s_classInfo[c].jumpH / (16.0 * SV_METER));
 
     // What the ROM's script gives the blasts (the damage at the middle of an explosion), and each
     // enemy's height as drawn at repeat 40 (where the marks go): for the log.
@@ -6937,8 +6940,7 @@ static void Sv_UpdateEnemies(void)
         // How far it is from the player it chases, for the close fight rules: the way's cost is
         // that of its sector, 0 anywhere in the player's own sector however far (a column jammed
         // 60 m away across Noctis' canyon floor): there, how far it really is. Seeing them, the
-        // way's length when that is less: a step only some of the class climb costs 12 m more
-        // (Sv_EdgePassable), and those below it fight from its foot (Castle 64).
+        // way's length when that is less (its cost counts hops, jumps and doors as farther).
         int32_t fightDist = e.pathCost;
         if (e.target >= 0 && Sv_PlayerAlive(e.target))
         {
@@ -6982,20 +6984,6 @@ static void Sv_UpdateEnemies(void)
         }
         else if (moved > 512)
             e.stuck = 0;
-
-        // Held at the foot of a step only some of its kind climb, fighting close below the player
-        // (Sv_HardStep: the opening it goes for, in its own sector): not stuck, it stays and fights
-        // from there. But every 4 s the step costs its kind more, as when stuck, so that the way
-        // goes round by the stairs when there are any (Castle 64). (Not on a shore above a
-        // swimmer, nor at the way into a crawlspace: there they wait, and nothing costs more.)
-        if (wantsToMove && moved < 192 && e.target >= 0 && closeFight && e.lastWall >= sector[s->sectnum].wallptr
-            && e.lastWall < sector[s->sectnum].wallptr + sector[s->sectnum].wallnum && Sv_HardStep(e.cls, s->sectnum, e.lastWall))
-        {
-            if ((++e.held % 4) == 0)
-                Sv_HeldAtOpening(e, s);
-        }
-        else if (moved > 512)
-            e.held = 0;
 
         if (e.target < 0 && Sv_AlivePlayers() > 0)
             ++e.unreachable;
