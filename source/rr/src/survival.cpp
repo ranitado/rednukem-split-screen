@@ -4587,15 +4587,15 @@ static int32_t Sv_OpeningBlocked(int32_t const cls, int32_t const fromSect, int3
 }
 
 // The edge of a platform standing in this sector (an island) too high a step to walk up, one the
-// class hops or jumps onto (Sv_HopLink, Sv_JumpLink; a higher one is a wall anyway): a wall to walk
-// round, unless the walk starts or ends on it (ends, when given). An enemy hops or jumps only at
-// the opening its way leads through, never on its way across a platform. Mall's shops: the
-// troopers' way ran straight across a 1.1 m dais, into its edge.
+// class hops, jumps or climbs onto (Sv_HopLink, Sv_JumpLink, Sv_ClimbLink; a higher one is a wall
+// anyway): a wall to walk round, unless the walk starts or ends on it (ends, when given). An enemy
+// hops, jumps or climbs only at the opening its way leads through, never on its way across a
+// platform. Mall's shops: the troopers' way ran straight across a 1.1 m dais, into its edge.
 static int32_t Sv_HighIsland(int32_t const cls, int32_t const sectNum, int32_t const wallNum, vec2_t const *const ends)
 {
     int32_t const next = wall[wallNum].nextsector;
     if ((unsigned)next >= (unsigned)numsectors || s_islandOf[next] != sectNum
-        || (!Sv_HopLink(cls, sectNum, wallNum) && !Sv_JumpLink(cls, sectNum, wallNum)))
+        || (!Sv_HopLink(cls, sectNum, wallNum) && !Sv_JumpLink(cls, sectNum, wallNum) && !Sv_ClimbLink(cls, sectNum, wallNum)))
         return 0;
     for (int32_t k = 0; ends && k < 2; ++k)
         if (inside(ends[k].x, ends[k].y, next) == 1
@@ -4652,16 +4652,17 @@ static int32_t Sv_RoomAt(int32_t const cls, int32_t const sectNum, vec2_t const 
     return !Sv_InBlocker(sectNum, p, clearance);
 }
 
-// Through this red wall of sectNum the whole class walks: no wall for it, and no step it hops or
-// jumps up (Sv_HopLink, Sv_JumpLink), which it does only at the opening its way leads through,
-// never toward a corner or a step aside.
+// Through this red wall of sectNum the whole class walks: no wall for it, and no step it hops,
+// jumps or climbs up (Sv_HopLink, Sv_JumpLink, Sv_ClimbLink), which it does only at the opening its
+// way leads through, never toward a corner or a step aside.
 static int32_t Sv_WalkStep(int32_t const cls, int32_t const sectNum, int32_t const wallNum)
 {
-    return !Sv_WallBlocks(cls, sectNum, wallNum) && !Sv_HopLink(cls, sectNum, wallNum) && !Sv_JumpLink(cls, sectNum, wallNum);
+    return !Sv_WallBlocks(cls, sectNum, wallNum) && !Sv_HopLink(cls, sectNum, wallNum) && !Sv_JumpLink(cls, sectNum, wallNum)
+           && !Sv_ClimbLink(cls, sectNum, wallNum);
 }
 
 // Is otherSect next to this sector, across an edge the whole class walks over both ways (no drop
-// it can't climb back, no step it hops or jumps up: Sv_WalkStep)?
+// it can't climb back, no step it hops, jumps or climbs up: Sv_WalkStep)?
 static int32_t Sv_OpenNeighbour(int32_t const cls, int32_t const sectNum, int32_t const otherSect)
 {
     for (int32_t w = sector[sectNum].wallptr, end = w + sector[sectNum].wallnum; w < end; ++w)
