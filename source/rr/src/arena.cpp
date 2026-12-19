@@ -402,13 +402,14 @@ struct ArenaSvClosedRoom
     int16_t const *sectors; int16_t sectorCount;
 };
 
-// Castle Dukenstein (board 30): the green-brick hall in the east (sector 208, with the islands and
-// steps in it, the closet behind its west door and its barred window to the east courtyard), closed
-// at its doorways to the north corridor (10) and to the hall in the south (11); and the flooded
-// tunnel under the castle (121, 123-126), which its two pools (64, 122) no longer take anybody down
-// to (G_MoveTransports, Arena_SurvivalClosed).
-static int16_t const Castle_SvClosedDoorways[] = { 10, 11 };
-static int16_t const Castle_SvClosedSectors[] = { 8, 9, 10, 11, 57, 58, 59, 121, 123, 124, 125, 126, 127, 128, 129, 130, 208, 209, 210 };
+// Castle Dukenstein (board 30): the green-brick wing in the north-east (the corridor 28, the hall 65,
+// the rooms of its two teleporter pads 29 and 32, the barred room 30 and the battlements 12-27 and
+// 31, 66-69 above), a dead end in Survival with the pads off, closed at its only doorway (10) from
+// the hall with the fireplace (208); and the flooded tunnel under the castle (121, 123-126), which
+// its two pools (64, 122) no longer take anybody down to (G_MoveTransports, Arena_SurvivalClosed).
+static int16_t const Castle_SvClosedDoorways[] = { 10 };
+static int16_t const Castle_SvClosedSectors[] = { 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+                                                  65, 66, 67, 68, 69, 121, 123, 124, 125, 126 };
 
 static ArenaSvClosedRoom const s_svClosedRooms[] = {
     { 30, 217, 1644, Castle_SvClosedDoorways, ARENA_COUNT(Castle_SvClosedDoorways), Castle_SvClosedSectors,
@@ -1072,9 +1073,10 @@ static void Arena_OpenHeldDoors(void)
 
 void Arena_Tick(void)
 {
-    if (!Arena_On())
+    // The leak log covers the rooms Survival closed on a map without a patch too.
+    if (!Arena_On() && !(s_svClosedActive && g_survivalMode))
         return;
-    if (!s_arenaDoorsOpened)
+    if (Arena_On() && !s_arenaDoorsOpened)
         Arena_OpenHeldDoors();
     if (!(g_dukeMatchLog || g_survivalLog))
         return;

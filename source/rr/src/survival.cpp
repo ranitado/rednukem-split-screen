@@ -10213,7 +10213,8 @@ static void Sv_AddDukeMatchSpawns(void)
     for (int32_t i = 0; i < MAXSPRITES && g_playerSpawnCnt < MAXPLAYERS; ++i)
     {
         spritetype const *const s = &sprite[i];
-        if (s->statnum != STAT_MISC || s->picnum != APLAYER || s->lotag != 0 || (unsigned)s->sectnum >= (unsigned)numsectors)
+        if (s->statnum != STAT_MISC || s->picnum != APLAYER || s->lotag != 0 || (unsigned)s->sectnum >= (unsigned)numsectors
+            || !Arena_SectorAllowed(s->sectnum))  // (in a part Survival closed: Castle's green-brick wing)
             continue;
 
         int32_t duplicate = 0;
