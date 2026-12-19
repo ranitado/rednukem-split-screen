@@ -911,6 +911,7 @@ rr_game_objs := \
     net.cpp \
     dukematch.cpp \
     survival.cpp \
+    devfeedback.cpp \
     arena.cpp \
     savegame.cpp \
     rts.cpp \

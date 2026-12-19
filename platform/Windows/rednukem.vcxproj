@@ -75,6 +75,13 @@
   <PropertyGroup Condition="'$(Configuration)'=='Release'">
     <LinkIncremental>true</LinkIncremental>
   </PropertyGroup>
+  <!-- Development build with the in-game feedback tool (source/rr/src/devfeedback.cpp):
+       msbuild ... -p:RednukemDevFeedback=true. Its own exe (rednukem-dev.exe) and objects, so it never
+       replaces the release rednukem.exe. -->
+  <PropertyGroup Condition="'$(RednukemDevFeedback)'=='true'">
+    <TargetName>rednukem-dev</TargetName>
+    <IntDir>$(Platform)\Build\$(ProjectName)-dev\$(Configuration)\</IntDir>
+  </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <Link>
       <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
@@ -146,6 +153,11 @@
       <DebugInformationFormat>None</DebugInformationFormat>
     </ClCompile>
   </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(RednukemDevFeedback)'=='true'">
+    <ClCompile>
+      <PreprocessorDefinitions>REDNUKEM_DEVFEEDBACK=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="..\..\source\rr\src\actors.h" />
     <ClInclude Include="..\..\source\rr\src\android.h" />
@@ -181,6 +193,7 @@
     <ClInclude Include="..\..\source\rr\src\rrdh.h" />
     <ClInclude Include="..\..\source\rr\src\dukematch.h" />
     <ClInclude Include="..\..\source\rr\src\survival.h" />
+    <ClInclude Include="..\..\source\rr\src\devfeedback.h" />
     <ClInclude Include="..\..\source\rr\src\arena.h" />
     <ClInclude Include="..\..\source\rr\src\savegame.h" />
     <ClInclude Include="..\..\source\rr\src\sbar.h" />
@@ -240,6 +253,7 @@
     <ClCompile Include="..\..\source\rr\src\net.cpp" />
     <ClCompile Include="..\..\source\rr\src\dukematch.cpp" />
     <ClCompile Include="..\..\source\rr\src\survival.cpp" />
+    <ClCompile Include="..\..\source\rr\src\devfeedback.cpp" />
     <ClCompile Include="..\..\source\rr\src\arena.cpp" />
     <ClCompile Include="..\..\source\rr\src\osdcmds.cpp" />
     <ClCompile Include="..\..\source\rr\src\osdfuncs.cpp" />
