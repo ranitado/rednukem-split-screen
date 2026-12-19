@@ -12484,7 +12484,8 @@ void Survival_ResultPrompts(char *const again, char *const menu, int32_t const s
 // Escape, back to Survival Options; 0 = nothing pressed yet.
 int32_t Survival_ResultChoice(void)
 {
-    int32_t const choice = I_AdvanceTrigger() ? 1 : (I_ReturnTrigger() || I_EscapeTrigger()) ? 2 : 0;
+    // Enter or A only: I_AdvanceTrigger() takes Space too, which is Jump in a game.
+    int32_t const choice = I_TextSubmit() ? 1 : (I_ReturnTrigger() || I_EscapeTrigger()) ? 2 : 0;
     s_playAgain = choice == 1;
     return choice;
 }
