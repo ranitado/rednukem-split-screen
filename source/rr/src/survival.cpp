@@ -10868,11 +10868,40 @@ struct SvMapItem_t
 static SvMapItem_t const s_mapItems[] = {
     // Stadium: all there but the pistol.
     { 27, 21, 8, 3072, 33280 },  // pistol, on the pitch by its south edge
-    // Castle Dukenstein: the only missiles are in the exit room, which nobody gets into.
+    // Castle Dukenstein: the only missiles are in the exit room, which nobody gets into; the green-brick
+    // wing and the flooded tunnel are closed, so what lay there lies in the rest of the castle; and some
+    // twenty more pickups so the castle is not far behind the Stadium.
     { 30, 21, 155, 15360, 12800 },  // pistol, in the north-west courtyard
     { 30, 27, 197, 27648, 26880 },  // laser tripbombs, in the south part of the great hall
     { 30, 42, 191, 24576, 30208 },  // missiles, in the south-west courtyard
     { 30, 42, 88, 37500, 8200 },    // missiles, in the north courtyard
+    { 30, 24, 208, 50944, 24288 },  // plasma cannon, in the hall with the fireplace (was in the green-brick wing)
+    { 30, 41, 204, 43520, 26880 },  // SMG ammo (was in the green-brick wing)
+    { 30, 44, 184, 50688, 11264 },  // grenades (were in the green-brick wing)
+    { 30, 100, 110, 56192, 24512 },  // Atomic Health (was in the green-brick wing)
+    { 30, 23, 113, 48128, 12544 },  // grenade launcher, by the pool (was in the flooded tunnel)
+    { 30, 55, 181, 58880, 18432 },  // steroids (were in the green-brick wing)
+    { 30, 59, 166, 24064, 7424 },  // night vision (was in the flooded tunnel)
+    { 30, 40, 161, 24320, 17408 },  // pistol ammo
+    { 30, 40, 214, 36864, 30208 },  // pistol ammo
+    { 30, 49, 165, 39680, 16640 },  // shells
+    { 30, 49, 191, 20736, 30208 },  // shells
+    { 30, 50, 172, 29184, 22528 },  // explosive shells
+    { 30, 34, 163, 24576, 22016 },  // Dum Dums
+    { 30, 41, 169, 38656, 26624 },  // SMG ammo
+    { 30, 41, 166, 24064, 9984 },  // SMG ammo
+    { 30, 44, 48, 33792, 17152 },  // grenades
+    { 30, 44, 211, 19456, 23808 },  // grenades
+    { 30, 42, 172, 37120, 23808 },  // missiles
+    { 30, 43, 197, 33792, 27392 },  // heat-seekers
+    { 30, 46, 163, 22784, 25600 },  // shrinker ammo
+    { 30, 45, 165, 41472, 18176 },  // expander ammo
+    { 30, 37, 110, 58240, 23488 },  // plasma ammo
+    { 30, 47, 52, 33536, 19712 },  // pipebombs
+    { 30, 27, 181, 59136, 11008 },  // laser tripbombs
+    { 30, 53, 155, 17920, 12800 },  // medkit
+    { 30, 53, 171, 38144, 21504 },  // medkit
+    { 30, 54, 169, 41216, 26624 },  // armor
     // Shaft.
     { 32, 21, 11, -4600, -3500 },    // pistol, in the south-east room
     { 32, 34, 12, -18900, -5200 },   // Dum Dums, in the south-west room
