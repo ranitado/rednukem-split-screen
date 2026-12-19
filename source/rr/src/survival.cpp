@@ -11320,6 +11320,25 @@ int32_t Survival_ScalePlayerDamage(int32_t const playerNum, int32_t const attack
     return total / 100;
 }
 
+// A_RadiusDamage: an explosive shell's blast on the player who fired it. The blast reaches as far
+// as a pipe bomb's (2500, 7 m) at nearly a rocket's strength (128), and goes off 1 m in front of
+// what the shell hit: a wall 3 m away cost the shooter 96 to 128 before the share, one 7 m away
+// still 32 to 64. Now it reaches them only within 2 m of their body (feet to eyes, so a shot at
+// their feet counts as close), from a quarter of the shell's strength at contact down to nothing
+// at 2 m, before the share. Everyone else still takes the whole blast. -1: not the shooter.
+#define SV_SHELL_SELF_REACH (2 * SV_METER)
+int32_t Survival_ShellSelfDamage(int32_t const blastSprite, int32_t const playerSprite, int32_t const strength)
+{
+    spritetype const *const blast = &sprite[blastSprite];
+    spritetype const *const player = &sprite[playerSprite];
+    if (player->picnum != APLAYER)
+        return -1;
+    int32_t const top = player->z - PHEIGHT;
+    int32_t const dz = blast->z < top ? top - blast->z : max(blast->z - player->z, 0);
+    int32_t const d = FindDistance3D(blast->x - player->x, blast->y - player->y, dz);
+    return d < SV_SHELL_SELF_REACH ? (strength >> 2) * (SV_SHELL_SELF_REACH - d) / SV_SHELL_SELF_REACH : 0;
+}
+
 // A_IncurDamage: a player just back in a wave, whom enemies and team mates can't hurt yet. Their
 // hits are dropped whole: no red flash, blood, pain sound or shove that would look like damage.
 int32_t Survival_PlayerProtected(int32_t const playerNum, int32_t const attackerSprite)
@@ -13510,6 +13529,116 @@ static int osdcmd_sv_blasttest(osdcmdptr_t parm)
     return OSDCMD_OK;
 }
 
+// sv_shelltest <player> <metres> [horizon]: the player's explosive shell at a wall that many metres
+// ahead (test aid). The first call keeps where the player stands and the longest clear way from
+// there (level, at eye height); each call puts them back on that line with the wall that far ahead,
+// looking level (or at that horizon: 100 level, less looks down), at full health, and fires an
+// explosive shell as the shotgun does. Prints where its blast went off, the hit it left for them
+// (before Survival's share) and the health the shot before left them ("sv_shelltest <player> 0":
+// just that).
+static int32_t s_shellTestSet, s_shellTestX, s_shellTestY, s_shellTestSect, s_shellTestAng, s_shellTestFree;
+static int32_t s_shellTestHealth = -1, s_shellTestEnemy[8], s_shellTestEnemies;
+
+static int osdcmd_sv_shelltest(osdcmdptr_t parm)
+{
+    if (!g_survivalMode || parm->numparms < 2)
+        return OSDCMD_SHOWHELP;
+    int32_t const playerNum = Batol(parm->parms[0]) - 1;
+    if ((unsigned)playerNum >= SV_MAX_HUMANS || !Sv_PlayerAlive(playerNum))
+        return OSDCMD_OK;
+    DukePlayer_t *const ps = g_player[playerNum].ps;
+    if (s_shellTestHealth >= 0)
+        OSD_Printf("SV: shell test: player %d has %d health after the last shot (lost %d)\n", playerNum + 1,
+                   (int32_t)sprite[ps->i].extra, s_shellTestHealth - (int32_t)sprite[ps->i].extra);
+    for (int32_t k = 0; k < s_shellTestEnemies; ++k)
+    {
+        int32_t const e = s_shellTestEnemy[k];
+        OSD_Printf("SV: shell test: enemy %d %s (health %d)\n", e, s_enemySlot[e] >= 0 && Sv_EnemyAlive(s_enemy[s_enemySlot[e]]) ? "alive" : "dead",
+                   (int32_t)sprite[e].extra);
+    }
+    s_shellTestHealth = -1;
+    s_shellTestEnemies = 0;
+    double const metres = Batof(parm->parms[1]);
+    if (metres <= 0)
+        return OSDCMD_OK;
+
+    if (!s_shellTestSet)
+    {
+        s_shellTestSet = 1;
+        s_shellTestX = ps->pos.x, s_shellTestY = ps->pos.y, s_shellTestSect = ps->cursectnum, s_shellTestFree = -1;
+        for (int32_t a = 0; a < 2048; a += 16)
+        {
+            hitdata_t hit;
+            hitscan(&ps->pos, ps->cursectnum, sintable[(a + 512) & 2047], sintable[a], 0, &hit, CLIPMASK1);
+            int32_t const d = FindDistance2D(hit.x - ps->pos.x, hit.y - ps->pos.y);
+            if (d > s_shellTestFree)
+                s_shellTestFree = d, s_shellTestAng = a;
+        }
+        OSD_Printf("SV: shell test: from (%d, %d) at angle %d, %.2f m clear\n", s_shellTestX, s_shellTestY, s_shellTestAng,
+                   s_shellTestFree / (double)SV_METER);
+    }
+    int32_t const along = s_shellTestFree - (int32_t)(metres * SV_METER);
+    if (along < 0)
+        return OSDCMD_OK;
+    int32_t const x = s_shellTestX + mulscale14(sintable[(s_shellTestAng + 512) & 2047], along);
+    int32_t const y = s_shellTestY + mulscale14(sintable[s_shellTestAng], along);
+    int16_t sect = s_shellTestSect;
+    updatesector(x, y, &sect);
+    if (sect < 0)
+        return OSDCMD_OK;
+    int32_t const z = getflorzofslope(sect, x, y) - PHEIGHT;
+    ps->pos.x = ps->opos.x = x;
+    ps->pos.y = ps->opos.y = y;
+    ps->pos.z = ps->opos.z = z;
+    ps->vel.x = ps->vel.y = ps->vel.z = 0;
+    ps->q16ang = ps->oq16ang = fix16_from_int(s_shellTestAng);
+    ps->q16horiz = ps->oq16horiz = fix16_from_int(parm->numparms > 2 ? Batol(parm->parms[2]) : 100);
+    ps->q16horizoff = ps->oq16horizoff = 0;
+    ps->cursectnum = sect;
+    vec3_t const spos = { x, y, z + PHEIGHT };
+    setsprite(ps->i, &spos);
+    actor[ps->i].bpos = spos;
+    sprite[ps->i].extra = ps->last_extra = ps->max_player_health;
+    actor[ps->i].extra = -1;
+
+    static uint8_t blastsBefore[(MAXSPRITES + 7) >> 3];
+    Bmemset(blastsBefore, 0, sizeof(blastsBefore));
+    for (bssize_t SPRITES_OF(STAT_MISC, i))
+        if (sprite[i].picnum == EXPLOSION2)
+            blastsBefore[i >> 3] |= 1 << (i & 7);
+    A_Shoot(ps->i, DN64TILE2599);
+    int32_t blast = -1;
+    for (bssize_t SPRITES_OF(STAT_MISC, i))
+        if (sprite[i].picnum == EXPLOSION2 && !(blastsBefore[i >> 3] & (1 << (i & 7))))
+            blast = i;
+    if (blast < 0)
+    {
+        OSD_Printf("SV: shell test: no blast\n");
+        return OSDCMD_OK;
+    }
+    spritetype const *const b = &sprite[blast];
+    int32_t const bodyDz = b->z < z ? z - b->z : (b->z > z + PHEIGHT ? b->z - z - PHEIGHT : 0);
+    int32_t const pending = actor[ps->i].owner == ps->i ? (int32_t)actor[ps->i].extra : -1;
+    OSD_Printf("SV: shell test: wall %.2f m ahead, horizon %d: blast %.2f m ahead, %.2f m from the eye, %.2f m from the body:"
+               " hit %d (before the share), health %d\n",
+               metres, fix16_to_int(ps->q16horiz), FindDistance2D(b->x - x, b->y - y) / (double)SV_METER,
+               FindDistance3D(b->x - x, b->y - y, b->z - z) / (double)SV_METER,
+               FindDistance3D(b->x - x, b->y - y, bodyDz) / (double)SV_METER, max(pending, 0), (int32_t)sprite[ps->i].extra);
+    s_shellTestHealth = sprite[ps->i].extra;
+    s_shellTestEnemies = 0;
+    for (int32_t i = 0; i < s_enemyCount; ++i)
+    {
+        int32_t const e = s_enemy[i].sprite;
+        if (!Sv_EnemyAlive(s_enemy[i]) || actor[e].owner != ps->i || actor[e].extra <= 0)
+            continue;
+        OSD_Printf("SV: shell test: enemy %d (tile %d, health %d) %.2f m from the blast: hit %d\n", e, (int32_t)sprite[e].picnum,
+                   (int32_t)sprite[e].extra, dist(b, &sprite[e]) / (double)SV_METER, (int32_t)actor[e].extra);
+        if (s_shellTestEnemies < (int32_t)ARRAY_SIZE(s_shellTestEnemy))
+            s_shellTestEnemy[s_shellTestEnemies++] = e;
+    }
+    return OSDCMD_OK;
+}
+
 // sv_markpose <player> <kind 0-12 | life> [metres] [bearing]: for screenshots of the marks. An enemy
 // of that kind (SvKind_t) comes that many metres from the player (5 by default) at that bearing from
 // where they look (build angle units: 0 ahead, 512 right, 1024 behind), facing them, and from then
@@ -14696,6 +14825,7 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_open", "sv_open <1-4>: as if that player pressed Open (test aid)", osdcmd_sv_open);
     OSD_RegisterFunction("sv_tilesizes", "sv_tilesizes <first tile> [count]: prints the tiles' sizes (test aid)", osdcmd_sv_tilesizes);
     OSD_RegisterFunction("sv_blasttest", "sv_blasttest <player> <metres> [enemy]: a rocket's blast in front of a player, theirs or an enemy's; prints the damage (test aid)", osdcmd_sv_blasttest);
+    OSD_RegisterFunction("sv_shelltest", "sv_shelltest <player> <metres> [horizon]: the player's explosive shell at a wall that far ahead; prints the damage (test aid)", osdcmd_sv_shelltest);
     OSD_RegisterFunction("sv_markpose", "sv_markpose <player> <kind 0-12 | life> [metres] [bearing] | off: an enemy (or the extra life) put where the player looks, for screenshots of the marks (test aid)", osdcmd_sv_markpose);
     OSD_RegisterFunction("sv_items", "sv_items [tile...]: lists the weapon and ammo pickups, there or taken (test aid)", osdcmd_sv_items);
     OSD_RegisterFunction("sv_cameras", "sv_cameras [player [screen | use]]: the viewscreens and their cameras; puts that player at a screen and presses Open (test aid)", osdcmd_sv_cameras);

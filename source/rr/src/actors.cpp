@@ -229,6 +229,13 @@ SKIPWALLCHECK:
                                      ? FindDistance3D(pSprite->x - pOther->x, pSprite->y - pOther->y, pSprite->z - (pOther->z - PHEIGHT))
                                      : dist(pSprite, pOther);
 
+                // Survival: an explosive shell's blast (the shell code passes its EXPLOSION2, its
+                // shooter's for the call) hurts the one who fired it only close by.
+                int32_t const shellSelfDamage = (g_survivalMode && pSprite->picnum == EXPLOSION2 && otherSprite == pSprite->owner)
+                                                ? Survival_ShellSelfDamage(spriteNum, otherSprite, dmg4) : -1;
+                if (shellSelfDamage == 0)
+                    goto next_sprite;
+
                 if (spriteDist >= blastRadius || !cansee(pOther->x, pOther->y, pOther->z - ZOFFSET3, pOther->sectnum, pSprite->x,
                                                pSprite->y, pSprite->z - ZOFFSET4, pSprite->sectnum))
                     goto next_sprite;
@@ -261,6 +268,9 @@ SKIPWALLCHECK:
                         if (dmg2 == dmg1) dmg2++;
                         dmgActor.extra = dmg1 + (krand2()%(dmg2-dmg1));
                     }
+
+                    if (shellSelfDamage > 0)
+                        dmgActor.extra = shellSelfDamage;
 
                     if (!A_CheckSpriteFlags(otherSprite, SFLAG_NODAMAGEPUSH))
                     {
