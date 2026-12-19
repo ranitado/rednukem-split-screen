@@ -72,7 +72,7 @@ int32_t g_survivalFriendlyFire = 0;
 #define SV_PREGAME_SECONDS   10
 #define SV_REST_SECONDS      38
 #define SV_SKIP_FROM_SECONDS 1     // the break can be cut short once "WAVE n CLEARED" has been up this long...
-#define SV_SKIP_COUNTDOWN    5     // ...down to this countdown ("WAVE 4 IN 5" and what it brings)
+#define SV_SKIP_COUNTDOWN    5     // ...and then the wave starts this many seconds later ("WAVE 4 IN 5" and what it brings)
 #define SV_END_SECONDS       7
 #define SV_START_LIVES       3
 #define SV_MAX_LIVES         6
@@ -11087,7 +11087,8 @@ static void Sv_UpdateKillAll(void)
 
 // Any player in the game can cut the break between waves short (R3 on a controller, Enter on the
 // keyboard: net.cpp), from a second after "WAVE n CLEARED" until the last seconds: what is on the
-// screen goes, then the usual countdown ("WAVE 4 IN 5" with its boss or name) and the usual start.
+// screen goes, and the wave starts 5 seconds later, with the usual countdown ("WAVE 4 IN 5" with its
+// boss or name; with 2 or more players "PLAYER 2 SKIPS THE WAIT" takes its first 2 seconds).
 // Presses are counted as they come (a quick tap between two tics counts too).
 void Survival_SkipRestButton(int32_t const playerNum, int32_t const held)
 {
@@ -11126,8 +11127,7 @@ static void Sv_CheckRestSkip(void)
         Bsnprintf(line1, sizeof(line1), "PLAYER %d SKIPS THE WAIT", who + 1);
         Sv_Banner(line1, nullptr, 2);
     }
-    int32_t const shown = max<int32_t>(0, s_bannerUntil - s_tic) + s_bannerQueued * 2 * SV_TICS;
-    int32_t const left = min<int32_t>(SV_REST_SECONDS * SV_TICS - s_stateTics, SV_SKIP_COUNTDOWN * SV_TICS + shown);
+    int32_t const left = min<int32_t>(SV_REST_SECONDS * SV_TICS - s_stateTics, SV_SKIP_COUNTDOWN * SV_TICS);
     s_stateTics = SV_REST_SECONDS * SV_TICS - left;
     s_skippedRest = s_tic - s_stateTics;
     OSD_Printf("SV: player %d skips the wait: wave %d in %d s\n", who + 1, s_wave + 1, (left + SV_TICS - 1) / SV_TICS);
