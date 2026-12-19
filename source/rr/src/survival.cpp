@@ -10875,7 +10875,7 @@ static SvMapItem_t const s_mapItems[] = {
     { 30, 27, 197, 27648, 26880 },  // laser tripbombs, in the south part of the great hall
     { 30, 42, 191, 24576, 30208 },  // missiles, in the south-west courtyard
     { 30, 42, 88, 37500, 8200 },    // missiles, in the north courtyard
-    { 30, 24, 208, 50944, 24288 },  // plasma cannon, in the hall with the fireplace (was in the green-brick wing)
+    { 30, 24, 57, 51840, 21888 },  // plasma cannon, on the rug of the hall with the fireplace (was in the green-brick wing)
     { 30, 41, 204, 43520, 26880 },  // SMG ammo (was in the green-brick wing)
     { 30, 44, 184, 50688, 11264 },  // grenades (were in the green-brick wing)
     { 30, 100, 110, 56192, 24512 },  // Atomic Health (was in the green-brick wing)
@@ -10884,13 +10884,13 @@ static SvMapItem_t const s_mapItems[] = {
     { 30, 59, 166, 24064, 7424 },  // night vision (was in the flooded tunnel)
     { 30, 40, 161, 24320, 17408 },  // pistol ammo
     { 30, 40, 214, 36864, 30208 },  // pistol ammo
-    { 30, 49, 165, 39680, 16640 },  // shells
+    { 30, 49, 60, 51840, 30080 },  // shells, in the south-east yard
     { 30, 49, 191, 20736, 30208 },  // shells
     { 30, 50, 172, 29184, 22528 },  // explosive shells
     { 30, 34, 163, 24576, 22016 },  // Dum Dums
     { 30, 41, 169, 38656, 26624 },  // SMG ammo
     { 30, 41, 166, 24064, 9984 },  // SMG ammo
-    { 30, 44, 48, 33792, 17152 },  // grenades
+    { 30, 44, 186, 58752, 28544 },  // grenades, in the south-east yard
     { 30, 44, 211, 19456, 23808 },  // grenades
     { 30, 42, 172, 37120, 23808 },  // missiles
     { 30, 43, 197, 33792, 27392 },  // heat-seekers
