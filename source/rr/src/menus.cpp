@@ -969,10 +969,10 @@ static char const *MEOSN_DUKEMATCH_TYPE[] = { "Normal", "Time Limit", "Kill Coun
 static char const *MEOSN_DUKEMATCH_LEVELS[] = { "Stadium", "Castle Dukenstein", "Piracy", "Shaft", "Noctis Labyrinthus", "Hollywood Holocaust", "Gun Crazy", "Starlight Mall" };
 static int32_t MEOSV_DUKEMATCH_LEVELS[] = { 27, 30, 31, 32, 33, 0, 1, 34 };
 // Survival's maps: Duke Match's without Piracy, too awkward to move about in against waves of
-// enemies. (survival.cpp's s_survivalLevels is the same list.) The last one, STARLIGHT MALL, is offered
-// only when its map is there (Menu_Init), as in Duke Match.
-static char const *MEOSN_SURVIVAL_LEVELS[] = { "Stadium", "Castle Dukenstein", "Shaft", "Noctis Labyrinthus", "Hollywood Holocaust", "Gun Crazy", "Starlight Mall" };
-static int32_t MEOSV_SURVIVAL_LEVELS[] = { 27, 30, 32, 33, 0, 1, 34 };
+// enemies, and without Shaft. (survival.cpp's s_survivalLevels is the same list.) The last one,
+// STARLIGHT MALL, is offered only when its map is there (Menu_Init), as in Duke Match.
+static char const *MEOSN_SURVIVAL_LEVELS[] = { "Stadium", "Castle Dukenstein", "Noctis Labyrinthus", "Hollywood Holocaust", "Gun Crazy", "Starlight Mall" };
+static int32_t MEOSV_SURVIVAL_LEVELS[] = { 27, 30, 33, 0, 1, 34 };
 static MenuOptionSet_t MEOS_DUKEMATCH_PLAYERS = MAKE_MENUOPTIONSET( MEOSN_DUKEMATCH_PLAYERS, NULL, 0x2 );
 static MenuOption_t MEO_DUKEMATCH_PLAYERS = MAKE_MENUOPTION( &MF_LevelSetupRow, &MEOS_DUKEMATCH_PLAYERS, &g_redSplitPendingDukeMatchHumanPlayers );
 static MenuEntry_t ME_DUKEMATCH_PLAYERS = MAKE_MENUENTRY( "", &MF_LevelSetupRow, &MEF_LevelSetupRow, &MEO_DUKEMATCH_PLAYERS, Option );
@@ -6058,8 +6058,8 @@ static int32_t Menu_ValidateDukeMatchLevel(int32_t const levelNum)
     return MEOSV_DUKEMATCH_LEVELS[0];
 }
 
-// A Survival map, or Stadium (Survival's first choice) for one it does not offer, such as Piracy,
-// which it no longer does.
+// A Survival map, or Stadium (Survival's first choice) for one it does not offer, such as Piracy
+// or Shaft, which it no longer does.
 static int32_t Menu_ValidateSurvivalLevel(int32_t const levelNum)
 {
     for (int32_t i = 0; i < MEOS_SURVIVAL_LEVEL.numOptions; ++i)  // the maps offered
