@@ -504,8 +504,9 @@ static void M32_drawdebug(void)
 #endif
 
 
-// (reach: how far back the camera goes, 1024 for F7.)
-static int32_t G_DoThirdPerson(const DukePlayer_t *pp, vec3_t *vect, int16_t *vsectnum, int16_t ang, int16_t horiz, int32_t const reach = 1024)
+// (reach: how far back the camera goes, 1024 for F7; clipMask: what stops it, walls and sprites for F7.)
+static int32_t G_DoThirdPerson(const DukePlayer_t *pp, vec3_t *vect, int16_t *vsectnum, int16_t ang, int16_t horiz, int32_t const reach = 1024,
+                               int32_t const clipMask = CLIPMASK1)
 {
     spritetype *sp = &sprite[pp->i];
     int32_t i, hx, hy;
@@ -521,7 +522,7 @@ static int32_t G_DoThirdPerson(const DukePlayer_t *pp, vec3_t *vect, int16_t *vs
     updatesectorz(vect->x,vect->y,vect->z,vsectnum);
 
     sp->cstat &= ~0x101;
-    hitscan(vect, *vsectnum, n.x,n.y,n.z, &hit, CLIPMASK1);
+    hitscan(vect, *vsectnum, n.x,n.y,n.z, &hit, clipMask);
     sp->cstat = bakcstat;
 
     if (*vsectnum < 0)
@@ -575,8 +576,9 @@ static int32_t G_DoThirdPerson(const DukePlayer_t *pp, vec3_t *vect, int16_t *vs
 // Survival: a down player's camera (Survival_DownCamera) is the view above, farther back and higher
 // than F7's (Duke whole at the bottom, under the prompt in the middle), with each split view's own
 // pull-back (CAMERADIST is F7's, one for the game): from the Duke's eyes again for a new Duke to
-// watch. It goes along one line from his eyes, up and back, so that where a wall, a ceiling or an
-// enemy is in the way it is only nearer, Duke where he was on the screen. The camera round him
+// watch. It goes along one line from his eyes, up and back, so that where a wall or a ceiling is in
+// the way it is only nearer, Duke where he was on the screen. Sprites do not stop it: enemies round
+// the body filled the view, and a decoration on a wall (a vine) left it black. The camera round him
 // starts behind him and turns once in SV_DOWNCAM_TURN_SECONDS.
 #define SV_DOWNCAM_REACH        1536   // back from his eyes (F7: 1024)
 #define SV_DOWNCAM_HEIGHT       10240  // up from his eyes, there
@@ -1428,12 +1430,13 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
                 int32_t const raise = downCam ? 0 : 3072;
                 int32_t const line = downCam ? SV_DOWNCAM_LINE : fix16_to_int(CAMERA(q16horiz));
                 int32_t const reach = downCam ? SV_DOWNCAM_REACH : 1024;
+                int32_t const clipMask = downCam ? CLIPMASK1 & 0xffff : CLIPMASK1;  // (no sprites: walls, floors, ceilings)
                 CAMERA(pos.z) -= raise;
 
-                if (G_DoThirdPerson(pPlayer, &CAMERA(pos), &CAMERA(sect), fix16_to_int(CAMERA(q16ang)), line, reach) < 0)
+                if (G_DoThirdPerson(pPlayer, &CAMERA(pos), &CAMERA(sect), fix16_to_int(CAMERA(q16ang)), line, reach, clipMask) < 0)
                 {
                     CAMERA(pos.z) += raise;
-                    G_DoThirdPerson(pPlayer, &CAMERA(pos), &CAMERA(sect), fix16_to_int(CAMERA(q16ang)), line, reach);
+                    G_DoThirdPerson(pPlayer, &CAMERA(pos), &CAMERA(sect), fix16_to_int(CAMERA(q16ang)), line, reach, clipMask);
                 }
 
                 if (downCam)
@@ -1478,7 +1481,7 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
         if (sprite[pPlayer->i].pal == 1)
             CAMERA(pos.z) -= (18<<8);
 
-        if (REALITY && pPlayer->newowner < 0)
+        if (REALITY && pPlayer->newowner < 0 && !downCam)  // (the down camera does not jolt with the watched Duke's shots)
             CAMERA(q16horiz) += fix16_from_int(pPlayer->dn64_370);
 
         if (pPlayer->newowner < 0 && pPlayer->spritebridge == 0)
