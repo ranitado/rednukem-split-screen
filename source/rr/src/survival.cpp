@@ -481,6 +481,13 @@ static int32_t s_protectHeld[MAXPLAYERS];    // Fire / Quick Kick bits held at t
 static uint8_t s_noGod[MAXPLAYERS];          // sv_killplayer under god: no refill until the player is back
 static int8_t s_watching[MAXPLAYERS];        // a dead player watches this team mate's view (-1: nobody)
 static uint8_t s_watchFireDown[MAXPLAYERS];
+// A down player's camera (Survival_DownCamera), changed with LB / RB, the weapon buttons (no weapons
+// while down): behind the Duke they watch (where a game starts), slowly round him, first person. The
+// choice stays for the player's next time down.
+#define SV_CAMS 3
+static int8_t  s_downCam[MAXPLAYERS];     // 0 behind, 1 round, 2 first person
+static int8_t  s_downCamKey[MAXPLAYERS];  // -1 / 1: LB / RB held at the last tic (a press counts once)
+static int8_t  s_testCam[MAXPLAYERS];     // sv_camera: a pretend LB / RB press (tests)
 static int32_t s_parked[MAXPLAYERS];  // joined after the first wave started: view stays black until they pay a life
 static int32_t s_testOpen[MAXPLAYERS]; // sv_open: a pretend Open press (tests)
 static int32_t s_autoRespawn[MAXPLAYERS];  // everybody down: this one comes back by itself (for a life)
@@ -9820,6 +9827,22 @@ static void Sv_UpdatePlayers(void)
             s_watchFireDown[p] = fire;
         }
 
+        // Down: LB / RB (Previous / Next Weapon) change the camera.
+        int32_t camKey = 0;
+        if (!alive && Sv_PlayerValid(p) && !s_parked[p])
+        {
+            int32_t const weapon = (int32_t)((g_player[p].inputBits->bits >> SK_WEAPON_BITS) & 15);
+            camKey = s_testCam[p] ? s_testCam[p] : weapon == 11 ? -1 : weapon == 12 ? 1 : 0;
+            if (camKey && camKey != s_downCamKey[p])
+            {
+                s_downCam[p] = (int8_t)((s_downCam[p] + camKey + SV_CAMS) % SV_CAMS);
+                static char const *const names[SV_CAMS] = { "behind", "round", "first person" };
+                SVLOG(1, "player %d camera: %s\n", p + 1, names[s_downCam[p]]);
+            }
+        }
+        s_downCamKey[p] = (int8_t)camKey;
+        s_testCam[p] = 0;
+
         // A moment of protection after coming back in a wave, until the player fires or kicks (a
         // new press: a button held since the respawn, like Fire to switch the watched view, does
         // not count; neither does the pistol's own reload).
@@ -11720,6 +11743,7 @@ static void Sv_ClearPlayerSlot(int32_t const playerNum)
     s_noGod[playerNum] = 0;
     s_watching[playerNum] = -1;
     s_watchFireDown[playerNum] = 0;
+    s_downCam[playerNum] = s_downCamKey[playerNum] = s_testCam[playerNum] = 0;
     s_parked[playerNum] = 0;
     s_testOpen[playerNum] = 0;
     s_autoRespawn[playerNum] = 0;
@@ -11795,6 +11819,7 @@ void Survival_BeforePlayerDisconnect(int32_t const playerNum, int32_t const last
         s_protectHeld[playerNum] = s_protectHeld[lastPlayer];
         s_parked[playerNum] = s_parked[lastPlayer];
         s_testOpen[playerNum] = s_testOpen[lastPlayer];
+        s_downCam[playerNum] = s_downCam[lastPlayer];
         s_autoRespawn[playerNum] = s_autoRespawn[lastPlayer];
         s_deathPos[playerNum] = s_deathPos[lastPlayer];
         s_playerKills[playerNum] = s_playerKills[lastPlayer];
@@ -12205,6 +12230,16 @@ int32_t Survival_WatchedPlayer(int32_t const playerNum)
     return w >= 0 && w != playerNum && !Sv_PlayerAlive(playerNum) && Sv_PlayerAlive(w) ? w : -1;
 }
 
+// A down player's camera on the Duke they watch (a team mate, or their own body): 1 behind him,
+// 2 slowly round him, 0 first person (the game's own view). G_DrawRooms.
+int32_t Survival_DownCamera(int32_t const playerNum)
+{
+    if (!g_survivalMode || (unsigned)playerNum >= SV_MAX_HUMANS || s_state == SV_STATE_OFF || s_parked[playerNum]
+        || !Sv_PlayerValid(playerNum) || Sv_PlayerAlive(playerNum))
+        return 0;
+    return s_downCam[playerNum] == 2 ? 0 : s_downCam[playerNum] + 1;
+}
+
 // The next wave's bosses as they will come (Sv_BossKindHere).
 static int32_t Sv_NextWaveBosses(int32_t const wave, uint8_t *const bosses)
 {
@@ -12298,16 +12333,27 @@ int32_t Survival_HudLines(int32_t const playerNum, char lines[][32], int32_t con
     int32_t const switchHint = watched >= 0 && others >= 2;
     // Between waves: the button that cuts the wait short (Sv_CheckRestSkip): R3 on a controller.
     int32_t const skipHint = Sv_RestSkippable() && Sv_PlayerAlive(playerNum) && !s_parked[playerNum];
-    if (extra[0] && n + 2 + (watched >= 0) + switchHint + skipHint <= maxLines)
+    // Down, once the prompt is up: the buttons that change the camera (Sv_UpdatePlayers).
+    int32_t const camHint = Sv_PlayerValid(playerNum) && !Sv_PlayerAlive(playerNum) && !s_parked[playerNum]
+                            && s_tic - s_deathTic[playerNum] >= 2 * SV_TICS;
+    int32_t const pad = (unsigned)playerNum < MAXPLAYERS && g_redSplitPlayerInput[playerNum] != RN_SPLIT_INPUT_KBM;
+    if (extra[0] && n + 2 + (watched >= 0) + switchHint + skipHint + camHint <= maxLines)
         Bstrncpyz(lines[n++], extra, 32);
     Bsnprintf(lines[n++], 32, "LIVES %d", s_lives);
     if (skipHint && n < maxLines)
         Bsnprintf(lines[n++], 32, "%s: SKIP THE WAIT", g_redSplitPlayerInput[playerNum] != RN_SPLIT_INPUT_KBM ? "R3" : "ENTER");
     if (watched >= 0 && n < maxLines)
         Bsnprintf(lines[n++], 32, "WATCHING P%d", watched + 1);
-    if (switchHint && n < maxLines)
-        Bsnprintf(lines[n++], 32, "%s: NEXT",
-                  (unsigned)playerNum < MAXPLAYERS && g_redSplitPlayerInput[playerNum] != RN_SPLIT_INPUT_KBM ? "RT" : "FIRE");
+    // (On one line when there is no room for two.)
+    if (switchHint && camHint && n + 1 == maxLines)
+        Bsnprintf(lines[n++], 32, "%s: NEXT  %s: CAMERA", pad ? "RT" : "FIRE", pad ? "LB/RB" : "WHEEL");
+    else
+    {
+        if (switchHint && n < maxLines)
+            Bsnprintf(lines[n++], 32, "%s: NEXT", pad ? "RT" : "FIRE");
+        if (camHint && n < maxLines)
+            Bsnprintf(lines[n++], 32, "%s: CAMERA", pad ? "LB/RB" : "WHEEL");
+    }
     return n;
 }
 
@@ -13109,6 +13155,17 @@ static int osdcmd_sv_open(osdcmdptr_t parm)
     int32_t const playerNum = Batol(parm->parms[0]) - 1;
     if ((unsigned)playerNum < MAXPLAYERS)
         s_testOpen[playerNum] = 1;
+    return OSDCMD_OK;
+}
+
+// sv_camera <1-4> <prev | next>: as if that player pressed LB / RB (a down player's camera).
+static int osdcmd_sv_camera(osdcmdptr_t parm)
+{
+    if (!g_survivalMode || parm->numparms != 2)
+        return OSDCMD_SHOWHELP;
+    int32_t const playerNum = Batol(parm->parms[0]) - 1;
+    if ((unsigned)playerNum < MAXPLAYERS)
+        s_testCam[playerNum] = Bstrcasecmp(parm->parms[1], "prev") ? 1 : -1;
     return OSDCMD_OK;
 }
 
@@ -14694,6 +14751,7 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_killplayer", "sv_killplayer <1-4>: kills that player (test aid)", osdcmd_sv_killplayer);
     OSD_RegisterFunction("sv_key", "sv_key <scan code>: as if that key was pressed (test aid)", osdcmd_sv_key);
     OSD_RegisterFunction("sv_open", "sv_open <1-4>: as if that player pressed Open (test aid)", osdcmd_sv_open);
+    OSD_RegisterFunction("sv_camera", "sv_camera <1-4> <prev | next>: as if that player pressed LB / RB, a down player's camera (test aid)", osdcmd_sv_camera);
     OSD_RegisterFunction("sv_tilesizes", "sv_tilesizes <first tile> [count]: prints the tiles' sizes (test aid)", osdcmd_sv_tilesizes);
     OSD_RegisterFunction("sv_blasttest", "sv_blasttest <player> <metres> [enemy]: a rocket's blast in front of a player, theirs or an enemy's; prints the damage (test aid)", osdcmd_sv_blasttest);
     OSD_RegisterFunction("sv_markpose", "sv_markpose <player> <kind 0-12 | life> [metres] [bearing] | off: an enemy (or the extra life) put where the player looks, for screenshots of the marks (test aid)", osdcmd_sv_markpose);

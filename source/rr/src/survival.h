@@ -68,6 +68,7 @@ int32_t Survival_GodBlocked(int32_t playerNum);                                 
 int32_t Survival_KeepDoorOpen(int32_t sectNum);                                   // G_OperateSectors: swinging doors stay open
 int32_t Survival_HoldDoor(int32_t sectNum);                                       // SE10: a door an enemy stands in waits
 int32_t Survival_WatchedPlayer(int32_t playerNum);                                // a dead player's view: this team mate's, dimmed
+int32_t Survival_DownCamera(int32_t playerNum);                                   // G_DrawRooms: 1 behind, 2 round, 0 first person
 int32_t Survival_ResultOtherKills(void);                                          // results: kills credited to no player
 void Survival_TeamKill(int32_t killer, int32_t victim);                           // a player killed a team mate
 int32_t Survival_RespawnBesideTeam(int32_t playerNum, vec3_t *pos, int16_t *sect, int32_t *ang);  // P_RandomSpawnPoint: between waves
