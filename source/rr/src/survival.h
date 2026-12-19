@@ -41,7 +41,7 @@ void Survival_AddMapItems(void);  // G_EnterLevel: after the arena patch, before
 void Survival_Tick(void);         // once per game tic, before the world moves
 void Survival_MainLoopUpdate(void);
 void Survival_TicTimed(uint64_t counts);  // how long the game tic took (status log)
-int32_t Survival_LevelEnded(void);  // G_EndOfLevel: the results screen was shown, go back to the menu
+int32_t Survival_LevelEnded(void);  // G_EndOfLevel: the results screen was shown, go back to the menu (or play again)
 
 // Gameplay hooks.
 void Survival_SteerActor(int32_t spriteNum, int32_t playerNum, int32_t moveFlags);  // VM_Move
@@ -119,6 +119,8 @@ void RedSplit_DrawSurvivalHudFullScreen(void);  // game.cpp
 
 // Results screen (reality_screens.cpp).
 char const *Survival_ResultTitle(void);
+void Survival_ResultPrompts(char *again, char *menu, int32_t size);  // "A: PLAY AGAIN", "B: SURVIVAL MENU"
+int32_t Survival_ResultChoice(void);  // 1 PLAY AGAIN, 2 back to Survival Options, 0 nothing pressed yet
 int32_t Survival_ResultVictory(void);
 int32_t Survival_ResultWaves(void);
 int32_t Survival_ResultKills(void);

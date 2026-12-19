@@ -1070,7 +1070,8 @@ void RT_Bonus(void)
             if (bonus_state == 0)
             {
                 bonus_alpha = min(((int)totalclock * 4) * (1.f / 256.f), 1.f);
-                buttons = I_CheckAllInput() != 0;
+                // Survival: A plays the same game again, B or Start goes back to its menu (no other button).
+                buttons = g_survivalMode ? Survival_ResultChoice() != 0 : I_CheckAllInput() != 0;
             }
             else
             {
@@ -1281,7 +1282,12 @@ void RT_Bonus(void)
                     int alpha2 = (192 + (sintable[((int)totalclock & 255) * 8] / 256)) * bonus_alpha;
                     RT_RotateSpriteSetColor(alpha2, alpha2, alpha2, 256);
                     if (g_survivalMode)
-                        RT_GameText(-1, 0xc3, "PRESS START TO CONTINUE");
+                    {
+                        char again[32], menu[32];
+                        Survival_ResultPrompts(again, menu, sizeof(again));
+                        RT_GameText(-1, 0xc3, again);
+                        RT_GameText(-1, 0xcd, menu);
+                    }
                     else
                     {
                         RT_GameText(-1, 0xc3, "PRESS START TO ENTER");
