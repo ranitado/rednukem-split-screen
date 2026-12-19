@@ -504,7 +504,8 @@ static void M32_drawdebug(void)
 #endif
 
 
-static int32_t G_DoThirdPerson(const DukePlayer_t *pp, vec3_t *vect, int16_t *vsectnum, int16_t ang, int16_t horiz)
+// (reach: how far back the camera goes, 1024 for F7.)
+static int32_t G_DoThirdPerson(const DukePlayer_t *pp, vec3_t *vect, int16_t *vsectnum, int16_t ang, int16_t horiz, int32_t const reach = 1024)
 {
     spritetype *sp = &sprite[pp->i];
     int32_t i, hx, hy;
@@ -512,9 +513,9 @@ static int32_t G_DoThirdPerson(const DukePlayer_t *pp, vec3_t *vect, int16_t *vs
     hitdata_t hit;
 
     vec3_t n = {
-        sintable[(ang+1536)&2047]>>4,
-        sintable[(ang+1024)&2047]>>4,
-        (horiz-100) * 128
+        mulscale14(sintable[(ang+1536)&2047], reach),
+        mulscale14(sintable[(ang+1024)&2047], reach),
+        scale(horiz-100, 128 * reach, 1024)
     };
 
     updatesectorz(vect->x,vect->y,vect->z,vsectnum);
@@ -570,6 +571,21 @@ static int32_t G_DoThirdPerson(const DukePlayer_t *pp, vec3_t *vect, int16_t *vs
 
     return 0;
 }
+
+// Survival: a down player's camera (Survival_DownCamera) is the view above, farther back and higher
+// than F7's (Duke whole at the bottom, under the prompt in the middle), with each split view's own
+// pull-back (CAMERADIST is F7's, one for the game): from the Duke's eyes again for a new Duke to
+// watch. It goes along one line from his eyes, up and back, so that where a wall, a ceiling or an
+// enemy is in the way it is only nearer, Duke where he was on the screen. The camera round him
+// starts behind him and turns once in SV_DOWNCAM_TURN_SECONDS.
+#define SV_DOWNCAM_REACH        1536   // back from his eyes (F7: 1024)
+#define SV_DOWNCAM_HEIGHT       10240  // up from his eyes, there
+#define SV_DOWNCAM_LINE         (100 - SV_DOWNCAM_HEIGHT * 1024 / (128 * SV_DOWNCAM_REACH))  // (G_DoThirdPerson's horiz)
+#define SV_DOWNCAM_HORIZ        90     // looking down a little
+#define SV_DOWNCAM_FADE         19    // on their own body, the death fade (64: black) at most this
+#define SV_DOWNCAM_DIM          30    // on a team mate, the dimming (first person: 55)
+#define SV_DOWNCAM_TURN_SECONDS 24
+static struct { int32_t target, mode, dist, clock, turnStart, turnAng; } s_downCamView[MAXPLAYERS];
 
 int32_t SE150_TempSectorZ[MAXSECTORS];
 int32_t SE150_TempSectorPicnum[MAXSECTORS];
@@ -1089,6 +1105,16 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
     if (ud.overhead_on == 2 || ud.show_help || (pPlayer->cursectnum == -1 && videoGetRenderMode() != REND_CLASSIC))
         return;
 
+    // Survival: a down player sees this Duke in the third-person view, not all under the death fade
+    // (both back as they were at the end).
+    int32_t const downCam = (unsigned)cameraViewer < MAXPLAYERS ? Survival_DownCamera(cameraViewer) : 0;
+    uint8_t const ownShoulder = pPlayer->over_shoulder_on;
+    char const ownFade = pPlayer->pals.f;
+    if (downCam)
+        pPlayer->over_shoulder_on = 1, pPlayer->pals.f = min<int32_t>(pPlayer->pals.f, SV_DOWNCAM_FADE);
+    else if ((unsigned)cameraViewer < MAXPLAYERS)
+        s_downCamView[cameraViewer].target = -1;
+
     if (r_usenewaspect)
     {
         newaspect_enable = 1;
@@ -1384,12 +1410,36 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
 
             if (pPlayer->over_shoulder_on)
             {
-                CAMERA(pos.z) -= 3072;
-
-                if (G_DoThirdPerson(pPlayer, &CAMERA(pos), &CAMERA(sect), fix16_to_int(CAMERA(q16ang)), fix16_to_int(CAMERA(q16horiz))) < 0)
+                int32_t const ownDist = CAMERADIST, ownClock = CAMERACLOCK;
+                if (downCam)
                 {
-                    CAMERA(pos.z) += 3072;
-                    G_DoThirdPerson(pPlayer, &CAMERA(pos), &CAMERA(sect), fix16_to_int(CAMERA(q16ang)), fix16_to_int(CAMERA(q16horiz)));
+                    auto &view = s_downCamView[cameraViewer];
+                    if (view.target != playerNum)
+                        view.target = playerNum, view.mode = 0, view.dist = 0, view.clock = (int32_t)totalclock;
+                    if (downCam == 2 && view.mode != 2)
+                        view.turnStart = (int32_t)totalclock, view.turnAng = fix16_to_int(CAMERA(q16ang));
+                    view.mode = downCam;
+                    CAMERADIST = view.dist, CAMERACLOCK = view.clock;
+                    CAMERA(q16horiz) = F16(SV_DOWNCAM_HORIZ);
+                    if (downCam == 2)
+                        CAMERA(q16ang) = F16((view.turnAng + scale((int32_t)totalclock - view.turnStart, 2048, SV_DOWNCAM_TURN_SECONDS * TICRATE)) & 2047);
+                }
+
+                int32_t const raise = downCam ? 0 : 3072;
+                int32_t const line = downCam ? SV_DOWNCAM_LINE : fix16_to_int(CAMERA(q16horiz));
+                int32_t const reach = downCam ? SV_DOWNCAM_REACH : 1024;
+                CAMERA(pos.z) -= raise;
+
+                if (G_DoThirdPerson(pPlayer, &CAMERA(pos), &CAMERA(sect), fix16_to_int(CAMERA(q16ang)), line, reach) < 0)
+                {
+                    CAMERA(pos.z) += raise;
+                    G_DoThirdPerson(pPlayer, &CAMERA(pos), &CAMERA(sect), fix16_to_int(CAMERA(q16ang)), line, reach);
+                }
+
+                if (downCam)
+                {
+                    s_downCamView[cameraViewer].dist = CAMERADIST, s_downCamView[cameraViewer].clock = CAMERACLOCK;
+                    CAMERADIST = ownDist, CAMERACLOCK = ownClock;
                 }
             }
         }
@@ -1732,6 +1782,9 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
         newaspect_enable = 0;
         renderSetAspect(viewingRange, tabledivide32_noinline(65536 * ydim * 8, xdim * 5));
     }
+
+    pPlayer->over_shoulder_on = ownShoulder;
+    pPlayer->pals.f = ownFade;
 }
 
 int32_t g_redSplitDrawingView = -1;
@@ -4337,11 +4390,12 @@ static void RedSplit_DrawSurvivalHudForPlayer(int32_t const playerNum, RedSplitV
     char lines[5][32];
     int32_t const lineCount = Survival_HudLines(playerNum, lines, 5);
 
-    // A player waiting to enter sees only the text; a dead one a team mate's view, dimmed.
+    // A player waiting to enter sees only the text; a dead one a team mate's view, dimmed (less from
+    // a camera behind him).
     if (Survival_PlayerParked(playerNum))
         RedSplit_DrawBlackRectangle(tall ? *arrowView : view, 0, 0, 320, 100, 100);
     else if (Survival_WatchedPlayer(playerNum) >= 0)
-        RedSplit_DrawBlackRectangle(tall ? *arrowView : view, 0, 0, 320, 100, 55);
+        RedSplit_DrawBlackRectangle(tall ? *arrowView : view, 0, 0, 320, 100, Survival_DownCamera(playerNum) ? SV_DOWNCAM_DIM : 55);
     else if (!underMenu)
     {
         // The banner and the corner block, in the units of the view the life's label goes in.
