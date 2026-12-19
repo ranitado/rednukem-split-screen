@@ -58,6 +58,7 @@ int32_t Survival_KeepOutOfPocket(int32_t spriteNum, int32_t newSect);           
 int32_t Survival_EmperorMayEnter(int32_t sectNum);                                // A_MoveSprite: the Cycloid Emperor's field
 int32_t Survival_ScalePlayerDamage(int32_t playerNum, int32_t attackerSprite, int32_t damage, int32_t hitPicnum);
 int32_t Survival_PlayerProtected(int32_t playerNum, int32_t attackerSprite);       // A_IncurDamage: drop the hit whole
+int32_t Survival_ShellSelfDamage(int32_t blastSprite, int32_t playerSprite, int32_t strength);  // A_RadiusDamage: 0 = no hit
 int32_t Survival_ScaleEnemyDamage(int32_t targetSprite, int32_t attackerSprite, int32_t damage);  // A_IncurDamage
 int32_t Survival_ShrinkHit(int32_t spriteNum);  // A_IncurDamage: 0 = a shrinker hit that only adds up (no shrinking yet)
 int32_t Survival_BlockStomp(int32_t playerNum, int32_t otherPlayer);              // no stomping a shrunk team mate
