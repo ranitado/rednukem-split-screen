@@ -11709,7 +11709,8 @@ static int G_EndOfLevel(void)
                 G_BonusScreenRRRA(0);
         }
 
-        // Survival: after its results screen, back to the main menu.
+        // Survival: after its results screen, back to the main menu (and from there to Survival
+        // Options, or after PLAY AGAIN to the same game: MAIN_LOOP_RESTART).
         if (Survival_LevelEnded())
         {
             RedSplit_ResetCampaignOptions();
@@ -12318,7 +12319,7 @@ MAIN_LOOP_RESTART:
         G_SetCrosshairColor(CrosshairColors.r, CrosshairColors.g, CrosshairColors.b);
     }
 
-    int32_t const dukeMatchStarted = DukeMatch_ConsumeCommandLineStart() || Survival_ConsumeCommandLineStart();
+    int32_t const dukeMatchStarted = DukeMatch_ConsumeCommandLineStart() || Survival_ConsumeCommandLineStart() || Menu_SurvivalPlayAgain();
 
     if (!dukeMatchStarted && ud.warp_on == 1)
     {

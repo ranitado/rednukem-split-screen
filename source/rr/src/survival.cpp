@@ -45,6 +45,7 @@ as published by the Free Software Foundation.
 #include "screens.h"
 #include "screenshot.h"
 #include "cmdline.h"
+#include "input.h"
 #include "survival.h"
 #include "svspots/svspots.h"
 #ifdef REALITY
@@ -11245,14 +11246,18 @@ void Survival_Tick(void)
     Sv_LogStall();
 }
 
+static int32_t s_playAgain;  // PLAY AGAIN was chosen on the results screen
+
 int32_t Survival_LevelEnded(void)
 {
     if (!g_survivalMode)
         return 0;
 
-    // Back to Survival Options, set as for this game (START plays it again).
-    OSD_Printf("SV: back to the Survival menu\n");
-    Menu_SurvivalEnded(s_level, s_difficulty);
+    // Back to Survival Options, set as for this game (START plays it again), or after PLAY AGAIN
+    // on the results screen the same game again at once.
+    OSD_Printf(s_playAgain ? "SV: play again\n" : "SV: back to the Survival menu\n");
+    Menu_SurvivalEnded(s_level, s_difficulty, s_playAgain);
+    s_playAgain = 0;
     g_survivalMode = 0;
     ud.ffire = ud.m_ffire;  // the co-op setting again
     Sv_ResetState();
@@ -12467,6 +12472,23 @@ char const *Survival_ResultTitle(void)
     return s_victory ? "YOU SURVIVED" : "GAME OVER";
 }
 
+// The results screen's two buttons, named for player 1's controller (or keyboard).
+void Survival_ResultPrompts(char *const again, char *const menu, int32_t const size)
+{
+    int32_t const pad = g_redSplitPlayerInput[0] != RN_SPLIT_INPUT_KBM;
+    Bsnprintf(again, size, "%s: PLAY AGAIN", pad ? "A" : "ENTER");
+    Bsnprintf(menu, size, "%s: SURVIVAL MENU", pad ? "B" : "ESC");
+}
+
+// The results screen's loop: 1 = A or Enter, PLAY AGAIN (the same game from wave 1); 2 = B, Start or
+// Escape, back to Survival Options; 0 = nothing pressed yet.
+int32_t Survival_ResultChoice(void)
+{
+    int32_t const choice = I_AdvanceTrigger() ? 1 : (I_ReturnTrigger() || I_EscapeTrigger()) ? 2 : 0;
+    s_playAgain = choice == 1;
+    return choice;
+}
+
 int32_t Survival_ResultVictory(void) { return s_victory; }
 int32_t Survival_ResultWaves(void) { return s_wavesCleared; }
 int32_t Survival_ResultKills(void) { return s_kills; }
@@ -12551,6 +12573,7 @@ static int32_t s_testKillSight; // ... and those in sight this close (0: 20 m)
 int32_t        g_survivalSpeed = 1;  // -svspeed: game tics per input (tests run the game faster)
 static int32_t s_resultsStartMs;
 static int32_t s_cmdContinue;   // -svcontinue: on past the results screen to the menu
+static int32_t s_cmdAgain;      // -svagain n: PLAY AGAIN on the next n results screens
 
 int32_t Survival_RunInBackground(void)
 {
@@ -12567,6 +12590,8 @@ int32_t Survival_RunInBackground(void)
 // -svspeed n                                 n game tics per frame: a faster game for soak tests
 // -svcontinue                                after the results screen, on to the Survival menu instead
 //                                            of quitting (with -svquit @N: menu tests after a game)
+// -svagain [n]                               PLAY AGAIN on the first n results screens (1), then as
+//                                            without it (with -svquit @N)
 // The "@" entries, -svquit @N and letting go of an sv_key key also run outside a Survival game:
 // in its menus after a game and at the title.
 int32_t Survival_ParseCommandLineArg(char const *const arg, int32_t const argc, char const *const *const argv, int32_t *const index)
@@ -12634,6 +12659,13 @@ int32_t Survival_ParseCommandLineArg(char const *const arg, int32_t const argc, 
     if (!Bstrcasecmp(arg, "svcontinue"))
     {
         s_cmdContinue = 1;
+        ++*index;
+        return 1;
+    }
+    if (!Bstrcasecmp(arg, "svagain"))
+    {
+        char const *const value = nextValue();
+        s_cmdAgain = value ? max<int32_t>(1, Batol(value)) : 1;
         ++*index;
         return 1;
     }
@@ -12868,11 +12900,22 @@ void Survival_ResultsScreenUpdate(void)
         videoCaptureScreen("survival0000.png", 0);
         OSD_Printf("SV: screenshot of the results screen\n");
     }
+    else if (s_resultsStartMs == -1 && g_survivalMode && s_cmdAgain > 0)
+    {
+        // As if Enter was pressed: the same game again (the harness goes on in real time).
+        s_resultsStartMs = -2;
+        KB_KeyDown[sc_Enter] = 1;
+        --s_cmdAgain;
+        OSD_Printf("SV: results shown, playing again (-svagain)\n");
+    }
     else if (s_resultsStartMs == -1 && s_cmdContinue)
     {
-        // As if a button was pressed: on to the menu (the harness goes on in real time).
+        // As if a button was pressed (Survival: Escape): on to the menu (the harness goes on in real time).
         s_resultsStartMs = -2;
-        keyBufferInsert(13);
+        if (g_survivalMode)
+            KB_KeyDown[sc_Escape] = 1;
+        else
+            keyBufferInsert(13);
         OSD_Printf("SV: results shown, going on (-svcontinue)\n");
     }
     else if (s_resultsStartMs == -1 && !s_cmdQuitRequested)
