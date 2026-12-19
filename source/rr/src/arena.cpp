@@ -380,9 +380,10 @@ static ArenaPatch const s_arenaPatches[] = {
       Arena1List, ARENA_COUNT(Arena1List), Arena1Ground, ARENA_COUNT(Arena1Ground), nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0 },
 };
 
-enum { ARENA_ALLOWED = 1, ARENA_GROUND = 2, ARENA_HOLD_OPEN = 4 };
+enum { ARENA_ALLOWED = 1, ARENA_GROUND = 2, ARENA_HOLD_OPEN = 4, ARENA_SV_CLOSED = 8 };
 static uint8_t s_arenaMask[MAXSECTORS];
 static int32_t s_arenaActive;
+static int32_t s_svClosedActive;  // Survival closed a room of a map without a patch (s_svClosedRooms)
 static int32_t s_arenaDoorsOpened;  // the AC_HOLD_OPEN doors were opened (first game tic)
 
 // The patch counts only in Duke Match and Survival: a campaign save loaded after an arena game, or
@@ -391,17 +392,49 @@ static int32_t Arena_On(void) { return s_arenaActive && (g_redSplitDukeMatchMode
 
 int32_t Arena_Active(void) { return Arena_On(); }
 
+// Survival only, on a map without an arena patch: rooms taken out of play. The ceilings of their
+// doorways come down to the floor (shown closed, as AC_CLOSE), and their sectors count as outside
+// the arena (Arena_SectorAllowed), so no enemy comes in there and nothing in them is used.
+struct ArenaSvClosedRoom
+{
+    int16_t level, numSectors, numWalls;
+    int16_t const *doorways; int16_t doorwayCount;
+    int16_t const *sectors; int16_t sectorCount;
+};
+
+// Castle Dukenstein (board 30): the green-brick wing in the north-east (the corridor 28, the hall 65,
+// the rooms of its two teleporter pads 29 and 32, the barred room 30 and the battlements 12-27 and
+// 31, 66-69 above), a dead end in Survival with the pads off, closed at its only doorway (10) from
+// the hall with the fireplace (208); and the flooded tunnel under the castle (121, 123-126), which
+// its two pools (64, 122) no longer take anybody down to (G_MoveTransports, Arena_SurvivalClosed).
+static int16_t const Castle_SvClosedDoorways[] = { 10 };
+static int16_t const Castle_SvClosedSectors[] = { 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+                                                  65, 66, 67, 68, 69, 121, 123, 124, 125, 126 };
+
+static ArenaSvClosedRoom const s_svClosedRooms[] = {
+    { 30, 217, 1644, Castle_SvClosedDoorways, ARENA_COUNT(Castle_SvClosedDoorways), Castle_SvClosedSectors,
+      ARENA_COUNT(Castle_SvClosedSectors) },
+};
+
+// A sector of a room Survival closed.
+static int32_t Arena_SvClosed(int32_t const sectNum)
+{
+    return s_svClosedActive && g_survivalMode && (unsigned)sectNum < (unsigned)numsectors && (s_arenaMask[sectNum] & ARENA_SV_CLOSED);
+}
+
+int32_t Arena_SurvivalClosed(int32_t const sectNum) { return Arena_SvClosed(sectNum); }
+
 int32_t Arena_SectorAllowed(int32_t const sectNum)
 {
     if (!Arena_On())
-        return 1;
+        return !Arena_SvClosed(sectNum);
     return (unsigned)sectNum < (unsigned)numsectors && (s_arenaMask[sectNum] & ARENA_ALLOWED);
 }
 
 int32_t Arena_GroundSpawn(int32_t const sectNum)
 {
     if (!Arena_On())
-        return 1;
+        return !Arena_SvClosed(sectNum);
     return (unsigned)sectNum < (unsigned)numsectors && (s_arenaMask[sectNum] & ARENA_GROUND);
 }
 
@@ -777,6 +810,7 @@ static int32_t Arena_AddDoor(ArenaDoor const &d, int32_t const level)
 void Arena_Reset(void)
 {
     s_arenaActive = 0;
+    s_svClosedActive = 0;
     s_arenaDoorsOpened = 0;
     Bmemset(s_arenaMask, 0, sizeof(s_arenaMask));
     s_leakCount = 0;
@@ -826,9 +860,39 @@ static int32_t Arena_OtherModeSector(ArenaSector const &e)
 
 static int32_t Arena_OtherModeWall(ArenaWall const &e) { return e.op == (g_survivalMode ? AW_BLOCK_DM : AW_BLOCK_SV); }
 
+// Survival: the rooms it closes on this map (s_svClosedRooms).
+static void Arena_CloseSurvivalRooms(void)
+{
+    if (!REALITY || !g_survivalMode)
+        return;
+    for (auto const &room : s_svClosedRooms)
+    {
+        if (room.level != rt_levelnum)
+            continue;
+        if (numsectors != room.numSectors || numwalls != room.numWalls)
+        {
+            OSD_Printf("survival rooms: level %d not closed: the board has %d sectors, %d walls (expected %d, %d)\n", room.level,
+                       numsectors, numwalls, room.numSectors, room.numWalls);
+            continue;
+        }
+        for (int32_t k = 0; k < room.doorwayCount; ++k)
+        {
+            sectortype *const sec = &sector[room.doorways[k]];
+            sec->ceilingz = sec->floorz;
+            sec->ceilingstat &= ~2;  // flat, so it meets the (flat) floor everywhere
+        }
+        for (int32_t k = 0; k < room.sectorCount; ++k)
+            s_arenaMask[room.sectors[k]] |= ARENA_SV_CLOSED;
+        s_svClosedActive = 1;
+        OSD_Printf("survival rooms: level %d, %d doorways closed, %d sectors out of play\n", room.level, room.doorwayCount,
+                   room.sectorCount);
+    }
+}
+
 void Arena_ApplyBoardPatch(void)
 {
     Arena_Reset();
+    Arena_CloseSurvivalRooms();
 
     ArenaPatch const *const p = Arena_LevelPatch();
     if (p == nullptr)
@@ -1009,9 +1073,10 @@ static void Arena_OpenHeldDoors(void)
 
 void Arena_Tick(void)
 {
-    if (!Arena_On())
+    // The leak log covers the rooms Survival closed on a map without a patch too.
+    if (!Arena_On() && !(s_svClosedActive && g_survivalMode))
         return;
-    if (!s_arenaDoorsOpened)
+    if (Arena_On() && !s_arenaDoorsOpened)
         Arena_OpenHeldDoors();
     if (!(g_dukeMatchLog || g_survivalLog))
         return;
