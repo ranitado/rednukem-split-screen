@@ -404,9 +404,11 @@ struct ArenaSvClosedRoom
 
 // Castle Dukenstein (board 30): the green-brick hall in the east (sector 208, with the islands and
 // steps in it, the closet behind its west door and its barred window to the east courtyard), closed
-// at its doorways to the north corridor (10) and to the hall in the south (11).
+// at its doorways to the north corridor (10) and to the hall in the south (11); and the flooded
+// tunnel under the castle (121, 123-126), which its two pools (64, 122) no longer take anybody down
+// to (G_MoveTransports, Arena_SurvivalClosed).
 static int16_t const Castle_SvClosedDoorways[] = { 10, 11 };
-static int16_t const Castle_SvClosedSectors[] = { 8, 9, 10, 11, 57, 58, 59, 127, 128, 129, 130, 208, 209, 210 };
+static int16_t const Castle_SvClosedSectors[] = { 8, 9, 10, 11, 57, 58, 59, 121, 123, 124, 125, 126, 127, 128, 129, 130, 208, 209, 210 };
 
 static ArenaSvClosedRoom const s_svClosedRooms[] = {
     { 30, 217, 1644, Castle_SvClosedDoorways, ARENA_COUNT(Castle_SvClosedDoorways), Castle_SvClosedSectors,
@@ -418,6 +420,8 @@ static int32_t Arena_SvClosed(int32_t const sectNum)
 {
     return s_svClosedActive && g_survivalMode && (unsigned)sectNum < (unsigned)numsectors && (s_arenaMask[sectNum] & ARENA_SV_CLOSED);
 }
+
+int32_t Arena_SurvivalClosed(int32_t const sectNum) { return Arena_SvClosed(sectNum); }
 
 int32_t Arena_SectorAllowed(int32_t const sectNum)
 {

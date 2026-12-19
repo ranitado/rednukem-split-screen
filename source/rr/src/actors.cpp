@@ -3603,6 +3603,14 @@ ACTOR_STATIC void G_MoveTransports(void)
             continue;
         }
 
+        // Survival: no link leads into a room it closed (Castle Dukenstein's flooded tunnel: its
+        // pools no longer take anybody down).
+        if (g_survivalMode && (unsigned)OW(spriteNum) < MAXSPRITES && Arena_SurvivalClosed(sprite[OW(spriteNum)].sectnum))
+        {
+            spriteNum = nextSprite;
+            continue;
+        }
+
         if (T1(spriteNum) > 0)
             T1(spriteNum)--;
 

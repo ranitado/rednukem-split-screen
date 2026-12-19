@@ -28,6 +28,7 @@ void    Arena_RestoreAfterLoad(void);         // G_LoadPlayer: a Duke Match save
 int32_t Arena_Active(void);                   // a patch was applied to the current board
 int32_t Arena_SectorAllowed(int32_t sectNum); // inside the arena (without a patch: 1 but in a room Survival closed)
 int32_t Arena_GroundSpawn(int32_t sectNum);   // ground enemies may spawn here (the same without a patch)
+int32_t Arena_SurvivalClosed(int32_t sectNum); // in a room Survival closed on a map without a patch (no link leads in)
 int32_t Arena_KeepDoorOpen(int32_t sectNum);  // G_OperateSectors: a door the patch holds open
 int32_t Arena_SpriteSolid(int32_t spriteNum); // A_DamageObject: a breakable panel the patch keeps whole
 void    Arena_Tick(void);                     // once per game tic: leak log and test input
