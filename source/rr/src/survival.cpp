@@ -80,9 +80,10 @@ int32_t g_survivalFriendlyFire = 0;
 
 static int32_t s_maxAlive = 96;  // sv_maxalive
 
-// Not Piracy (31): too awkward to move about in. 34 is STARLIGHT MALL, the new episode's first map
-// (dn64newepisode.pk3), an alpha: playable only when its map is there (Sv_ValidLevel).
-static int32_t const s_survivalLevels[] = { 27, 30, 32, 33, 0, 1, 34 };
+// Not Piracy (31): too awkward to move about in. Not Shaft (32) either (its waves, spots and loot
+// below stay, unused). 34 is STARLIGHT MALL, the new episode's first map (dn64newepisode.pk3),
+// an alpha: playable only when its map is there (Sv_ValidLevel).
+static int32_t const s_survivalLevels[] = { 27, 30, 33, 0, 1, 34 };
 
 //////////////////////////////////////////////////////////////////////////////
 // Randomness (kept apart from the game's random seed)
@@ -12557,7 +12558,7 @@ int32_t Survival_RunInBackground(void)
     return s_cmdQuitSeconds > 0;
 }
 
-// -survival humans,level,difficulty[,wave]   start a Survival game (level 27, 30, 32, 33, 0, 1, and 34 when its map is there; difficulty 0-3)
+// -survival humans,level,difficulty[,wave]   start a Survival game (level 27, 30, 33, 0, 1, and 34 when its map is there; difficulty 0-3)
 // -svlog [level]                             wave events and status every 10 s (2: every enemy)
 // -svquit seconds                            quit after this many seconds of play
 // -svshot seconds                            screenshot at this time (repeatable)
