@@ -88,6 +88,7 @@ static int32_t g_survivalPendingDifficulty = 1;
 // A Survival game ended (results screen or END GAME): Survival Options open again once the game
 // is back in its menus, START on the cursor, which a held button must not press at once.
 static int32_t g_survivalBackToSetup = 0;
+static int32_t g_survivalPlayAgain = 0;  // ... or, after PLAY AGAIN, the same game starts again at once
 static int32_t g_survivalSetupGuardUntil = 0;
 static int32_t g_redSplitPauseMenuInputSuppressUntil = 0;
 // Player Input: the row the cursor moved to after a join or a disconnect, which a second press
@@ -6068,6 +6069,15 @@ static int32_t Menu_ValidateSurvivalLevel(int32_t const levelNum)
     return MEOSV_SURVIVAL_LEVELS[0];
 }
 
+// START in Survival Options (and PLAY AGAIN on the results screen).
+static void Menu_StartSurvivalGame(void)
+{
+    // Players 1-4 start a new game with their saved options, also from the pause menu (in a game).
+    CONFIG_ApplyRedSplitPlayerOptions();
+    Survival_StartGame(g_survivalPendingPlayers + 1, Menu_ValidateSurvivalLevel(g_survivalPendingLevel),
+                       g_survivalPendingDifficulty, 1);
+}
+
 static void Menu_StartDukeMatchGame(void)
 {
     int32_t const type = clamp<int32_t>(g_redSplitPendingDukeMatchType, 0, 3);
@@ -7066,12 +7076,7 @@ static void Menu_EntryLinkActivate(MenuEntry_t *entry)
 
     case MENU_SURVIVALSETUP:
         if (entry == &ME_SURVIVAL_START && !RedSplit_MenuClockDeadlinePending(g_survivalSetupGuardUntil, TICRATE))
-        {
-            // Players 1-4 start a new game with their saved options, also from the pause menu (in a game).
-            CONFIG_ApplyRedSplitPlayerOptions();
-            Survival_StartGame(g_survivalPendingPlayers + 1, Menu_ValidateSurvivalLevel(g_survivalPendingLevel),
-                               g_survivalPendingDifficulty, 1);
-        }
+            Menu_StartSurvivalGame();
         break;
 
     case MENU_PLAYERINPUT:
@@ -9963,8 +9968,9 @@ int Menu_Change(MenuID_t cm)
 
 
 // A Survival game ended (its results screen, or END GAME): Survival Options come back, set as
-// for that game, with the players it ended with.
-void Menu_SurvivalEnded(int32_t const level, int32_t const difficulty)
+// for that game, with the players it ended with. PLAY AGAIN on the results screen: that game
+// starts again from there (Menu_SurvivalPlayAgain).
+void Menu_SurvivalEnded(int32_t const level, int32_t const difficulty, int32_t const playAgain)
 {
     if (!REALITY)
         return;
@@ -9972,6 +9978,18 @@ void Menu_SurvivalEnded(int32_t const level, int32_t const difficulty)
     g_survivalPendingLevel = level;
     g_survivalPendingDifficulty = difficulty;
     g_survivalBackToSetup = 1;
+    g_survivalPlayAgain = playAgain;
+}
+
+// MAIN_LOOP_RESTART after PLAY AGAIN: the same game starts as START in Survival Options would
+// start it, without the menus in between.
+int32_t Menu_SurvivalPlayAgain(void)
+{
+    if (!g_survivalBackToSetup || !g_survivalPlayAgain)
+        return 0;
+    g_survivalBackToSetup = g_survivalPlayAgain = 0;
+    Menu_StartSurvivalGame();
+    return 1;
 }
 
 int32_t Menu_SurvivalSetupPending(void)

@@ -519,9 +519,10 @@ void M_DisplayMenus(void);
 void Menu_SuppressMouseHoverFromGamepad(void);
 void Menu_SuppressPauseMenuInputBriefly(int32_t inputSource);
 void RedSplit_ResetCampaignOptions(void);  // drop what a Survival game set (no map enemies, items back)
-void Menu_SurvivalEnded(int32_t level, int32_t difficulty);  // a Survival game ended: its menu comes back
+void Menu_SurvivalEnded(int32_t level, int32_t difficulty, int32_t playAgain);  // a Survival game ended: its menu comes back
 int32_t Menu_SurvivalSetupPending(void);   // ... (the title's startup logos are skipped)
 void Menu_OpenSurvivalSetupAfterGame(void);  // MAIN_LOOP_RESTART: Survival Options, set as for that game
+int32_t Menu_SurvivalPlayAgain(void);        // MAIN_LOOP_RESTART after PLAY AGAIN: 1 = the same game started again
 
 // The game being played, shown at the top left while a pause menu is open (the general one, and each
 // player's own menu in split screen): its mode and difficulty on the first line and, in a DukeMatch
