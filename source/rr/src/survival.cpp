@@ -12337,7 +12337,7 @@ int32_t Survival_HudLines(int32_t const playerNum, char lines[][32], int32_t con
     int32_t const camHint = Sv_PlayerValid(playerNum) && !Sv_PlayerAlive(playerNum) && !s_parked[playerNum]
                             && s_tic - s_deathTic[playerNum] >= 2 * SV_TICS;
     int32_t const pad = (unsigned)playerNum < MAXPLAYERS && g_redSplitPlayerInput[playerNum] != RN_SPLIT_INPUT_KBM;
-    if (extra[0] && n + 2 + (watched >= 0) + switchHint + skipHint + camHint <= maxLines)
+    if (extra[0] && n + 2 + (watched >= 0) + switchHint + skipHint <= maxLines)  // (before the camera line: a boss on its way)
         Bstrncpyz(lines[n++], extra, 32);
     Bsnprintf(lines[n++], 32, "LIVES %d", s_lives);
     if (skipHint && n < maxLines)
