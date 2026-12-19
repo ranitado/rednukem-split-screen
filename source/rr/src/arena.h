@@ -12,8 +12,8 @@ as published by the Free Software Foundation.
 
 // Arenas: Hollywood Holocaust and Gun Crazy (Red Light District) cut down to their main area
 // for DukeMatch and Survival. The patch edits the board right after it is loaded and before
-// prelevel spawns anything; the campaign never sees it. Survival also closes a room of another
-// map (Castle Dukenstein's green-brick hall) the same way.
+// prelevel spawns anything; the campaign never sees it. Survival also closes parts of another
+// map (Castle Dukenstein's green-brick wing and flooded tunnel) the same way.
 
 #ifndef arena_h_
 #define arena_h_
