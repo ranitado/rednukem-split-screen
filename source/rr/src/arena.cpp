@@ -47,10 +47,10 @@ enum : uint8_t { AC_NONE, AC_CLOSE, AC_HOLD_OPEN, AC_CLOSE_DM, AC_CLOSE_SV, AC_N
 struct ArenaSector { int16_t sect, expectLotag, lotag; uint8_t close; };
 enum : uint8_t { AW_BLOCK, AW_PICNUM, AW_LOTAG, AW_BLOCK_SV, AW_BLOCK_DM };
 struct ArenaWall { int16_t wall, expectNext; uint8_t op; int16_t expectValue, value; };  // AW_BLOCK: wall and nextwall; AW_BLOCK_SV / AW_BLOCK_DM: the same in Survival only / in Duke Match only
-enum : uint8_t { AS_DELETE, AS_HITAG, AS_LOTAG, AS_PAL0, AS_MOVE, AS_START, AS_ITEM, AS_ITEM_ALL, AS_LOTAG_SV, AS_SOLID_SV, AS_MOVE_SV, AS_PAL0_SV, AS_CAMERA_SV };
-// sect: the sector the sprite must be in (AS_DELETE/HITAG/LOTAG/PAL0/SOLID_SV) or goes to (AS_MOVE/START/ITEM/CAMERA_SV).
+enum : uint8_t { AS_DELETE, AS_HITAG, AS_LOTAG, AS_PAL0, AS_MOVE, AS_START, AS_ITEM, AS_ITEM_ALL, AS_LOTAG_SV, AS_SOLID_SV, AS_MOVE_SV, AS_PAL0_SV, AS_CAMERA_SV, AS_DELETE_SV };
+// sect: the sector the sprite must be in (AS_DELETE/HITAG/LOTAG/PAL0/SOLID_SV, after any move) or goes to (AS_MOVE/START/ITEM/CAMERA_SV).
 // AS_START: value is the new lotag; sprite -1 inserts a new APLAYER. AS_HITAG/AS_LOTAG: value is the new tag.
-// AS_LOTAG_SV, AS_MOVE_SV, AS_PAL0_SV: AS_LOTAG, AS_MOVE, AS_PAL0 in Survival only.
+// AS_LOTAG_SV, AS_MOVE_SV, AS_PAL0_SV, AS_DELETE_SV: AS_LOTAG, AS_MOVE, AS_PAL0, AS_DELETE in Survival only.
 // AS_SOLID_SV (Survival only): a breakable panel that no longer breaks (Arena_SpriteSolid).
 // AS_ITEM (sprite -1, Survival only): a new pickup of tile expectPic there; it falls to the floor.
 // AS_ITEM_ALL: the same in Duke Match too.
@@ -177,7 +177,7 @@ static ArenaSprite const Arena0Sprites[] = {
     // Survival only, in the restrooms.
     { -1, 24, AS_ITEM, 364, -4600, -27650, 8192, 0, 0 },  // plasma cannon, where the room with the sinks turns into the aisle in front of the stalls
     { -1, 37, AS_ITEM, 364, -4400, -25200, 8192, 0, 0 },  // plasma ammo, in the aisle in front of the first stall
-    // Survival only, more pickups all over (about as many as the Stadium's), with every weapon and every
+    // Survival only, more pickups all over, with every weapon and every
     // ammo type, DN64's second ammo types too (Dum Dums 34, explosive shells 50, heat-seekers 43, expander 45).
     // The street:
     { -1, 50, AS_ITEM, 163, -28500, -6000, 8192, 0, 0 },  // explosive shells, at the south end of the street, west side
@@ -185,26 +185,18 @@ static ArenaSprite const Arena0Sprites[] = {
     { -1, 43, AS_ITEM, 164, -28500, -19600, 8192, 0, 0 },  // heat-seekers, at the street's bend, below the west building's window
     { -1, 37, AS_ITEM, 165, -26900, -14500, 9216, 0, 0 },  // plasma ammo, on the street's east side, halfway along
     { -1, 29, AS_ITEM, 355, -31500, -24500, 9216, 0, 0 },  // missile launcher, in the middle of the street's wide north-west part
-    { -1, 44, AS_ITEM, 139, -33500, -21000, 8192, 0, 0 },  // grenades, along the west building's front
     { -1, 46, AS_ITEM, 241, -28000, -26300, 8192, 0, 0 },  // shrinker ammo, in the street's north arm
-    { -1, 52, AS_ITEM, 356, -22650, -11050, 8192, 0, 0 },  // medkit, on the sidewalk between two palm trees
     { -1, 41, AS_ITEM, 352, -29400, -5400, 7168, 0, 0 },  // SMG ammo, in the west arcade, at its south end
     // The west building's rooms behind the window:
     { -1, 46, AS_ITEM, 146, -30800, -16000, -46080, 0, 0 },  // shrinker ammo, in the room south of the window
     { -1, 43, AS_ITEM, 150, -34400, -19400, -46080, 0, 0 },  // heat-seekers, in the room north of the window
     // The alley, the hallway behind its back door and the bridge above it (jetpack):
-    { -1, 47, AS_ITEM, 122, -19000, -4300, 8192, 0, 0 },  // pipebombs, at the alley's south end
-    { -1, 34, AS_ITEM, 122, -20200, -7000, 8192, 0, 0 },  // Dum Dums, in the alley, under the bridge
-    { -1, 50, AS_ITEM, 4, -19800, -10200, 8192, 0, 0 },  // explosive shells, in the hallway, by the foot of the stairs
     { -1, 53, AS_ITEM, 250, -19800, -9150, 8192, 0, 0 },  // portable medkit, just inside the alley's back door
     { -1, 100, AS_ITEM, 122, -19020, -6464, -38912, 0, 0 },  // atomic health, in the middle of the bridge over the alley
     // The cinema: the entrance lobby, the drinks lobby, the corridor behind the hall, the hall, the restrooms:
-    { -1, 41, AS_ITEM, 201, -18300, -19300, 8192, 0, 0 },  // SMG ammo, in the entrance lobby, by the door to the drinks lobby
-    { -1, 54, AS_ITEM, 233, -13500, -26800, 8192, 0, 0 },  // armour, behind the drinks counter
     { -1, 1348, AS_ITEM, 237, -12500, -24800, 8192, 0, 0 },  // holoduke, in the drinks lobby, east of the counter
     { -1, 42, AS_ITEM, 226, -11300, -22800, 8192, 0, 0 },  // missiles, at the drinks lobby's east end, by the doors to the booth
     { -1, 45, AS_ITEM, 1, -14156, -18050, -6144, 0, 0 },  // expander ammo, in the corridor behind the hall, at the foot of the ramp
-    { -1, 27, AS_ITEM, 239, -12200, -11500, 0, 0, 0 },  // laser tripbombs, in the hall, in front of the seats, east side
     { -1, 44, AS_ITEM, 239, -16600, -14500, 0, 0, 0 },  // grenades, in the hall's west aisle
     { -1, 49, AS_ITEM, 354, -16400, -9300, -8192, 0, 0 },  // shotgun shells, on the stage, at its west end
     { -1, 37, AS_ITEM, 310, -9000, -26500, 8192, 0, 0 },  // plasma ammo, in the corridor to the restrooms
@@ -214,8 +206,17 @@ static ArenaSprite const Arena0Sprites[] = {
     { -1, 22, AS_ITEM, 107, -9300, -18900, 8192, 0, 0 },  // SMG, at the foot of the spiral stairs
     { -1, 25, AS_ITEM, 112, -12300, -19000, -43008, 0, 0 },  // shrinker, in the room at the top of the stairs
     { -1, 24, AS_ITEM, 137, -13300, -19900, -43008, 0, 0 },  // plasma cannon, in the projectors' room, behind the projector
-    { -1, 42, AS_ITEM, 14, -15100, -17300, -43008, 0, 0 },  // missiles, in the booth, at its west end
     { -1, 34, AS_ITEM, 16, -13300, -17700, -43008, 0, 0 },  // Dum Dums, in the booth, at its east end
+    // Survival only: some of the map's own pickups taken out. With the extra ones above, there is a fifth less to
+    // pick up than before, spread over the areas and the kinds; every plasma cannon, plasma ammo and Atomic Health stays.
+    { 583, 52, AS_DELETE_SV, 139, 0, 0, 0, 0, 0 },  // medkit, along the west building's front (another one stays there)
+    { 287, 23, AS_DELETE_SV, 281, 0, 0, 0, 0, 0 },  // grenade launcher, on the crates in the street's north-west corner (moved there above)
+    { 669, 49, AS_DELETE_SV, 352, 0, 0, 0, 0, 0 },  // shotgun shells, in the west arcade (moved there above)
+    { 197, 22, AS_DELETE_SV, 155, 0, 0, 0, 0, 0 },  // SMG, in the west building's rooms behind the window
+    { 117, 40, AS_DELETE_SV, 162, 0, 0, 0, 0, 0 },  // pistol ammo, in the covered corner by the box office crack
+    { 188, 51, AS_DELETE_SV, 59, 0, 0, 0, 0, 0 },  // small health, one of the two in the nook behind the drinks counter
+    { 116, 40, AS_DELETE_SV, 239, 0, 0, 0, 0, 0 },  // pistol ammo, one of the two side by side in the cinema hall
+    { 137, 55, AS_DELETE_SV, 15, 0, 0, 0, 0, 0 },  // steroids, in the projection booth
     // Survival: more security cameras on the screens' channel (317), in played rooms the map's cameras do not show:
     { 596, 621, AS_PAL0_SV, 112, 0, 0, 0, 0, 0 },  // the camera in the room at the top of the booth's stairs, over the projectors' room: kept with 1 human (sector 112, lotag 317, hitag 256, pal 1)
     { 42, 621, AS_CAMERA_SV, 154, -30100, -14250, -67000, 1460, 0 },  // west building, upstairs: high in the south room's east corner, down the rooms to the north
@@ -463,6 +464,7 @@ static int32_t Arena_ApplySprite(ArenaSprite const &e, int32_t const level)
     switch (e.op)
     {
         case AS_DELETE:
+        case AS_DELETE_SV:
         case AS_HITAG:
         case AS_LOTAG:
         case AS_LOTAG_SV:
@@ -474,7 +476,7 @@ static int32_t Arena_ApplySprite(ArenaSprite const &e, int32_t const level)
                 OSD_Printf("arena patch: level %d sprite %d is in sector %d, expected %d\n", level, e.sprite, (int32_t)s->sectnum, e.sect);
                 return 0;
             }
-            if (e.op == AS_DELETE)
+            if (e.op == AS_DELETE || e.op == AS_DELETE_SV)
                 deletesprite(e.sprite);
             else if (e.op == AS_HITAG)
                 s->hitag = e.value;
@@ -910,8 +912,8 @@ void Arena_ApplyBoardPatch(void)
         for (int32_t k = 0; k < p->spriteCount; ++k)
         {
             ArenaSprite const &e = p->sprites[k];
-            int32_t const survivalOnly = e.op == AS_ITEM || e.op == AS_LOTAG_SV || e.op == AS_SOLID_SV || e.op == AS_MOVE_SV || e.op == AS_PAL0_SV || e.op == AS_CAMERA_SV;
-            if ((e.op == AS_DELETE) != (pass == 1) || (survivalOnly && !g_survivalMode))
+            int32_t const survivalOnly = e.op == AS_ITEM || e.op == AS_LOTAG_SV || e.op == AS_SOLID_SV || e.op == AS_MOVE_SV || e.op == AS_PAL0_SV || e.op == AS_CAMERA_SV || e.op == AS_DELETE_SV;
+            if ((e.op == AS_DELETE || e.op == AS_DELETE_SV) != (pass == 1) || (survivalOnly && !g_survivalMode))
                 continue;
             if (Arena_ApplySprite(e, p->level))
                 ++done;
