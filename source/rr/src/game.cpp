@@ -593,8 +593,9 @@ static int32_t G_DoThirdPerson(const DukePlayer_t *pp, vec3_t *vect, int16_t *vs
 // and up, turning after him like a security camera. Every place sees him, with open space between: a
 // wall, a floor or a ceiling stops it short (G_DownCamReach), and no enemy stands across the line. A
 // still shot that loses him for a moment, or that he leaves far behind, cuts to the next, so does any
-// shot once an enemy has hidden him for as long, and one with an enemy, a fire or anything else as
-// tall right at the lens (a blur filling the view) once it has been on for a second.
+// shot once an enemy (or one dying, or a body) has hidden him for as long, and one with an enemy, a
+// fire or anything else as tall right at the lens (a blur filling the view) once it has been on for a
+// second.
 #define SV_DOWNCAM_METRE        358              // (build units; z: 16 times more)
 #define SV_DOWNCAM_ZMETRE       (SV_DOWNCAM_METRE << 4)
 #define SV_DOWNCAM_MARGIN       100              // short of a wall, floor or ceiling in the way
@@ -604,6 +605,7 @@ static int32_t G_DoThirdPerson(const DukePlayer_t *pp, vec3_t *vect, int16_t *vs
 #define SV_DOWNCAM_LIFT         26               // split views: looking this much under him (horiz), him above the prompt
 #define SV_DOWNCAM_NEAR         (SV_DOWNCAM_METRE * 11 / 10)  // a sprite this near the lens...
 #define SV_DOWNCAM_TALL         (SV_DOWNCAM_ZMETRE * 2 / 5)   // ...and this tall is in the way
+#define SV_DOWNCAM_BODY         (SV_DOWNCAM_METRE / 4)  // the Duke's half width (G_DownCamHidden)
 #define SV_DOWNCAM_FAR          (20 * SV_DOWNCAM_METRE)  // a still shot ends when he is farther
 enum { SV_SHOT_ENEMY = 1, SV_SHOT_BEHIND, SV_SHOT_FRONT, SV_SHOT_HIGH, SV_SHOT_STILL, SV_SHOTS };
 static struct
@@ -611,8 +613,9 @@ static struct
     int32_t target, mode, dist, clock;              // the Duke watched, the camera, the camera behind's pull-back
     int32_t shot, last, bag, begin, end, lastClock, lost;  // the shot (from begin until end), the one before, the kinds left this round
     int32_t hidden;                                 // since when an enemy hides him (G_DownCamHidden)
+    int32_t straight;                               // the camera behind turned, drawn from straight behind (its line short)
     vec3_t pos;                                     // a still shot's place (one that follows him: the last it had)
-    int16_t sect, enemy;                            // (enemy: the sprite a shot by an enemy is by)
+    int16_t sect, enemy, enemyPic;                  // (enemy: the sprite a shot by an enemy is by, and its tile then)
     float side, follow, ang, horiz;                 // which side of him, his angle followed slowly, where it looks
 } s_downCamView[MAXPLAYERS];
 static uint32_t s_downCamRandom = 0x2545F491;      // (its own numbers: the game's stay as they are)
@@ -715,8 +718,9 @@ static int32_t G_DownCamCrowded(vec3_t const &cam, vec3_t const &aim, int32_t co
     return 0;
 }
 
-// An enemy between the lens and his chest, standing across the line (cansee does not see sprites):
-// him hidden behind it.
+// An enemy between the lens and his chest, standing across the line (cansee does not see sprites),
+// wide enough there to hide all of him: him hidden behind it. So does one dying (still standing) and
+// a body (an actor too: a low shot's lens is right over the ones on the floor), never a player.
 static int32_t G_DownCamHidden(vec3_t const &cam, vec3_t const &aim)
 {
     float const lx = (float)(aim.x - cam.x), ly = (float)(aim.y - cam.y), lz = (float)(aim.z - cam.z);
@@ -726,14 +730,14 @@ static int32_t G_DownCamHidden(vec3_t const &cam, vec3_t const &aim)
     for (int32_t i = headspritestat[STAT_ACTOR]; i >= 0; i = nextspritestat[i])
     {
         spritetype const &s = sprite[i];
-        if ((s.cstat & 32768) || s.extra <= 0 || !A_CheckEnemySprite(&s))
+        if ((s.cstat & (32768 | 48)) || s.picnum == APLAYER)  // (not one flat on a floor or a wall)
             continue;
         float const t = ((float)(s.x - cam.x) * lx + (float)(s.y - cam.y) * ly) / len2;  // (0 at the lens, 1 at him)
         if (t <= 0.f || t >= 1.f)
             continue;
         float const ox = cam.x + lx * t - s.x, oy = cam.y + ly * t - s.y, z = cam.z + lz * t;
-        float const wide = (float)(tilesiz[s.picnum].x * s.xrepeat) / 12.f;  // (two thirds of its half width)
-        if (ox * ox + oy * oy < wide * wide && z < s.z && z > s.z - (tilesiz[s.picnum].y * s.yrepeat << 2))
+        float const wide = (float)(tilesiz[s.picnum].x * s.xrepeat) / 8.f - SV_DOWNCAM_BODY * t;  // (its half width, less his there)
+        if (wide > 0.f && ox * ox + oy * oy < wide * wide && z < s.z && z > s.z - (tilesiz[s.picnum].y * s.yrepeat << 2))
             return 1;
     }
     return 0;
@@ -805,7 +809,10 @@ static int32_t G_DownCamPlace(int32_t const viewer, vec3_t const &aim, int16_t c
     }
     else
         v.hidden = 0;
-    return placed && !((starting || clock - v.begin >= TICRATE) && G_DownCamCrowded(*cam, aim, v.shot == SV_SHOT_ENEMY ? v.enemy : -1));
+    // (The enemy the shot is by while it is still that one, alive: its sprite may be another's by now.)
+    spritetype const *const framed = v.shot == SV_SHOT_ENEMY && v.enemy >= 0 ? &sprite[v.enemy] : nullptr;
+    int32_t const framedLive = framed && framed->statnum == STAT_ACTOR && framed->extra > 0 && framed->picnum == v.enemyPic;
+    return placed && !((starting || clock - v.begin >= TICRATE) && G_DownCamCrowded(*cam, aim, framedLive ? v.enemy : -1));
 }
 
 // A new shot of this kind, if it finds a place (in *cam).
@@ -846,7 +853,7 @@ static int32_t G_DownCamStart(int32_t const viewer, int32_t const shot, vec3_t c
             float const across = (G_DownCamRandom(2) ? 1.2f : -1.2f) * SV_DOWNCAM_METRE;
             float const past = 1.5f * SV_DOWNCAM_METRE;
             vec3_t const to = { s.x + (int32_t)(dx * past - dy * across), s.y + (int32_t)(dy * past + dx * across), aim.z };
-            v.enemy = nearest[n];
+            v.enemy = nearest[n], v.enemyPic = s.picnum;
             found = G_DownCamReach(aim, aimSect, to, cam, camSect) && FindDistance2D(cam->x - aim.x, cam->y - aim.y) >= nearDist[n] + SV_DOWNCAM_METRE
                     && G_DownCamLow(cam, *camSect, aim, aimSect) && !G_DownCamHidden(*cam, aim) && !G_DownCamCrowded(*cam, aim, v.enemy);
         }
@@ -971,7 +978,7 @@ static void G_DownCamBehind(int32_t const yaw, int32_t const tilt, fix16_t *cons
     *reach = Blrintf(SV_DOWNCAM_DISTANCE / sqrtf(1.f + up * up));
 }
 
-static int32_t s_downCamDrawing;  // G_DrawRooms is drawing a down player's camera (the Duke it is on solid)
+static int32_t s_downCamDrawing;  // G_DrawRooms is drawing a down player's camera (the Duke it is on solid, unless it is near)
 
 int32_t SE150_TempSectorZ[MAXSECTORS];
 int32_t SE150_TempSectorPicnum[MAXSECTORS];
@@ -1807,7 +1814,7 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
                 {
                     auto &view = s_downCamView[cameraViewer];
                     if (view.target != playerNum)
-                        view.target = playerNum, view.mode = 0, view.dist = 0, view.clock = (int32_t)totalclock;
+                        view.target = playerNum, view.mode = 0, view.dist = 0, view.clock = (int32_t)totalclock, view.straight = 0;
                     if (downCam == 2 && view.mode != 2)
                         view.shot = view.last = view.bag = view.end = 0, view.lastClock = (int32_t)totalclock;
                     view.mode = downCam;
@@ -1839,12 +1846,15 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
 
                     if (downCam)
                     {
-                        s_downCamView[cameraViewer].dist = CAMERADIST, s_downCamView[cameraViewer].clock = CAMERACLOCK;
+                        auto &view = s_downCamView[cameraViewer];
+                        view.dist = CAMERADIST, view.clock = CAMERACLOCK;
                         // A turned line that a wall or a slope stops within a metre of his eyes (him out of
                         // the view, the camera at his eyes looking away): straight behind him for now, the
-                        // turn kept.
+                        // turn kept, until the line has half a metre more (not one and the other in turn).
                         float const gx = (float)(CAMERA(pos.x) - eyes.x), gy = (float)(CAMERA(pos.y) - eyes.y), gz = (CAMERA(pos.z) - eyes.z) / 16.f;
-                        if (turned && gx * gx + gy * gy + gz * gz < (float)SV_DOWNCAM_METRE * SV_DOWNCAM_METRE)
+                        float const shortLine = (view.straight ? 1.5f : 1.f) * SV_DOWNCAM_METRE;
+                        view.straight = turned && gx * gx + gy * gy + gz * gz < shortLine * shortLine;
+                        if (view.straight)
                         {
                             CAMERA(pos) = eyes, CAMERA(sect) = eyesSect, CAMERA(q16ang) = dukeAng;
                             G_DownCamBehind(yaw0, tilt0, &CAMERA(q16ang), &CAMERA(q16horiz), &line, &reach);
@@ -1852,6 +1862,11 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
                             G_DoThirdPerson(pPlayer, &CAMERA(pos), &CAMERA(sect), fix16_to_int(CAMERA(q16ang)), line, reach, clipMask);
                         }
                         CAMERADIST = ownDist, CAMERACLOCK = ownClock;
+                        // Within a metre of his eyes (his back to a wall; a moment after a change of Duke, as
+                        // it pulls back) he is see-through, as for F7: solid, he would fill the view.
+                        float const fx = (float)(CAMERA(pos.x) - eyes.x), fy = (float)(CAMERA(pos.y) - eyes.y), fz = (CAMERA(pos.z) - eyes.z) / 16.f;
+                        if (fx * fx + fy * fy + fz * fz < (float)SV_DOWNCAM_METRE * SV_DOWNCAM_METRE)
+                            s_downCamDrawing = 0;
                     }
                 }
             }
@@ -4800,11 +4815,11 @@ static void RedSplit_DrawSurvivalHudForPlayer(int32_t const playerNum, RedSplitV
     int32_t const banner = Survival_HudBanner(playerNum, line1, line2, (int32_t)sizeof(line1)) && !underMenu;
     // (A down player's camera on a Duke. The cinematic one: at the bottom, off him, like a film's
     // subtitles, the second line on its bar, for as long as the bars are on. The camera behind in a
-    // quarter view: just under the corner block, over his head however near a wall pulls the camera
-    // (his eyes stay at the same height in the view, his body grows down from there). A tall view's
-    // band clears him.)
+    // quarter or a wide view: just under the corner block, over his head however near a wall pulls
+    // the camera (his eyes stay at the same height in the view, his body grows down from there). A
+    // tall view's band clears him.)
     int32_t const downCam = Survival_DownCamera(playerNum);
-    int32_t const bannerY = fullScreen ? 34 : tall ? 58 : downCam == 2 ? 80 : downCam && RedSplit_IsQuarterViewport(view) ? 48 : 58;
+    int32_t const bannerY = fullScreen ? 34 : tall ? 58 : downCam == 2 ? 80 : downCam ? 48 : 58;
     int32_t const bannerBottom = bannerY + (line2[0] ? 2 * lineHeight + 5 : lineHeight + 2);
 
     char lines[5][32];
