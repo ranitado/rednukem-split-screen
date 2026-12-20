@@ -978,7 +978,7 @@ static void G_DownCamBehind(int32_t const yaw, int32_t const tilt, fix16_t *cons
     *reach = Blrintf(SV_DOWNCAM_DISTANCE / sqrtf(1.f + up * up));
 }
 
-static int32_t s_downCamDrawing;  // G_DrawRooms is drawing a down player's camera (the Duke it is on solid, unless it is near)
+static int32_t s_downCamDrawing;  // G_DrawRooms is drawing a down player's camera (the Duke it is on solid; -1: half see-through, it is near)
 
 int32_t SE150_TempSectorZ[MAXSECTORS];
 int32_t SE150_TempSectorPicnum[MAXSECTORS];
@@ -1863,10 +1863,10 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
                         }
                         CAMERADIST = ownDist, CAMERACLOCK = ownClock;
                         // Within a metre of his eyes (his back to a wall; a moment after a change of Duke, as
-                        // it pulls back) he is see-through, as for F7: solid, he would fill the view.
+                        // it pulls back) he is half see-through, more than for F7: solid, he would fill the view.
                         float const fx = (float)(CAMERA(pos.x) - eyes.x), fy = (float)(CAMERA(pos.y) - eyes.y), fz = (CAMERA(pos.z) - eyes.z) / 16.f;
                         if (fx * fx + fy * fy + fz * fz < (float)SV_DOWNCAM_METRE * SV_DOWNCAM_METRE)
-                            s_downCamDrawing = 0;
+                            s_downCamDrawing = -1;
                     }
                 }
             }
@@ -9595,8 +9595,8 @@ default_case1:
                 }
                 else
 #endif
-                if (!s_downCamDrawing)  // (Survival's down camera: solid)
-                    t->cstat |= 2;
+                if (s_downCamDrawing <= 0)  // (Survival's down camera: solid; near him, half see-through)
+                    t->cstat |= s_downCamDrawing ? 2 | 512 : 2;
                 if (screenpeek == myconnectindex && numplayers >= 2)
                 {
                     t->x = omypos.x+mulscale16(mypos.x-omypos.x,smoothratio);
