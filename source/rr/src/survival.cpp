@@ -9798,6 +9798,18 @@ static int32_t Sv_AutoRespawnPlayer(void)
     return -1;
 }
 
+// The living team mate after 'cur' (-1: after the player himself) a dead player watches next, or -1.
+static int32_t Sv_NextWatched(int32_t const p, int32_t const cur)
+{
+    for (int32_t k = 1; k <= SV_MAX_HUMANS; ++k)
+    {
+        int32_t const q = ((cur < 0 ? p : cur) + k) % SV_MAX_HUMANS;
+        if (q != p && Sv_PlayerAlive(q))
+            return q;
+    }
+    return -1;
+}
+
 static void Sv_UpdatePlayers(void)
 {
     for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
@@ -9827,16 +9839,7 @@ static void Sv_UpdatePlayers(void)
             int32_t const fire = (g_player[p].inputBits->bits & BIT(SK_FIRE)) != 0;
             int32_t const cur = s_watching[p];
             if (cur < 0 || cur == p || !Sv_PlayerAlive(cur) || (fire && !s_watchFireDown[p]))
-            {
-                int32_t next = -1;
-                for (int32_t k = 1; k <= SV_MAX_HUMANS && next < 0; ++k)
-                {
-                    int32_t const q = ((cur < 0 ? p : cur) + k) % SV_MAX_HUMANS;
-                    if (q != p && Sv_PlayerAlive(q))
-                        next = q;
-                }
-                s_watching[p] = (int8_t)next;
-            }
+                s_watching[p] = (int8_t)Sv_NextWatched(p, cur);
             s_watchFireDown[p] = fire;
         }
 
@@ -12317,7 +12320,11 @@ int32_t Survival_WatchedPlayer(int32_t const playerNum)
     if (!g_survivalMode || (unsigned)playerNum >= SV_MAX_HUMANS || s_state == SV_STATE_OFF || s_parked[playerNum])
         return -1;
     int32_t const w = s_watching[playerNum];
-    return w >= 0 && w != playerNum && !Sv_PlayerAlive(playerNum) && Sv_PlayerAlive(w) ? w : -1;
+    if (w < 0 || w == playerNum || Sv_PlayerAlive(playerNum))
+        return -1;
+    // (One who died since this tic began: already the next one, as the next tic will have it, not the
+    // viewer's own body for a moment.)
+    return Sv_PlayerAlive(w) ? w : Sv_NextWatched(playerNum, w);
 }
 
 // A down player's camera on the Duke they watch (a team mate, or their own body): 1 behind him,
@@ -12335,7 +12342,8 @@ int32_t Survival_DownCamera(int32_t const playerNum)
 // this one by smoothRatio.
 void Survival_DownCameraTurn(int32_t const playerNum, int32_t const smoothRatio, int32_t *const yaw, int32_t *const tilt)
 {
-    if ((unsigned)playerNum >= MAXPLAYERS)
+    // (Not turned: no player; a Duke the turn was not for, as one died since this tic began.)
+    if ((unsigned)playerNum >= MAXPLAYERS || Survival_WatchedPlayer(playerNum) != s_camTarget[playerNum])
     {
         *yaw = 0, *tilt = SV_CAMTILT_START << 16;
         return;
