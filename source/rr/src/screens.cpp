@@ -1329,7 +1329,8 @@ void G_DisplayRest(int32_t smoothratio)
 
     if (!REALITY && pp->invdisptime > 0) G_DrawInventory(pp);
 
-    if (!g_redSplitDeferHud && !Survival_PlayerParked(screenpeek))
+    // (Not under Survival's cinematic camera for a down player: its black bars, as in the split views.)
+    if (!g_redSplitDeferHud && !Survival_PlayerParked(screenpeek) && Survival_DownCamera(screenpeek) != 2)
         G_DrawStatusBar(screenpeek);
 
 #ifdef SPLITSCREEN_MOD_HACKS

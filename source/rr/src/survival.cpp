@@ -484,12 +484,23 @@ static uint8_t s_noGod[MAXPLAYERS];          // sv_killplayer under god: no refi
 static int8_t s_watching[MAXPLAYERS];        // a dead player watches this team mate's view (-1: nobody)
 static uint8_t s_watchFireDown[MAXPLAYERS];
 // A down player's camera (Survival_DownCamera), changed with LB / RB, the weapon buttons (no weapons
-// while down): behind the Duke they watch (where a game starts), slowly round him, first person. The
-// choice stays for the player's next time down.
+// while down): behind the Duke they watch (where a game starts), cinematic, first person. The choice
+// stays for the player's next time down. The camera behind turns round him and up or down with the
+// right stick (the mouse), as a living player looks round (G_DrawRooms: the tangent of its height over
+// his eyes, times 128, from just over them to about 56 degrees), and stays where it is left while they
+// watch the same Duke.
 #define SV_CAMS 3
-static int8_t  s_downCam[MAXPLAYERS];     // 0 behind, 1 round, 2 first person
+#define SV_CAMTILT_START 53
+#define SV_CAMTILT_MIN   6
+#define SV_CAMTILT_MAX   190
+static int8_t  s_downCam[MAXPLAYERS];     // 0 behind, 1 cinematic, 2 first person
 static int8_t  s_downCamKey[MAXPLAYERS];  // -1 / 1: LB / RB held at the last tic (a press counts once)
 static int8_t  s_testCam[MAXPLAYERS];     // sv_camera: a pretend LB / RB press (tests)
+static int32_t s_camYaw[MAXPLAYERS][2];   // the camera behind: turned round him (q16 angle), this tic and the last
+static int32_t s_camTilt[MAXPLAYERS][2];  // and its height (q16), this tic and the last
+static int8_t  s_camTarget[MAXPLAYERS];   // the Duke it turns round (-1: their own body; -2: none)
+static int32_t s_camNameTic[MAXPLAYERS];  // the camera's name shows in the corner from this tic
+static int8_t  s_testShot[MAXPLAYERS];    // sv_camshot: the cinematic camera's only kind of shot (tests)
 static int32_t s_parked[MAXPLAYERS];  // joined after the first wave started: view stays black until they pay a life
 static int32_t s_testOpen[MAXPLAYERS]; // sv_open: a pretend Open press (tests)
 static int32_t s_autoRespawn[MAXPLAYERS];  // everybody down: this one comes back by itself (for a life)
@@ -9787,6 +9798,18 @@ static int32_t Sv_AutoRespawnPlayer(void)
     return -1;
 }
 
+// The living team mate after 'cur' (-1: after the player himself) a dead player watches next, or -1.
+static int32_t Sv_NextWatched(int32_t const p, int32_t const cur)
+{
+    for (int32_t k = 1; k <= SV_MAX_HUMANS; ++k)
+    {
+        int32_t const q = ((cur < 0 ? p : cur) + k) % SV_MAX_HUMANS;
+        if (q != p && Sv_PlayerAlive(q))
+            return q;
+    }
+    return -1;
+}
+
 static void Sv_UpdatePlayers(void)
 {
     for (int32_t p = 0; p < SV_MAX_HUMANS; ++p)
@@ -9816,16 +9839,7 @@ static void Sv_UpdatePlayers(void)
             int32_t const fire = (g_player[p].inputBits->bits & BIT(SK_FIRE)) != 0;
             int32_t const cur = s_watching[p];
             if (cur < 0 || cur == p || !Sv_PlayerAlive(cur) || (fire && !s_watchFireDown[p]))
-            {
-                int32_t next = -1;
-                for (int32_t k = 1; k <= SV_MAX_HUMANS && next < 0; ++k)
-                {
-                    int32_t const q = ((cur < 0 ? p : cur) + k) % SV_MAX_HUMANS;
-                    if (q != p && Sv_PlayerAlive(q))
-                        next = q;
-                }
-                s_watching[p] = (int8_t)next;
-            }
+                s_watching[p] = (int8_t)Sv_NextWatched(p, cur);
             s_watchFireDown[p] = fire;
         }
 
@@ -9838,12 +9852,33 @@ static void Sv_UpdatePlayers(void)
             if (camKey && camKey != s_downCamKey[p])
             {
                 s_downCam[p] = (int8_t)((s_downCam[p] + camKey + SV_CAMS) % SV_CAMS);
-                static char const *const names[SV_CAMS] = { "behind", "round", "first person" };
+                s_camNameTic[p] = s_tic;
+                static char const *const names[SV_CAMS] = { "behind", "cinematic", "first person" };
                 SVLOG(1, "player %d camera: %s\n", p + 1, names[s_downCam[p]]);
             }
         }
         s_downCamKey[p] = (int8_t)camKey;
         s_testCam[p] = 0;
+
+        // Down, the camera behind: the right stick (the mouse) turns it.
+        int32_t const camTarget = !alive && Sv_PlayerValid(p) && !s_parked[p] ? Survival_WatchedPlayer(p) : -2;
+        if (camTarget != s_camTarget[p])
+        {
+            s_camTarget[p] = (int8_t)camTarget;
+            s_camYaw[p][0] = 0;
+            s_camTilt[p][0] = SV_CAMTILT_START << 16;
+        }
+        s_camYaw[p][1] = s_camYaw[p][0];
+        s_camTilt[p][1] = s_camTilt[p][0];
+        if (camTarget != -2 && s_downCam[p] == 0)
+        {
+            input_t const *const in = g_player[p].inputBits;
+            s_camYaw[p][0] += in->q16avel;
+            s_camTilt[p][0] = clamp(s_camTilt[p][0] - in->q16horz, SV_CAMTILT_MIN << 16, SV_CAMTILT_MAX << 16);
+            int32_t const turn = s_camYaw[p][0] > (2048 << 16) ? -(2048 << 16) : s_camYaw[p][0] < -(2048 << 16) ? 2048 << 16 : 0;
+            s_camYaw[p][0] += turn;
+            s_camYaw[p][1] += turn;
+        }
 
         // A moment of protection after coming back in a wave, until the player fires or kicks (a
         // new press: a button held since the respawn, like Fire to switch the watched view, does
@@ -11798,7 +11833,9 @@ static void Sv_ClearPlayerSlot(int32_t const playerNum)
     s_noGod[playerNum] = 0;
     s_watching[playerNum] = -1;
     s_watchFireDown[playerNum] = 0;
-    s_downCam[playerNum] = s_downCamKey[playerNum] = s_testCam[playerNum] = 0;
+    s_downCam[playerNum] = s_downCamKey[playerNum] = s_testCam[playerNum] = s_testShot[playerNum] = 0;
+    s_camTarget[playerNum] = -3;  // (the turn starts again)
+    s_camNameTic[playerNum] = 0;
     s_parked[playerNum] = 0;
     s_testOpen[playerNum] = 0;
     s_autoRespawn[playerNum] = 0;
@@ -11875,6 +11912,7 @@ void Survival_BeforePlayerDisconnect(int32_t const playerNum, int32_t const last
         s_parked[playerNum] = s_parked[lastPlayer];
         s_testOpen[playerNum] = s_testOpen[lastPlayer];
         s_downCam[playerNum] = s_downCam[lastPlayer];
+        s_camTarget[playerNum] = -3, s_camNameTic[playerNum] = 0, s_testShot[playerNum] = 0;  // (the turn starts again)
         s_autoRespawn[playerNum] = s_autoRespawn[lastPlayer];
         s_deathPos[playerNum] = s_deathPos[lastPlayer];
         s_playerKills[playerNum] = s_playerKills[lastPlayer];
@@ -12282,7 +12320,11 @@ int32_t Survival_WatchedPlayer(int32_t const playerNum)
     if (!g_survivalMode || (unsigned)playerNum >= SV_MAX_HUMANS || s_state == SV_STATE_OFF || s_parked[playerNum])
         return -1;
     int32_t const w = s_watching[playerNum];
-    return w >= 0 && w != playerNum && !Sv_PlayerAlive(playerNum) && Sv_PlayerAlive(w) ? w : -1;
+    if (w < 0 || w == playerNum || Sv_PlayerAlive(playerNum))
+        return -1;
+    // (One who died since this tic began: already the next one, as the next tic will have it, not the
+    // viewer's own body for a moment.)
+    return Sv_PlayerAlive(w) ? w : Sv_NextWatched(playerNum, w);
 }
 
 // A down player's camera on the Duke they watch (a team mate, or their own body): 1 behind him,
@@ -12293,6 +12335,27 @@ int32_t Survival_DownCamera(int32_t const playerNum)
         || !Sv_PlayerValid(playerNum) || Sv_PlayerAlive(playerNum))
         return 0;
     return s_downCam[playerNum] == 2 ? 0 : s_downCam[playerNum] + 1;
+}
+
+// The camera behind (Survival_DownCamera 1), as the right stick turned it: the angle added to the
+// Duke's (q16) and 128 times the tangent of its height over his eyes (q16), between the last tic and
+// this one by smoothRatio.
+void Survival_DownCameraTurn(int32_t const playerNum, int32_t const smoothRatio, int32_t *const yaw, int32_t *const tilt)
+{
+    // (Not turned: no player; a Duke the turn was not for, as one died since this tic began.)
+    if ((unsigned)playerNum >= MAXPLAYERS || Survival_WatchedPlayer(playerNum) != s_camTarget[playerNum])
+    {
+        *yaw = 0, *tilt = SV_CAMTILT_START << 16;
+        return;
+    }
+    *yaw = s_camYaw[playerNum][1] + mulscale16(s_camYaw[playerNum][0] - s_camYaw[playerNum][1], smoothRatio);
+    *tilt = s_camTilt[playerNum][1] + mulscale16(s_camTilt[playerNum][0] - s_camTilt[playerNum][1], smoothRatio);
+}
+
+// The cinematic camera's only kind of shot (sv_camshot, tests): 0 any.
+int32_t Survival_DownCameraTestShot(int32_t const playerNum)
+{
+    return (unsigned)playerNum < MAXPLAYERS ? s_testShot[playerNum] : 0;
 }
 
 // The next wave's bosses as they will come (Sv_BossKindHere).
@@ -12399,8 +12462,18 @@ int32_t Survival_HudLines(int32_t const playerNum, char lines[][32], int32_t con
         Bsnprintf(lines[n++], 32, "%s: SKIP THE WAIT", g_redSplitPlayerInput[playerNum] != RN_SPLIT_INPUT_KBM ? "R3" : "ENTER");
     if (watched >= 0 && n < maxLines)
         Bsnprintf(lines[n++], 32, "WATCHING P%d", watched + 1);
-    // (On one line when there is no room for two.)
-    if (switchHint && camHint && n + 1 == maxLines)
+    // (On one line when there is no room for two.) The camera's name for 3 seconds once the hint comes
+    // up and after each change of camera.
+    if (camHint && s_tic - max(s_camNameTic[playerNum], s_deathTic[playerNum] + 2 * SV_TICS) < 3 * SV_TICS && n < maxLines)
+    {
+        if (switchHint && n + 1 < maxLines)
+            Bsnprintf(lines[n++], 32, "%s: NEXT", pad ? "RT" : "FIRE");
+        if (s_downCam[playerNum] == 0)
+            Bsnprintf(lines[n++], 32, "THIRD PERSON: %s TURNS", pad ? "R STICK" : "MOUSE");
+        else
+            Bstrncpyz(lines[n++], s_downCam[playerNum] == 1 ? "CINEMATIC CAMERA" : "FIRST PERSON", 32);
+    }
+    else if (switchHint && camHint && n + 1 == maxLines)
         Bsnprintf(lines[n++], 32, "%s: NEXT  %s: CAMERA", pad ? "RT" : "FIRE", pad ? "LB/RB" : "WHEEL");
     else
     {
@@ -13260,6 +13333,41 @@ static int osdcmd_sv_camera(osdcmdptr_t parm)
     int32_t const playerNum = Batol(parm->parms[0]) - 1;
     if ((unsigned)playerNum < MAXPLAYERS)
         s_testCam[playerNum] = Bstrcasecmp(parm->parms[1], "prev") ? 1 : -1;
+    return OSDCMD_OK;
+}
+
+// sv_camshot <1-4> <0-5>: the cinematic camera of that player shows only shots of this kind (0: any;
+// 1 low by an enemy, 2 low behind, 3 low in front, 4 high, 5 still and turning) (test aid).
+static int osdcmd_sv_camshot(osdcmdptr_t parm)
+{
+    if (!g_survivalMode || parm->numparms != 2)
+        return OSDCMD_SHOWHELP;
+    int32_t const playerNum = Batol(parm->parms[0]) - 1;
+    if ((unsigned)playerNum < MAXPLAYERS)
+        s_testShot[playerNum] = (int8_t)clamp(Batol(parm->parms[1]), 0, 5);
+    return OSDCMD_OK;
+}
+
+// sv_camturn <1-4> <degrees> [degrees up 3-56]: as if that player turned the camera behind with the
+// right stick, round the Duke (and up or down) (test aid).
+static int osdcmd_sv_camturn(osdcmdptr_t parm)
+{
+    if (!g_survivalMode || parm->numparms < 2 || parm->numparms > 3)
+        return OSDCMD_SHOWHELP;
+    int32_t const playerNum = Batol(parm->parms[0]) - 1;
+    if ((unsigned)playerNum >= MAXPLAYERS)
+        return OSDCMD_SHOWHELP;
+    int32_t const turn = scale(Batol(parm->parms[1]) % 360, 2048, 360) << 16;
+    int32_t const yaw = s_camYaw[playerNum][0] + turn;
+    int32_t const wrap = yaw > (2048 << 16) ? -(2048 << 16) : yaw < -(2048 << 16) ? 2048 << 16 : 0;
+    s_camYaw[playerNum][0] += turn + wrap;
+    s_camYaw[playerNum][1] += turn + wrap;
+    if (parm->numparms == 3)
+    {
+        int32_t const up = clamp(Batol(parm->parms[2]), 3, 56);
+        s_camTilt[playerNum][0] = s_camTilt[playerNum][1] =
+            clamp((int32_t)(tanf(up * (fPI / 180.f)) * 128.f * 65536.f), SV_CAMTILT_MIN << 16, SV_CAMTILT_MAX << 16);
+    }
     return OSDCMD_OK;
 }
 
@@ -14956,6 +15064,8 @@ void Survival_RegisterOsdCommands(void)
     OSD_RegisterFunction("sv_key", "sv_key <scan code>: as if that key was pressed (test aid)", osdcmd_sv_key);
     OSD_RegisterFunction("sv_open", "sv_open <1-4>: as if that player pressed Open (test aid)", osdcmd_sv_open);
     OSD_RegisterFunction("sv_camera", "sv_camera <1-4> <prev | next>: as if that player pressed LB / RB, a down player's camera (test aid)", osdcmd_sv_camera);
+    OSD_RegisterFunction("sv_camshot", "sv_camshot <1-4> <0-5>: that player's cinematic camera shows only this kind of shot (0 any; 1 by an enemy, 2 low behind, 3 low in front, 4 high, 5 still) (test aid)", osdcmd_sv_camshot);
+    OSD_RegisterFunction("sv_camturn", "sv_camturn <1-4> <degrees> [degrees up 3-56]: as if that player turned the camera behind with the right stick (test aid)", osdcmd_sv_camturn);
     OSD_RegisterFunction("sv_tilesizes", "sv_tilesizes <first tile> [count]: prints the tiles' sizes (test aid)", osdcmd_sv_tilesizes);
     OSD_RegisterFunction("sv_blasttest", "sv_blasttest <player> <metres> [enemy]: a rocket's blast in front of a player, theirs or an enemy's; prints the damage (test aid)", osdcmd_sv_blasttest);
     OSD_RegisterFunction("sv_shelltest", "sv_shelltest <player> <metres> [horizon]: the player's explosive shell at a wall that far ahead; prints the damage (test aid)", osdcmd_sv_shelltest);
