@@ -287,8 +287,9 @@ static ArenaDoor const Arena0Doors[] = {
 // east lot can't be brought down (its master switch is gone, the power switch is dead).
 // Survival only: the gun shop's main room is played (see Arena1SurvivalList), and the condemned
 // building (129/170/205) is down from the start: its three SE13s, which stand it up at the level
-// start, are deleted, so its sectors keep the map's rubble floors under the sky. The lot's two walls
-// to the rubble block (170 is a 2 m jump up from the lot and leads on to the yard 181 and its pit).
+// start, are deleted, so its sectors keep the map's rubble floors under the sky, and its CONDEMNED sign
+// is gone. The lot's two walls to the rubble block (170 is a 2 m jump up from the lot and leads on to
+// the yard 181 and its pit).
 // Survival has more pickups too, about as many as Castle Dukenstein.
 static ArenaSector const Arena1Sectors[] = {
     { 47, 0, 0, AC_CLOSE_DM },  // gun shop doorway: shown closed in Duke Match (ceiling down to the floor); open in Survival
@@ -310,6 +311,26 @@ static ArenaWall const Arena1Walls[] = {
     { 245, 116, AW_BLOCK_DM, 0, 0 },  // gun shop doorway, in Duke Match (and wall 635)
     { 1072, 33, AW_BLOCK_SV, 0, 0 },  // gun shop: the passage 33 to the restrooms (and wall 183)
     { 1074, 184, AW_BLOCK_SV, 0, 0 },  // gun shop: the crawl space's north end 184, a security camera's nook (and wall 1066)
+    { 44, 431, AW_BLOCK_SV, 0, 0 },  // gun shop: the shelf island 7, 1.8 m high: a player could jump onto it, out of every enemy's reach (and wall 2781)
+    { 45, 431, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2780)
+    { 46, 431, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2779)
+    { 47, 431, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2778)
+    { 2380, 374, AW_BLOCK_SV, 0, 0 },  // gun shop: the gun display cases 371-383 in the sales floor 373: enemies don't get up their sloped glass tops (they stopped at the edge, on a way straight over them) (and wall 2404)
+    { 2381, 374, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2403)
+    { 2382, 379, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2423)
+    { 2383, 381, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2431)
+    { 2384, 380, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2427)
+    { 2385, 378, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2419)
+    { 2386, 377, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2415)
+    { 2387, 377, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2418)
+    { 2388, 371, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2373)
+    { 2389, 371, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2372)
+    { 2390, 372, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2376)
+    { 2391, 382, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2435)
+    { 2392, 383, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2439)
+    { 2393, 376, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2411)
+    { 2394, 375, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2407)
+    { 2395, 375, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2410)
     { 2760, 429, AW_BLOCK, 0, 0 },  // foot of the Duke Burger stairs (and wall 2756)
     { 2370, 298, AW_BLOCK, 0, 0 },  // vent 370 high in the wall: Survival enemies got pushed in (and wall 1827)
     { 2365, 317, AW_BLOCK, 0, 0 },  // vent 369, the same (and wall 1977)
@@ -329,6 +350,7 @@ static ArenaSprite const Arena1Sprites[] = {
     { 374, 1, AS_DELETE_SV, 129, 0, 0, 0, 0, 0 },  // Survival: the building is down from the start: the SE13 that stands it up (sector 129, lotag 13, hitag 296)
     { 375, 1, AS_DELETE_SV, 170, 0, 0, 0, 0, 0 },  // the same (sector 170)
     { 662, 1, AS_DELETE_SV, 205, 0, 0, 0, 0, 0 },  // the same (sector 205)
+    { 364, 949, AS_DELETE_SV, 260, 0, 0, 0, 0, 0 },  // its THIS BUILDING CONDEMNED sign, gone with it as when it comes down (hitag 296)
     { 545, 2, AS_DELETE, 57, 0, 0, 0, 0, 0 },  // revolving door can never turn (sector 57, lotag 247, hitag 0, pal 0)
     { 547, 1, AS_DELETE_SV, 57, 0, 0, 0, 0, 0 },  // Survival: the revolving door's rotating SE0 (it is taken away)
     { 546, 1, AS_DELETE_SV, 57, 0, 0, 0, 0, 0 },  // its pivot SE1
@@ -429,8 +451,10 @@ static int16_t const Arena1Ground[] = { 149, 154, 155, 178, 179, 258, 259, 260, 
 // locked door 44, and the shelves' alcove 390. The rest of the shop is shut: the passage 33 north to the
 // restrooms, the PRIVATE PROPERTY door 44 to the corridor to the elevator (its lock's dip switches are
 // dead), the crawl spaces on top of the shelves (124/125/183, 386/387; the camera's nook 184 is blocked)
-// and the secret doors (the swinging shelf 123, 120, 389). The vestibule is 64 px high: full size bosses
-// don't fit, as everywhere indoors on this map.
+// and the secret doors (the swinging shelf 123, 120, 389). The shelf island 7 and the gun display cases
+// can't be climbed onto (their walls block): the island's top was out of every enemy's reach, and the
+// enemies' way ran straight over the cases' sloped glass, which they don't get up. The vestibule is 64 px
+// high: full size bosses don't fit, as everywhere indoors on this map.
 static int16_t const Arena1SurvivalList[] = { 6, 7, 32, 45, 47, 57, 115, 116, 166, 185, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 385, 390, 431 };
 static int16_t const Arena1SurvivalGround[] = { 32, 115, 116, 185, 373, 385, 431 };
 
