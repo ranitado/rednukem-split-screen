@@ -792,7 +792,8 @@ static int32_t G_DownCamPlace(int32_t const viewer, vec3_t const &aim, int16_t c
             if (!v.lost)
                 v.lost = clock;
             *cam = v.pos, *camSect = v.sect;
-            placed = clock - v.lost <= TICRATE / 2 && G_DownCamSees(*cam, *camSect, aim, aimSect);
+            updatesectorz(cam->x, cam->y, cam->z, camSect);  // (a sector that moves: not left outside it)
+            placed = *camSect >= 0 && clock - v.lost <= TICRATE / 2 && G_DownCamSees(*cam, *camSect, aim, aimSect);
         }
     }
     // An enemy in front of him: no start there, and a cut once it has hidden him as long as a wall may.
@@ -4797,12 +4798,13 @@ static void RedSplit_DrawSurvivalHudForPlayer(int32_t const playerNum, RedSplitV
     int32_t const underMenu = (g_player[myconnectindex].ps->gm & MODE_MENU) != 0;
     char line1[40], line2[40];
     int32_t const banner = Survival_HudBanner(playerNum, line1, line2, (int32_t)sizeof(line1)) && !underMenu;
-    // (A down player's camera on a Duke, a cinematic shot or the camera behind in a quarter view: at
-    // the bottom, off him, like a film's subtitles, the second line on the cinematic camera's bar. The
-    // camera behind has him under the middle of a wide view, a tall view's band clears him.)
+    // (A down player's camera on a Duke. The cinematic one: at the bottom, off him, like a film's
+    // subtitles, the second line on its bar, for as long as the bars are on. The camera behind in a
+    // quarter view: just under the corner block, over his head however near a wall pulls the camera
+    // (his eyes stay at the same height in the view, his body grows down from there). A tall view's
+    // band clears him.)
     int32_t const downCam = Survival_DownCamera(playerNum);
-    int32_t const shotOn = downCam == 2 && s_downCamView[playerNum].shot;
-    int32_t const bannerY = fullScreen ? 34 : !tall && (shotOn || (downCam && RedSplit_IsQuarterViewport(view))) ? 80 : 58;
+    int32_t const bannerY = fullScreen ? 34 : tall ? 58 : downCam == 2 ? 80 : downCam && RedSplit_IsQuarterViewport(view) ? 48 : 58;
     int32_t const bannerBottom = bannerY + (line2[0] ? 2 * lineHeight + 5 : lineHeight + 2);
 
     char lines[5][32];
