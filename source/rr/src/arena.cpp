@@ -24,10 +24,13 @@ as published by the Free Software Foundation.
 //     the leaves standing open beside it (Hollywood Holocaust's cinema front doors);
 //   - player starts and items are moved into the arena;
 //   - a few weapons and ammo types the map does not have are added (some in Survival only), and in
-//     Survival more pickups (Hollywood Holocaust: every weapon and ammo type);
+//     Survival more pickups (Hollywood Holocaust: every weapon and ammo type; Gun Crazy: about as
+//     many as Castle Dukenstein's);
 //   - Survival only: more of the map is played (Hollywood Holocaust's restrooms and projection
-//     booth), and two rooms Duke Match plays are shut (the cinema's secret room upstairs, the nuke
-//     button's corridor), with edits and sector lists of its own; Duke Match keeps its arena;
+//     booth, Gun Crazy's gun shop), and two rooms Duke Match plays are shut (the cinema's secret room
+//     upstairs, the nuke button's corridor), with edits and sector lists of its own; Duke Match keeps
+//     its arena;
+//   - Survival only: Gun Crazy's condemned building is down from the start (Duke Match: standing);
 //   - Survival only: more security cameras for the viewscreens (Hollywood Holocaust), in played rooms the
 //     map's own cameras do not show.
 // Every edit checks the board size and the sprite's picnum or the wall's neighbour first; an edit
@@ -39,11 +42,13 @@ as published by the Free Software Foundation.
 #include "osd.h"
 #include "arena.h"
 
-enum : uint8_t { AC_NONE, AC_CLOSE, AC_HOLD_OPEN, AC_CLOSE_DM, AC_CLOSE_SV, AC_NONE_DM, AC_NONE_SV };
+enum : uint8_t { AC_NONE, AC_CLOSE, AC_HOLD_OPEN, AC_CLOSE_DM, AC_CLOSE_SV, AC_NONE_DM, AC_NONE_SV, AC_REMOVE_SV };
 // AC_CLOSE: the ceiling comes down to the floor (shown closed); AC_HOLD_OPEN: a swinging door, opened
 // at the level start and never closed again (Survival holds every swinging door open anyway).
 // AC_CLOSE_DM / AC_CLOSE_SV: AC_CLOSE in Duke Match only / in Survival only (the other mode skips the entry).
 // AC_NONE_DM / AC_NONE_SV: the lotag change alone, in Duke Match only / in Survival only.
+// AC_REMOVE_SV (Survival only): a slab (a sector with its ceiling down on its floor) inside another sector is taken
+// away: it gets the floor and ceiling of the sector around it (Arena_RemoveSlab).
 struct ArenaSector { int16_t sect, expectLotag, lotag; uint8_t close; };
 enum : uint8_t { AW_BLOCK, AW_PICNUM, AW_LOTAG, AW_BLOCK_SV, AW_BLOCK_DM };
 struct ArenaWall { int16_t wall, expectNext; uint8_t op; int16_t expectValue, value; };  // AW_BLOCK: wall and nextwall; AW_BLOCK_SV / AW_BLOCK_DM: the same in Survival only / in Duke Match only
@@ -276,12 +281,56 @@ static ArenaDoor const Arena0Doors[] = {
 };
 
 // Gun Crazy (board 1): 432 sectors, 2782 walls, 928 sprites in the ROM
+// Playable: the street and all that is reached without opening a door, the ledges and rooftops a
+// jump reaches, and the Duke Burger's ground floor. The Duke Burger's stairs up are shut, and so is
+// the gun shop's doorway in Duke Match; the jetpacks are gone, and the condemned building on the
+// east lot can't be brought down (its master switch is gone, the power switch is dead).
+// Survival only: the gun shop's main room is played (see Arena1SurvivalList), and the condemned
+// building (129/170/205) is down from the start: its three SE13s, which stand it up at the level
+// start, are deleted, so its sectors keep the map's rubble floors under the sky, and its CONDEMNED sign
+// is gone. The lot's two walls to the rubble block (170 is a 2 m jump up from the lot and leads on to
+// the yard 181 and its pit).
+// Survival has more pickups too, about as many as Castle Dukenstein.
 static ArenaSector const Arena1Sectors[] = {
-    { 47, 0, 0, 1 },  // gun shop doorway: shown closed (ceiling down to the floor)
+    { 47, 0, 0, AC_CLOSE_DM },  // gun shop doorway: shown closed in Duke Match (ceiling down to the floor); open in Survival
     { 430, 0, 0, 1 },  // foot of the Duke Burger stairs: shown closed (ceiling down to the floor)
+    // Survival only, the gun shop (see Arena1SurvivalList):
+    { 57, 30, 0, AC_REMOVE_SV },  // the revolving door in the vestibule: taken away
+    { 33, 0, 0, AC_CLOSE_SV },  // the wide passage at the north end of the sales floor, to the restrooms: shown closed
+    { 44, 20, 0, AC_NONE_SV },  // behind the counter: the PRIVATE PROPERTY door to the corridor to the elevator, locked
+    { 123, 23, 0, AC_CLOSE_SV },  // the east wall's shelf that swings open into the secret room 122: locked, the crawl space above it shown closed
+    { 124, 0, 0, AC_CLOSE_SV },  // the crawl space on top of the east wall's shelves (a jump up): shown closed
+    { 125, 0, 0, AC_CLOSE_SV },  // the same
+    { 183, 0, 0, AC_CLOSE_SV },  // the same
+    { 386, 0, 0, AC_CLOSE_SV },  // behind the counter: the crawl space on top of the south wall's shelves, shown closed
+    { 387, 0, 0, AC_CLOSE_SV },  // the same, west part
+    { 120, 20, 0, AC_NONE_SV },  // the secret door at its west end (into 119), locked
+    { 389, 20, 0, AC_NONE_SV },  // the secret door at the back of the shelves' alcove 390 (into 388), locked
 };
 static ArenaWall const Arena1Walls[] = {
-    { 245, 116, AW_BLOCK, 0, 0 },  // gun shop doorway (and wall 635)
+    { 245, 116, AW_BLOCK_DM, 0, 0 },  // gun shop doorway, in Duke Match (and wall 635)
+    { 1072, 33, AW_BLOCK_SV, 0, 0 },  // gun shop: the passage 33 to the restrooms (and wall 183)
+    { 1074, 184, AW_BLOCK_SV, 0, 0 },  // gun shop: the crawl space's north end 184, a security camera's nook (and wall 1066)
+    { 44, 431, AW_BLOCK_SV, 0, 0 },  // gun shop: the shelf island 7, 1.8 m high: a player could jump onto it, out of every enemy's reach (and wall 2781)
+    { 45, 431, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2780)
+    { 46, 431, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2779)
+    { 47, 431, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2778)
+    { 2380, 374, AW_BLOCK_SV, 0, 0 },  // gun shop: the gun display cases 371-383 in the sales floor 373: enemies don't get up their sloped glass tops (they stopped at the edge, on a way straight over them) (and wall 2404)
+    { 2381, 374, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2403)
+    { 2382, 379, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2423)
+    { 2383, 381, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2431)
+    { 2384, 380, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2427)
+    { 2385, 378, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2419)
+    { 2386, 377, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2415)
+    { 2387, 377, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2418)
+    { 2388, 371, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2373)
+    { 2389, 371, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2372)
+    { 2390, 372, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2376)
+    { 2391, 382, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2435)
+    { 2392, 383, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2439)
+    { 2393, 376, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2411)
+    { 2394, 375, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2407)
+    { 2395, 375, AW_BLOCK_SV, 0, 0 },  // the same (and wall 2410)
     { 2760, 429, AW_BLOCK, 0, 0 },  // foot of the Duke Burger stairs (and wall 2756)
     { 2370, 298, AW_BLOCK, 0, 0 },  // vent 370 high in the wall: Survival enemies got pushed in (and wall 1827)
     { 2365, 317, AW_BLOCK, 0, 0 },  // vent 369, the same (and wall 1977)
@@ -293,10 +342,23 @@ static ArenaWall const Arena1Walls[] = {
     { 644, 57, AW_LOTAG, 247, 0 },  // revolving door trigger inside the gun shop
     { 645, 57, AW_LOTAG, 247, 0 },  // revolving door trigger inside the gun shop
     { 646, 57, AW_LOTAG, 247, 0 },  // revolving door trigger inside the gun shop
+    { 1547, 170, AW_BLOCK_SV, 0, 0 },  // Survival: the collapsed building's rubble 170, a jump up from the east lot (and wall 960)
+    { 1548, 129, AW_BLOCK_SV, 0, 0 },  // Survival: its rubble 129 (and wall 703)
 };
 static ArenaSprite const Arena1Sprites[] = {
     { 238, 8, AS_DELETE, 260, 0, 0, 0, 0, 0 },  // master switch that collapses the building (sector 260, lotag 317, hitag 0, pal 0)
+    { 374, 1, AS_DELETE_SV, 129, 0, 0, 0, 0, 0 },  // Survival: the building is down from the start: the SE13 that stands it up (sector 129, lotag 13, hitag 296)
+    { 375, 1, AS_DELETE_SV, 170, 0, 0, 0, 0, 0 },  // the same (sector 170)
+    { 662, 1, AS_DELETE_SV, 205, 0, 0, 0, 0, 0 },  // the same (sector 205)
+    { 364, 949, AS_DELETE_SV, 260, 0, 0, 0, 0, 0 },  // its THIS BUILDING CONDEMNED sign, gone with it as when it comes down (hitag 296)
     { 545, 2, AS_DELETE, 57, 0, 0, 0, 0, 0 },  // revolving door can never turn (sector 57, lotag 247, hitag 0, pal 0)
+    { 547, 1, AS_DELETE_SV, 57, 0, 0, 0, 0, 0 },  // Survival: the revolving door's rotating SE0 (it is taken away)
+    { 546, 1, AS_DELETE_SV, 57, 0, 0, 0, 0, 0 },  // its pivot SE1
+    { 544, 1, AS_DELETE_SV, 57, 0, 0, 0, 0, 0 },  // its auto-close SE10
+    { 212, 5, AS_DELETE_SV, 57, 0, 0, 0, 0, 0 },  // its sound
+    { 235, 162, AS_LOTAG_SV, 385, 0, 0, 0, 0, 0 },  // Survival: dip switch of the PRIVATE PROPERTY door's lock (ACTIVATORLOCKED 539, lotag 243)
+    { 236, 162, AS_LOTAG_SV, 32, 0, 0, 0, 0, 0 },  // the same
+    { 237, 162, AS_LOTAG_SV, 32, 0, 0, 0, 0, 0 },  // the same
     { 72, 2, AS_DELETE, 299, 0, 0, 0, 0, 0 },  // door 299 becomes a push door (sector 299, lotag 707, hitag 0, pal 0)
     { 883, 2, AS_DELETE, 328, 0, 0, 0, 0, 0 },  // door 328 becomes a push door (sector 328, lotag 696, hitag 0, pal 0)
     { 605, 60, AS_DELETE, 319, 0, 0, 0, 0, 0 },  // access card (sector 319, lotag 0, hitag 0, pal 21)
@@ -348,9 +410,53 @@ static ArenaSprite const Arena1Sprites[] = {
     { -1, 50, AS_ITEM, 258, -10240, 9728, 9216, 0, 0 },    // explosive shells, at the north end of the west street
     { -1, 46, AS_ITEM, 401, 4608, 14848, 8192, 0, 0 },     // shrinker ammo, on the north sidewalk
     { -1, 43, AS_ITEM, 260, 10240, 29696, 9216, 0, 0 },    // heat-seekers, in the east lot
+    // Survival only: more pickups, about as many as on Castle Dukenstein: every weapon (the expander too) and as
+    // much ammo, health and armor, over the gun shop's main room, the street, the lot and the Duke Burger.
+    // The gun shop's main room:
+    { -1, 28, AS_ITEM, 385, -2048, 10880, 8192, 0, 0 },    // shotgun, on the shop floor, in front of the shelves
+    { -1, 49, AS_ITEM, 385, -1280, 11392, 8192, 0, 0 },    // shotgun shells, by the counter's open east end
+    { -1, 23, AS_ITEM, 385, -4480, 9984, 8192, 0, 0 },     // grenade launcher, in the shop's north-west corner, past the entrance
+    { -1, 29, AS_ITEM, 373, -3328, 9216, 8192, 0, 0 },     // missile launcher, in front of the gun display cases
+    { -1, 42, AS_ITEM, 373, -2048, 9216, 8192, 0, 0 },     // missiles, in front of the display cases, east
+    { -1, 44, AS_ITEM, 32, -3072, 13056, 8192, 0, 0 },     // grenades, behind the counter
+    { -1, 50, AS_ITEM, 32, -1536, 13184, 8192, 0, 0 },     // explosive shells, behind the counter, east
+    { -1, 54, AS_ITEM, 32, -4864, 13312, 8192, 0, 0 },     // armor, behind the counter, west
+    // The street:
+    { -1, 34, AS_ITEM, 258, -10240, 13312, 9216, 0, 0 },   // Dum Dums, on the west street
+    { -1, 53, AS_ITEM, 258, -9216, 15360, 9216, 0, 0 },    // portable medkit, on the west street, further south
+    { -1, 43, AS_ITEM, 258, -8192, 18432, 9216, 0, 0 },    // heat-seekers, at the west street's south corner
+    { -1, 55, AS_ITEM, 403, -6656, 14080, 8192, 0, 0 },    // steroids, at the alley's south end
+    { -1, 37, AS_ITEM, 401, -3584, 14848, 8192, 0, 0 },    // plasma ammo, on the north sidewalk
+    { -1, 53, AS_ITEM, 306, -2560, 19968, 8192, 0, 0 },    // portable medkit, on the south sidewalk
+    { -1, 44, AS_ITEM, 259, 1024, 17920, 9216, 0, 0 },     // grenades, in the middle of the street
+    { -1, 53, AS_ITEM, 259, 5632, 17408, 9216, 0, 0 },     // portable medkit, on the street, east part
+    // The east street and the lot:
+    { -1, 42, AS_ITEM, 261, 4096, 20480, 9216, 0, 0 },     // missiles, at the east street's north end
+    { -1, 100, AS_ITEM, 261, 3840, 26624, 9216, 0, 0 },    // Atomic Health, at the east street's south end
+    { -1, 43, AS_ITEM, 401, 7680, 23552, 8192, 0, 0 },     // heat-seekers, on the east sidewalk
+    { -1, 45, AS_ITEM, 260, 6144, 28160, 9216, 0, 0 },     // expander ammo, in the lot, north-west
+    { -1, 46, AS_ITEM, 260, 8960, 28160, 9216, 0, 0 },     // shrinker ammo, in the lot, north
+    { -1, 27, AS_ITEM, 260, 8960, 31232, 9216, 0, 0 },     // laser tripbombs, in the middle of the lot
+    { -1, 32, AS_ITEM, 260, 5120, 32768, 9216, 0, 0 },     // expander, in the lot, south-west
+    // The Duke Burger:
+    { -1, 100, AS_ITEM, 298, -8064, 26240, 8192, 0, 0 },   // Atomic Health, in the room by the kitchen, west end
+    { -1, 59, AS_ITEM, 322, -6144, 28160, 8192, 0, 0 },    // night vision, in the kitchen, in front of the north counter
 };
 static int16_t const Arena1List[] = { 97, 130, 149, 154, 155, 171, 172, 173, 174, 175, 176, 177, 178, 179, 182, 192, 193, 194, 195, 231, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 310, 312, 313, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 327, 328, 329, 400, 401, 403, 404 };
 static int16_t const Arena1Ground[] = { 149, 154, 155, 178, 179, 258, 259, 260, 261, 262, 264, 265, 266, 267, 268, 270, 279, 280, 281, 282, 283, 286, 287, 291, 293, 294, 295, 296, 297, 298, 302, 303, 306, 315, 317, 318, 321, 322, 323, 324, 327, 329, 401, 403 };
+// Survival only, the gun shop's main room, from the street through the doorway 47: the vestibule 116 (its
+// revolving door 57 taken away, so enemies walk in and out too), the room 115, the sales floor 385/373/431/185
+// with the gun display cases 371-383 and the shelf island 7, the counter 166 with the cash register 6, the
+// floor behind the counter 32 (open to the sales floor at the counter's east end) with the nook 45 at the
+// locked door 44, and the shelves' alcove 390. The rest of the shop is shut: the passage 33 north to the
+// restrooms, the PRIVATE PROPERTY door 44 to the corridor to the elevator (its lock's dip switches are
+// dead), the crawl spaces on top of the shelves (124/125/183, 386/387; the camera's nook 184 is blocked)
+// and the secret doors (the swinging shelf 123, 120, 389). The shelf island 7 and the gun display cases
+// can't be climbed onto (their walls block): the island's top was out of every enemy's reach, and the
+// enemies' way ran straight over the cases' sloped glass, which they don't get up. The vestibule is 64 px
+// high: full size bosses don't fit, as everywhere indoors on this map.
+static int16_t const Arena1SurvivalList[] = { 6, 7, 32, 45, 47, 57, 115, 116, 166, 185, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 385, 390, 431 };
+static int16_t const Arena1SurvivalGround[] = { 32, 115, 116, 185, 373, 385, 431 };
 
 
 struct ArenaPatch
@@ -378,7 +484,8 @@ static ArenaPatch const s_arenaPatches[] = {
       Arena0SurvivalOut, ARENA_COUNT(Arena0SurvivalOut) },
     { 1, 432, 2782, 928, 259, -2048, 17408, 0,  // facing east, down the street
       Arena1Sectors, ARENA_COUNT(Arena1Sectors), Arena1Walls, ARENA_COUNT(Arena1Walls), Arena1Sprites, ARENA_COUNT(Arena1Sprites),
-      Arena1List, ARENA_COUNT(Arena1List), Arena1Ground, ARENA_COUNT(Arena1Ground), nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0 },
+      Arena1List, ARENA_COUNT(Arena1List), Arena1Ground, ARENA_COUNT(Arena1Ground), nullptr, 0,
+      Arena1SurvivalList, ARENA_COUNT(Arena1SurvivalList), Arena1SurvivalGround, ARENA_COUNT(Arena1SurvivalGround), nullptr, 0 },
 };
 
 enum { ARENA_ALLOWED = 1, ARENA_GROUND = 2, ARENA_HOLD_OPEN = 4, ARENA_SV_CLOSED = 8 };
@@ -809,6 +916,62 @@ static int32_t Arena_AddDoor(ArenaDoor const &d, int32_t const level)
     return 1;
 }
 
+// AC_REMOVE_SV: a slab (floor = ceiling, a rectangle) inside the sector its walls face is taken away: it gets that
+// sector's floor and ceiling, with triangles of its own for the N64 renderer (it had only its top), textured as that
+// sector's nearest ones.
+static int32_t Arena_RemoveSlab(int32_t const sectNum, int32_t const level)
+{
+    sectortype &s = sector[sectNum];
+    int32_t const outer = wall[s.wallptr].nextsector;
+    int32_t x1 = INT32_MAX, y1 = INT32_MAX, x2 = INT32_MIN, y2 = INT32_MIN;
+    for (int32_t w = s.wallptr; w < s.wallptr + s.wallnum; ++w)
+    {
+        x1 = min<int32_t>(x1, wall[w].x), y1 = min<int32_t>(y1, wall[w].y);
+        x2 = max<int32_t>(x2, wall[w].x), y2 = max<int32_t>(y2, wall[w].y);
+    }
+    int32_t const q[4][2] = { { x1 >> 1, y1 >> 1 }, { x2 >> 1, y1 >> 1 }, { x2 >> 1, y2 >> 1 }, { x1 >> 1, y2 >> 1 } };
+    int32_t const cx = (x1 + x2) >> 2, cy = (y1 + y2) >> 2;
+    ArenaTri const floorRef = outer >= 0 ? Arena_NearestTri(outer, 0, cx, cy) : ArenaTri{ nullptr, 0 };
+    ArenaTri const ceilRef = outer >= 0 ? Arena_NearestTri(outer, 1, cx, cy) : ArenaTri{ nullptr, 0 };
+    rt_vertex_t tris[12];
+    if (outer < 0 || s.floorz != s.ceilingz || rt_vtxnum + 12 > INT16_MAX || floorRef.v == nullptr || ceilRef.v == nullptr
+        || !Arena_QuadTris(floorRef, q, tris) || !Arena_QuadTris(ceilRef, q, tris + 6))
+    {
+        OSD_Printf("arena patch: level %d slab sector %d can't be taken away\n", level, sectNum);
+        return 0;
+    }
+    rt_sectvtx = (rt_vertex_t *)Xrealloc(rt_sectvtx, sizeof(rt_vertex_t) * (rt_vtxnum + 12));
+    Bmemcpy(&rt_sectvtx[rt_vtxnum], tris, sizeof(tris));
+    rt_sectortype &rs = rt_sector[sectNum];
+    rs.floorvertexptr = rt_vtxnum;
+    rs.floorvertexnum = 2;
+    rs.ceilingvertexptr = rt_vtxnum + 6;
+    rs.ceilingvertexnum = 2;
+    rt_vtxnum += 12;
+
+    // Its walls (both sides) no longer draw anything: no masked or one-way face is left standing in the open.
+    for (int32_t w = s.wallptr; w < s.wallptr + s.wallnum; ++w)
+    {
+        wall[w].cstat &= ~(16 | 32);
+        if (wall[w].nextwall >= 0)
+            wall[wall[w].nextwall].cstat &= ~(16 | 32);
+    }
+
+    sectortype const &o = sector[outer];
+    s.floorz = o.floorz;
+    s.floorstat = o.floorstat;
+    s.floorpicnum = o.floorpicnum;
+    s.floorshade = o.floorshade;
+    s.floorpal = o.floorpal;
+    s.ceilingz = o.ceilingz;
+    s.ceilingstat = o.ceilingstat;
+    s.ceilingpicnum = o.ceilingpicnum;
+    s.ceilingshade = o.ceilingshade;
+    s.ceilingpal = o.ceilingpal;
+    s.visibility = o.visibility;
+    return 1;
+}
+
 void Arena_Reset(void)
 {
     s_arenaActive = 0;
@@ -857,7 +1020,8 @@ static void Arena_MarkLists(ArenaPatch const &p)
 // An entry of the other mode's (Duke Match only, Survival only) is skipped.
 static int32_t Arena_OtherModeSector(ArenaSector const &e)
 {
-    return g_survivalMode ? (e.close == AC_CLOSE_DM || e.close == AC_NONE_DM) : (e.close == AC_CLOSE_SV || e.close == AC_NONE_SV);
+    return g_survivalMode ? (e.close == AC_CLOSE_DM || e.close == AC_NONE_DM)
+                          : (e.close == AC_CLOSE_SV || e.close == AC_NONE_SV || e.close == AC_REMOVE_SV);
 }
 
 static int32_t Arena_OtherModeWall(ArenaWall const &e) { return e.op == (g_survivalMode ? AW_BLOCK_DM : AW_BLOCK_SV); }
@@ -919,6 +1083,11 @@ void Arena_ApplyBoardPatch(void)
         if (sec->lotag != e.expectLotag)
         {
             OSD_Printf("arena patch: level %d sector %d has lotag %d, expected %d\n", p->level, e.sect, (int32_t)sec->lotag, e.expectLotag);
+            ++skipped;
+            continue;
+        }
+        if (e.close == AC_REMOVE_SV && !Arena_RemoveSlab(e.sect, p->level))
+        {
             ++skipped;
             continue;
         }
