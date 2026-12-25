@@ -3085,7 +3085,8 @@ ACTOR_STATIC void G_MoveWeapons(void)
                 }
 
                 if ((pSprite->picnum == RPG || (RRRA && (pSprite->picnum == RPG2 || pSprite->picnum == RRTILE1790)))
-                    && (unsigned) pSprite->yvel < MAXSPRITES)  // RPG_YVEL
+                    && (unsigned) pSprite->yvel < MAXSPRITES  // RPG_YVEL
+                    && sprite[pSprite->yvel].statnum != MAXSTATUS)  // (its target still there: hitting a gibbed one crashes)
                 {
                     if (REALITY && pSprite->xvel < 640)
                     {
